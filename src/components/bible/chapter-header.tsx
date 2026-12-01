@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -36,6 +36,7 @@ import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
 import { formatBookChapter } from "@/lib/verse-ref-utils";
 import { useTabs } from "@/lib/use-tabs";
 import { cn } from "@/lib/utils";
+import { MemorizeSheetContext } from "@/components/memory/memorize/memorize-context";
 import {
   chapterNoteInkClass,
   chapterNoteSurfaceClass,
@@ -154,11 +155,23 @@ function ChapterMemorizeMarkIcon({ mark }: { mark: ChapterMemorizeMark }) {
 }
 
 function ChapterMemorizeButton({
+  book,
+  chapter,
   control,
 }: {
+  book: string;
+  chapter: number;
   control: ChapterMemorizeControl;
 }) {
   const { state, onMemorize, onOpenPack } = control;
+  const sheet = useContext(MemorizeSheetContext);
+  const target = sheet?.openTarget;
+  const sheetOpen =
+    state.kind === "memorize" &&
+    target?.kind === "chapters" &&
+    target.book === book &&
+    target.startChapter === chapter &&
+    target.endChapter === chapter;
   const copy = chapterMemorizeCopy(state);
   // People who finished the app tour before it taught Memorize.
   const tutorial = useOptionalTutorial();
@@ -192,11 +205,15 @@ function ChapterMemorizeButton({
                 }
               }}
               className={cn(
-                "relative inline-flex items-center overflow-visible rounded-lg border border-primary/35 bg-primary/7 text-primary transition-colors hover:bg-primary/12 dark:bg-primary/10 dark:hover:bg-primary/15",
+                "relative inline-flex items-center overflow-visible rounded-lg cl-well transition-colors",
                 CHAPTER_CHROME_ICON_BUTTON_CLASS,
-                "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "bg-primary/10 text-primary dark:bg-primary/15",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 CHAPTER_CHROME_TIGHT_HIDE_CLASS,
                 "@max-lg/chapter-chrome:ml-auto",
+                sheetOpen
+                  ? "brightness-[0.97] outline-1 outline-primary/40 dark:brightness-110"
+                  : "hover:brightness-[0.98] dark:hover:brightness-110",
               )}
             >
               <Brain aria-hidden className="size-4 shrink-0" />
@@ -412,7 +429,13 @@ export function ChapterHeader({
         }
       />
 
-      {memorize ? <ChapterMemorizeButton control={memorize} /> : null}
+      {memorize ? (
+        <ChapterMemorizeButton
+          book={book}
+          chapter={chapter}
+          control={memorize}
+        />
+      ) : null}
 
       {onChapterNotesClick ? (
         <Tooltip>

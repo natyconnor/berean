@@ -9,6 +9,7 @@ import {
   CHAPTER_CHROME_MEMORIZE_CROWDED_HIDE_CLASS,
   CHAPTER_CHROME_TIGHT_HIDE_CLASS,
 } from "@/components/passage/header-chrome";
+import { MemorizeSheetContext } from "@/components/memory/memorize/memorize-context";
 import type { ChapterMemorizeState } from "@/lib/chapter-memorize";
 import { ChapterHeader, type ChapterMemorizeControl } from "./chapter-header";
 
@@ -284,6 +285,33 @@ describe("ChapterHeader Memorize button", () => {
     title: "Psalm 1",
   };
 
+  const PSALM_1_SHEET = {
+    kind: "chapters" as const,
+    book: "Psalms",
+    startChapter: 1,
+    endChapter: 1,
+  };
+
+  function renderHeaderWithOpenTarget(
+    openTarget: typeof PSALM_1_SHEET,
+    overrides: Partial<ComponentProps<typeof ChapterHeader>> = {},
+  ) {
+    return render(
+      <MemorizeSheetContext.Provider value={{ open: vi.fn(), openTarget }}>
+        <TooltipProvider delayDuration={0}>
+          <ChapterHeader
+            book="Psalms"
+            chapter={1}
+            showSectionHeaders={false}
+            onToggleSectionHeaders={vi.fn()}
+            onChapterNotesClick={vi.fn()}
+            {...overrides}
+          />
+        </TooltipProvider>
+      </MemorizeSheetContext.Provider>,
+    );
+  }
+
   it("offers Memorize Psalm 1 as an icon and opens the sheet", async () => {
     const user = userEvent.setup();
     const memorize = memorizeControl(MEMORIZE_PSALM_1);
@@ -292,6 +320,15 @@ describe("ChapterHeader Memorize button", () => {
     const button = screen.getByRole("button", { name: "Memorize Psalm 1" });
     expect(button).toHaveAttribute("data-tour-id", "chapter-memorize");
     expect(button).toHaveClass("size-8", "px-0", "justify-center", "gap-0");
+    expect(button).toHaveClass(
+      "cl-well",
+      "overflow-visible",
+      "bg-primary/10",
+      "text-primary",
+      "hover:brightness-[0.98]",
+    );
+    expect(button).toHaveClass("focus-visible:outline-2");
+    expect(button).not.toHaveClass("border-primary/35");
     expect(button).toHaveClass(CHAPTER_CHROME_TIGHT_HIDE_CLASS);
     expect(button).not.toHaveTextContent("Memorize");
     expect(button.querySelector("[data-memorize-mark]")).toBeNull();
@@ -463,6 +500,48 @@ describe("ChapterHeader Memorize button", () => {
     ).toBeInTheDocument();
     await user.click(part);
     expect(partOf.onOpenPack).toHaveBeenCalledWith("pack_sm");
+  });
+
+  it("outlines the well while this chapter's Memorize sheet is showing", () => {
+    renderHeaderWithOpenTarget(PSALM_1_SHEET, {
+      memorize: memorizeControl(MEMORIZE_PSALM_1),
+    });
+
+    const button = screen.getByRole("button", { name: "Memorize Psalm 1" });
+    expect(button).toHaveClass(
+      "brightness-[0.97]",
+      "outline-1",
+      "outline-primary/40",
+    );
+    expect(button).not.toHaveClass("hover:brightness-[0.98]");
+  });
+
+  it("does not outline pack states or a different chapter's sheet", () => {
+    renderHeaderWithOpenTarget(PSALM_1_SHEET, {
+      memorize: memorizeControl({
+        kind: "memorizing",
+        title: "Psalm 1",
+        packId: "pack_1",
+        learnedVerses: 2,
+        totalVerses: 6,
+      }),
+    });
+
+    const packButton = screen.getByRole("button", {
+      name: "Memorizing, 2 of 6 learned, Psalm 1",
+    });
+    expect(packButton).not.toHaveClass("outline-primary/40");
+    expect(packButton).toHaveClass("hover:brightness-[0.98]");
+
+    cleanup();
+    renderHeaderWithOpenTarget(
+      { ...PSALM_1_SHEET, startChapter: 2, endChapter: 2 },
+      { memorize: memorizeControl(MEMORIZE_PSALM_1) },
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Memorize Psalm 1" }),
+    ).not.toHaveClass("outline-primary/40");
   });
 
   it("is absent without a memorize control", () => {
