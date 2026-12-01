@@ -101,9 +101,14 @@ describe("PassageViewHeader Memorize button", () => {
 describe("PassageViewHeader compact chrome", () => {
   it("compacts Compose/Read to shortcut chips when the header is tight", () => {
     const { container } = renderHeader();
-    expect(
-      container.querySelector(`[class*='${PASSAGE_HEADER_CONTAINER_CLASS}']`),
-    ).not.toBeNull();
+    const grid = container.querySelector(
+      `[class*='${PASSAGE_HEADER_CONTAINER_CLASS}']`,
+    );
+    expect(grid).not.toBeNull();
+    expect(grid).toHaveClass("items-center");
+    expect(grid?.children[1]).toHaveClass("min-w-0", "py-2");
+    expect(grid?.children[1]).not.toHaveClass("pb-3");
+    expect(grid?.children[1]).not.toHaveClass("pt-1");
 
     expect(screen.getByText("Compose").className).toContain(
       NOTES_CHROME_COMPACT_LABEL_CLASS,
