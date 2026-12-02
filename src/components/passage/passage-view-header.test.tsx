@@ -10,25 +10,38 @@ import {
   NOTES_CHROME_COMPACT_SR_CLASS,
   PASSAGE_HEADER_CONTAINER_CLASS,
 } from "./header-chrome";
+import type { ChapterMemorizeControl } from "@/components/bible/chapter-header";
 import { PassageViewHeader } from "./passage-view-header";
 
 vi.mock("@/components/bible/chapter-header", () => ({
-  ChapterHeader: ({ memorize }: { memorize?: unknown }) => (
-    <div
-      data-testid="chapter-header"
-      data-memorize={memorize ? "shown" : "hidden"}
-    />
-  ),
+  ChapterHeader: ({
+    memorize,
+  }: {
+    memorize?: ChapterMemorizeControl | null;
+  }) =>
+    memorize ? (
+      <button
+        type="button"
+        onClick={(event) => {
+          if (memorize.state.kind === "memorize") {
+            memorize.onMemorize(event.currentTarget);
+          } else {
+            memorize.onOpenPack(memorize.state.packId);
+          }
+        }}
+      >
+        {memorize.state.kind === "memorize"
+          ? `Memorize ${memorize.state.title}`
+          : `Open ${memorize.state.title}`}
+      </button>
+    ) : null,
 }));
 
-const memorize = {
-  state: {
-    kind: "memorize" as const,
-    title: "Mark 9",
-  },
-  onMemorize: vi.fn(),
-  onOpenPack: vi.fn(),
-};
+function memorizeControl(
+  state: ChapterMemorizeControl["state"],
+): ChapterMemorizeControl {
+  return { state, onMemorize: vi.fn(), onOpenPack: vi.fn() };
+}
 
 const baseProps = {
   book: "Mark",
@@ -64,37 +77,65 @@ function renderHeader(
 }
 
 describe("PassageViewHeader Memorize button", () => {
-  it("passes the Memorize button to the chapter header outside Focus mode", () => {
+  it("opens the Memorize dialog from Compose with Focus off", async () => {
+    const user = userEvent.setup();
+    const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
     renderHeader({
       effectiveViewMode: "compose",
       isReadMode: false,
       memorize,
     });
-    expect(screen.getByTestId("chapter-header")).toHaveAttribute(
-      "data-memorize",
-      "shown",
-    );
+
+    const button = screen.getByRole("button", { name: "Memorize Mark 9" });
+    await user.click(button);
+
+    expect(memorize.onMemorize).toHaveBeenCalledWith(button);
+    expect(memorize.onOpenPack).not.toHaveBeenCalled();
   });
 
-  it("hides it in Focus mode", () => {
+  it("opens the Memorize dialog from Compose with Focus on", async () => {
+    const user = userEvent.setup();
+    const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
     renderHeader({
       effectiveViewMode: "compose",
       isReadMode: false,
       isFocusMode: true,
       memorize,
     });
-    expect(screen.getByTestId("chapter-header")).toHaveAttribute(
-      "data-memorize",
-      "hidden",
-    );
+
+    const button = screen.getByRole("button", { name: "Memorize Mark 9" });
+    await user.click(button);
+
+    expect(memorize.onMemorize).toHaveBeenCalledWith(button);
+    expect(memorize.onOpenPack).not.toHaveBeenCalled();
+  });
+
+  it("opens the pack Memory page from Compose with Focus on when the chapter is already in a pack", async () => {
+    const user = userEvent.setup();
+    const memorize = memorizeControl({
+      kind: "memorized",
+      title: "Mark 9",
+      packId: "pack_1",
+    });
+    renderHeader({
+      effectiveViewMode: "compose",
+      isReadMode: false,
+      isFocusMode: true,
+      memorize,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Open Mark 9" }));
+
+    expect(memorize.onOpenPack).toHaveBeenCalledWith("pack_1");
+    expect(memorize.onMemorize).not.toHaveBeenCalled();
   });
 
   it("keeps it in Read mode, where Focus does not apply", () => {
+    const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
     renderHeader({ isFocusMode: true, memorize });
-    expect(screen.getByTestId("chapter-header")).toHaveAttribute(
-      "data-memorize",
-      "shown",
-    );
+    expect(
+      screen.getByRole("button", { name: "Memorize Mark 9" }),
+    ).toBeInTheDocument();
   });
 });
 
