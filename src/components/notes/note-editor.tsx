@@ -62,13 +62,6 @@ import { api } from "../../../convex/_generated/api";
 const kbdShortcutChipClassName =
   "rounded border bg-muted px-1 py-0 text-[10px] font-medium leading-none text-muted-foreground";
 
-/**
- * When Done is clicked while saves are failing:
- * (a) true — wait for reconnect, then commit the latest editor content.
- * (b) false — drop the pending Done; the editor stays a draft until Done again.
- */
-const FINISH_DONE_ON_RECONNECT = true;
-
 interface CurrentChapter {
   book: string;
   chapter: number;
@@ -229,18 +222,11 @@ export function NoteEditor({
     if (!noteBodyHasSubstantiveContent(bodyRef.current) || isSaving) {
       return;
     }
-    const pendingWhileFailed = saveFailed;
-    if (!FINISH_DONE_ON_RECONNECT && pendingWhileFailed) {
-      return;
-    }
 
     setIsSaving(true);
     try {
       const flushed = await flush();
       if (!flushed) return;
-      if (!FINISH_DONE_ON_RECONNECT && pendingWhileFailed) {
-        return;
-      }
       const latestBody = bodyRef.current;
       const latestTags = tagsRef.current;
       if (!noteBodyHasSubstantiveContent(latestBody)) return;
@@ -255,7 +241,7 @@ export function NoteEditor({
     } finally {
       setIsSaving(false);
     }
-  }, [discardOnUnmount, flush, isSaving, onSave, saveFailed]);
+  }, [discardOnUnmount, flush, isSaving, onSave]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

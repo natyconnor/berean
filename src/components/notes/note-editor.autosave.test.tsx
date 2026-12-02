@@ -208,7 +208,7 @@ describe("NoteEditor autosave", () => {
     expect(onSave).toHaveBeenCalled();
   });
 
-  it("Done while offline commits the text typed after the click, not the click-time body", async () => {
+  it("Done clicked offline finishes on reconnect with the latest text", async () => {
     let resolveUpsert: ((id: string) => void) | undefined;
     upsertMock.mockImplementation(
       () =>
