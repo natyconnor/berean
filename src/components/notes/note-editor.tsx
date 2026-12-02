@@ -39,6 +39,7 @@ import {
 } from "@/lib/keyboard-shortcuts";
 import {
   NOTE_DRAFT_SAVE_ERROR,
+  editDraftHasChanges,
   type SavedNoteBaseline,
 } from "@/lib/note-draft";
 import { useNoteDraftAutosave } from "@/hooks/use-note-draft-autosave";
@@ -170,19 +171,27 @@ export function NoteEditor({
     if (!onDirtyChange) return;
     if (isNewNote) {
       onDirtyChange(noteBodyHasSubstantiveContent(body));
-    } else {
-      const bodyChanged =
-        noteBodyToPlainText(body) !== noteBodyToPlainText(initialEditorBody);
-      const tagsChanged =
-        tags.length !== normalizedInitialTags.length ||
-        tags.some((t, i) => t !== normalizedInitialTags[i]);
-      onDirtyChange(bodyChanged || tagsChanged || rangeDirty);
+      return;
     }
+    if (savedNote) {
+      onDirtyChange(
+        editDraftHasChanges({ body, tags, verseRef }, savedNote) || rangeDirty,
+      );
+      return;
+    }
+    const bodyChanged =
+      noteBodyToPlainText(body) !== noteBodyToPlainText(initialEditorBody);
+    const tagsChanged =
+      tags.length !== normalizedInitialTags.length ||
+      tags.some((t, i) => t !== normalizedInitialTags[i]);
+    onDirtyChange(bodyChanged || tagsChanged || rangeDirty);
   }, [
     body,
     tags,
+    verseRef,
     onDirtyChange,
     isNewNote,
+    savedNote,
     initialEditorBody,
     normalizedInitialTags,
     rangeDirty,

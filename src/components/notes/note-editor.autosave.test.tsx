@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NoteEditor } from "@/components/notes/note-editor";
-import type { NoteBody } from "@/lib/note-inline-content";
+import {
+  createPlainTextNoteBody,
+  type NoteBody,
+} from "@/lib/note-inline-content";
 import {
   NOTE_DRAFT_IDLE_MS,
   NOTE_DRAFT_SAVE_ERROR,
@@ -111,5 +114,55 @@ describe("NoteEditor autosave", () => {
 
     await user.type(screen.getByLabelText("Note"), " still");
     expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
+  });
+});
+
+describe("NoteEditor dirty tracking", () => {
+  it("treats a restored edit draft as dirty when it differs from the saved note", () => {
+    const onDirtyChange = vi.fn();
+    render(
+      <TooltipProvider>
+        <NoteEditor
+          verseRef={verseRef}
+          initialBody={createPlainTextNoteBody("saved EDAR")}
+          initialContent="saved EDAR"
+          dirtyAsNewDraft={false}
+          savedNote={{
+            body: createPlainTextNoteBody("saved"),
+            content: "saved",
+            tags: [],
+            verseRef,
+          }}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+          onDirtyChange={onDirtyChange}
+        />
+      </TooltipProvider>,
+    );
+    expect(onDirtyChange).toHaveBeenCalledWith(true);
+  });
+
+  it("is not dirty when a saved note opens with no draft", () => {
+    const onDirtyChange = vi.fn();
+    render(
+      <TooltipProvider>
+        <NoteEditor
+          verseRef={verseRef}
+          initialBody={createPlainTextNoteBody("saved")}
+          initialContent="saved"
+          dirtyAsNewDraft={false}
+          savedNote={{
+            body: createPlainTextNoteBody("saved"),
+            content: "saved",
+            tags: [],
+            verseRef,
+          }}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+          onDirtyChange={onDirtyChange}
+        />
+      </TooltipProvider>,
+    );
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 });

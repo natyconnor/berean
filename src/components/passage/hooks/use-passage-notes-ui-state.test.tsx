@@ -717,6 +717,67 @@ describe("usePassageNotesUiState editor cancellation", () => {
     expect(result.current.openEditors.size).toBe(0);
   });
 
+  it("asks to discard a restored edit draft that differs from the saved note", () => {
+    const saved: NoteWithRef = {
+      noteId: "n1" as Id<"notes">,
+      content: "saved",
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      createdAt: 0,
+    };
+    const key = editDraftClientKey(saved.noteId);
+    writeLocalDraft(USER, {
+      clientKey: key,
+      noteId: saved.noteId,
+      body: createPlainTextNoteBody("saved EDAR"),
+      tags: [],
+      verseRef: saved.verseRef,
+      updatedAt: 5,
+      synced: true,
+    });
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        singleVerseNotes: new Map([[1, [saved]]]),
+        chapterDrafts: [
+          {
+            clientKey: key,
+            noteId: saved.noteId,
+            body: createPlainTextNoteBody("saved EDAR"),
+            content: "saved EDAR",
+            tags: [],
+            verseRef: saved.verseRef,
+            updatedAt: 5,
+          },
+        ],
+      }),
+    );
+
+    act(() => {
+      result.current.startEditingNote(saved.noteId, saved.verseRef, 1, false);
+    });
+    const editorKey = Array.from(result.current.openEditors.keys())[0];
+    act(() => {
+      result.current.cancelEditor(editorKey);
+    });
+
+    expect(result.current.showDiscardConfirmation).toBe(true);
+    expect(result.current.openEditors.size).toBe(1);
+
+    act(() => {
+      result.current.confirmDiscard();
+    });
+    expect(result.current.showDiscardConfirmation).toBe(false);
+    expect(result.current.openEditors.size).toBe(0);
+    expect(readLocalDraft(USER, key)).toBeNull();
+    takeDiscardOnUnmount(key);
+  });
+
   it("clears lingering selection state when the last verse note is deleted", () => {
     const { result } = renderHook(() =>
       usePassageNotesUiState({

@@ -14,6 +14,7 @@ import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   editDraftClientKey,
+  editDraftHasChanges,
   markDraftForDiscard,
   newDraftClientKey,
   newDraftsToOpen,
@@ -1678,6 +1679,24 @@ export function usePassageNotesUiState({
           });
           return next;
         });
+        if (
+          persisted &&
+          editDraftHasChanges(
+            {
+              body: persisted.body,
+              tags: persisted.tags,
+              verseRef: persisted.verseRef,
+            },
+            savedBaseline,
+          )
+        ) {
+          setEditorHasChanges((prev) => {
+            if (prev.has(key)) return prev;
+            const next = new Set(prev);
+            next.add(key);
+            return next;
+          });
+        }
         if (isPassage) {
           setOpenPassageKeys((prev) => new Set(prev).add(verseNumber));
           const passageVerses = getSelectedVersesForPassageAnchor(verseNumber);
