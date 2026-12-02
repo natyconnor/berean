@@ -203,6 +203,9 @@ export function useNoteDraftAutosave(args: {
         verseRef: { ...current.verseRef },
       };
       const sentSig = writeSignature(sent);
+      const owner = userIdRef.current;
+      const local = owner ? readLocalDraft(owner, sent.clientKey) : null;
+      const editedAt = local?.updatedAt ?? Date.now();
 
       beginAckWait();
       try {
@@ -220,6 +223,7 @@ export function useNoteDraftAutosave(args: {
               ? { scope: "chapter" as const }
               : {}),
           },
+          editedAt,
         });
         clearAckWait();
         if (

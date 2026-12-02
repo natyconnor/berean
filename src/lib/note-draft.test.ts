@@ -233,6 +233,29 @@ describe("F18 local copy", () => {
     expect(resolved?.content).toBe("offline");
   });
 
+  it("loads the newer server row over an older unsynced local copy", () => {
+    writeLocalDraft(USER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("device A"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: 1,
+      synced: false,
+    });
+    const resolved = resolveDraftForOpen({
+      userId: USER,
+      clientKey: key,
+      server: draft({
+        clientKey: key,
+        updatedAt: 20,
+        body: createPlainTextNoteBody("device B"),
+        content: "device B",
+      }),
+    });
+    expect(resolved?.content).toBe("device B");
+    expect(readLocalDraft(USER, key)).toBeNull();
+  });
+
   it("device A reloads the newer server text after sitting idle on the old copy", () => {
     writeLocalDraft(USER, {
       clientKey: key,
