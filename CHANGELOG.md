@@ -30,6 +30,15 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.25.1](https://github.com/natyconnor/berean/compare/v1.25.0...v1.25.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* Let preview testers load a small sample set ([#353](https://github.com/natyconnor/berean/issues/353) Slice 1b) ([#455](https://github.com/natyconnor/berean/issues/455)) ([5911ae4](https://github.com/natyconnor/berean/commit/5911ae4967f6a4b18f93914398e1aa597778f70a))
+* Use a theme well for the chapter Memorize button ([#463](https://github.com/natyconnor/berean/issues/463)) ([e5ef9fc](https://github.com/natyconnor/berean/commit/e5ef9fcec50500e9e05963b79dae85e5dc878e74))
+* **web:** never ship an empty production build ID ([#457](https://github.com/natyconnor/berean/issues/457)) ([f39d9b9](https://github.com/natyconnor/berean/commit/f39d9b97125501980f82814f5f589041c9424f23))
+
 ## [1.25.0](https://github.com/natyconnor/berean/compare/v1.24.0...v1.25.0) (2026-11-26)
 
 
