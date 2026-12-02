@@ -1597,6 +1597,52 @@ describe("persisted draft reload", () => {
     expect(opened.snapshot?.body).toBe("keep me");
   });
 
+  it("reopens a new-note draft when switching back to Compose", () => {
+    const drafts: PersistableDraft[] = [
+      {
+        clientKey: "new/Genesis/1/new:1:1",
+        body: { version: 1, segments: [{ type: "text", text: "keep me" }] },
+        content: "keep me",
+        tags: ["grace"],
+        verseRef: {
+          book: "Genesis",
+          chapter: 1,
+          startVerse: 1,
+          endVerse: 1,
+        },
+        updatedAt: 10,
+      },
+    ];
+    const { result, rerender } = renderHook(
+      ({ viewMode }: { viewMode: "compose" | "read" }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          viewMode,
+          chapterDrafts: drafts,
+        }),
+      { initialProps: { viewMode: "compose" as "compose" | "read" } },
+    );
+
+    expect(result.current.openEditors.get("new:1:1")?.kind).toBe("new");
+
+    act(() => {
+      result.current.setViewModeWithNotesReset("read");
+    });
+    rerender({ viewMode: "read" });
+    expect(result.current.openEditors.size).toBe(0);
+
+    act(() => {
+      result.current.setViewModeWithNotesReset("compose");
+    });
+    rerender({ viewMode: "compose" });
+
+    const reopened = result.current.openEditors.get("new:1:1");
+    expect(reopened?.kind).toBe("new");
+    if (reopened?.kind !== "new") return;
+    expect(reopened.draftClientKey).toBe("new/Genesis/1/new:1:1");
+    expect(reopened.snapshot?.body).toBe("keep me");
+  });
+
   it("does not overwrite an editor that is already open", () => {
     const { result, rerender } = renderHook(
       (drafts: PersistableDraft[]) =>

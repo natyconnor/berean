@@ -511,6 +511,10 @@ export function usePassageNotesUiState({
   }, [retargetingEditorKey]);
 
   useEffect(() => {
+    if (viewMode !== "compose") {
+      hydratedChapterRef.current = null;
+      return;
+    }
     if (chapterDrafts === undefined) return;
     const chapterKey = `${book}:${chapter}`;
     if (hydratedChapterRef.current === chapterKey) return;
@@ -552,7 +556,7 @@ export function usePassageNotesUiState({
       }
       return next;
     });
-  }, [book, chapter, chapterDrafts]);
+  }, [book, chapter, chapterDrafts, viewMode]);
 
   useEffect(() => {
     const chapterKey = `${book}:${chapter}`;
