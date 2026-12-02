@@ -11,6 +11,7 @@ import {
   usePassageNotesUiState,
   type PassageNotesUiState,
 } from "./use-passage-notes-ui-state";
+import type { PersistableDraft } from "@/lib/note-draft";
 
 const clearSelectionMock = vi.fn();
 let mockSelectionStart: number | null = null;
@@ -1425,5 +1426,118 @@ describe("usePassageNotesUiState draft overlap with saved passages", () => {
     expect(result.current.expandedPassageRanges).toEqual([
       { anchorVerse: 4, startVerse: 4, endVerse: 11 },
     ]);
+  });
+});
+
+describe("persisted draft reload", () => {
+  it("opens unfinished new drafts when the chapter loads", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        chapterDrafts: [
+          {
+            clientKey: "new/Genesis/1/new:1:1",
+            body: { version: 1, segments: [{ type: "text", text: "keep me" }] },
+            content: "keep me",
+            tags: ["grace"],
+            verseRef: {
+              book: "Genesis",
+              chapter: 1,
+              startVerse: 1,
+              endVerse: 1,
+            },
+            updatedAt: 10,
+          },
+        ],
+      }),
+    );
+
+    const opened = result.current.openEditors.get("new:1:1");
+    expect(opened?.kind).toBe("new");
+    if (opened?.kind !== "new") return;
+    expect(opened.draftClientKey).toBe("new/Genesis/1/new:1:1");
+    expect(opened.snapshot?.body).toBe("keep me");
+  });
+
+  it("does not overwrite an editor that is already open", () => {
+    const { result, rerender } = renderHook(
+      (drafts: PersistableDraft[]) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          chapterDrafts: drafts,
+        }),
+      { initialProps: [] as PersistableDraft[] },
+    );
+
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+    const before = result.current.openEditors.get("new:1:1");
+
+    rerender([
+      {
+        clientKey: "new/Genesis/1/new:1:1",
+        body: { version: 1, segments: [{ type: "text", text: "remote" }] },
+        content: "remote",
+        tags: [],
+        verseRef: {
+          book: "Genesis",
+          chapter: 1,
+          startVerse: 1,
+          endVerse: 1,
+        },
+        updatedAt: 99,
+      },
+    ]);
+
+    expect(result.current.openEditors.get("new:1:1")).toBe(before);
+    expect(result.current.openEditors.get("new:1:1")?.snapshot).toBeUndefined();
+  });
+
+  it("loads an edit draft only when opening that note", () => {
+    const noteId = "note-1" as Id<"notes">;
+    const saved: NoteWithRef = {
+      noteId,
+      content: "saved",
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      createdAt: 1,
+    };
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        singleVerseNotes: new Map([[1, [saved]]]),
+        chapterDrafts: [
+          {
+            clientKey: `edit/${noteId}`,
+            noteId,
+            body: {
+              version: 1,
+              segments: [{ type: "text", text: "draft edit" }],
+            },
+            content: "draft edit",
+            tags: [],
+            verseRef: saved.verseRef,
+            updatedAt: 5,
+          },
+        ],
+      }),
+    );
+
+    expect(result.current.openEditors.size).toBe(0);
+
+    act(() => {
+      result.current.startEditingNote(noteId, saved.verseRef, 1, false);
+    });
+    const slot = result.current.openEditors.get(`edit:${noteId}`);
+    expect(slot?.kind).toBe("edit");
+    if (slot?.kind !== "edit") return;
+    expect(slot.snapshot?.body).toBe("draft edit");
+    expect(slot.savedBaseline.content).toBe("saved");
   });
 });

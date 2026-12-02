@@ -21,6 +21,7 @@ import {
 import { recordNoteChange } from "./lib/onboarding";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
+import { deleteDraftsForNote } from "./noteDrafts";
 
 const DEFAULT_SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 100;
@@ -509,6 +510,7 @@ export const remove = mutation({
       await ctx.db.delete(link._id);
     }
     await ctx.db.delete(args.id);
+    await deleteDraftsForNote(ctx, userId, args.id);
     await recordNoteChange(ctx, userId, note, note.tags, null);
     return null;
   },

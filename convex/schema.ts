@@ -30,6 +30,30 @@ export default defineSchema({
       filterFields: ["tags", "userId"],
     }),
 
+  /**
+   * Unfinished notes. Kept off `notes` so search, tag counts, and onboarding
+   * never see them. One row per `clientKey` (a new editor, or `edit/{noteId}`).
+   */
+  noteDrafts: defineTable({
+    userId: v.id("users"),
+    clientKey: v.string(),
+    noteId: v.optional(v.id("notes")),
+    content: v.string(),
+    body: noteBodyValue,
+    tags: v.array(v.string()),
+    book: v.string(),
+    chapter: v.number(),
+    startVerse: v.number(),
+    endVerse: v.number(),
+    scope: v.optional(v.literal("chapter")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_clientKey", ["userId", "clientKey"])
+    .index("by_userId_noteId", ["userId", "noteId"])
+    .index("by_userId_book_chapter", ["userId", "book", "chapter"]),
+
   userTags: defineTable({
     userId: v.id("users"),
     tag: v.string(),

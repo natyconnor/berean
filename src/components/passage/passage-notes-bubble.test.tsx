@@ -10,6 +10,7 @@ vi.mock("convex-helpers/react/cache", () => ({
 
 vi.mock("convex/react", () => ({
   useAction: () => vi.fn(),
+  useMutation: () => vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@tanstack/react-router", () => ({

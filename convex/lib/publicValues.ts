@@ -34,6 +34,24 @@ export const noteSummaryValue = v.object({
 
 export type NoteSummary = Infer<typeof noteSummaryValue>;
 
+export const noteDraftSummaryValue = v.object({
+  _id: v.id("noteDrafts"),
+  clientKey: v.string(),
+  noteId: v.optional(v.id("notes")),
+  content: v.string(),
+  body: noteBodyValue,
+  tags: v.array(v.string()),
+  book: v.string(),
+  chapter: v.number(),
+  startVerse: v.number(),
+  endVerse: v.number(),
+  scope: v.optional(v.literal("chapter")),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+});
+
+export type NoteDraftSummary = Infer<typeof noteDraftSummaryValue>;
+
 export const chapterNoteEntryValue = v.object({
   verseRef: verseRefSummaryValue,
   notes: v.array(noteSummaryValue),

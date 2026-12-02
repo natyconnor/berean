@@ -8,6 +8,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { NoteEditor } from "@/components/notes/note-editor";
+import { editDraftClientKey } from "@/lib/note-draft";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import type { NoteBody } from "@/lib/note-inline-content";
@@ -222,8 +223,10 @@ export const VerseNotes = memo(function VerseNotes({
                       }
                       initialBody={
                         savedEditOverrides?.get(note.noteId)?.snapshot
+                          ?.noteBody ??
+                        (savedEditOverrides?.get(note.noteId)?.snapshot
                           ? undefined
-                          : note.body
+                          : note.body)
                       }
                       initialTags={
                         savedEditOverrides?.get(note.noteId)?.snapshot?.tags ??
@@ -234,6 +237,16 @@ export const VerseNotes = memo(function VerseNotes({
                       rangeDirty={
                         savedEditOverrides?.get(note.noteId)?.rangeDirty ??
                         false
+                      }
+                      autosaveKey={editDraftClientKey(note.noteId)}
+                      draftNoteId={note.noteId}
+                      savedNote={
+                        savedEditOverrides?.get(note.noteId)?.savedBaseline ?? {
+                          content: note.content,
+                          body: note.body,
+                          tags: note.tags,
+                          verseRef: note.verseRef,
+                        }
                       }
                       onSave={(body, tags) =>
                         onSaveEdit(note.noteId, body, tags)

@@ -10,6 +10,7 @@ import { VerseTextPane } from "./verse-text-pane";
 import { VerseNotes } from "../verse-notes";
 import { PassageNotesBubble } from "../passage-notes-bubble";
 import { NoteEditor } from "@/components/notes/note-editor";
+import { editDraftClientKey, newDraftClientKey } from "@/lib/note-draft";
 import { cn } from "@/lib/utils";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
@@ -602,11 +603,20 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
                     <NoteEditor
                       verseRef={draft.verseRef}
                       initialContent={draft.snapshot?.body}
+                      initialBody={draft.snapshot?.noteBody}
                       initialTags={draft.snapshot?.tags}
                       variant={
                         draft.verseRef.startVerse !== draft.verseRef.endVerse
                           ? "passage"
                           : "default"
+                      }
+                      autosaveKey={
+                        draft.draftClientKey ??
+                        newDraftClientKey(
+                          draft.verseRef.book,
+                          draft.verseRef.chapter,
+                          draft.editorKey,
+                        )
                       }
                       onSave={(body, tags) =>
                         onSaveNew(draft.verseRef, body, tags)
@@ -658,6 +668,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
                     <NoteEditor
                       verseRef={composer.verseRef}
                       initialContent={composer.snapshot?.body}
+                      initialBody={composer.snapshot?.noteBody}
                       initialTags={composer.snapshot?.tags}
                       variant={
                         composer.verseRef.startVerse !==
@@ -668,6 +679,9 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
                       dirtyAsNewDraft={false}
                       rangeDirty
                       currentChapter={currentChapter}
+                      autosaveKey={editDraftClientKey(composer.noteId)}
+                      draftNoteId={composer.noteId}
+                      savedNote={composer.savedBaseline}
                       onSave={(body, tags) =>
                         onSaveEdit(composer.noteId, body, tags)
                       }

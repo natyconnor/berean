@@ -12,9 +12,19 @@ import {
   buildSingleVerseNotes,
   buildVerseToPassageAnchor,
 } from "@/components/notes/model/note-model";
+import {
+  listLocalDraftsForChapter,
+  persistableFromServerDraft,
+  resolveDraftForOpen,
+  type PersistableDraft,
+} from "@/lib/note-draft";
 
 export function useChapterNotesData(book: string, chapter: number) {
   const chapterNotesResult = useQuery(api.noteVerseLinks.getNotesForChapter, {
+    book,
+    chapter,
+  });
+  const chapterDraftsResult = useQuery(api.noteDrafts.listForChapter, {
     book,
     chapter,
   });
@@ -25,6 +35,26 @@ export function useChapterNotesData(book: string, chapter: number) {
   const linkNote = useMutation(api.noteVerseLinks.link);
 
   const chapterNotes = chapterNotesResult;
+  const chapterDrafts = useMemo((): PersistableDraft[] | undefined => {
+    if (chapterDraftsResult === undefined) return undefined;
+    const byKey = new Map<string, PersistableDraft>();
+    for (const row of chapterDraftsResult) {
+      const resolved = resolveDraftForOpen({
+        clientKey: row.clientKey,
+        server: persistableFromServerDraft(row),
+      });
+      if (resolved) byKey.set(resolved.clientKey, resolved);
+    }
+    for (const local of listLocalDraftsForChapter(book, chapter)) {
+      if (byKey.has(local.clientKey)) continue;
+      const resolved = resolveDraftForOpen({
+        clientKey: local.clientKey,
+        server: null,
+      });
+      if (resolved) byKey.set(resolved.clientKey, resolved);
+    }
+    return Array.from(byKey.values());
+  }, [book, chapter, chapterDraftsResult]);
 
   const chapterScopedNotes = useMemo(
     () => buildChapterScopedNotes(chapterNotes),
@@ -155,6 +185,7 @@ export function useChapterNotesData(book: string, chapter: number) {
     singleVerseNotes,
     passageNotesByAnchor,
     verseToPassageAnchor,
+    chapterDrafts,
     saveNewNote,
     saveEditedNote,
     deleteNote,

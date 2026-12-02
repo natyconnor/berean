@@ -22,6 +22,10 @@ vi.mock("convex-helpers/react/cache", () => ({
   useQuery: () => [],
 }));
 
+vi.mock("convex/react", () => ({
+  useMutation: () => vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
 }));

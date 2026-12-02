@@ -12,7 +12,11 @@ const findOrCreateRefMock = vi.fn();
 const linkNoteMock = vi.fn();
 
 vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (...args: unknown[]) => useQueryMock(...args),
+  useQuery: (reference: unknown, ...args: unknown[]) => {
+    const result = useQueryMock(reference, ...args);
+    if (reference === "api.noteDrafts.listForChapter") return [];
+    return result;
+  },
 }));
 
 vi.mock("convex/react", () => ({
@@ -47,6 +51,9 @@ vi.mock("../../../../convex/_generated/api", () => ({
     },
     verseRefs: {
       findOrCreate: "api.verseRefs.findOrCreate",
+    },
+    noteDrafts: {
+      listForChapter: "api.noteDrafts.listForChapter",
     },
   },
 }));

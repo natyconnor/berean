@@ -1,0 +1,204 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPlainTextNoteBody } from "@/lib/note-inline-content";
+import {
+  NOTE_DRAFT_IDLE_MS,
+  NOTE_DRAFT_SAVE_ERROR,
+  clearLocalDraft,
+  newDraftClientKey,
+  readLocalDraft,
+} from "@/lib/note-draft";
+import { useNoteDraftAutosave } from "./use-note-draft-autosave";
+
+const upsertMock = vi.fn();
+const removeMock = vi.fn();
+
+vi.mock("convex/react", () => ({
+  useMutation: (reference: string) => {
+    if (reference === "api.noteDrafts.upsert") return upsertMock;
+    if (reference === "api.noteDrafts.remove") return removeMock;
+    throw new Error(reference);
+  },
+}));
+
+vi.mock("../../convex/_generated/api", () => ({
+  api: {
+    noteDrafts: {
+      upsert: "api.noteDrafts.upsert",
+      remove: "api.noteDrafts.remove",
+    },
+  },
+}));
+
+const clientKey = newDraftClientKey("John", 1, "new:1:1");
+const verseRef = {
+  book: "John",
+  chapter: 1,
+  startVerse: 1,
+  endVerse: 1,
+};
+
+describe("useNoteDraftAutosave", () => {
+  beforeEach(() => {
+    upsertMock.mockReset();
+    removeMock.mockReset();
+    upsertMock.mockResolvedValue("draft_1");
+    removeMock.mockResolvedValue(null);
+    clearLocalDraft(clientKey);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    clearLocalDraft(clientKey);
+  });
+
+  it("debounces heavy typing into one save and restores after reload via local copy", async () => {
+    const { rerender, unmount } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "h" },
+    );
+
+    rerender("he");
+    rerender("hel");
+    rerender("hello");
+    expect(upsertMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: createPlainTextNoteBody("hello"),
+      }),
+    );
+    expect(readLocalDraft(clientKey)?.synced).toBe(true);
+
+    unmount();
+    expect(readLocalDraft(clientKey)?.body).toEqual(
+      createPlainTextNoteBody("hello"),
+    );
+  });
+
+  it("does not save an empty new editor or a saved note until something changes", async () => {
+    renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody(""),
+        tags: ["grace"],
+        verseRef,
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).not.toHaveBeenCalled();
+
+    const saved = {
+      body: createPlainTextNoteBody("saved"),
+      content: "saved",
+      tags: ["grace"],
+      verseRef,
+    };
+    renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey: "edit/note_1",
+        noteId: "note_1" as never,
+        body: createPlainTextNoteBody("saved"),
+        tags: ["grace"],
+        verseRef,
+        savedNote: saved,
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed save and surfaces the network error until it works", async () => {
+    upsertMock
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce("draft_1");
+
+    const { result } = renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody("still here"),
+        tags: [],
+        verseRef,
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(result.current.saveFailed).toBe(true);
+    expect(NOTE_DRAFT_SAVE_ERROR).toContain("network");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(2);
+    expect(result.current.saveFailed).toBe(false);
+  });
+
+  it("deletes the draft after the text is cleared", async () => {
+    const { rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: ["grace"],
+          verseRef,
+        }),
+      { initialProps: "typed" },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalled();
+
+    rerender("");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(removeMock).toHaveBeenCalledWith({ clientKey });
+    expect(readLocalDraft(clientKey)).toBeNull();
+  });
+
+  it("does not let a later remote payload overwrite in-memory args", async () => {
+    const { rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "mine" },
+    );
+    rerender("mine, still typing");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        body: createPlainTextNoteBody("mine, still typing"),
+      }),
+    );
+  });
+});

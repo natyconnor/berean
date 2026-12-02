@@ -1,0 +1,276 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import type { NoteBody } from "@/lib/note-inline-content";
+import {
+  NOTE_DRAFT_IDLE_MS,
+  clearLocalDraft,
+  editDraftHasChanges,
+  shouldKeepDraftOnLeave,
+  shouldPersistNewDraft,
+  writeLocalDraft,
+  type SavedNoteBaseline,
+} from "@/lib/note-draft";
+import type { VerseRef } from "@/lib/verse-ref-utils";
+
+const RETRY_START_MS = 2000;
+const RETRY_MAX_MS = 15000;
+
+type UnmountAction = "flush" | "discard";
+
+export function useNoteDraftAutosave(args: {
+  enabled: boolean;
+  clientKey: string;
+  noteId?: Id<"notes">;
+  body: NoteBody;
+  tags: string[];
+  verseRef: VerseRef;
+  savedNote?: SavedNoteBaseline;
+}): {
+  saveFailed: boolean;
+  discardOnUnmount: () => void;
+  keepDraftOnUnmount: () => void;
+} {
+  const upsertDraft = useMutation(api.noteDrafts.upsert);
+  const removeDraft = useMutation(api.noteDrafts.remove);
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  const unmountActionRef = useRef<UnmountAction>("flush");
+  const argsRef = useRef(args);
+  const upsertRef = useRef(upsertDraft);
+  const removeRef = useRef(removeDraft);
+  const idleTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryDelayRef = useRef(RETRY_START_MS);
+  const inFlightRef = useRef<Promise<void>>(Promise.resolve());
+  const failedRef = useRef(false);
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const hadPersistableRef = useRef(false);
+
+  useLayoutEffect(() => {
+    argsRef.current = args;
+    upsertRef.current = upsertDraft;
+    removeRef.current = removeDraft;
+  }, [args, upsertDraft, removeDraft]);
+
+  const discardOnUnmount = () => {
+    unmountActionRef.current = "discard";
+  };
+
+  const keepDraftOnUnmount = () => {
+    unmountActionRef.current = "flush";
+  };
+
+  useEffect(() => {
+    function clearIdle() {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    }
+
+    function clearRetry() {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    }
+
+    function writeLocal(synced: boolean) {
+      const current = argsRef.current;
+      writeLocalDraft({
+        clientKey: current.clientKey,
+        noteId: current.noteId,
+        body: current.body,
+        tags: current.tags,
+        verseRef: current.verseRef,
+        updatedAt: Date.now(),
+        synced,
+      });
+    }
+
+    function shouldPersist(): boolean {
+      const current = argsRef.current;
+      if (!current.enabled) return false;
+      if (current.savedNote) {
+        return editDraftHasChanges(
+          {
+            body: current.body,
+            tags: current.tags,
+            verseRef: current.verseRef,
+          },
+          current.savedNote,
+        );
+      }
+      return shouldPersistNewDraft(current.body);
+    }
+
+    async function flushNow(): Promise<void> {
+      if (unmountActionRef.current === "discard") return;
+      const current = argsRef.current;
+      if (!current.enabled) return;
+      const persist = shouldPersist();
+      const keepOnLeave = shouldKeepDraftOnLeave(current.body);
+      if (!persist || !keepOnLeave) {
+        clearLocalDraft(current.clientKey);
+        if (!hadPersistableRef.current) return;
+        try {
+          await removeRef.current({ clientKey: current.clientKey });
+          failedRef.current = false;
+          setSaveFailed(false);
+          retryDelayRef.current = RETRY_START_MS;
+        } catch {
+          failedRef.current = true;
+          setSaveFailed(true);
+        }
+        return;
+      }
+
+      writeLocal(false);
+      try {
+        await upsertRef.current({
+          clientKey: current.clientKey,
+          ...(current.noteId ? { noteId: current.noteId } : {}),
+          body: current.body,
+          tags: current.tags,
+          verseRef: {
+            book: current.verseRef.book,
+            chapter: current.verseRef.chapter,
+            startVerse: current.verseRef.startVerse,
+            endVerse: current.verseRef.endVerse,
+            ...(current.verseRef.scope === "chapter"
+              ? { scope: "chapter" as const }
+              : {}),
+          },
+        });
+        writeLocal(true);
+        failedRef.current = false;
+        setSaveFailed(false);
+        retryDelayRef.current = RETRY_START_MS;
+      } catch {
+        failedRef.current = true;
+        setSaveFailed(true);
+        writeLocal(false);
+        clearRetry();
+        const delay = retryDelayRef.current;
+        retryDelayRef.current = Math.min(delay * 2, RETRY_MAX_MS);
+        retryTimerRef.current = window.setTimeout(() => {
+          void enqueueFlush();
+        }, delay);
+      }
+    }
+
+    function enqueueFlush(): Promise<void> {
+      const next = inFlightRef.current.then(flushNow, flushNow);
+      inFlightRef.current = next.then(
+        () => undefined,
+        () => undefined,
+      );
+      return next;
+    }
+
+    flushRef.current = enqueueFlush;
+
+    function onPageHide() {
+      void enqueueFlush();
+    }
+
+    function onVisibility() {
+      if (document.visibilityState === "hidden") void enqueueFlush();
+    }
+
+    function onOnline() {
+      if (failedRef.current) void enqueueFlush();
+    }
+
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+
+    return () => {
+      clearIdle();
+      clearRetry();
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+      if (unmountActionRef.current === "discard") {
+        const key = argsRef.current.clientKey;
+        clearLocalDraft(key);
+        void removeRef.current({ clientKey: key }).catch(() => undefined);
+        return;
+      }
+      void enqueueFlush();
+    };
+  }, []);
+
+  useEffect(() => {
+    hadPersistableRef.current = false;
+    unmountActionRef.current = "flush";
+  }, [args.clientKey]);
+
+  const persistSignature = [
+    args.enabled,
+    args.clientKey,
+    args.noteId ?? "",
+    JSON.stringify(args.body),
+    args.tags.join("\0"),
+    args.verseRef.book,
+    args.verseRef.chapter,
+    args.verseRef.startVerse,
+    args.verseRef.endVerse,
+    args.verseRef.scope ?? "",
+  ].join("|");
+
+  useEffect(() => {
+    if (!args.enabled) return;
+
+    function shouldPersistLatest(): boolean {
+      const current = argsRef.current;
+      if (current.savedNote) {
+        return editDraftHasChanges(
+          {
+            body: current.body,
+            tags: current.tags,
+            verseRef: current.verseRef,
+          },
+          current.savedNote,
+        );
+      }
+      return shouldPersistNewDraft(current.body);
+    }
+
+    const persist = shouldPersistLatest();
+    if (persist) {
+      hadPersistableRef.current = true;
+      const current = argsRef.current;
+      writeLocalDraft({
+        clientKey: current.clientKey,
+        noteId: current.noteId,
+        body: current.body,
+        tags: current.tags,
+        verseRef: current.verseRef,
+        updatedAt: Date.now(),
+        synced: false,
+      });
+    } else {
+      clearLocalDraft(args.clientKey);
+      if (!hadPersistableRef.current) return;
+    }
+
+    if (idleTimerRef.current !== null) {
+      window.clearTimeout(idleTimerRef.current);
+    }
+    idleTimerRef.current = window.setTimeout(() => {
+      void flushRef.current();
+    }, NOTE_DRAFT_IDLE_MS);
+    return () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+  }, [args.clientKey, args.enabled, persistSignature]);
+
+  return { saveFailed, discardOnUnmount, keepDraftOnUnmount };
+}

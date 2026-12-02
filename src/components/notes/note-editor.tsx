@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "convex-helpers/react/cache";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { Badge } from "@/components/ui/badge";
 import { BookOpen, X } from "lucide-react";
@@ -36,10 +37,15 @@ import {
   formatCommandOrControlShortcut,
   isApplePlatform,
 } from "@/lib/keyboard-shortcuts";
+import {
+  NOTE_DRAFT_SAVE_ERROR,
+  type SavedNoteBaseline,
+} from "@/lib/note-draft";
+import { useNoteDraftAutosave } from "@/hooks/use-note-draft-autosave";
+import { api } from "../../../convex/_generated/api";
 
 const kbdShortcutChipClassName =
   "rounded border bg-muted px-1 py-0 text-[10px] font-medium leading-none text-muted-foreground";
-import { api } from "../../../convex/_generated/api";
 
 interface CurrentChapter {
   book: string;
@@ -70,6 +76,11 @@ interface NoteEditorProps {
   dirtyAsNewDraft?: boolean;
   /** Verse-range change on a saved note that the body/tags diff cannot see. */
   rangeDirty?: boolean;
+  /** When set, typing autosaves a draft under this key. */
+  autosaveKey?: string;
+  /** Saved note this editor is changing. Omit for a new note. */
+  savedNote?: SavedNoteBaseline;
+  draftNoteId?: Id<"notes">;
 }
 
 export function NoteEditor({
@@ -86,6 +97,9 @@ export function NoteEditor({
   onRetargetVerse,
   dirtyAsNewDraft,
   rangeDirty = false,
+  autosaveKey,
+  savedNote,
+  draftNoteId,
 }: NoteEditorProps) {
   const [initialEditorBody] = useState<NoteBody>(() =>
     normalizeNoteBody(initialBody, initialContent),
@@ -132,6 +146,17 @@ export function NoteEditor({
     setTags((prev) => prev.filter((t) => t !== tag));
   }, []);
 
+  const { saveFailed, discardOnUnmount, keepDraftOnUnmount } =
+    useNoteDraftAutosave({
+      enabled: Boolean(autosaveKey),
+      clientKey: autosaveKey ?? "",
+      noteId: draftNoteId,
+      body,
+      tags,
+      verseRef,
+      savedNote,
+    });
+
   const handleEditorChange = useCallback((nextBody: NoteBody) => {
     setBody(nextBody);
     setSaveError(null);
@@ -169,17 +194,17 @@ export function NoteEditor({
     }
 
     setIsSaving(true);
-    setSaveError(null);
+    discardOnUnmount();
     try {
       await onSave(body, tags);
-    } catch (error) {
-      setSaveError(
-        error instanceof Error ? error.message : "Couldn't save note",
-      );
+      setSaveError(null);
+    } catch {
+      keepDraftOnUnmount();
+      setSaveError(NOTE_DRAFT_SAVE_ERROR);
     } finally {
       setIsSaving(false);
     }
-  }, [body, isSaving, onSave, tags]);
+  }, [body, discardOnUnmount, isSaving, keepDraftOnUnmount, onSave, tags]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -278,8 +303,10 @@ export function NoteEditor({
         tutorialPreviewQuery={tour.tutorialPreviewQuery}
       />
 
-      {saveError ? (
-        <p className="text-xs text-destructive">{saveError}</p>
+      {saveError || saveFailed ? (
+        <p className="text-xs text-destructive" role="status">
+          {NOTE_DRAFT_SAVE_ERROR}
+        </p>
       ) : null}
 
       <div className="space-y-2">
