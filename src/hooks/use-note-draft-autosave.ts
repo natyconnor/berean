@@ -73,6 +73,7 @@ export function useNoteDraftAutosave(args: {
   const [saveFailed, setSaveFailed] = useState(false);
 
   const unmountActionRef = useRef<UnmountAction>("flush");
+  const discardedRef = useRef(false);
   const argsRef = useRef(args);
   const convexRef = useRef(convex);
   const userIdRef = useRef(userId);
@@ -99,6 +100,7 @@ export function useNoteDraftAutosave(args: {
   }, [args, convex, userId, upsertDraft, removeDraft]);
 
   const discardOnUnmount = () => {
+    discardedRef.current = true;
     unmountActionRef.current = "discard";
   };
 
@@ -183,8 +185,14 @@ export function useNoteDraftAutosave(args: {
       return shouldPersistNewDraft(current.body);
     }
 
+    function forgetDiscardedDraft(clientKey: string) {
+      const owner = userIdRef.current;
+      if (owner) clearLocalDraft(owner, clientKey);
+      void removeRef.current({ clientKey }).catch(() => undefined);
+    }
+
     async function flushNow(): Promise<void> {
-      if (unmountActionRef.current === "discard") return;
+      if (discardedRef.current) return;
       const current = argsRef.current;
       if (!current.enabled) return;
       const persist = shouldPersist();
@@ -235,6 +243,10 @@ export function useNoteDraftAutosave(args: {
           },
         });
         clearAckWait();
+        if (discardedRef.current) {
+          forgetDiscardedDraft(sent.clientKey);
+          return;
+        }
         if (
           writeSignature({
             clientKey: argsRef.current.clientKey,
@@ -255,6 +267,10 @@ export function useNoteDraftAutosave(args: {
         retryDelayRef.current = RETRY_START_MS;
       } catch {
         clearAckWait();
+        if (discardedRef.current) {
+          forgetDiscardedDraft(sent.clientKey);
+          return;
+        }
         failedRef.current = true;
         setSaveFailed(true);
         clearRetry();
@@ -325,9 +341,8 @@ export function useNoteDraftAutosave(args: {
       window.removeEventListener("online", onOnline);
       const key = argsRef.current.clientKey;
       if (unmountActionRef.current === "discard" || takeDiscardOnUnmount(key)) {
-        const owner = userIdRef.current;
-        if (owner) clearLocalDraft(owner, key);
-        void removeRef.current({ clientKey: key }).catch(() => undefined);
+        discardedRef.current = true;
+        forgetDiscardedDraft(key);
         return;
       }
       flushIfDirty();
@@ -337,6 +352,7 @@ export function useNoteDraftAutosave(args: {
   useEffect(() => {
     hadPersistableRef.current = false;
     unmountActionRef.current = "flush";
+    discardedRef.current = false;
     lastSeenSignatureRef.current = null;
     dirtyRef.current = false;
   }, [args.clientKey]);

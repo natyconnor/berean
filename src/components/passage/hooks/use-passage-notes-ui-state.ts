@@ -1483,6 +1483,8 @@ export function usePassageNotesUiState({
   useEffect(() => {
     function handleEscapeKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"]')) return;
       if (
         openVerseKeys.size === 0 &&
         openPassageKeys.size === 0 &&

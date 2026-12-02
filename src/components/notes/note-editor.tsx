@@ -3,6 +3,11 @@ import { useQuery } from "convex-helpers/react/cache";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { PassageViewDialogs } from "@/components/passage/passage-view-dialogs";
 import { BookOpen, X } from "lucide-react";
@@ -373,21 +378,29 @@ export function NoteEditor({
               <Button variant="ghost" size="sm" onClick={handleRequestClose}>
                 Cancel
               </Button>
-              <TooltipButton
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  void handleSave();
-                }}
-                disabled={!canSave}
-                tooltip={
-                  !canSave
-                    ? "Type a note first"
-                    : `Done (${formatCommandOrControlShortcut("Enter")})`
-                }
-              >
-                Done
-              </TooltipButton>
+              {canSave ? (
+                <TooltipButton
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    void handleSave();
+                  }}
+                  tooltip={`Done (${formatCommandOrControlShortcut("Enter")})`}
+                >
+                  Done
+                </TooltipButton>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex">
+                      <Button variant="default" size="sm" disabled>
+                        Done
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>Type a note first</TooltipContent>
+                </Tooltip>
+              )}
             </>
           }
         />

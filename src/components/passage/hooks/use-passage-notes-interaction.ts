@@ -212,6 +212,8 @@ export function usePassageNotesInteraction(
   useEffect(() => {
     function handleEscapeKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"]')) return;
       if (!chapterOverlayOpen) return;
       const verseUiOpen =
         uiState.openVerseKeys.size > 0 ||

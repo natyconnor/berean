@@ -367,6 +367,27 @@ describe("usePassageNotesUiState Escape", () => {
       createPlainTextNoteBody("typed"),
     );
   });
+
+  it("leaves the editor open when Escape is for an open dialog", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState(defaultOptions()),
+    );
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+    expect(result.current.openEditors.size).toBe(1);
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(result.current.openEditors.size).toBe(1);
+    dialog.remove();
+  });
 });
 
 describe("usePassageNotesUiState single-verse click behavior", () => {

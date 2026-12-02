@@ -267,6 +267,47 @@ describe("useNoteDraftAutosave", () => {
     expect(readLocalDraft(USER, clientKey)).toBeNull();
   });
 
+  it("does not rewrite the local copy when a late upsert ack follows Delete", async () => {
+    let resolveUpsert: ((id: string) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpsert = resolve;
+        }),
+    );
+
+    const { result, rerender, unmount } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
+    );
+    rerender("Offline delete base X");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledOnce();
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
+
+    act(() => {
+      result.current.discardOnUnmount();
+    });
+    unmount();
+    expect(readLocalDraft(USER, clientKey)).toBeNull();
+
+    await act(async () => {
+      resolveUpsert?.("draft_1");
+      await Promise.resolve();
+    });
+    expect(readLocalDraft(USER, clientKey)).toBeNull();
+    expect(removeMock).toHaveBeenCalled();
+  });
+
   it("deletes the draft when it is marked for discard before unmount", async () => {
     const { rerender, unmount } = renderHook(
       (body: string) =>
