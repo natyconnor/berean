@@ -157,8 +157,15 @@ export function snapshotFromDraft(draft: {
   };
 }
 
-function storageKey(clientKey: string): string {
-  return `${STORAGE_PREFIX}${clientKey}`;
+export function localDraftStorageKey(
+  userId: string,
+  clientKey: string,
+): string {
+  return `${STORAGE_PREFIX}${userId}:${clientKey}`;
+}
+
+function storagePrefixForUser(userId: string): string {
+  return `${STORAGE_PREFIX}${userId}:`;
 }
 
 function storage(): Storage | null {
@@ -171,17 +178,19 @@ function storage(): Storage | null {
 }
 
 export function listLocalDraftsForChapter(
+  userId: string,
   book: string,
   chapter: number,
 ): LocalNoteDraft[] {
   const store = storage();
   if (!store) return [];
+  const prefix = storagePrefixForUser(userId);
   const drafts: LocalNoteDraft[] = [];
   for (let index = 0; index < store.length; index += 1) {
     const key = store.key(index);
-    if (!key || !key.startsWith(STORAGE_PREFIX)) continue;
-    const clientKey = key.slice(STORAGE_PREFIX.length);
-    const draft = readLocalDraft(clientKey);
+    if (!key || !key.startsWith(prefix)) continue;
+    const clientKey = key.slice(prefix.length);
+    const draft = readLocalDraft(userId, clientKey);
     if (!draft) continue;
     if (draft.verseRef.book !== book || draft.verseRef.chapter !== chapter) {
       continue;
@@ -191,10 +200,13 @@ export function listLocalDraftsForChapter(
   return drafts;
 }
 
-export function readLocalDraft(clientKey: string): LocalNoteDraft | null {
+export function readLocalDraft(
+  userId: string,
+  clientKey: string,
+): LocalNoteDraft | null {
   const store = storage();
   if (!store) return null;
-  const raw = store.getItem(storageKey(clientKey));
+  const raw = store.getItem(localDraftStorageKey(userId, clientKey));
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<LocalNoteDraft>;
@@ -221,21 +233,24 @@ export function readLocalDraft(clientKey: string): LocalNoteDraft | null {
   }
 }
 
-export function writeLocalDraft(draft: LocalNoteDraft): void {
+export function writeLocalDraft(userId: string, draft: LocalNoteDraft): void {
   const store = storage();
   if (!store) return;
   try {
-    store.setItem(storageKey(draft.clientKey), JSON.stringify(draft));
+    store.setItem(
+      localDraftStorageKey(userId, draft.clientKey),
+      JSON.stringify(draft),
+    );
   } catch {
     // quota / private mode
   }
 }
 
-export function clearLocalDraft(clientKey: string): void {
+export function clearLocalDraft(userId: string, clientKey: string): void {
   const store = storage();
   if (!store) return;
   try {
-    store.removeItem(storageKey(clientKey));
+    store.removeItem(localDraftStorageKey(userId, clientKey));
   } catch {
     // ignore
   }
@@ -244,8 +259,11 @@ export function clearLocalDraft(clientKey: string): void {
 const discardOnUnmountKeys = new Set<string>();
 
 /** Drop the device copy of an edit draft whose saved note is gone. */
-export function markDraftForDiscard(clientKey: string): void {
-  clearLocalDraft(clientKey);
+export function markDraftForDiscard(
+  clientKey: string,
+  userId?: string | null,
+): void {
+  if (userId) clearLocalDraft(userId, clientKey);
   discardOnUnmountKeys.add(clientKey);
 }
 
@@ -266,10 +284,11 @@ export function isOrphanEditDraft(
  * idle-hydrated) copy must not beat the server by client clock.
  */
 export function resolveDraftForOpen(args: {
+  userId: string;
   clientKey: string;
   server: PersistableDraft | null;
 }): PersistableDraft | null {
-  const local = readLocalDraft(args.clientKey);
+  const local = readLocalDraft(args.userId, args.clientKey);
   if (local && !local.synced) return localToPersistable(local);
   if (args.server) return args.server;
   if (local) return localToPersistable(local);

@@ -21,9 +21,12 @@ const removeNoteMock = vi.fn();
 const findOrCreateRefMock = vi.fn();
 const linkNoteMock = vi.fn();
 
+const USER = "user_1";
+
 vi.mock("convex-helpers/react/cache", () => ({
   useQuery: (reference: unknown, ...args: unknown[]) => {
     const result = useQueryMock(reference, ...args);
+    if (reference === "api.users.getMe") return { id: "user_1" };
     if (reference === "api.noteDrafts.listForChapter") return draftsQueryMock();
     return result;
   },
@@ -64,6 +67,9 @@ vi.mock("../../../../convex/_generated/api", () => ({
     },
     noteDrafts: {
       listForChapter: "api.noteDrafts.listForChapter",
+    },
+    users: {
+      getMe: "api.users.getMe",
     },
   },
 }));
@@ -400,7 +406,7 @@ describe("useChapterNotesData", () => {
     removeNoteMock.mockResolvedValue(undefined);
     const noteId = "note-7" as Id<"notes">;
     const key = editDraftClientKey(noteId);
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey: key,
       noteId,
       body: createPlainTextNoteBody("edit leftover"),
@@ -420,7 +426,7 @@ describe("useChapterNotesData", () => {
       await result.current.deleteNote(noteId);
     });
 
-    expect(readLocalDraft(key)).toBeNull();
+    expect(readLocalDraft(USER, key)).toBeNull();
     takeDiscardOnUnmount(key);
   });
 
@@ -442,7 +448,7 @@ describe("useChapterNotesData", () => {
       },
     ]);
     useQueryMock.mockReturnValue([]);
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey: key,
       noteId,
       body: createPlainTextNoteBody("stale"),
@@ -459,6 +465,6 @@ describe("useChapterNotesData", () => {
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
     expect(result.current.chapterDrafts).toEqual([]);
-    expect(readLocalDraft(key)).toBeNull();
+    expect(readLocalDraft(USER, key)).toBeNull();
   });
 });

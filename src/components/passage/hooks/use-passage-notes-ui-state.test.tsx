@@ -6,18 +6,24 @@ import {
   collectPassageNotesStartingInRange,
   type NoteWithRef,
 } from "@/components/notes/model/note-model";
-import { EMPTY_NOTE_BODY } from "@/lib/note-inline-content";
+import {
+  EMPTY_NOTE_BODY,
+  createPlainTextNoteBody,
+} from "@/lib/note-inline-content";
 import {
   usePassageNotesUiState,
   type PassageNotesUiState,
 } from "./use-passage-notes-ui-state";
 import {
   editDraftClientKey,
+  newDraftClientKey,
   readLocalDraft,
   takeDiscardOnUnmount,
   writeLocalDraft,
   type PersistableDraft,
 } from "@/lib/note-draft";
+
+const USER = "user_1";
 
 const clearSelectionMock = vi.fn();
 let mockSelectionStart: number | null = null;
@@ -54,6 +60,7 @@ function defaultOptions() {
     onSaveNewNote: vi.fn().mockResolvedValue(undefined),
     onSaveEditNote: vi.fn().mockResolvedValue(undefined),
     onDeleteNote: vi.fn().mockResolvedValue(undefined),
+    userId: USER,
   };
 }
 
@@ -600,6 +607,114 @@ describe("usePassageNotesUiState editor cancellation", () => {
     expect(result.current.openEditors.size).toBe(0);
     expect(result.current.openVerseKeys.has(1)).toBe(true);
     expect(result.current.selectedVerses.has(1)).toBe(true);
+  });
+
+  it("opens the discard dialog when Cancel is pressed on a draft with real text", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState(defaultOptions()),
+    );
+
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+    const editorKey = Array.from(result.current.openEditors.keys())[0];
+    act(() => {
+      result.current.notifyEditorDirty(editorKey, true);
+    });
+    act(() => {
+      result.current.cancelEditor(editorKey);
+    });
+
+    expect(result.current.showDiscardConfirmation).toBe(true);
+    expect(result.current.openEditors.size).toBe(1);
+  });
+
+  it("deletes the draft and local key when Discard is confirmed", () => {
+    const key = newDraftClientKey("Genesis", 1, "new:1:1");
+    writeLocalDraft(USER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("typed"),
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      updatedAt: 1,
+      synced: false,
+    });
+    const { result } = renderHook(() =>
+      usePassageNotesUiState(defaultOptions()),
+    );
+
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+    const editorKey = Array.from(result.current.openEditors.keys())[0];
+    act(() => {
+      result.current.notifyEditorDirty(editorKey, true);
+    });
+    act(() => {
+      result.current.cancelEditor(editorKey);
+    });
+    act(() => {
+      result.current.confirmDiscard();
+    });
+
+    expect(result.current.showDiscardConfirmation).toBe(false);
+    expect(result.current.openEditors.size).toBe(0);
+    expect(readLocalDraft(USER, key)).toBeNull();
+    takeDiscardOnUnmount(key);
+  });
+
+  it("cancels an empty or tags-only draft without a dialog", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState(defaultOptions()),
+    );
+
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+    const editorKey = Array.from(result.current.openEditors.keys())[0];
+    act(() => {
+      result.current.cancelEditor(editorKey);
+    });
+
+    expect(result.current.showDiscardConfirmation).toBe(false);
+    expect(result.current.openEditors.size).toBe(0);
+  });
+
+  it("does not open a dialog or make a draft when Cancel is pressed on an unchanged saved note", () => {
+    const saved: NoteWithRef = {
+      noteId: "n1" as Id<"notes">,
+      content: "saved",
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      createdAt: 0,
+    };
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        singleVerseNotes: new Map([[1, [saved]]]),
+      }),
+    );
+
+    act(() => {
+      result.current.startEditingNote(saved.noteId, saved.verseRef, 1, false);
+    });
+    const editorKey = Array.from(result.current.openEditors.keys())[0];
+    act(() => {
+      result.current.cancelEditor(editorKey);
+    });
+
+    expect(result.current.showDiscardConfirmation).toBe(false);
+    expect(result.current.openEditors.size).toBe(0);
   });
 
   it("clears lingering selection state when the last verse note is deleted", () => {
@@ -1562,7 +1677,7 @@ describe("persisted draft reload", () => {
       },
       createdAt: 1,
     };
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey: key,
       noteId,
       body: { version: 1, segments: [{ type: "text", text: "draft edit" }] },
@@ -1587,7 +1702,7 @@ describe("persisted draft reload", () => {
 
     rerender(new Map());
     expect(result.current.openEditors.has(`edit:${noteId}`)).toBe(false);
-    expect(readLocalDraft(key)).toBeNull();
+    expect(readLocalDraft(USER, key)).toBeNull();
     takeDiscardOnUnmount(key);
   });
 });

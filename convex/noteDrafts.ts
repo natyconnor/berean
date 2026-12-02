@@ -32,12 +32,27 @@ async function findByClientKey(
   userId: Id<"users">,
   clientKey: string,
 ): Promise<Doc<"noteDrafts"> | null> {
-  return await ctx.db
+  const draft = await ctx.db
     .query("noteDrafts")
     .withIndex("by_userId_clientKey", (q) =>
       q.eq("userId", userId).eq("clientKey", clientKey),
     )
     .unique();
+  if (draft && draft.userId !== userId) {
+    throw new Error("Draft not found or access denied");
+  }
+  return draft;
+}
+
+async function requireOwnedNote(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  noteId: Id<"notes">,
+): Promise<void> {
+  const note = await ctx.db.get(noteId);
+  if (!note || note.userId !== userId) {
+    throw new Error("Note not found or access denied");
+  }
 }
 
 export async function deleteDraftsForNote(
@@ -71,8 +86,9 @@ export const listForChapter = query({
           .eq("chapter", args.chapter),
       )
       .collect();
-    drafts.sort((a, b) => b.updatedAt - a.updatedAt);
-    return drafts.map(toSummary);
+    const owned = drafts.filter((draft) => draft.userId === userId);
+    owned.sort((a, b) => b.updatedAt - a.updatedAt);
+    return owned.map(toSummary);
   },
 });
 
@@ -87,6 +103,7 @@ export const upsert = mutation({
   returns: v.union(v.id("noteDrafts"), v.null()),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
+    if (args.noteId) await requireOwnedNote(ctx, userId, args.noteId);
     const content = noteBodyToPlainText(args.body);
     const existing = await findByClientKey(ctx, userId, args.clientKey);
 

@@ -138,6 +138,7 @@ export function usePassageNotesInteraction(
     saveEditedNote,
     deleteNote,
     chapterDrafts,
+    userId,
   } = useChapterNotesData(book, chapter);
 
   const uiState = usePassageNotesUiState({
@@ -153,6 +154,7 @@ export function usePassageNotesInteraction(
     onSaveEditNote: saveEditedNote,
     onDeleteNote: deleteNote,
     chapterDrafts,
+    userId,
   });
 
   const locationOverrides = useMemo(() => {

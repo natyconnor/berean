@@ -34,6 +34,7 @@ export function NotesPanel({
     book,
     chapter,
   });
+  const me = useQuery(api.users.getMe);
   const createNote = useMutation(api.notes.create);
   const updateNote = useMutation(api.notes.update);
   const removeNote = useMutation(api.notes.remove);
@@ -104,9 +105,9 @@ export function NotesPanel({
   const handleDelete = useCallback(
     async (noteId: Id<"notes">) => {
       await removeNote({ id: noteId });
-      markDraftForDiscard(editDraftClientKey(noteId));
+      markDraftForDiscard(editDraftClientKey(noteId), me?.id);
     },
-    [removeNote],
+    [me?.id, removeNote],
   );
 
   return (

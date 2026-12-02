@@ -17,9 +17,14 @@ import {
   writeLocalDraft,
   clearLocalDraft,
   isOrphanEditDraft,
+  listLocalDraftsForChapter,
+  localDraftStorageKey,
   markDraftForDiscard,
   type PersistableDraft,
 } from "./note-draft";
+
+const USER = "user_1";
+const OTHER = "user_2";
 
 const john1: VerseRef = {
   book: "John",
@@ -203,11 +208,11 @@ describe("F18 local copy", () => {
   const key = newDraftClientKey("John", 1, "new:1:1");
 
   afterEach(() => {
-    clearLocalDraft(key);
+    clearLocalDraft(USER, key);
   });
 
   it("prefers unsynced local edits over the server", () => {
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey: key,
       body: createPlainTextNoteBody("offline"),
       tags: [],
@@ -216,6 +221,7 @@ describe("F18 local copy", () => {
       synced: false,
     });
     const resolved = resolveDraftForOpen({
+      userId: USER,
       clientKey: key,
       server: draft({
         clientKey: key,
@@ -228,7 +234,7 @@ describe("F18 local copy", () => {
   });
 
   it("device A reloads the newer server text after sitting idle on the old copy", () => {
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey: key,
       body: createPlainTextNoteBody("BASETEXT"),
       tags: [],
@@ -237,6 +243,7 @@ describe("F18 local copy", () => {
       synced: true,
     });
     const resolved = resolveDraftForOpen({
+      userId: USER,
       clientKey: key,
       server: draft({
         clientKey: key,
@@ -249,7 +256,7 @@ describe("F18 local copy", () => {
   });
 
   it("an idle second tab reloads the text the first tab saved", () => {
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey: key,
       body: createPlainTextNoteBody("TABBASE"),
       tags: [],
@@ -258,6 +265,7 @@ describe("F18 local copy", () => {
       synced: true,
     });
     const resolved = resolveDraftForOpen({
+      userId: USER,
       clientKey: key,
       server: draft({
         clientKey: key,
@@ -275,7 +283,7 @@ describe("orphan edit drafts", () => {
   const key = editDraftClientKey(noteId);
 
   afterEach(() => {
-    clearLocalDraft(key);
+    clearLocalDraft(USER, key);
     takeDiscardOnUnmount(key);
   });
 
@@ -295,7 +303,7 @@ describe("orphan edit drafts", () => {
   });
 
   it("clears the local key when marked for discard", () => {
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey: key,
       noteId,
       body: createPlainTextNoteBody("edit"),
@@ -304,8 +312,8 @@ describe("orphan edit drafts", () => {
       updatedAt: 1,
       synced: false,
     });
-    markDraftForDiscard(key);
-    expect(readLocalDraft(key)).toBeNull();
+    markDraftForDiscard(key, USER);
+    expect(readLocalDraft(USER, key)).toBeNull();
     expect(takeDiscardOnUnmount(key)).toBe(true);
   });
 });
@@ -331,10 +339,68 @@ describe("verseRefFromDraft", () => {
 });
 
 describe("readLocalDraft", () => {
+  it("keys local copies as berean:note-draft:{userId}:{clientKey}", () => {
+    expect(localDraftStorageKey("user_1", "new/John/1/new:1:1")).toBe(
+      "berean:note-draft:user_1:new/John/1/new:1:1",
+    );
+  });
+
   it("returns null for missing and corrupt rows", () => {
-    expect(readLocalDraft("missing")).toBeNull();
-    localStorage.setItem("berean:note-draft:bad", "{not json");
-    expect(readLocalDraft("bad")).toBeNull();
-    localStorage.removeItem("berean:note-draft:bad");
+    expect(readLocalDraft(USER, "missing")).toBeNull();
+    localStorage.setItem(localDraftStorageKey(USER, "bad"), "{not json");
+    expect(readLocalDraft(USER, "bad")).toBeNull();
+    localStorage.removeItem(localDraftStorageKey(USER, "bad"));
+  });
+
+  it("scopes local copies by user so another account does not see them", () => {
+    const key = newDraftClientKey("John", 1, "new:1:1");
+    writeLocalDraft(USER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("alice"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: 1,
+      synced: false,
+    });
+    expect(readLocalDraft(OTHER, key)).toBeNull();
+    expect(readLocalDraft(USER, key)?.body).toEqual(
+      createPlainTextNoteBody("alice"),
+    );
+    expect(localStorage.getItem(localDraftStorageKey(USER, key))).toBeTruthy();
+    expect(localStorage.getItem(localDraftStorageKey(OTHER, key))).toBeNull();
+    writeLocalDraft(OTHER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("bob"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: 1,
+      synced: false,
+    });
+    expect(listLocalDraftsForChapter(USER, "John", 1)).toHaveLength(1);
+    expect(listLocalDraftsForChapter(USER, "John", 1)[0]?.body).toEqual(
+      createPlainTextNoteBody("alice"),
+    );
+    expect(listLocalDraftsForChapter(OTHER, "John", 1)[0]?.body).toEqual(
+      createPlainTextNoteBody("bob"),
+    );
+    clearLocalDraft(USER, key);
+    clearLocalDraft(OTHER, key);
+  });
+
+  it("keeps a user's local copy after sign-out so it is there on sign-in", () => {
+    const key = newDraftClientKey("John", 1, "new:1:1");
+    writeLocalDraft(USER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("still mine"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: 1,
+      synced: false,
+    });
+    expect(readLocalDraft(OTHER, key)).toBeNull();
+    expect(readLocalDraft(USER, key)?.body).toEqual(
+      createPlainTextNoteBody("still mine"),
+    );
+    clearLocalDraft(USER, key);
   });
 });

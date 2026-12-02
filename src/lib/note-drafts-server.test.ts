@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
 import { createPlainTextNoteBody } from "../../convex/lib/noteContent";
 import { search, allTags, create, remove } from "../../convex/notes";
@@ -10,6 +11,7 @@ import {
 import { getOnboardingStatus } from "../../convex/onboarding";
 
 const USER_ID = "user_1";
+const OTHER_USER = "other_user" as Id<"users">;
 
 type Row = Record<string, unknown> & { _id: string; _creationTime: number };
 type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
@@ -350,5 +352,50 @@ describe("note draft storage", () => {
     });
     await removeDraftHandler(fake.ctx, { clientKey: "new/John/1/new:1:1" });
     expect(fake.rows("noteDrafts")).toHaveLength(0);
+  });
+
+  it("rejects an upsert that points at another user's note", async () => {
+    const fake = fakeCtx();
+    const otherNoteId = await fake.ctx.db.insert("notes", {
+      userId: OTHER_USER,
+      content: "theirs",
+      body: createPlainTextNoteBody("theirs"),
+      tags: [],
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await expect(
+      upsertDraft(fake.ctx, {
+        clientKey: `edit/${otherNoteId}`,
+        noteId: otherNoteId,
+        body: createPlainTextNoteBody("steal"),
+        tags: [],
+        verseRef: john,
+      }),
+    ).rejects.toThrow("Note not found or access denied");
+    expect(fake.rows("noteDrafts")).toHaveLength(0);
+  });
+
+  it("does not list or delete another user's draft", async () => {
+    const fake = fakeCtx();
+    await fake.ctx.db.insert("noteDrafts", {
+      userId: OTHER_USER,
+      clientKey: "new/John/1/new:1:1",
+      content: "secret",
+      body: createPlainTextNoteBody("secret"),
+      tags: [],
+      book: "John",
+      chapter: 1,
+      startVerse: 1,
+      endVerse: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    expect(await listDrafts(fake.ctx, { book: "John", chapter: 1 })).toEqual(
+      [],
+    );
+    await removeDraftHandler(fake.ctx, { clientKey: "new/John/1/new:1:1" });
+    expect(fake.rows("noteDrafts")).toHaveLength(1);
+    expect(fake.rows("noteDrafts")[0].userId).toBe(OTHER_USER);
   });
 });

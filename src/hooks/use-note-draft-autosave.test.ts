@@ -8,10 +8,13 @@ import {
   clearLocalDraft,
   newDraftClientKey,
   readLocalDraft,
+  markDraftForDiscard,
   resolveDraftForOpen,
   writeLocalDraft,
 } from "@/lib/note-draft";
 import { useNoteDraftAutosave } from "./use-note-draft-autosave";
+
+const USER = "user_1";
 
 const upsertMock = vi.fn();
 const removeMock = vi.fn();
@@ -19,6 +22,10 @@ const connection = { isWebSocketConnected: true };
 const connectionListeners = new Set<
   (state: { isWebSocketConnected: boolean }) => void
 >();
+
+vi.mock("convex-helpers/react/cache", () => ({
+  useQuery: () => ({ id: "user_1" }),
+}));
 
 vi.mock("convex/react", () => ({
   useMutation: (reference: string) => {
@@ -45,6 +52,9 @@ vi.mock("../../convex/_generated/api", () => ({
       upsert: "api.noteDrafts.upsert",
       remove: "api.noteDrafts.remove",
     },
+    users: {
+      getMe: "api.users.getMe",
+    },
   },
 }));
 
@@ -64,13 +74,13 @@ describe("useNoteDraftAutosave", () => {
     removeMock.mockResolvedValue(null);
     connection.isWebSocketConnected = true;
     connectionListeners.clear();
-    clearLocalDraft(clientKey);
+    clearLocalDraft(USER, clientKey);
     vi.useFakeTimers();
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    clearLocalDraft(clientKey);
+    clearLocalDraft(USER, clientKey);
   });
 
   it("debounces heavy typing into one save and restores after reload via local copy", async () => {
@@ -100,10 +110,10 @@ describe("useNoteDraftAutosave", () => {
         body: createPlainTextNoteBody("hello"),
       }),
     );
-    expect(readLocalDraft(clientKey)?.synced).toBe(true);
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
 
     unmount();
-    expect(readLocalDraft(clientKey)?.body).toEqual(
+    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
       createPlainTextNoteBody("hello"),
     );
   });
@@ -200,7 +210,56 @@ describe("useNoteDraftAutosave", () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
     expect(removeMock).toHaveBeenCalledWith({ clientKey });
-    expect(readLocalDraft(clientKey)).toBeNull();
+    expect(readLocalDraft(USER, clientKey)).toBeNull();
+  });
+
+  it("deletes the Convex row and local key when discardOnUnmount runs", async () => {
+    const { result, rerender, unmount } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
+    );
+    rerender("keep this");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalled();
+    expect(readLocalDraft(USER, clientKey)).toBeTruthy();
+
+    act(() => {
+      result.current.discardOnUnmount();
+    });
+    unmount();
+    expect(removeMock).toHaveBeenCalledWith({ clientKey });
+    expect(readLocalDraft(USER, clientKey)).toBeNull();
+  });
+
+  it("deletes the draft when it is marked for discard before unmount", async () => {
+    const { rerender, unmount } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
+    );
+    rerender("typed");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    markDraftForDiscard(clientKey, USER);
+    unmount();
+    expect(removeMock).toHaveBeenCalledWith({ clientKey });
+    expect(readLocalDraft(USER, clientKey)).toBeNull();
   });
 
   it("shows the error when disconnected and the write is never rejected", async () => {
@@ -231,7 +290,7 @@ describe("useNoteDraftAutosave", () => {
     });
     expect(upsertMock).toHaveBeenCalled();
     expect(result.current.saveFailed).toBe(true);
-    expect(readLocalDraft(clientKey)?.synced).toBe(false);
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
 
     await act(async () => {
       resolveUpsert?.("draft_1");
@@ -324,7 +383,7 @@ describe("useNoteDraftAutosave", () => {
   });
 
   it("syncs an unsynced local copy when the editor remounts without typing", async () => {
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey,
       body: createPlainTextNoteBody("typed then left"),
       tags: [],
@@ -369,9 +428,10 @@ describe("useNoteDraftAutosave", () => {
     });
     unmount();
     expect(upsertMock).not.toHaveBeenCalled();
-    expect(readLocalDraft(clientKey)).toBeNull();
+    expect(readLocalDraft(USER, clientKey)).toBeNull();
 
     const resolved = resolveDraftForOpen({
+      userId: USER,
       clientKey,
       server: {
         clientKey,
@@ -386,7 +446,7 @@ describe("useNoteDraftAutosave", () => {
   });
 
   it("does not upsert when an idle second tab leaves and reloads the first tab's save", async () => {
-    writeLocalDraft({
+    writeLocalDraft(USER, {
       clientKey,
       body: createPlainTextNoteBody("TABBASE"),
       tags: [],
@@ -411,6 +471,7 @@ describe("useNoteDraftAutosave", () => {
     expect(upsertMock).not.toHaveBeenCalled();
 
     const resolved = resolveDraftForOpen({
+      userId: USER,
       clientKey,
       server: {
         clientKey,

@@ -54,6 +54,7 @@ interface UsePassageNotesUiStateOptions {
   ) => Promise<void>;
   onDeleteNote: (noteId: Id<"notes">) => Promise<void>;
   chapterDrafts?: PersistableDraft[];
+  userId?: string | null;
 }
 
 export type NewDraftSnapshot = {
@@ -281,6 +282,17 @@ function baselineFromNote(
   };
 }
 
+function clientKeyForSlot(
+  book: string,
+  chapter: number,
+  slot: EditorSlot,
+): string {
+  if (slot.kind === "edit") return editDraftClientKey(slot.noteId);
+  return (
+    slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey)
+  );
+}
+
 function matchingEditDraft(
   drafts: PersistableDraft[] | undefined,
   noteId: Id<"notes">,
@@ -459,6 +471,7 @@ export function usePassageNotesUiState({
   onSaveEditNote,
   onDeleteNote,
   chapterDrafts,
+  userId,
 }: UsePassageNotesUiStateOptions): PassageNotesUiState {
   const [openEditors, setOpenEditors] = useState<Map<string, EditorSlot>>(
     new Map(),
@@ -580,7 +593,7 @@ export function usePassageNotesUiState({
     for (const [key, slot] of openEditorsRef.current) {
       if (slot.kind !== "edit") continue;
       if (!gone.includes(String(slot.noteId))) continue;
-      markDraftForDiscard(editDraftClientKey(slot.noteId));
+      markDraftForDiscard(editDraftClientKey(slot.noteId), userId);
       toDrop.push(key);
     }
     if (toDrop.length === 0) return;
@@ -606,7 +619,7 @@ export function usePassageNotesUiState({
       }
       return changed ? next : prev;
     });
-  }, [book, chapter, passageNotesByAnchor, singleVerseNotes]);
+  }, [book, chapter, passageNotesByAnchor, singleVerseNotes, userId]);
 
   // --- Derived values from the unified openEditors map ---
 
@@ -1477,6 +1490,10 @@ export function usePassageNotesUiState({
           ...getVerseRefLogDetails(slot.verseRef),
         });
       }
+      if (editorHasChangesRef.current.has(key)) {
+        setShowDiscardConfirmation(true);
+        return;
+      }
       removeEditor(key);
       if (slot?.kind === "new") {
         clearCancelledDraftSelection(slot.verseRef);
@@ -1719,6 +1736,9 @@ export function usePassageNotesUiState({
         dirtyEditorCount: editorHasChangesRef.current.size,
       });
     }
+    for (const slot of openEditorsRef.current.values()) {
+      markDraftForDiscard(clientKeyForSlot(book, chapter, slot), userId);
+    }
     pendingViewModeAfterDiscardRef.current = null;
     pendingReadModeEditorActionRef.current = null;
     setShowDiscardConfirmation(false);
@@ -1734,7 +1754,14 @@ export function usePassageNotesUiState({
     } else {
       handleClickAway();
     }
-  }, [fullResetForModeSwitch, handleClickAway, setViewMode]);
+  }, [
+    book,
+    chapter,
+    fullResetForModeSwitch,
+    handleClickAway,
+    setViewMode,
+    userId,
+  ]);
 
   const cancelDiscard = useCallback(() => {
     if (editorHasChangesRef.current.size > 0) {

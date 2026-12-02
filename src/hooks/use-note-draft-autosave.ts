@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { NoteBody } from "@/lib/note-inline-content";
@@ -36,6 +37,8 @@ export function useNoteDraftAutosave(args: {
   keepDraftOnUnmount: () => void;
 } {
   const convex = useConvex();
+  const me = useQuery(api.users.getMe);
+  const userId = me?.id;
   const upsertDraft = useMutation(api.noteDrafts.upsert);
   const removeDraft = useMutation(api.noteDrafts.remove);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -43,6 +46,7 @@ export function useNoteDraftAutosave(args: {
   const unmountActionRef = useRef<UnmountAction>("flush");
   const argsRef = useRef(args);
   const convexRef = useRef(convex);
+  const userIdRef = useRef(userId);
   const upsertRef = useRef(upsertDraft);
   const removeRef = useRef(removeDraft);
   const idleTimerRef = useRef<number | null>(null);
@@ -60,9 +64,10 @@ export function useNoteDraftAutosave(args: {
   useLayoutEffect(() => {
     argsRef.current = args;
     convexRef.current = convex;
+    userIdRef.current = userId;
     upsertRef.current = upsertDraft;
     removeRef.current = removeDraft;
-  }, [args, convex, upsertDraft, removeDraft]);
+  }, [args, convex, userId, upsertDraft, removeDraft]);
 
   const discardOnUnmount = () => {
     unmountActionRef.current = "discard";
@@ -114,9 +119,11 @@ export function useNoteDraftAutosave(args: {
     }
 
     function writeLocalSynced() {
+      const owner = userIdRef.current;
+      if (!owner) return;
       const current = argsRef.current;
-      const existing = readLocalDraft(current.clientKey);
-      writeLocalDraft({
+      const existing = readLocalDraft(owner, current.clientKey);
+      writeLocalDraft(owner, {
         clientKey: current.clientKey,
         noteId: current.noteId,
         body: current.body,
@@ -150,7 +157,8 @@ export function useNoteDraftAutosave(args: {
       const persist = shouldPersist();
       const keepOnLeave = shouldKeepDraftOnLeave(current.body);
       if (!persist || !keepOnLeave) {
-        clearLocalDraft(current.clientKey);
+        const owner = userIdRef.current;
+        if (owner) clearLocalDraft(owner, current.clientKey);
         dirtyRef.current = false;
         if (!hadPersistableRef.current) return;
         try {
@@ -258,7 +266,8 @@ export function useNoteDraftAutosave(args: {
       window.removeEventListener("online", onOnline);
       const key = argsRef.current.clientKey;
       if (unmountActionRef.current === "discard" || takeDiscardOnUnmount(key)) {
-        clearLocalDraft(key);
+        const owner = userIdRef.current;
+        if (owner) clearLocalDraft(owner, key);
         void removeRef.current({ clientKey: key }).catch(() => undefined);
         return;
       }
@@ -312,7 +321,8 @@ export function useNoteDraftAutosave(args: {
       lastSeenSignatureRef.current = persistSignature;
       if (persist) {
         hadPersistableRef.current = true;
-        const local = readLocalDraft(args.clientKey);
+        const owner = userIdRef.current;
+        const local = owner ? readLocalDraft(owner, args.clientKey) : null;
         if (local && !local.synced) {
           dirtyRef.current = true;
           void flushRef.current();
@@ -326,17 +336,21 @@ export function useNoteDraftAutosave(args: {
       hadPersistableRef.current = true;
       dirtyRef.current = true;
       const current = argsRef.current;
-      writeLocalDraft({
-        clientKey: current.clientKey,
-        noteId: current.noteId,
-        body: current.body,
-        tags: current.tags,
-        verseRef: current.verseRef,
-        updatedAt: Date.now(),
-        synced: false,
-      });
+      const owner = userIdRef.current;
+      if (owner) {
+        writeLocalDraft(owner, {
+          clientKey: current.clientKey,
+          noteId: current.noteId,
+          body: current.body,
+          tags: current.tags,
+          verseRef: current.verseRef,
+          updatedAt: Date.now(),
+          synced: false,
+        });
+      }
     } else {
-      clearLocalDraft(args.clientKey);
+      const owner = userIdRef.current;
+      if (owner) clearLocalDraft(owner, args.clientKey);
       if (!hadPersistableRef.current) return;
       dirtyRef.current = true;
     }

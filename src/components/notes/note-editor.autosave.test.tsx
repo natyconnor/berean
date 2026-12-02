@@ -14,7 +14,10 @@ const upsertMock = vi.fn();
 const removeMock = vi.fn();
 
 vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
+  useQuery: (reference: unknown) => {
+    if (reference === "api.users.getMe") return { id: "user_1" };
+    return [];
+  },
 }));
 
 vi.mock("convex/react", () => ({
@@ -38,6 +41,9 @@ vi.mock("../../../convex/_generated/api", () => ({
     noteDrafts: {
       upsert: "api.noteDrafts.upsert",
       remove: "api.noteDrafts.remove",
+    },
+    users: {
+      getMe: "api.users.getMe",
     },
   },
 }));

@@ -32,6 +32,8 @@ export function useChapterNotesData(book: string, chapter: number) {
     book,
     chapter,
   });
+  const me = useQuery(api.users.getMe);
+  const userId = me?.id;
   const createNote = useMutation(api.notes.create);
   const updateNote = useMutation(api.notes.update);
   const removeNote = useMutation(api.notes.remove);
@@ -52,29 +54,33 @@ export function useChapterNotesData(book: string, chapter: number) {
     const byKey = new Map<string, PersistableDraft>();
     for (const row of chapterDraftsResult) {
       if (liveNoteIds && isOrphanEditDraft(row, liveNoteIds)) {
-        clearLocalDraft(row.clientKey);
+        if (userId) clearLocalDraft(userId, row.clientKey);
         continue;
       }
       const resolved = resolveDraftForOpen({
+        userId: userId ?? "",
         clientKey: row.clientKey,
         server: persistableFromServerDraft(row),
       });
       if (resolved) byKey.set(resolved.clientKey, resolved);
     }
-    for (const local of listLocalDraftsForChapter(book, chapter)) {
-      if (byKey.has(local.clientKey)) continue;
-      if (liveNoteIds && isOrphanEditDraft(local, liveNoteIds)) {
-        clearLocalDraft(local.clientKey);
-        continue;
+    if (userId) {
+      for (const local of listLocalDraftsForChapter(userId, book, chapter)) {
+        if (byKey.has(local.clientKey)) continue;
+        if (liveNoteIds && isOrphanEditDraft(local, liveNoteIds)) {
+          clearLocalDraft(userId, local.clientKey);
+          continue;
+        }
+        const resolved = resolveDraftForOpen({
+          userId,
+          clientKey: local.clientKey,
+          server: null,
+        });
+        if (resolved) byKey.set(resolved.clientKey, resolved);
       }
-      const resolved = resolveDraftForOpen({
-        clientKey: local.clientKey,
-        server: null,
-      });
-      if (resolved) byKey.set(resolved.clientKey, resolved);
     }
     return Array.from(byKey.values());
-  }, [book, chapter, chapterDraftsResult, chapterNotesResult]);
+  }, [book, chapter, chapterDraftsResult, chapterNotesResult, userId]);
 
   const chapterScopedNotes = useMemo(
     () => buildChapterScopedNotes(chapterNotes),
@@ -190,7 +196,7 @@ export function useChapterNotesData(book: string, chapter: number) {
     logInteraction("notes", "delete-started", { noteId });
     try {
       await removeNote({ id: noteId });
-      markDraftForDiscard(editDraftClientKey(noteId));
+      markDraftForDiscard(editDraftClientKey(noteId), userId);
       logInteraction("notes", "deleted", { noteId });
     } catch (error) {
       logInteraction("notes", "delete-failed", {
@@ -207,6 +213,7 @@ export function useChapterNotesData(book: string, chapter: number) {
     passageNotesByAnchor,
     verseToPassageAnchor,
     chapterDrafts,
+    userId,
     saveNewNote,
     saveEditedNote,
     deleteNote,
