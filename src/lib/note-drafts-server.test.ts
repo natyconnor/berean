@@ -354,25 +354,26 @@ describe("note draft storage", () => {
     expect(fake.rows("noteDrafts")).toHaveLength(0);
   });
 
-  it("ignores an upsert whose editedAt is older than the stored row", async () => {
+  it("keeps the last upsert that reaches the server, whatever the client clock", async () => {
     const fake = fakeCtx();
     await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
-      body: createPlainTextNoteBody("device B"),
+      body: createPlainTextNoteBody("A_SKEW"),
       tags: [],
       verseRef: john,
-      editedAt: 20,
     });
+    const firstUpdatedAt = fake.rows("noteDrafts")[0].updatedAt as number;
     await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
-      body: createPlainTextNoteBody("device A"),
+      body: createPlainTextNoteBody("B_LATER"),
       tags: [],
       verseRef: john,
-      editedAt: 5,
     });
     expect(fake.rows("noteDrafts")).toHaveLength(1);
-    expect(fake.rows("noteDrafts")[0].content).toBe("device B");
-    expect(fake.rows("noteDrafts")[0].updatedAt).toBe(20);
+    expect(fake.rows("noteDrafts")[0].content).toBe("B_LATER");
+    expect(fake.rows("noteDrafts")[0].updatedAt).toBeGreaterThanOrEqual(
+      firstUpdatedAt,
+    );
   });
 
   it("rejects an upsert that points at another user's note", async () => {

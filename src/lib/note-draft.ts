@@ -280,9 +280,9 @@ export function isOrphanEditDraft(
 }
 
 /**
- * Prefer a local copy only when it still has unsynced edits that are at least
- * as new as the server row. A synced (or idle-hydrated) copy must not beat
- * the server by client clock.
+ * Prefer a local copy only when it still has unsynced edits. A synced (or
+ * idle-hydrated) copy must not beat the server. The unsynced copy is flushed
+ * on open, so the last device to reconnect wins.
  */
 export function resolveDraftForOpen(args: {
   userId: string;
@@ -290,12 +290,7 @@ export function resolveDraftForOpen(args: {
   server: PersistableDraft | null;
 }): PersistableDraft | null {
   const local = readLocalDraft(args.userId, args.clientKey);
-  if (local && !local.synced) {
-    if (!args.server || local.updatedAt >= args.server.updatedAt) {
-      return localToPersistable(local);
-    }
-    clearLocalDraft(args.userId, args.clientKey);
-  }
+  if (local && !local.synced) return localToPersistable(local);
   if (args.server) return args.server;
   if (local) return localToPersistable(local);
   return null;

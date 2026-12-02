@@ -179,12 +179,39 @@ describe("useNoteDraftAutosave", () => {
     });
     expect(result.current.saveFailed).toBe(true);
     expect(NOTE_DRAFT_SAVE_ERROR).toContain("network");
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(upsertMock).toHaveBeenCalledTimes(2);
     expect(result.current.saveFailed).toBe(false);
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
+  });
+
+  it("does not mark the local copy synced when a write is rejected", async () => {
+    upsertMock.mockRejectedValue(new Error("Note not found or access denied"));
+    const { result, rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
+    );
+    rerender("keep this");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(result.current.saveFailed).toBe(true);
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
+    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
+      createPlainTextNoteBody("keep this"),
+    );
+    expect(upsertMock.mock.calls[0]?.[0]).not.toHaveProperty("editedAt");
   });
 
   it("deletes the draft after the text is cleared", async () => {

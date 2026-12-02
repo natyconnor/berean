@@ -233,10 +233,10 @@ describe("F18 local copy", () => {
     expect(resolved?.content).toBe("offline");
   });
 
-  it("loads the newer server row over an older unsynced local copy", () => {
+  it("shows an unsynced local copy even if the server row has a later clock", () => {
     writeLocalDraft(USER, {
       clientKey: key,
-      body: createPlainTextNoteBody("device A"),
+      body: createPlainTextNoteBody("reconnect last"),
       tags: [],
       verseRef: john1,
       updatedAt: 1,
@@ -248,12 +248,12 @@ describe("F18 local copy", () => {
       server: draft({
         clientKey: key,
         updatedAt: 20,
-        body: createPlainTextNoteBody("device B"),
-        content: "device B",
+        body: createPlainTextNoteBody("earlier reconnect"),
+        content: "earlier reconnect",
       }),
     });
-    expect(resolved?.content).toBe("device B");
-    expect(readLocalDraft(USER, key)).toBeNull();
+    expect(resolved?.content).toBe("reconnect last");
+    expect(readLocalDraft(USER, key)?.synced).toBe(false);
   });
 
   it("device A reloads the newer server text after sitting idle on the old copy", () => {

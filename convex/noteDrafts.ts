@@ -99,7 +99,6 @@ export const upsert = mutation({
     body: noteBodyValue,
     tags: v.array(v.string()),
     verseRef: verseRefSummaryValue,
-    editedAt: v.optional(v.number()),
   },
   returns: v.union(v.id("noteDrafts"), v.null()),
   handler: async (ctx, args) => {
@@ -114,10 +113,6 @@ export const upsert = mutation({
     }
 
     const now = Date.now();
-    const editedAt = args.editedAt ?? now;
-    if (existing && editedAt < existing.updatedAt) {
-      return existing._id;
-    }
     const tags = normalizeTags(args.tags);
     const verse = args.verseRef;
     const fields = {
@@ -129,7 +124,7 @@ export const upsert = mutation({
       startVerse: verse.startVerse,
       endVerse: verse.endVerse,
       scope: verse.scope,
-      updatedAt: editedAt,
+      updatedAt: now,
       ...(args.noteId ? { noteId: args.noteId } : {}),
     };
 
