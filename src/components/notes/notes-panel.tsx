@@ -10,6 +10,7 @@ import { NoteBubbleStack } from "./note-bubble-stack";
 import { NoteEditor } from "./note-editor";
 import { Plus } from "lucide-react";
 import type { NoteBody } from "@/lib/note-inline-content";
+import { editDraftClientKey, markDraftForDiscard } from "@/lib/note-draft";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import { formatVerseRef, isPassageNote } from "@/lib/verse-ref-utils";
 import { buildNotesByVerseRange } from "./model/note-model";
@@ -103,6 +104,7 @@ export function NotesPanel({
   const handleDelete = useCallback(
     async (noteId: Id<"notes">) => {
       await removeNote({ id: noteId });
+      markDraftForDiscard(editDraftClientKey(noteId));
     },
     [removeNote],
   );

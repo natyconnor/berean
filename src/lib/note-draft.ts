@@ -241,20 +241,39 @@ export function clearLocalDraft(clientKey: string): void {
   }
 }
 
+const discardOnUnmountKeys = new Set<string>();
+
+/** Drop the device copy of an edit draft whose saved note is gone. */
+export function markDraftForDiscard(clientKey: string): void {
+  clearLocalDraft(clientKey);
+  discardOnUnmountKeys.add(clientKey);
+}
+
+export function takeDiscardOnUnmount(clientKey: string): boolean {
+  return discardOnUnmountKeys.delete(clientKey);
+}
+
+export function isOrphanEditDraft(
+  draft: { clientKey: string; noteId?: string },
+  liveNoteIds: ReadonlySet<string>,
+): boolean {
+  const noteId = draft.noteId ?? noteIdFromEditDraftClientKey(draft.clientKey);
+  return noteId !== null && !liveNoteIds.has(noteId);
+}
+
+/**
+ * Prefer a local copy only when it still has unsynced edits. A synced (or
+ * idle-hydrated) copy must not beat the server by client clock.
+ */
 export function resolveDraftForOpen(args: {
   clientKey: string;
   server: PersistableDraft | null;
 }): PersistableDraft | null {
   const local = readLocalDraft(args.clientKey);
-  if (!local && !args.server) return null;
-  if (local && !args.server) {
-    return localToPersistable(local);
-  }
-  if (!local && args.server) return args.server;
-  if (local && args.server && local.updatedAt >= args.server.updatedAt) {
-    return localToPersistable(local);
-  }
-  return args.server;
+  if (local && !local.synced) return localToPersistable(local);
+  if (args.server) return args.server;
+  if (local) return localToPersistable(local);
+  return null;
 }
 
 function localToPersistable(local: LocalNoteDraft): PersistableDraft {

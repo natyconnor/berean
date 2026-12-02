@@ -11,7 +11,13 @@ import {
   usePassageNotesUiState,
   type PassageNotesUiState,
 } from "./use-passage-notes-ui-state";
-import type { PersistableDraft } from "@/lib/note-draft";
+import {
+  editDraftClientKey,
+  readLocalDraft,
+  takeDiscardOnUnmount,
+  writeLocalDraft,
+  type PersistableDraft,
+} from "@/lib/note-draft";
 
 const clearSelectionMock = vi.fn();
 let mockSelectionStart: number | null = null;
@@ -1539,5 +1545,49 @@ describe("persisted draft reload", () => {
     if (slot?.kind !== "edit") return;
     expect(slot.snapshot?.body).toBe("draft edit");
     expect(slot.savedBaseline.content).toBe("saved");
+  });
+
+  it("closes an edit editor and drops its local key when the note is gone", () => {
+    const noteId = "note-1" as Id<"notes">;
+    const key = editDraftClientKey(noteId);
+    const saved: NoteWithRef = {
+      noteId,
+      content: "saved",
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      createdAt: 1,
+    };
+    writeLocalDraft({
+      clientKey: key,
+      noteId,
+      body: { version: 1, segments: [{ type: "text", text: "draft edit" }] },
+      tags: [],
+      verseRef: saved.verseRef,
+      updatedAt: 5,
+      synced: false,
+    });
+    const { result, rerender } = renderHook(
+      (notes: Map<number, NoteWithRef[]>) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          singleVerseNotes: notes,
+        }),
+      { initialProps: new Map([[1, [saved]]]) },
+    );
+
+    act(() => {
+      result.current.startEditingNote(noteId, saved.verseRef, 1, false);
+    });
+    expect(result.current.openEditors.has(`edit:${noteId}`)).toBe(true);
+
+    rerender(new Map());
+    expect(result.current.openEditors.has(`edit:${noteId}`)).toBe(false);
+    expect(readLocalDraft(key)).toBeNull();
+    takeDiscardOnUnmount(key);
   });
 });

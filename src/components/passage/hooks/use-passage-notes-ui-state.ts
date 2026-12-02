@@ -14,6 +14,7 @@ import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   editDraftClientKey,
+  markDraftForDiscard,
   newDraftClientKey,
   newDraftsToOpen,
   parseNewDraftClientKey,
@@ -497,6 +498,8 @@ export function usePassageNotesUiState({
   const pendingViewModeAfterDiscardRef = useRef<PassageViewMode | null>(null);
   const pendingReadModeEditorActionRef = useRef<(() => void) | null>(null);
   const hydratedChapterRef = useRef<string | null>(null);
+  const seenNoteIdsRef = useRef<Set<string>>(new Set());
+  const seenNotesChapterRef = useRef<string | null>(null);
   const chapterDraftsRef = useRef(chapterDrafts);
   useLayoutEffect(() => {
     chapterDraftsRef.current = chapterDrafts;
@@ -553,6 +556,57 @@ export function usePassageNotesUiState({
       return next;
     });
   }, [book, chapter, chapterDrafts]);
+
+  useEffect(() => {
+    const chapterKey = `${book}:${chapter}`;
+    if (seenNotesChapterRef.current !== chapterKey) {
+      seenNotesChapterRef.current = chapterKey;
+      seenNoteIdsRef.current = new Set();
+    }
+    const live = new Set<string>();
+    for (const notes of singleVerseNotes.values()) {
+      for (const note of notes) live.add(String(note.noteId));
+    }
+    for (const notes of passageNotesByAnchor.values()) {
+      for (const note of notes) live.add(String(note.noteId));
+    }
+    const gone: string[] = [];
+    for (const id of seenNoteIdsRef.current) {
+      if (!live.has(id)) gone.push(id);
+    }
+    seenNoteIdsRef.current = live;
+    if (gone.length === 0) return;
+    const toDrop: string[] = [];
+    for (const [key, slot] of openEditorsRef.current) {
+      if (slot.kind !== "edit") continue;
+      if (!gone.includes(String(slot.noteId))) continue;
+      markDraftForDiscard(editDraftClientKey(slot.noteId));
+      toDrop.push(key);
+    }
+    if (toDrop.length === 0) return;
+    // Saved note vanished (deleted in another tab); drop the empty editor.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- close editors whose notes no longer exist
+    setOpenEditors((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const key of toDrop) {
+        if (!next.has(key)) continue;
+        next.delete(key);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+    setEditorHasChanges((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const key of toDrop) {
+        if (!next.has(key)) continue;
+        next.delete(key);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [book, chapter, passageNotesByAnchor, singleVerseNotes]);
 
   // --- Derived values from the unified openEditors map ---
 

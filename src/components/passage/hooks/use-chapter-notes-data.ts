@@ -13,7 +13,11 @@ import {
   buildVerseToPassageAnchor,
 } from "@/components/notes/model/note-model";
 import {
+  clearLocalDraft,
+  editDraftClientKey,
+  isOrphanEditDraft,
   listLocalDraftsForChapter,
+  markDraftForDiscard,
   persistableFromServerDraft,
   resolveDraftForOpen,
   type PersistableDraft,
@@ -37,8 +41,20 @@ export function useChapterNotesData(book: string, chapter: number) {
   const chapterNotes = chapterNotesResult;
   const chapterDrafts = useMemo((): PersistableDraft[] | undefined => {
     if (chapterDraftsResult === undefined) return undefined;
+    const liveNoteIds =
+      chapterNotesResult === undefined
+        ? null
+        : new Set(
+            chapterNotesResult.flatMap((entry) =>
+              entry.notes.map((note) => String(note._id)),
+            ),
+          );
     const byKey = new Map<string, PersistableDraft>();
     for (const row of chapterDraftsResult) {
+      if (liveNoteIds && isOrphanEditDraft(row, liveNoteIds)) {
+        clearLocalDraft(row.clientKey);
+        continue;
+      }
       const resolved = resolveDraftForOpen({
         clientKey: row.clientKey,
         server: persistableFromServerDraft(row),
@@ -47,6 +63,10 @@ export function useChapterNotesData(book: string, chapter: number) {
     }
     for (const local of listLocalDraftsForChapter(book, chapter)) {
       if (byKey.has(local.clientKey)) continue;
+      if (liveNoteIds && isOrphanEditDraft(local, liveNoteIds)) {
+        clearLocalDraft(local.clientKey);
+        continue;
+      }
       const resolved = resolveDraftForOpen({
         clientKey: local.clientKey,
         server: null,
@@ -54,7 +74,7 @@ export function useChapterNotesData(book: string, chapter: number) {
       if (resolved) byKey.set(resolved.clientKey, resolved);
     }
     return Array.from(byKey.values());
-  }, [book, chapter, chapterDraftsResult]);
+  }, [book, chapter, chapterDraftsResult, chapterNotesResult]);
 
   const chapterScopedNotes = useMemo(
     () => buildChapterScopedNotes(chapterNotes),
@@ -170,6 +190,7 @@ export function useChapterNotesData(book: string, chapter: number) {
     logInteraction("notes", "delete-started", { noteId });
     try {
       await removeNote({ id: noteId });
+      markDraftForDiscard(editDraftClientKey(noteId));
       logInteraction("notes", "deleted", { noteId });
     } catch (error) {
       logInteraction("notes", "delete-failed", {

@@ -12,9 +12,12 @@ import {
   resolveDraftForOpen,
   shouldKeepDraftOnLeave,
   shouldPersistNewDraft,
+  takeDiscardOnUnmount,
   verseRefFromDraft,
   writeLocalDraft,
   clearLocalDraft,
+  isOrphanEditDraft,
+  markDraftForDiscard,
   type PersistableDraft,
 } from "./note-draft";
 
@@ -203,7 +206,7 @@ describe("F18 local copy", () => {
     clearLocalDraft(key);
   });
 
-  it("prefers the local copy when it is newer than the server", () => {
+  it("prefers unsynced local edits over the server", () => {
     writeLocalDraft({
       clientKey: key,
       body: createPlainTextNoteBody("offline"),
@@ -222,6 +225,88 @@ describe("F18 local copy", () => {
       }),
     });
     expect(resolved?.content).toBe("offline");
+  });
+
+  it("device A reloads the newer server text after sitting idle on the old copy", () => {
+    writeLocalDraft({
+      clientKey: key,
+      body: createPlainTextNoteBody("BASETEXT"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: Date.now() + 10_000,
+      synced: true,
+    });
+    const resolved = resolveDraftForOpen({
+      clientKey: key,
+      server: draft({
+        clientKey: key,
+        updatedAt: 1,
+        body: createPlainTextNoteBody("NEWERTEXT"),
+        content: "NEWERTEXT",
+      }),
+    });
+    expect(resolved?.content).toBe("NEWERTEXT");
+  });
+
+  it("an idle second tab reloads the text the first tab saved", () => {
+    writeLocalDraft({
+      clientKey: key,
+      body: createPlainTextNoteBody("TABBASE"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: Date.now() + 10_000,
+      synced: true,
+    });
+    const resolved = resolveDraftForOpen({
+      clientKey: key,
+      server: draft({
+        clientKey: key,
+        updatedAt: 2,
+        body: createPlainTextNoteBody("TAB1NEWER"),
+        content: "TAB1NEWER",
+      }),
+    });
+    expect(resolved?.content).toBe("TAB1NEWER");
+  });
+});
+
+describe("orphan edit drafts", () => {
+  const noteId = "note_gone";
+  const key = editDraftClientKey(noteId);
+
+  afterEach(() => {
+    clearLocalDraft(key);
+    takeDiscardOnUnmount(key);
+  });
+
+  it("treats an edit draft as orphaned when the note is gone", () => {
+    expect(
+      isOrphanEditDraft({ clientKey: key, noteId }, new Set(["other"])),
+    ).toBe(true);
+    expect(
+      isOrphanEditDraft({ clientKey: key, noteId }, new Set([noteId])),
+    ).toBe(false);
+    expect(
+      isOrphanEditDraft(
+        { clientKey: newDraftClientKey("John", 1, "new:1:1") },
+        new Set(),
+      ),
+    ).toBe(false);
+  });
+
+  it("clears the local key when marked for discard", () => {
+    writeLocalDraft({
+      clientKey: key,
+      noteId,
+      body: createPlainTextNoteBody("edit"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: 1,
+      synced: false,
+    });
+    markDraftForDiscard(key);
+    expect(readLocalDraft(key)).toBeNull();
+    expect(takeDiscardOnUnmount(key)).toBe(true);
   });
 });
 

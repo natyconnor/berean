@@ -8,6 +8,8 @@ import {
   clearLocalDraft,
   newDraftClientKey,
   readLocalDraft,
+  resolveDraftForOpen,
+  writeLocalDraft,
 } from "@/lib/note-draft";
 import { useNoteDraftAutosave } from "./use-note-draft-autosave";
 
@@ -149,15 +151,18 @@ describe("useNoteDraftAutosave", () => {
       .mockRejectedValueOnce(new Error("network"))
       .mockResolvedValueOnce("draft_1");
 
-    const { result } = renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody("still here"),
-        tags: [],
-        verseRef,
-      }),
+    const { result, rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
     );
+    rerender("still here");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
@@ -182,8 +187,9 @@ describe("useNoteDraftAutosave", () => {
           tags: ["grace"],
           verseRef,
         }),
-      { initialProps: "typed" },
+      { initialProps: "" },
     );
+    rerender("typed");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
@@ -207,15 +213,18 @@ describe("useNoteDraftAutosave", () => {
     );
     connection.isWebSocketConnected = false;
 
-    const { result } = renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody("still here"),
-        tags: [],
-        verseRef,
-      }),
+    const { result, rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
     );
+    rerender("still here");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
@@ -234,15 +243,18 @@ describe("useNoteDraftAutosave", () => {
   it("shows the error when a hanging write is not acknowledged", async () => {
     upsertMock.mockImplementation(() => new Promise(() => undefined));
 
-    const { result } = renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody("still here"),
-        tags: [],
-        verseRef,
-      }),
+    const { result, rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
     );
+    rerender("still here");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
@@ -309,6 +321,107 @@ describe("useNoteDraftAutosave", () => {
     });
     expect(upsertMock).toHaveBeenCalledTimes(1);
     expect(result.current.saveFailed).toBe(false);
+  });
+
+  it("syncs an unsynced local copy when the editor remounts without typing", async () => {
+    writeLocalDraft({
+      clientKey,
+      body: createPlainTextNoteBody("typed then left"),
+      tags: [],
+      verseRef,
+      updatedAt: 1,
+      synced: false,
+    });
+    renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody("typed then left"),
+        tags: [],
+        verseRef,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: createPlainTextNoteBody("typed then left"),
+      }),
+    );
+  });
+
+  it("does not upsert when device A opens a draft, stays idle, then reloads B's newer text", async () => {
+    const { unmount } = renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody("BASETEXT"),
+        tags: [],
+        verseRef,
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    unmount();
+    expect(upsertMock).not.toHaveBeenCalled();
+    expect(readLocalDraft(clientKey)).toBeNull();
+
+    const resolved = resolveDraftForOpen({
+      clientKey,
+      server: {
+        clientKey,
+        body: createPlainTextNoteBody("NEWERTEXT"),
+        content: "NEWERTEXT",
+        tags: [],
+        verseRef,
+        updatedAt: 42,
+      },
+    });
+    expect(resolved?.content).toBe("NEWERTEXT");
+  });
+
+  it("does not upsert when an idle second tab leaves and reloads the first tab's save", async () => {
+    writeLocalDraft({
+      clientKey,
+      body: createPlainTextNoteBody("TABBASE"),
+      tags: [],
+      verseRef,
+      updatedAt: Date.now() + 10_000,
+      synced: true,
+    });
+    const { unmount } = renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody("TABBASE"),
+        tags: [],
+        verseRef,
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    unmount();
+    expect(upsertMock).not.toHaveBeenCalled();
+
+    const resolved = resolveDraftForOpen({
+      clientKey,
+      server: {
+        clientKey,
+        body: createPlainTextNoteBody("TAB1NEWER"),
+        content: "TAB1NEWER",
+        tags: [],
+        verseRef,
+        updatedAt: 2,
+      },
+    });
+    expect(resolved?.content).toBe("TAB1NEWER");
   });
 
   it("does not let a later remote payload overwrite in-memory args", async () => {

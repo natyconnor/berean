@@ -8,8 +8,10 @@ import {
   NOTE_DRAFT_IDLE_MS,
   clearLocalDraft,
   editDraftHasChanges,
+  readLocalDraft,
   shouldKeepDraftOnLeave,
   shouldPersistNewDraft,
+  takeDiscardOnUnmount,
   writeLocalDraft,
   type SavedNoteBaseline,
 } from "@/lib/note-draft";
@@ -52,6 +54,8 @@ export function useNoteDraftAutosave(args: {
   const pendingAckRef = useRef(false);
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const hadPersistableRef = useRef(false);
+  const lastSeenSignatureRef = useRef<string | null>(null);
+  const dirtyRef = useRef(false);
 
   useLayoutEffect(() => {
     argsRef.current = args;
@@ -109,16 +113,17 @@ export function useNoteDraftAutosave(args: {
       }, NOTE_DRAFT_ACK_MS);
     }
 
-    function writeLocal(synced: boolean) {
+    function writeLocalSynced() {
       const current = argsRef.current;
+      const existing = readLocalDraft(current.clientKey);
       writeLocalDraft({
         clientKey: current.clientKey,
         noteId: current.noteId,
         body: current.body,
         tags: current.tags,
         verseRef: current.verseRef,
-        updatedAt: Date.now(),
-        synced,
+        updatedAt: existing?.updatedAt ?? Date.now(),
+        synced: true,
       });
     }
 
@@ -146,6 +151,7 @@ export function useNoteDraftAutosave(args: {
       const keepOnLeave = shouldKeepDraftOnLeave(current.body);
       if (!persist || !keepOnLeave) {
         clearLocalDraft(current.clientKey);
+        dirtyRef.current = false;
         if (!hadPersistableRef.current) return;
         try {
           await removeRef.current({ clientKey: current.clientKey });
@@ -159,7 +165,8 @@ export function useNoteDraftAutosave(args: {
         return;
       }
 
-      writeLocal(false);
+      if (!dirtyRef.current && !failedRef.current) return;
+
       beginAckWait();
       try {
         await upsertRef.current({
@@ -178,7 +185,8 @@ export function useNoteDraftAutosave(args: {
           },
         });
         clearAckWait();
-        writeLocal(true);
+        dirtyRef.current = false;
+        writeLocalSynced();
         failedRef.current = false;
         setSaveFailed(false);
         retryDelayRef.current = RETRY_START_MS;
@@ -186,7 +194,6 @@ export function useNoteDraftAutosave(args: {
         clearAckWait();
         failedRef.current = true;
         setSaveFailed(true);
-        writeLocal(false);
         clearRetry();
         const delay = retryDelayRef.current;
         retryDelayRef.current = Math.min(delay * 2, RETRY_MAX_MS);
@@ -207,12 +214,16 @@ export function useNoteDraftAutosave(args: {
 
     flushRef.current = enqueueFlush;
 
+    function flushIfDirty() {
+      if (dirtyRef.current || failedRef.current) void enqueueFlush();
+    }
+
     function onPageHide() {
-      void enqueueFlush();
+      flushIfDirty();
     }
 
     function onVisibility() {
-      if (document.visibilityState === "hidden") void enqueueFlush();
+      if (document.visibilityState === "hidden") flushIfDirty();
     }
 
     function onOnline() {
@@ -245,19 +256,21 @@ export function useNoteDraftAutosave(args: {
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);
-      if (unmountActionRef.current === "discard") {
-        const key = argsRef.current.clientKey;
+      const key = argsRef.current.clientKey;
+      if (unmountActionRef.current === "discard" || takeDiscardOnUnmount(key)) {
         clearLocalDraft(key);
         void removeRef.current({ clientKey: key }).catch(() => undefined);
         return;
       }
-      void enqueueFlush();
+      flushIfDirty();
     };
   }, []);
 
   useEffect(() => {
     hadPersistableRef.current = false;
     unmountActionRef.current = "flush";
+    lastSeenSignatureRef.current = null;
+    dirtyRef.current = false;
   }, [args.clientKey]);
 
   const persistSignature = [
@@ -292,8 +305,26 @@ export function useNoteDraftAutosave(args: {
     }
 
     const persist = shouldPersistLatest();
+    const seen = lastSeenSignatureRef.current;
+    if (seen === persistSignature) return;
+
+    if (seen === null) {
+      lastSeenSignatureRef.current = persistSignature;
+      if (persist) {
+        hadPersistableRef.current = true;
+        const local = readLocalDraft(args.clientKey);
+        if (local && !local.synced) {
+          dirtyRef.current = true;
+          void flushRef.current();
+        }
+      }
+      return;
+    }
+
+    lastSeenSignatureRef.current = persistSignature;
     if (persist) {
       hadPersistableRef.current = true;
+      dirtyRef.current = true;
       const current = argsRef.current;
       writeLocalDraft({
         clientKey: current.clientKey,
@@ -307,6 +338,7 @@ export function useNoteDraftAutosave(args: {
     } else {
       clearLocalDraft(args.clientKey);
       if (!hadPersistableRef.current) return;
+      dirtyRef.current = true;
     }
 
     if (idleTimerRef.current !== null) {
