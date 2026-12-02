@@ -1,6 +1,10 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { NoteContent, NoteTagList } from "./note-card-primitives";
+import {
+  NoteCardActions,
+  NoteContent,
+  NoteTagList,
+} from "./note-card-primitives";
 
 vi.mock("@/lib/tag-color-styles", () => ({
   useStarterTagBadgeStyle: () => () => undefined,
@@ -53,5 +57,26 @@ describe("NoteTagList wrapping", () => {
     expect(chip).toHaveAttribute("title", longTag);
     expect(chip?.querySelector("span")).toHaveClass("truncate");
     expect(container.textContent).toBe(longTag);
+  });
+});
+
+describe("NoteCardActions edit-draft ring", () => {
+  it("uses the Edit draft label when the note has an edit draft", () => {
+    render(
+      <NoteCardActions onEdit={vi.fn()} onDelete={vi.fn()} hasEditDraft />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Edit draft" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete note" })).toBeTruthy();
+  });
+
+  it("keeps Edit note when there is no edit draft", () => {
+    render(<NoteCardActions onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(
+      screen.getByRole("button", { name: "Edit note" }),
+    ).toBeInTheDocument();
   });
 });

@@ -54,6 +54,7 @@ function interaction(): PassageNotesInteraction {
     inPlaceRetargetActive: false,
     isPassageSelection: false,
     chapterScopedNotes: [],
+    chapterDrafts: [],
     // ChapterNotesChrome is mocked, so the panel is never read.
     chapterNotesPanel: {} as PassageNotesInteraction["chapterNotesPanel"],
     singleVerseNotes: new Map(),

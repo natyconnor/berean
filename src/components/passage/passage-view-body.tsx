@@ -230,6 +230,7 @@ export function PassageViewBody({
     startCreatingPassageNote,
     chapterNotesPanel,
     requestClearSelection,
+    chapterDrafts,
   } = passageNotesInteraction;
 
   useDragAutoScroll({
@@ -787,6 +788,7 @@ export function PassageViewBody({
                         retargetingEditorKey={retargetingEditorKey}
                         inPlaceRetargetActive={inPlaceRetargetActive}
                         savedEditOverrides={savedEditOverrides}
+                        chapterDrafts={chapterDrafts}
                         focusDistance={
                           focusDistanceByKey.get(
                             `passage-group-${item.anchorVerse}`,
@@ -987,6 +989,7 @@ export function PassageViewBody({
                           ? { ...railMark, flushTop: true }
                           : railMark
                       }
+                      chapterDrafts={chapterDrafts}
                     />
                   </motion.div>
                 );

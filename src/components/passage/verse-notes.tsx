@@ -68,6 +68,8 @@ interface VerseNotesProps {
   onExitingLastChange?: (isExiting: boolean) => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
+  /** Saved notes in this group that currently have an edit draft. */
+  editDraftNoteIds?: ReadonlySet<string>;
 }
 
 export const VerseNotes = memo(function VerseNotes({
@@ -92,6 +94,7 @@ export const VerseNotes = memo(function VerseNotes({
   onExitingLastChange,
   onMouseEnter,
   onMouseLeave,
+  editDraftNoteIds,
 }: VerseNotesProps) {
   const reduceMotion = useReducedMotion();
   const {
@@ -276,6 +279,7 @@ export const VerseNotes = memo(function VerseNotes({
                     note={note}
                     currentChapter={currentChapter}
                     density={isReadMode ? "reading" : "default"}
+                    hasEditDraft={editDraftNoteIds?.has(note.noteId) === true}
                     onEdit={() => onEdit(note.noteId)}
                     onDelete={() => requestRemove(note.noteId)}
                   />
@@ -395,12 +399,14 @@ function ExpandedBubble({
   note,
   currentChapter,
   density = "default",
+  hasEditDraft = false,
   onEdit,
   onDelete,
 }: {
   note: VerseNote;
   currentChapter?: { book: string; chapter: number };
   density?: "default" | "reading";
+  hasEditDraft?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -427,7 +433,8 @@ function ExpandedBubble({
         <NoteCardActions
           onEdit={onEdit}
           onDelete={onDelete}
-          reveal={isReading ? "hover" : "always"}
+          hasEditDraft={hasEditDraft}
+          reveal={hasEditDraft || !isReading ? "always" : "hover"}
         />
       </div>
       <NoteTagList

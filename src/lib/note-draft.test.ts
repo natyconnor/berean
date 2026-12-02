@@ -4,6 +4,8 @@ import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   editDraftClientKey,
   editDraftHasChanges,
+  editDraftNoteIds,
+  draftRingKindForVerse,
   newDraftClientKey,
   newDraftsToOpen,
   noteIdFromEditDraftClientKey,
@@ -425,5 +427,116 @@ describe("readLocalDraft", () => {
       createPlainTextNoteBody("still mine"),
     );
     clearLocalDraft(USER, key);
+  });
+});
+
+describe("draft rings (F6, F7, F9, F10)", () => {
+  it("shows a verse ring when a draft exists for that verse", () => {
+    expect(
+      draftRingKindForVerse([draft({ clientKey: "new/John/1/a" })], 1),
+    ).toBe("verse");
+  });
+
+  it("shows a range ring on every verse in the draft's span", () => {
+    const range = draft({
+      clientKey: "new/John/1/range",
+      verseRef: { book: "John", chapter: 1, startVerse: 2, endVerse: 4 },
+    });
+    expect(draftRingKindForVerse([range], 1)).toBeNull();
+    expect(draftRingKindForVerse([range], 2)).toBe("range");
+    expect(draftRingKindForVerse([range], 3)).toBe("range");
+    expect(draftRingKindForVerse([range], 4)).toBe("range");
+    expect(draftRingKindForVerse([range], 5)).toBeNull();
+  });
+
+  it("goes away after Done or Delete remove the draft", () => {
+    const rows = [draft({ clientKey: "new/John/1/a" })];
+    expect(draftRingKindForVerse(rows, 1)).toBe("verse");
+    expect(draftRingKindForVerse([], 1)).toBeNull();
+  });
+
+  it("follows a server draft from another device", () => {
+    const fromServer = draft({
+      clientKey: "new/John/1/phone",
+      content: "typed on my phone",
+      body: createPlainTextNoteBody("typed on my phone"),
+      updatedAt: 99,
+    });
+    expect(draftRingKindForVerse([fromServer], 1)).toBe("verse");
+  });
+
+  it("keeps one ring when several drafts cover the same verse", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({ clientKey: "new/John/1/a" }),
+          draft({ clientKey: "edit/note_1", noteId: "note_1" }),
+        ],
+        1,
+      ),
+    ).toBe("verse");
+  });
+
+  it("uses the range colour when a range draft and a verse draft both cover the verse", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({ clientKey: "new/John/1/a" }),
+          draft({
+            clientKey: "new/John/1/range",
+            verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
+          }),
+        ],
+        1,
+      ),
+    ).toBe("range");
+  });
+
+  it("does not mark verses for a chapter draft", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({
+            clientKey: "new/John/1/chapter",
+            verseRef: {
+              book: "John",
+              chapter: 1,
+              startVerse: 1,
+              endVerse: 1,
+              scope: "chapter",
+            },
+          }),
+        ],
+        1,
+      ),
+    ).toBeNull();
+  });
+
+  it("does not mark a draft with no text", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({
+            clientKey: "new/John/1/empty",
+            content: "   ",
+            body: createPlainTextNoteBody("   "),
+          }),
+        ],
+        1,
+      ),
+    ).toBeNull();
+  });
+
+  it("names the saved note that has an edit draft", () => {
+    expect(
+      editDraftNoteIds([
+        draft({ clientKey: "new/John/1/a" }),
+        draft({ clientKey: "edit/note_9", noteId: "note_9" }),
+      ]),
+    ).toEqual(new Set(["note_9"]));
+  });
+
+  it("drops the edit-draft mark after Delete", () => {
+    expect(editDraftNoteIds([])).toEqual(new Set());
   });
 });

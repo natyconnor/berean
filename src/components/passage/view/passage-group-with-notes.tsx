@@ -17,7 +17,12 @@ import { VerseTextPane } from "./verse-text-pane";
 import { PassageNotesBubble } from "../passage-notes-bubble";
 import { VerseNotesPill } from "../verse-notes";
 import { NoteEditor } from "@/components/notes/note-editor";
-import { editDraftClientKey, newDraftClientKey } from "@/lib/note-draft";
+import {
+  editDraftClientKey,
+  editDraftNoteIds,
+  newDraftClientKey,
+  type PersistableDraft,
+} from "@/lib/note-draft";
 import type { VerseInteractionHandlers } from "../verse-row";
 import {
   SELECTION_BAR_PINNED_QUERY,
@@ -136,6 +141,7 @@ interface PassageGroupWithNotesProps {
   hoveredSavedPassage?: { startVerse: number; endVerse: number } | null;
   /** Memorized-passage heart and rail marks for verses in this group. */
   passageRailByVerse?: ReadonlyMap<number, PassageRailMark>;
+  chapterDrafts?: PersistableDraft[];
 }
 
 const NOOP_HANDLERS: VerseInteractionHandlers = {
@@ -200,8 +206,13 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
   retargetingEditorKey = null,
   inPlaceRetargetActive = false,
   savedEditOverrides,
+  chapterDrafts,
 }: PassageGroupWithNotesProps) {
   const reduceMotion = useReducedMotion() === true;
+  const editDraftIds = useMemo(
+    () => editDraftNoteIds(chapterDrafts ?? []),
+    [chapterDrafts],
+  );
   const ownsRetarget = groupUsesRetargetMotion(
     [...draftsForAnchor, ...editComposersForAnchor],
     retargetingEditorKey,
@@ -421,6 +432,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                     viewMode={viewMode}
                     currentChapter={currentChapter}
                     editingNoteIds={editingNoteIds}
+                    editDraftNoteIds={editDraftIds}
                     savedEditOverrides={savedEditOverrides}
                     onRetargetVerse={onRetargetEditNote}
                     onSaveEdit={onSaveEdit}

@@ -467,4 +467,29 @@ describe("useChapterNotesData", () => {
     expect(result.current.chapterDrafts).toEqual([]);
     expect(readLocalDraft(USER, key)).toBeNull();
   });
+
+  it("includes a server draft this device has never stored", () => {
+    draftsQueryMock.mockReturnValue([
+      {
+        clientKey: "new/Genesis/1/phone",
+        content: "typed on my phone",
+        body: createPlainTextNoteBody("typed on my phone"),
+        tags: [],
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+        updatedAt: 88,
+      },
+    ]);
+    useQueryMock.mockReturnValue([]);
+
+    const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
+    expect(result.current.chapterDrafts).toEqual([
+      expect.objectContaining({
+        clientKey: "new/Genesis/1/phone",
+        content: "typed on my phone",
+      }),
+    ]);
+  });
 });

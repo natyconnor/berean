@@ -366,3 +366,54 @@ export function newDraftsToOpen(args: {
 export function spanKeyForRef(ref: VerseRef): string {
   return verseSpanKey(ref);
 }
+
+export type DraftRingKind = "verse" | "range";
+
+function isChapterDraft(draft: PersistableDraft): boolean {
+  return draft.verseRef.scope === "chapter";
+}
+
+function draftHasText(draft: PersistableDraft): boolean {
+  return noteBodyHasSubstantiveContent(draft.body, draft.content);
+}
+
+function coversVerse(draft: PersistableDraft, verseNumber: number): boolean {
+  return (
+    verseNumber >= draft.verseRef.startVerse &&
+    verseNumber <= draft.verseRef.endVerse
+  );
+}
+
+function isRangeDraft(draft: PersistableDraft): boolean {
+  return draft.verseRef.startVerse !== draft.verseRef.endVerse;
+}
+
+/**
+ * Closed-verse ring for F6 / F7 / F9 / F10. Chapter drafts are slice 4.
+ * One ring per verse; a covering range draft uses the range colour.
+ */
+export function draftRingKindForVerse(
+  drafts: readonly PersistableDraft[],
+  verseNumber: number,
+): DraftRingKind | null {
+  let verse = false;
+  for (const draft of drafts) {
+    if (isChapterDraft(draft) || !draftHasText(draft)) continue;
+    if (!coversVerse(draft, verseNumber)) continue;
+    if (isRangeDraft(draft)) return "range";
+    verse = true;
+  }
+  return verse ? "verse" : null;
+}
+
+export function editDraftNoteIds(
+  drafts: readonly PersistableDraft[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const draft of drafts) {
+    if (!draft.noteId) continue;
+    if (isChapterDraft(draft) || !draftHasText(draft)) continue;
+    ids.add(draft.noteId);
+  }
+  return ids;
+}

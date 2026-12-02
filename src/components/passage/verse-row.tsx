@@ -41,6 +41,8 @@ export interface VerseNoteIndicatorState {
   hasOwnNote: boolean;
   isPassageAnchor: boolean;
   isInPassageRange: boolean;
+  /** Hollow ring: unfinished verse or range draft. Last in the ember column. */
+  draftRing?: "verse" | "range" | null;
 }
 
 export interface VerseHoverState {
@@ -484,7 +486,8 @@ export const VerseRowLeft = memo(function VerseRowLeft({
   density = "default",
 }: VerseRowLeftProps) {
   const { isSelected, isInSelectionRange, isPassageSelection } = selection;
-  const { hasOwnNote, isPassageAnchor, isInPassageRange } = noteIndicator;
+  const { hasOwnNote, isPassageAnchor, isInPassageRange, draftRing } =
+    noteIndicator;
   const { isPassageRangeActive, isNoteBubbleHovered } = hover;
   const isFocusTarget = focus?.isTarget ?? false;
   const shouldFlipTooltipBelow = verseNumber <= 2;
@@ -829,6 +832,21 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                   {isInPassageRange && !isPassageAnchor && (
                     <span className="mt-0.5 h-0.5 w-2 shrink-0 rounded bg-amber-300/70 dark:bg-[var(--cl-passage-ink-dim)] cl-ember-range" />
                   )}
+                  {draftRing === "verse" && (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 rounded-full border-[1.5px] border-primary"
+                    />
+                  )}
+                  {draftRing === "range" && (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 rounded-full border-[1.5px] border-amber-500 dark:border-[var(--cl-passage-ink)]"
+                    />
+                  )}
+                  {draftRing ? (
+                    <span className="sr-only">Unfinished draft</span>
+                  ) : null}
                 </span>
               </span>
             )}

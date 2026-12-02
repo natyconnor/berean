@@ -7,6 +7,13 @@ import type { HighlightRange } from "@/lib/highlight-utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { VerseRef } from "@/lib/verse-ref-utils";
+import { createPlainTextNoteBody } from "@/lib/note-inline-content";
+import type { PersistableDraft } from "@/lib/note-draft";
+import type { NoteWithRef } from "@/components/notes/model/note-model";
+
+vi.mock("@/lib/tag-color-styles", () => ({
+  useStarterTagBadgeStyle: () => () => undefined,
+}));
 
 vi.mock("@/components/notes/note-editor", () => ({
   NoteEditor: ({
@@ -721,5 +728,149 @@ describe("VerseRowWithNotes – range pill", () => {
     await user.click(pill);
     await user.click(screen.getByRole("button", { name: "Unheart and stop" }));
     expect(onToggleSavedPassage).toHaveBeenCalledWith(5, 6);
+  });
+});
+
+const GENESIS_1: VerseRef = {
+  book: "Genesis",
+  chapter: 1,
+  startVerse: 1,
+  endVerse: 1,
+};
+
+function chapterDraft(
+  overrides: Partial<PersistableDraft> & { clientKey: string },
+): PersistableDraft {
+  const body = overrides.body ?? createPlainTextNoteBody("unfinished");
+  return {
+    content: "unfinished",
+    tags: [],
+    verseRef: GENESIS_1,
+    updatedAt: 1,
+    ...overrides,
+    body,
+  };
+}
+
+const SAVED_NOTE: NoteWithRef = {
+  noteId: "note-1" as Id<"notes">,
+  content: "saved text on the verse",
+  tags: [],
+  verseRef: GENESIS_1,
+  createdAt: 1,
+};
+
+describe("VerseRowWithNotes – draft rings", () => {
+  it("shows a verse ring when a draft exists for that verse", () => {
+    renderVerseRow({
+      ...defaultProps(),
+      chapterDrafts: [chapterDraft({ clientKey: "new/Genesis/1/a" })],
+    });
+
+    expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
+    const ring = document.querySelector("span.border-primary.rounded-full");
+    expect(ring).not.toBeNull();
+    expect(ring).toHaveClass("h-1.5", "w-1.5", "border-[1.5px]");
+  });
+
+  it("shows a range ring on a verse covered by a range draft", () => {
+    renderVerseRow({
+      ...defaultProps(),
+      verseNumber: 3,
+      chapterDrafts: [
+        chapterDraft({
+          clientKey: "new/Genesis/1/range",
+          verseRef: { book: "Genesis", chapter: 1, startVerse: 2, endVerse: 4 },
+        }),
+      ],
+    });
+
+    expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
+    expect(
+      document.querySelector("span.border-amber-500.rounded-full"),
+    ).not.toBeNull();
+  });
+
+  it("does not ring a verse outside the draft's range", () => {
+    renderVerseRow({
+      ...defaultProps(),
+      verseNumber: 1,
+      chapterDrafts: [
+        chapterDraft({
+          clientKey: "new/Genesis/1/range",
+          verseRef: { book: "Genesis", chapter: 1, startVerse: 2, endVerse: 4 },
+        }),
+      ],
+    });
+
+    expect(screen.queryByText("Unfinished draft")).not.toBeInTheDocument();
+  });
+
+  it("goes away after Done or Delete drop the draft", () => {
+    const drafts = [chapterDraft({ clientKey: "new/Genesis/1/a" })];
+    const { rerender } = renderVerseRow({
+      ...defaultProps(),
+      chapterDrafts: drafts,
+    });
+    expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
+
+    rerender(
+      <TooltipProvider>
+        <VerseRowWithNotes {...defaultProps()} chapterDrafts={[]} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByText("Unfinished draft")).not.toBeInTheDocument();
+  });
+
+  it("follows a reload of a server draft from another device", () => {
+    renderVerseRow({
+      ...defaultProps(),
+      chapterDrafts: [
+        chapterDraft({
+          clientKey: "new/Genesis/1/phone",
+          content: "typed on my phone",
+          body: createPlainTextNoteBody("typed on my phone"),
+          updatedAt: 88,
+        }),
+      ],
+    });
+
+    expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
+  });
+
+  it("keeps the saved note's text and adds the ring for an edit draft", () => {
+    renderVerseRow({
+      ...defaultProps(),
+      singleNotes: [SAVED_NOTE],
+      chapterDrafts: [
+        chapterDraft({
+          clientKey: "edit/note-1",
+          noteId: "note-1",
+          content: "newer draft text",
+          body: createPlainTextNoteBody("newer draft text"),
+        }),
+      ],
+    });
+
+    expect(screen.getByText("saved text on the verse")).toBeInTheDocument();
+    expect(screen.queryByText("newer draft text")).not.toBeInTheDocument();
+    expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
+    expect(document.querySelector(".cl-ember-single")).not.toBeNull();
+  });
+
+  it("puts Edit draft on the pencil of a note with an edit draft", () => {
+    renderVerseRow({
+      ...defaultProps(),
+      viewMode: "read",
+      openVerseKeys: new Set([1]),
+      singleNotes: [SAVED_NOTE],
+      chapterDrafts: [
+        chapterDraft({ clientKey: "edit/note-1", noteId: "note-1" }),
+      ],
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Edit draft" }),
+    ).toBeInTheDocument();
   });
 });

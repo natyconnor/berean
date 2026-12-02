@@ -29,6 +29,8 @@ export interface NoteCardActionsProps {
    *   hovered or focused-within; always visible for coarse/touch pointers.
    */
   reveal?: "always" | "hover";
+  /** Hollow ring on the Edit pencil for a saved note with an edit draft. */
+  hasEditDraft?: boolean;
 }
 
 export function NoteCardActions({
@@ -36,11 +38,16 @@ export function NoteCardActions({
   onDelete,
   variant = "default",
   reveal = "always",
+  hasEditDraft = false,
 }: NoteCardActionsProps) {
   const hoverBg =
     variant === "passage"
       ? "hover:bg-amber-100 dark:hover:bg-[var(--cl-passage-surface-hover)]"
       : "hover:bg-muted";
+  const draftRingClass =
+    variant === "passage"
+      ? "border-amber-500 dark:border-[var(--cl-passage-ink)]"
+      : "border-primary";
 
   return (
     <div
@@ -54,11 +61,20 @@ export function NoteCardActions({
     >
       <button
         type="button"
-        className={cn(NOTE_CARD_ACTION_ICON_BUTTON, hoverBg)}
+        className={cn("relative", NOTE_CARD_ACTION_ICON_BUTTON, hoverBg)}
         onClick={onEdit}
-        aria-label="Edit note"
+        aria-label={hasEditDraft ? "Edit draft" : "Edit note"}
       >
         <Pencil className="h-3 w-3 text-muted-foreground" />
+        {hasEditDraft ? (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full border-[1.5px]",
+              draftRingClass,
+            )}
+          />
+        ) : null}
       </button>
       <motion.button
         type="button"

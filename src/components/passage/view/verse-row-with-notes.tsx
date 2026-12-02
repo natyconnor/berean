@@ -10,7 +10,13 @@ import { VerseTextPane } from "./verse-text-pane";
 import { VerseNotes } from "../verse-notes";
 import { PassageNotesBubble } from "../passage-notes-bubble";
 import { NoteEditor } from "@/components/notes/note-editor";
-import { editDraftClientKey, newDraftClientKey } from "@/lib/note-draft";
+import {
+  draftRingKindForVerse,
+  editDraftClientKey,
+  editDraftNoteIds,
+  newDraftClientKey,
+  type PersistableDraft,
+} from "@/lib/note-draft";
 import { cn } from "@/lib/utils";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
@@ -211,6 +217,8 @@ export interface VerseRowWithNotesProps {
   onToggleSavedPassage?: (startVerse: number, endVerse: number) => void;
   /** This verse's part of a memorized passage's heart and rail. */
   passageRail?: PassageRailMark | null;
+  /** Merged server + local drafts for this chapter. Drives verse/range rings. */
+  chapterDrafts?: PersistableDraft[];
 }
 
 export const VerseRowWithNotes = memo(function VerseRowWithNotes({
@@ -273,12 +281,18 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
   retargetingEditorKey = null,
   editComposersForThisAnchor = [],
   savedEditOverrides,
+  chapterDrafts,
 }: VerseRowWithNotesProps) {
   const reduceMotion = useReducedMotion() === true;
   const [isExitingSingleNote, setIsExitingSingleNote] = useState(false);
   const [isExitingPassageNote, setIsExitingPassageNote] = useState(false);
 
   const isReadMode = viewMode === "read";
+  const draftRing = draftRingKindForVerse(chapterDrafts ?? [], verseNumber);
+  const editDraftIds = useMemo(
+    () => editDraftNoteIds(chapterDrafts ?? []),
+    [chapterDrafts],
+  );
 
   const isPassageAnchor = passageNotes.length > 0;
   const isInPassageRange = passageAnchor !== undefined && !isPassageAnchor;
@@ -393,6 +407,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
           compact={showPassageCompact}
           currentChapter={currentChapter}
           editingNoteIds={editingNoteIds}
+          editDraftNoteIds={editDraftIds}
           savedEditOverrides={savedEditOverrides}
           onRetargetVerse={onRetargetEditNote}
           onSaveEdit={onSaveEdit}
@@ -490,6 +505,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
               hasOwnNote: visibleSingleNotes.length > 0,
               isPassageAnchor,
               isInPassageRange,
+              draftRing,
             }}
             hover={{
               isPassageRangeActive,
@@ -546,6 +562,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
                 isPill={showVerseAsPill}
                 currentChapter={currentChapter}
                 editingNoteIds={editingNoteIds}
+                editDraftNoteIds={editDraftIds}
                 savedEditOverrides={savedEditOverrides}
                 onRetargetVerse={onRetargetEditNote}
                 onSaveEdit={onSaveEdit}
