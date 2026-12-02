@@ -224,6 +224,7 @@ export function useNoteDraftAutosave(args: {
         verseRef: { ...current.verseRef },
       };
       const sentSig = writeSignature(sent);
+      const clientUpdatedAt = Date.now();
 
       beginAckWait();
       try {
@@ -241,6 +242,7 @@ export function useNoteDraftAutosave(args: {
               ? { scope: "chapter" as const }
               : {}),
           },
+          clientUpdatedAt,
         });
         clearAckWait();
         if (discardedRef.current) {

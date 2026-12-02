@@ -44,6 +44,45 @@ async function findByClientKey(
   return draft;
 }
 
+async function findDeletion(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  clientKey: string,
+) {
+  return await ctx.db
+    .query("noteDraftDeletions")
+    .withIndex("by_userId_clientKey", (q) =>
+      q.eq("userId", userId).eq("clientKey", clientKey),
+    )
+    .unique();
+}
+
+async function writeDeletion(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  clientKey: string,
+): Promise<void> {
+  const existing = await findDeletion(ctx, userId, clientKey);
+  const deletedAt = Date.now();
+  if (existing) {
+    await ctx.db.patch(existing._id, { deletedAt });
+    return;
+  }
+  await ctx.db.insert("noteDraftDeletions", {
+    userId,
+    clientKey,
+    deletedAt,
+  });
+}
+
+function deletionBlocksUpsert(
+  deletedAt: number,
+  clientUpdatedAt: number | undefined,
+): boolean {
+  if (clientUpdatedAt === undefined) return true;
+  return clientUpdatedAt <= deletedAt;
+}
+
 async function requireOwnedNote(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -68,6 +107,7 @@ export async function deleteDraftsForNote(
     .collect();
   for (const draft of drafts) {
     await ctx.db.delete(draft._id);
+    await writeDeletion(ctx, userId, draft.clientKey);
   }
 }
 
@@ -99,6 +139,7 @@ export const upsert = mutation({
     body: noteBodyValue,
     tags: v.array(v.string()),
     verseRef: verseRefSummaryValue,
+    clientUpdatedAt: v.optional(v.number()),
   },
   returns: v.union(v.id("noteDrafts"), v.null()),
   handler: async (ctx, args) => {
@@ -106,6 +147,16 @@ export const upsert = mutation({
     if (args.noteId) await requireOwnedNote(ctx, userId, args.noteId);
     const content = noteBodyToPlainText(args.body);
     const existing = await findByClientKey(ctx, userId, args.clientKey);
+    const deletion = await findDeletion(ctx, userId, args.clientKey);
+
+    if (
+      deletion &&
+      deletionBlocksUpsert(deletion.deletedAt, args.clientUpdatedAt)
+    ) {
+      if (existing) await ctx.db.delete(existing._id);
+      return null;
+    }
+    if (deletion) await ctx.db.delete(deletion._id);
 
     if (content.trim().length === 0) {
       if (existing) await ctx.db.delete(existing._id);
@@ -149,6 +200,7 @@ export const remove = mutation({
     const userId = await getCurrentUserId(ctx);
     const existing = await findByClientKey(ctx, userId, args.clientKey);
     if (existing) await ctx.db.delete(existing._id);
+    await writeDeletion(ctx, userId, args.clientKey);
     return null;
   },
 });

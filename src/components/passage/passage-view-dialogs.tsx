@@ -44,6 +44,13 @@ export function PassageViewDialogs({
         aria-describedby={undefined}
         {...exempt}
         overlayProps={exempt}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.nativeEvent.stopPropagation();
+          onKeepEditing();
+        }}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

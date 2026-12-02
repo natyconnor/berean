@@ -208,6 +208,58 @@ describe("NoteEditor autosave", () => {
     expect(onSave).toHaveBeenCalled();
   });
 
+  it("Done while offline commits the text typed after the click, not the click-time body", async () => {
+    let resolveUpsert: ((id: string) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpsert = resolve;
+        }),
+    );
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TooltipProvider>
+        <NoteEditor
+          verseRef={verseRef}
+          onSave={onSave}
+          onCancel={vi.fn()}
+          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+        />
+      </TooltipProvider>,
+    );
+
+    await user.type(screen.getByLabelText("Note"), "Offline base");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.type(screen.getByLabelText("Note"), " AFTERDONE-LATER");
+
+    upsertMock.mockResolvedValue("draft_2");
+    await act(async () => {
+      resolveUpsert?.("draft_1");
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        segments: [
+          expect.objectContaining({ text: "Offline base AFTERDONE-LATER" }),
+        ],
+      }),
+      [],
+    );
+    expect(screen.getByLabelText("Note")).toHaveValue(
+      "Offline base AFTERDONE-LATER",
+    );
+  });
+
   it("Done while saves are failing keeps the editor open with the same error line", async () => {
     upsertMock.mockRejectedValue(new Error("offline"));
     const onSave = vi.fn().mockResolvedValue(undefined);

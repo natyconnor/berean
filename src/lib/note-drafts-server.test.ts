@@ -354,6 +354,61 @@ describe("note draft storage", () => {
     expect(fake.rows("noteDrafts")).toHaveLength(0);
   });
 
+  it("does not recreate a draft when an in-flight upsert lands after remove", async () => {
+    const fake = fakeCtx();
+    const clientKey = "new/John/1/new:1:1";
+    await upsertDraft(fake.ctx, {
+      clientKey,
+      body: createPlainTextNoteBody("before delete"),
+      tags: [],
+      verseRef: john,
+    });
+    await removeDraftHandler(fake.ctx, { clientKey });
+    expect(fake.rows("noteDrafts")).toHaveLength(0);
+
+    await upsertDraft(fake.ctx, {
+      clientKey,
+      body: createPlainTextNoteBody("late ack"),
+      tags: [],
+      verseRef: john,
+    });
+    expect(fake.rows("noteDrafts")).toHaveLength(0);
+  });
+
+  it("does not insert a draft that was deleted before the first upsert arrived", async () => {
+    const fake = fakeCtx();
+    const clientKey = "new/John/1/new:1:2";
+    await removeDraftHandler(fake.ctx, { clientKey });
+    await upsertDraft(fake.ctx, {
+      clientKey,
+      body: createPlainTextNoteBody("too late"),
+      tags: [],
+      verseRef: john,
+    });
+    expect(fake.rows("noteDrafts")).toHaveLength(0);
+  });
+
+  it("accepts a new upsert after delete when the client write is newer than the deletion", async () => {
+    const fake = fakeCtx();
+    const clientKey = "edit/note_1";
+    await upsertDraft(fake.ctx, {
+      clientKey,
+      body: createPlainTextNoteBody("old edit"),
+      tags: [],
+      verseRef: john,
+    });
+    await removeDraftHandler(fake.ctx, { clientKey });
+    await upsertDraft(fake.ctx, {
+      clientKey,
+      body: createPlainTextNoteBody("new session"),
+      tags: [],
+      verseRef: john,
+      clientUpdatedAt: Date.now() + 1000,
+    });
+    expect(fake.rows("noteDrafts")).toHaveLength(1);
+    expect(fake.rows("noteDrafts")[0].content).toBe("new session");
+  });
+
   it("keeps the last upsert that reaches the server, whatever the client clock", async () => {
     const fake = fakeCtx();
     await upsertDraft(fake.ctx, {

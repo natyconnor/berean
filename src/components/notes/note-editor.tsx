@@ -1,4 +1,11 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useQuery } from "convex-helpers/react/cache";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -54,6 +61,13 @@ import { api } from "../../../convex/_generated/api";
 
 const kbdShortcutChipClassName =
   "rounded border bg-muted px-1 py-0 text-[10px] font-medium leading-none text-muted-foreground";
+
+/**
+ * When Done is clicked while saves are failing:
+ * (a) true — wait for reconnect, then commit the latest editor content.
+ * (b) false — drop the pending Done; the editor stays a draft until Done again.
+ */
+const FINISH_DONE_ON_RECONNECT = true;
 
 interface CurrentChapter {
   book: string;
@@ -164,6 +178,13 @@ export function NoteEditor({
     savedNote,
   });
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const bodyRef = useRef(body);
+  const tagsRef = useRef(tags);
+
+  useLayoutEffect(() => {
+    bodyRef.current = body;
+    tagsRef.current = tags;
+  }, [body, tags]);
 
   const handleEditorChange = useCallback((nextBody: NoteBody) => {
     setBody(nextBody);
@@ -205,7 +226,11 @@ export function NoteEditor({
   ]);
 
   const handleSave = useCallback(async () => {
-    if (!noteBodyHasSubstantiveContent(body) || isSaving) {
+    if (!noteBodyHasSubstantiveContent(bodyRef.current) || isSaving) {
+      return;
+    }
+    const pendingWhileFailed = saveFailed;
+    if (!FINISH_DONE_ON_RECONNECT && pendingWhileFailed) {
       return;
     }
 
@@ -213,15 +238,24 @@ export function NoteEditor({
     try {
       const flushed = await flush();
       if (!flushed) return;
-      await onSave(body, tags);
-      discardOnUnmount();
+      if (!FINISH_DONE_ON_RECONNECT && pendingWhileFailed) {
+        return;
+      }
+      const latestBody = bodyRef.current;
+      const latestTags = tagsRef.current;
+      if (!noteBodyHasSubstantiveContent(latestBody)) return;
+      await onSave(latestBody, latestTags);
+      const committedStillLatest =
+        JSON.stringify(bodyRef.current) === JSON.stringify(latestBody) &&
+        tagsRef.current.join("\0") === latestTags.join("\0");
+      if (committedStillLatest) discardOnUnmount();
       setSaveError(null);
     } catch {
       setSaveError(NOTE_DRAFT_SAVE_ERROR);
     } finally {
       setIsSaving(false);
     }
-  }, [body, discardOnUnmount, flush, isSaving, onSave, tags]);
+  }, [discardOnUnmount, flush, isSaving, onSave, saveFailed]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -392,7 +426,7 @@ export function NoteEditor({
               ) : (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="inline-flex">
+                    <span className="inline-flex" tabIndex={0}>
                       <Button variant="default" size="sm" disabled>
                         Done
                       </Button>

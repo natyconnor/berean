@@ -115,7 +115,15 @@ describe("NoteEditor Done footer", () => {
   it("shows Type a note first when Done is disabled", async () => {
     const user = userEvent.setup();
     renderEditor();
-    await user.hover(screen.getByRole("button", { name: "Done" }));
+    const done = screen.getByRole("button", { name: "Done" });
+    await user.hover(done);
+    expect(
+      await screen.findByRole("tooltip", { name: "Type a note first" }),
+    ).toBeInTheDocument();
+
+    await user.unhover(done);
+    await user.keyboard("{Tab}");
+    done.parentElement?.focus();
     expect(
       await screen.findByRole("tooltip", { name: "Type a note first" }),
     ).toBeInTheDocument();
@@ -261,7 +269,13 @@ describe("NoteEditor Cancel and X confirm", () => {
     const { onCancel } = renderEditor();
     await user.type(screen.getByLabelText("Note"), "stay");
     await user.click(screen.getByText("Cancel"));
+
+    const seenOnDocument = vi.fn();
+    document.addEventListener("keydown", seenOnDocument);
     await user.keyboard("{Escape}");
+    document.removeEventListener("keydown", seenOnDocument);
+
+    expect(seenOnDocument).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "Delete this draft?" }),
     ).toBeNull();
