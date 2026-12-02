@@ -216,16 +216,20 @@ export function useNoteDraftAutosave(args: {
     }
 
     function onOnline() {
-      if (failedRef.current) void enqueueFlush();
+      if (failedRef.current && !pendingAckRef.current) void enqueueFlush();
     }
 
+    let sawDisconnect = false;
     const unsubscribeConnection = convexRef.current.subscribeToConnectionState(
       (state) => {
         if (!state.isWebSocketConnected) {
+          sawDisconnect = true;
           if (pendingAckRef.current) markUnackedFailed();
           return;
         }
-        if (failedRef.current || pendingAckRef.current) void enqueueFlush();
+        if (!sawDisconnect) return;
+        sawDisconnect = false;
+        if (failedRef.current && !pendingAckRef.current) void enqueueFlush();
       },
     );
 

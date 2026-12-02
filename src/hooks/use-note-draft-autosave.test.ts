@@ -255,6 +255,62 @@ describe("useNoteDraftAutosave", () => {
     expect(result.current.saveFailed).toBe(true);
   });
 
+  it("sends one upsert for a typing burst; connected ticks do not send more", async () => {
+    let resolveUpsert: ((id: string) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpsert = resolve;
+        }),
+    );
+
+    const { rerender, result } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "h" },
+    );
+    rerender("he");
+    rerender("hel");
+    rerender("hello");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(result.current.saveFailed).toBe(false);
+
+    act(() => {
+      for (const callback of connectionListeners) {
+        callback({ isWebSocketConnected: true });
+        callback({ isWebSocketConnected: true });
+      }
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(result.current.saveFailed).toBe(false);
+
+    await act(async () => {
+      resolveUpsert?.("draft_1");
+      await Promise.resolve();
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(result.current.saveFailed).toBe(false);
+
+    await act(async () => {
+      for (const callback of connectionListeners) {
+        callback({ isWebSocketConnected: true });
+      }
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(result.current.saveFailed).toBe(false);
+  });
+
   it("does not let a later remote payload overwrite in-memory args", async () => {
     const { rerender } = renderHook(
       (body: string) =>
