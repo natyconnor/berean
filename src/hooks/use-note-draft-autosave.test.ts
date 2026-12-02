@@ -485,6 +485,94 @@ describe("useNoteDraftAutosave", () => {
     expect(resolved?.content).toBe("TAB1NEWER");
   });
 
+  it("after reconnect, a second offline burst reaches the server before the local copy is marked synced", async () => {
+    const resolvers: Array<(id: string) => void> = [];
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+
+    const { result, rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
+    );
+
+    rerender("Base text F15BASE");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolvers.shift()?.("draft_1");
+      await Promise.resolve();
+    });
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
+
+    connection.isWebSocketConnected = false;
+    act(() => {
+      for (const callback of connectionListeners) {
+        callback({ isWebSocketConnected: false });
+      }
+    });
+
+    rerender("Base text F15BASE OFF1");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(2);
+    expect(result.current.saveFailed).toBe(true);
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
+
+    rerender("Base text F15BASE OFF1 OFF2");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(2);
+
+    connection.isWebSocketConnected = true;
+    act(() => {
+      for (const callback of connectionListeners) {
+        callback({ isWebSocketConnected: true });
+      }
+    });
+
+    await act(async () => {
+      resolvers.shift()?.("draft_1");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(upsertMock).toHaveBeenCalledTimes(3);
+    expect(upsertMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        body: createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
+      }),
+    );
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
+    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
+      createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
+    );
+
+    await act(async () => {
+      resolvers.shift()?.("draft_1");
+      await Promise.resolve();
+    });
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
+    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
+      createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
+    );
+    expect(result.current.saveFailed).toBe(false);
+  });
+
   it("does not let a later remote payload overwrite in-memory args", async () => {
     const { rerender } = renderHook(
       (body: string) =>

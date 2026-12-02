@@ -23,6 +23,27 @@ const RETRY_MAX_MS = 15000;
 
 type UnmountAction = "flush" | "discard";
 
+type DraftWrite = {
+  clientKey: string;
+  noteId?: Id<"notes">;
+  body: NoteBody;
+  tags: string[];
+  verseRef: VerseRef;
+};
+
+function writeSignature(draft: DraftWrite): string {
+  return [
+    JSON.stringify(draft.body),
+    draft.tags.join("\0"),
+    draft.verseRef.book,
+    String(draft.verseRef.chapter),
+    String(draft.verseRef.startVerse),
+    String(draft.verseRef.endVerse),
+    draft.verseRef.scope ?? "",
+    draft.noteId ?? "",
+  ].join("|");
+}
+
 export function useNoteDraftAutosave(args: {
   enabled: boolean;
   clientKey: string;
@@ -118,17 +139,16 @@ export function useNoteDraftAutosave(args: {
       }, NOTE_DRAFT_ACK_MS);
     }
 
-    function writeLocalSynced() {
+    function writeLocalSynced(sent: DraftWrite) {
       const owner = userIdRef.current;
       if (!owner) return;
-      const current = argsRef.current;
-      const existing = readLocalDraft(owner, current.clientKey);
+      const existing = readLocalDraft(owner, sent.clientKey);
       writeLocalDraft(owner, {
-        clientKey: current.clientKey,
-        noteId: current.noteId,
-        body: current.body,
-        tags: current.tags,
-        verseRef: current.verseRef,
+        clientKey: sent.clientKey,
+        noteId: sent.noteId,
+        body: sent.body,
+        tags: sent.tags,
+        verseRef: sent.verseRef,
         updatedAt: existing?.updatedAt ?? Date.now(),
         synced: true,
       });
@@ -175,26 +195,48 @@ export function useNoteDraftAutosave(args: {
 
       if (!dirtyRef.current && !failedRef.current) return;
 
+      const sent: DraftWrite = {
+        clientKey: current.clientKey,
+        noteId: current.noteId,
+        body: current.body,
+        tags: [...current.tags],
+        verseRef: { ...current.verseRef },
+      };
+      const sentSig = writeSignature(sent);
+
       beginAckWait();
       try {
         await upsertRef.current({
-          clientKey: current.clientKey,
-          ...(current.noteId ? { noteId: current.noteId } : {}),
-          body: current.body,
-          tags: current.tags,
+          clientKey: sent.clientKey,
+          ...(sent.noteId ? { noteId: sent.noteId } : {}),
+          body: sent.body,
+          tags: sent.tags,
           verseRef: {
-            book: current.verseRef.book,
-            chapter: current.verseRef.chapter,
-            startVerse: current.verseRef.startVerse,
-            endVerse: current.verseRef.endVerse,
-            ...(current.verseRef.scope === "chapter"
+            book: sent.verseRef.book,
+            chapter: sent.verseRef.chapter,
+            startVerse: sent.verseRef.startVerse,
+            endVerse: sent.verseRef.endVerse,
+            ...(sent.verseRef.scope === "chapter"
               ? { scope: "chapter" as const }
               : {}),
           },
         });
         clearAckWait();
+        if (
+          writeSignature({
+            clientKey: argsRef.current.clientKey,
+            noteId: argsRef.current.noteId,
+            body: argsRef.current.body,
+            tags: argsRef.current.tags,
+            verseRef: argsRef.current.verseRef,
+          }) !== sentSig
+        ) {
+          dirtyRef.current = true;
+          void enqueueFlush();
+          return;
+        }
         dirtyRef.current = false;
-        writeLocalSynced();
+        writeLocalSynced(sent);
         failedRef.current = false;
         setSaveFailed(false);
         retryDelayRef.current = RETRY_START_MS;
