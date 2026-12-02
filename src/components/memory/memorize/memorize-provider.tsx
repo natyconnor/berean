@@ -45,8 +45,11 @@ export function MemorizeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<MemorizeSheetApi>(
-    () => ({ open: openSheet }),
-    [openSheet],
+    () => ({
+      open: openSheet,
+      openTarget: open ? (session?.target ?? null) : null,
+    }),
+    [openSheet, open, session],
   );
 
   return (

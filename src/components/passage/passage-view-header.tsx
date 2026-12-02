@@ -114,7 +114,7 @@ export function PassageViewHeader({
       <div
         className={cn(
           PASSAGE_HEADER_CONTAINER_CLASS,
-          "grid",
+          "grid items-center",
           passageGridClass,
           headerInnerClass,
         )}
@@ -131,7 +131,7 @@ export function PassageViewHeader({
             memorize={isFocusMode && !isReadMode ? null : memorize}
           />
         </div>
-        <div className="min-w-0 pb-3 pt-1">
+        <div className="min-w-0 py-2">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="shrink-0 text-sm font-semibold text-muted-foreground uppercase tracking-wider">
               Notes
