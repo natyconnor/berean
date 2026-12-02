@@ -21,15 +21,14 @@ import {
 } from "../shared/desktop-deep-link";
 import { CANONICAL_ORIGIN } from "../shared/http-routes";
 import {
-  ANY_UNSAVED_NOTES_CHANNEL,
-  DISCARD_REQUEST_CHANNEL,
+  FLUSH_DRAFTS_CHANNEL,
   RETRY_LOAD_CHANNEL,
   SHELL_VERSION_ARG,
-  UNSAVED_NOTES_CHANNEL,
   UPDATE_CHECK_CHANNEL,
   UPDATE_INSTALL_CHANNEL,
   UPDATE_STATE_CHANNEL,
 } from "./ipc-channels";
+import { createCloseHandshake, type CloseHandshake } from "./close-flush";
 import {
   checkForUpdates,
   checkForUpdatesFromMenu,
@@ -43,7 +42,6 @@ import {
   isAllowedFrameUrl,
   isConvexSignInUrl,
   isSameOrigin,
-  pickDiscardPromptTarget,
   signInAttemptFromUrl,
   signInCodeTarget,
   type PendingSignIn,
@@ -91,14 +89,12 @@ let lastFocusedWindow: BrowserWindow | null = null;
 let pendingOpenUrl: string | null = null;
 let hasLaunched = false;
 
-/** Windows whose page says it has unsaved notes. */
-const unsavedNotes = new WeakSet<WebContents>();
-/** "Discard unsaved notes?" questions sent to a page, by request id. */
-const discardRequests = new Map<number, (discard: boolean) => void>();
-let nextDiscardRequestId = 1;
-/** Set once the user agreed to quit (or restart) despite unsaved notes. */
-let quitConfirmed = false;
-let isAskingBeforeQuit = false;
+/** Close handshakes for each window, so a second close event does not loop. */
+const windowHandshakes = new WeakMap<BrowserWindow, CloseHandshake>();
+/** Draft-flush replies from a page, by request id. */
+const flushRequests = new Map<number, () => void>();
+let nextFlushRequestId = 1;
+const quitHandshake = createCloseHandshake();
 
 function resolveAppOrigin(): string {
   const override = process.env.BEREAN_DESKTOP_URL;
@@ -255,12 +251,9 @@ function createWindow(initialUrl = `${appOrigin}/`): BrowserWindow {
   win.on("closed", () => {
     if (lastFocusedWindow === win) lastFocusedWindow = null;
   });
+  attachDraftFlushOnClose(win);
 
   const contents = win.webContents;
-  // A new page starts with nothing unsaved; it reports its own notes.
-  contents.on("did-navigate", () => {
-    unsavedNotes.delete(contents);
-  });
   contents.on(
     "did-fail-load",
     (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
@@ -339,8 +332,8 @@ function finishSignIn(
  * Opens an app route from a `berean://` link, always in a window of its own.
  * The link that launches the app opens its first window at the route; while
  * running, a link opens a new window. It never reloads an existing window:
- * notes do not autosave, and a reload would skip the app's "Discard unsaved
- * notes?" prompt and silently lose a note in progress.
+ * an open editor is not overwritten, and a reload would skip the page's
+ * own draft flush.
  *
  * Signed out, the web app shows its login page on that URL and renders the
  * route once signed in; the sign-in hand-back reloads the same URL.
@@ -410,56 +403,75 @@ function isFromApp(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return url !== undefined && isAppUrl(url);
 }
 
-function hasUnsavedNotes(win: BrowserWindow): boolean {
-  return unsavedNotes.has(win.webContents);
+function handshakeFor(win: BrowserWindow): CloseHandshake {
+  const existing = windowHandshakes.get(win);
+  if (existing) return existing;
+  const next = createCloseHandshake();
+  windowHandshakes.set(win, next);
+  return next;
 }
 
-/**
- * Shows the page's own "Discard unsaved notes?" dialog in `win` and resolves
- * true for Discard, false for Keep editing (or if the window goes away).
- */
-function askToDiscardUnsavedNotes(win: BrowserWindow): Promise<boolean> {
-  focusWindow(win);
+function flushWindow(win: BrowserWindow): Promise<void> {
+  if (win.isDestroyed()) return Promise.resolve();
   const contents = win.webContents;
-  const requestId = nextDiscardRequestId++;
+  if (contents.isDestroyed()) return Promise.resolve();
+  const currentUrl = contents.getURL();
+  if (!isAppUrl(currentUrl)) return Promise.resolve();
+  const requestId = nextFlushRequestId++;
   return new Promise((resolve) => {
     const onDestroyed = (): void => {
-      finish(false);
+      finish();
     };
-    const finish = (discard: boolean): void => {
-      discardRequests.delete(requestId);
+    const finish = (): void => {
+      flushRequests.delete(requestId);
       contents.off("destroyed", onDestroyed);
-      resolve(discard);
+      resolve();
     };
-    discardRequests.set(requestId, finish);
+    flushRequests.set(requestId, finish);
     contents.once("destroyed", onDestroyed);
-    contents.send(DISCARD_REQUEST_CHANNEL, requestId);
+    contents.send(FLUSH_DRAFTS_CHANNEL, requestId);
+  });
+}
+
+function flushAllWindows(): Promise<void> {
+  return Promise.all(BrowserWindow.getAllWindows().map(flushWindow)).then(
+    () => undefined,
+  );
+}
+
+function attachDraftFlushOnClose(win: BrowserWindow): void {
+  win.on("close", (event) => {
+    if (quitHandshake.phase() !== "idle") {
+      if (quitHandshake.phase() === "in-flight") event.preventDefault();
+      return;
+    }
+    if (
+      !handshakeFor(win).hold(
+        () => flushWindow(win),
+        () => {
+          if (!win.isDestroyed()) win.close();
+        },
+      )
+    ) {
+      return;
+    }
+    event.preventDefault();
   });
 }
 
 /**
- * ⌘Q, menu Quit and Dock Quit. With unsaved notes in any window, asks once,
- * in the focused window if it has some, else the first window that does.
+ * ⌘Q, menu Quit and Dock Quit. Flushes drafts in every window, then quits.
  * Closing the last window is not a quit and never comes here.
  */
 function guardQuit(event: Electron.Event): void {
-  if (quitConfirmed) return;
-  const target = pickDiscardPromptTarget(
-    BrowserWindow.getFocusedWindow(),
-    BrowserWindow.getAllWindows(),
-    hasUnsavedNotes,
-  );
-  if (target === null) return;
+  if (
+    !quitHandshake.hold(flushAllWindows, () => {
+      app.quit();
+    })
+  ) {
+    return;
+  }
   event.preventDefault();
-  if (isAskingBeforeQuit) return;
-  isAskingBeforeQuit = true;
-  void askToDiscardUnsavedNotes(target).then((discard) => {
-    isAskingBeforeQuit = false;
-    if (!discard) return;
-    // A downloaded update still installs on this quit.
-    quitConfirmed = true;
-    app.quit();
-  });
 }
 
 function registerIpc(): void {
@@ -480,33 +492,15 @@ function registerIpc(): void {
     isFromApp(event) ? checkForUpdates() : null,
   );
 
-  // The page has already asked about unsaved notes in every window.
   ipcMain.on(UPDATE_INSTALL_CHANNEL, (event) => {
     if (!isFromApp(event) || getUpdateState().readyVersion === null) return;
-    quitConfirmed = true;
     installDownloadedUpdate();
   });
 
-  ipcMain.on(UNSAVED_NOTES_CHANNEL, (event, hasUnsaved: unknown) => {
-    if (!isFromApp(event)) return;
-    if (hasUnsaved === true) {
-      unsavedNotes.add(event.sender);
-    } else {
-      unsavedNotes.delete(event.sender);
-    }
+  ipcMain.on(FLUSH_DRAFTS_CHANNEL, (event, requestId: unknown) => {
+    if (!isFromApp(event) || typeof requestId !== "number") return;
+    flushRequests.get(requestId)?.();
   });
-
-  ipcMain.handle(ANY_UNSAVED_NOTES_CHANNEL, () =>
-    BrowserWindow.getAllWindows().some(hasUnsavedNotes),
-  );
-
-  ipcMain.on(
-    DISCARD_REQUEST_CHANNEL,
-    (event, requestId: unknown, discard: unknown) => {
-      if (!isFromApp(event) || typeof requestId !== "number") return;
-      discardRequests.get(requestId)?.(discard === true);
-    },
-  );
 }
 
 /**

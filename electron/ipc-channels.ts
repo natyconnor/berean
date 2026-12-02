@@ -14,12 +14,8 @@ export const UPDATE_CHECK_CHANNEL = "berean:update-check";
 /** Page → main: quit and install the downloaded update. */
 export const UPDATE_INSTALL_CHANNEL = "berean:update-install";
 
-/** Page → main: whether this window has unsaved notes. */
-export const UNSAVED_NOTES_CHANNEL = "berean:unsaved-notes";
-/** Page → main (invoke): whether any window has unsaved notes. */
-export const ANY_UNSAVED_NOTES_CHANNEL = "berean:any-unsaved-notes";
 /**
- * Main → page: ask "Discard unsaved notes?" (with a request id). The page
- * answers on the same channel with the id and true for Discard.
+ * Main → page: flush note drafts (with a request id). The page answers on
+ * the same channel with the id once it has tried.
  */
-export const DISCARD_REQUEST_CHANNEL = "berean:discard-request";
+export const FLUSH_DRAFTS_CHANNEL = "berean:flush-drafts";

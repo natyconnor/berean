@@ -28,7 +28,6 @@ import { usePassageViewTour } from "./hooks/use-passage-view-tour";
 import { useSectionHeaders } from "./hooks/use-section-headers";
 import { passageColumnsClass } from "./passage-columns";
 import { PassageViewBody } from "./passage-view-body";
-import { PassageViewDialogs } from "./passage-view-dialogs";
 import { PassageViewHeader } from "./passage-view-header";
 
 type PassageViewMode = "compose" | "read";
@@ -175,9 +174,6 @@ export function PassageChapterView({
     handleClickAway,
     normalizeForFocusMode,
     openVerseNotes,
-    showDiscardConfirmation,
-    confirmDiscard,
-    cancelDiscard,
     setViewModeWithNotesReset,
   } = passageNotesInteraction;
 
@@ -730,12 +726,6 @@ export function PassageChapterView({
         savedVersesForChapter={savedVersesForChapter}
         onToggleSaved={handleToggleSaved}
         tourActive={activeTour !== null}
-      />
-
-      <PassageViewDialogs
-        showDiscardConfirmation={showDiscardConfirmation}
-        cancelDiscard={cancelDiscard}
-        confirmDiscard={confirmDiscard}
       />
     </div>
   );

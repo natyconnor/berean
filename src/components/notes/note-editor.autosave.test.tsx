@@ -115,6 +115,131 @@ describe("NoteEditor autosave", () => {
     await user.type(screen.getByLabelText("Note"), " still");
     expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
   });
+
+  it("Done on a new draft flushes then creates the note", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TooltipProvider>
+        <NoteEditor
+          verseRef={verseRef}
+          onSave={onSave}
+          onCancel={vi.fn()}
+          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+        />
+      </TooltipProvider>,
+    );
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(upsertMock).toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        segments: [expect.objectContaining({ text: "hello" })],
+      }),
+      [],
+    );
+    expect(screen.getByRole("button", { name: "Done" })).toHaveTextContent(
+      "Done",
+    );
+  });
+
+  it("Done on an edit draft flushes then updates that note", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TooltipProvider>
+        <NoteEditor
+          verseRef={verseRef}
+          initialBody={createPlainTextNoteBody("saved")}
+          initialContent="saved"
+          dirtyAsNewDraft={false}
+          savedNote={{
+            body: createPlainTextNoteBody("saved"),
+            content: "saved",
+            tags: [],
+            verseRef,
+          }}
+          autosaveKey="edit/note_1"
+          draftNoteId={"note_1" as never}
+          onSave={onSave}
+          onCancel={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    await user.type(screen.getByLabelText("Note"), " more");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onSave).toHaveBeenCalled();
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ noteId: "note_1" }),
+    );
+  });
+
+  it("Cmd+Enter commits the draft the same way Done does", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TooltipProvider>
+        <NoteEditor
+          verseRef={verseRef}
+          onSave={onSave}
+          onCancel={vi.fn()}
+          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+        />
+      </TooltipProvider>,
+    );
+
+    const note = screen.getByLabelText("Note");
+    await user.type(note, "hello");
+    await user.type(note, "{Meta>}{Enter}{/Meta}");
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onSave).toHaveBeenCalled();
+  });
+
+  it("Done while saves are failing keeps the editor open with the same error line", async () => {
+    upsertMock.mockRejectedValue(new Error("offline"));
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TooltipProvider>
+        <NoteEditor
+          verseRef={verseRef}
+          onSave={onSave}
+          onCancel={vi.fn()}
+          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+        />
+      </TooltipProvider>,
+    );
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't save.*again/i)).toBeNull();
+  });
 });
 
 describe("NoteEditor dirty tracking", () => {

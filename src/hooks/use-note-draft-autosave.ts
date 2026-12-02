@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useConvex, useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 import { api } from "../../convex/_generated/api";
@@ -16,6 +22,7 @@ import {
   writeLocalDraft,
   type SavedNoteBaseline,
 } from "@/lib/note-draft";
+import { registerNoteDraftFlusher } from "@/lib/note-draft-flush";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 
 const RETRY_START_MS = 2000;
@@ -56,6 +63,7 @@ export function useNoteDraftAutosave(args: {
   saveFailed: boolean;
   discardOnUnmount: () => void;
   keepDraftOnUnmount: () => void;
+  flush: () => Promise<boolean>;
 } {
   const convex = useConvex();
   const me = useQuery(api.users.getMe);
@@ -97,6 +105,11 @@ export function useNoteDraftAutosave(args: {
   const keepDraftOnUnmount = () => {
     unmountActionRef.current = "flush";
   };
+
+  const flush = useCallback(
+    (): Promise<boolean> => flushRef.current().then(() => !failedRef.current),
+    [],
+  );
 
   useEffect(() => {
     function clearIdle() {
@@ -263,6 +276,9 @@ export function useNoteDraftAutosave(args: {
     }
 
     flushRef.current = enqueueFlush;
+    const unregisterFlusher = registerNoteDraftFlusher(() =>
+      flushRef.current(),
+    );
 
     function flushIfDirty() {
       if (dirtyRef.current || failedRef.current) void enqueueFlush();
@@ -299,6 +315,7 @@ export function useNoteDraftAutosave(args: {
     window.addEventListener("online", onOnline);
 
     return () => {
+      unregisterFlusher();
       clearIdle();
       clearRetry();
       clearAckWait();
@@ -411,5 +428,5 @@ export function useNoteDraftAutosave(args: {
     };
   }, [args.clientKey, args.enabled, persistSignature]);
 
-  return { saveFailed, discardOnUnmount, keepDraftOnUnmount };
+  return { saveFailed, discardOnUnmount, keepDraftOnUnmount, flush };
 }

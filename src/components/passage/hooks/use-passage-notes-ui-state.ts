@@ -178,7 +178,7 @@ export interface PassageNotesUiState {
     isPassage: boolean,
   ) => void;
   handleClickAway: () => void;
-  /** What Esc does: clear the selection and open notes, asking first if an editor is dirty. */
+  /** What Esc does: clear the selection and open notes, keeping any draft. */
   requestClearSelection: () => void;
   cancelEditor: (key: string) => void;
   openVerseNotes: (verseNumber: number) => void;
@@ -194,9 +194,6 @@ export interface PassageNotesUiState {
   startCreatingPassageNote: (verseRef: VerseRef) => void;
   handleEditorFocus: (key: string) => void;
   normalizeForFocusMode: () => void;
-  showDiscardConfirmation: boolean;
-  confirmDiscard: () => void;
-  cancelDiscard: () => void;
   setViewModeWithNotesReset: (next: PassageViewMode) => void;
 }
 
@@ -281,17 +278,6 @@ function baselineFromNote(
     tags: note.tags,
     verseRef: note.verseRef,
   };
-}
-
-function clientKeyForSlot(
-  book: string,
-  chapter: number,
-  slot: EditorSlot,
-): string {
-  if (slot.kind === "edit") return editDraftClientKey(slot.noteId);
-  return (
-    slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey)
-  );
 }
 
 function matchingEditDraft(
@@ -499,7 +485,6 @@ export function usePassageNotesUiState({
     new Set(),
   );
   const [isPassageSelection, setIsPassageSelection] = useState(false);
-  const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
   const [currentFocusTarget, setCurrentFocusTarget] =
     useState<FocusTarget | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -509,8 +494,6 @@ export function usePassageNotesUiState({
   const lastActiveTargetRef = useRef<FocusTarget | null>(null);
   /** Anchors the user collapsed in read mode; skip auto-reopen until chapter change. */
   const readPassageAutoOpenSuppressedRef = useRef<Set<number>>(new Set());
-  const pendingViewModeAfterDiscardRef = useRef<PassageViewMode | null>(null);
-  const pendingReadModeEditorActionRef = useRef<(() => void) | null>(null);
   const hydratedChapterRef = useRef<string | null>(null);
   const seenNoteIdsRef = useRef<Set<string>>(new Set());
   const seenNotesChapterRef = useRef<string | null>(null);
@@ -1068,9 +1051,8 @@ export function usePassageNotesUiState({
   }, []);
 
   /**
-   * In read mode, allow only one editor at a time. If another editor is open,
-   * either silently close it (clean) or show the discard dialog (dirty).
-   * Returns true when the action was executed immediately.
+   * In read mode, allow only one editor at a time. Closing the current
+   * editor keeps its draft.
    */
   const gateReadModeEditor = useCallback(
     (action: () => void): boolean => {
@@ -1082,12 +1064,6 @@ export function usePassageNotesUiState({
       if (currentEditors.size === 0) {
         action();
         return true;
-      }
-      const dirtyKeys = editorHasChangesRef.current;
-      if (dirtyKeys.size > 0) {
-        pendingReadModeEditorActionRef.current = action;
-        setShowDiscardConfirmation(true);
-        return false;
       }
       setOpenEditors(new Map());
       setEditorHasChanges(new Set());
@@ -1470,15 +1446,10 @@ export function usePassageNotesUiState({
   const setViewModeWithNotesReset = useCallback(
     (next: PassageViewMode) => {
       if (next === viewMode) return;
-      if (editorHasChanges.size > 0) {
-        pendingViewModeAfterDiscardRef.current = next;
-        setShowDiscardConfirmation(true);
-        return;
-      }
       fullResetForModeSwitch();
       setViewMode(next);
     },
-    [editorHasChanges, fullResetForModeSwitch, setViewMode, viewMode],
+    [fullResetForModeSwitch, setViewMode, viewMode],
   );
 
   const cancelEditor = useCallback(
@@ -1491,10 +1462,6 @@ export function usePassageNotesUiState({
           ...getVerseRefLogDetails(slot.verseRef),
         });
       }
-      if (editorHasChangesRef.current.has(key)) {
-        setShowDiscardConfirmation(true);
-        return;
-      }
       removeEditor(key);
       if (slot?.kind === "new") {
         clearCancelledDraftSelection(slot.verseRef);
@@ -1506,10 +1473,6 @@ export function usePassageNotesUiState({
   // --- Escape key ---
 
   const requestClearSelection = useCallback(() => {
-    if (editorHasChangesRef.current.size > 0) {
-      setShowDiscardConfirmation(true);
-      return;
-    }
     handleClickAway();
   }, [handleClickAway]);
 
@@ -1524,17 +1487,12 @@ export function usePassageNotesUiState({
       ) {
         return;
       }
-      if (editorHasChanges.size > 0) {
-        setShowDiscardConfirmation(true);
-        return;
-      }
       handleClickAway();
     }
 
     document.addEventListener("keydown", handleEscapeKey);
     return () => document.removeEventListener("keydown", handleEscapeKey);
   }, [
-    editorHasChanges,
     handleClickAway,
     openPassageKeys,
     openVerseKeys,
@@ -1747,52 +1705,6 @@ export function usePassageNotesUiState({
     ],
   );
 
-  const confirmDiscard = useCallback(() => {
-    const pendingViewMode = pendingViewModeAfterDiscardRef.current;
-    const pendingEditorAction = pendingReadModeEditorActionRef.current;
-    if (editorHasChangesRef.current.size > 0) {
-      logInteraction("notes", "discard-confirmed", {
-        dirtyEditorCount: editorHasChangesRef.current.size,
-      });
-    }
-    for (const slot of openEditorsRef.current.values()) {
-      markDraftForDiscard(clientKeyForSlot(book, chapter, slot), userId);
-    }
-    pendingViewModeAfterDiscardRef.current = null;
-    pendingReadModeEditorActionRef.current = null;
-    setShowDiscardConfirmation(false);
-    if (pendingViewMode !== null) {
-      fullResetForModeSwitch();
-      setViewMode(pendingViewMode);
-    } else if (pendingEditorAction !== null) {
-      setOpenEditors(new Map());
-      setEditorHasChanges(new Set());
-      setRetargetingEditorKey(null);
-      setInPlaceRetargetActive(false);
-      pendingEditorAction();
-    } else {
-      handleClickAway();
-    }
-  }, [
-    book,
-    chapter,
-    fullResetForModeSwitch,
-    handleClickAway,
-    setViewMode,
-    userId,
-  ]);
-
-  const cancelDiscard = useCallback(() => {
-    if (editorHasChangesRef.current.size > 0) {
-      logInteraction("notes", "discard-cancelled", {
-        dirtyEditorCount: editorHasChangesRef.current.size,
-      });
-    }
-    pendingViewModeAfterDiscardRef.current = null;
-    pendingReadModeEditorActionRef.current = null;
-    setShowDiscardConfirmation(false);
-  }, []);
-
   const resolveCurrentFocusTarget = useCallback((): FocusTarget | null => {
     const activeEditorKey = activeEditorKeyRef.current;
     if (activeEditorKey) {
@@ -1980,9 +1892,6 @@ export function usePassageNotesUiState({
     startCreatingPassageNote,
     handleEditorFocus,
     normalizeForFocusMode,
-    showDiscardConfirmation,
-    confirmDiscard,
-    cancelDiscard,
     setViewModeWithNotesReset,
   };
 }

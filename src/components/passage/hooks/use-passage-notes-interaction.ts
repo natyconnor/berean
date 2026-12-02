@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useId, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { setUnsavedNotes } from "@/lib/unsaved-notes";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
@@ -107,9 +106,6 @@ export interface PassageNotesInteraction {
   startCreatingPassageNote: (verseRef: VerseRef) => void;
   handleEditorFocus: (key: string) => void;
   normalizeForFocusMode: () => void;
-  showDiscardConfirmation: boolean;
-  confirmDiscard: () => void;
-  cancelDiscard: () => void;
   setViewModeWithNotesReset: (next: "compose" | "read") => void;
 }
 
@@ -191,11 +187,7 @@ export function usePassageNotesInteraction(
     onDelete: deleteNote,
   });
 
-  const {
-    notifyEditorDirty,
-    handleClickAway: baseClickAway,
-    confirmDiscard: baseConfirmDiscard,
-  } = uiState;
+  const { notifyEditorDirty, handleClickAway: baseClickAway } = uiState;
   const {
     dirty: chapterNotesDirty,
     overlayOpen: chapterOverlayOpen,
@@ -206,7 +198,7 @@ export function usePassageNotesInteraction(
     cancelEdit: cancelChapterEdit,
   } = chapterNotesPanel;
 
-  // Fold chapter-note editor dirtiness into the shared discard gate.
+  // Fold chapter-note editor dirtiness into the shared dirty set.
   useEffect(() => {
     notifyEditorDirty(CHAPTER_NOTES_DIRTY_KEY, chapterNotesDirty);
   }, [chapterNotesDirty, notifyEditorDirty]);
@@ -215,11 +207,6 @@ export function usePassageNotesInteraction(
     closeChapterPanel();
     baseClickAway();
   }, [baseClickAway, closeChapterPanel]);
-
-  const confirmDiscard = useCallback(() => {
-    closeChapterPanel();
-    baseConfirmDiscard();
-  }, [baseConfirmDiscard, closeChapterPanel]);
 
   // Escape closes the chapter overlay when no verse note UI is open.
   useEffect(() => {
@@ -309,19 +296,10 @@ export function usePassageNotesInteraction(
 
   const hasDirtyEditors = uiState.hasDirtyEditors || chapterNotesDirty;
 
-  // Let a restart, refresh or quit started outside the passage view ask
-  // "Discard unsaved notes?" too.
-  const unsavedNotesOwner = useId();
-  useEffect(() => {
-    setUnsavedNotes(unsavedNotesOwner, hasDirtyEditors);
-    return () => setUnsavedNotes(unsavedNotesOwner, false);
-  }, [hasDirtyEditors, unsavedNotesOwner]);
-
   return {
     ...uiState,
     hasDirtyEditors,
     handleClickAway,
-    confirmDiscard,
     chapterScopedNotes,
     chapterNotesPanel,
     singleVerseNotes: resolvedNoteLocations.singleVerseNotes,

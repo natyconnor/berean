@@ -5,11 +5,9 @@ import type {
   DesktopUpdateState,
 } from "../src/lib/desktop-platform";
 import {
-  ANY_UNSAVED_NOTES_CHANNEL,
-  DISCARD_REQUEST_CHANNEL,
+  FLUSH_DRAFTS_CHANNEL,
   RETRY_LOAD_CHANNEL,
   SHELL_VERSION_ARG,
-  UNSAVED_NOTES_CHANNEL,
   UPDATE_CHECK_CHANNEL,
   UPDATE_INSTALL_CHANNEL,
   UPDATE_STATE_CHANNEL,
@@ -58,20 +56,18 @@ const desktopBridge: BereanDesktopBridge = {
   installUpdate: () => {
     ipcRenderer.send(UPDATE_INSTALL_CHANNEL);
   },
-  setHasUnsavedNotes: (hasUnsavedNotes) => {
-    ipcRenderer.send(UNSAVED_NOTES_CHANNEL, hasUnsavedNotes);
-  },
-  hasUnsavedNotes: () =>
-    ipcRenderer.invoke(ANY_UNSAVED_NOTES_CHANNEL) as Promise<boolean>,
-  onDiscardRequest: (confirm) => {
+  onFlushDrafts: (flush) => {
     const onRequest = (_event: IpcRendererEvent, requestId: number) => {
-      void confirm().then((discard) => {
-        ipcRenderer.send(DISCARD_REQUEST_CHANNEL, requestId, discard);
-      });
+      void Promise.resolve()
+        .then(flush)
+        .catch(() => undefined)
+        .then(() => {
+          ipcRenderer.send(FLUSH_DRAFTS_CHANNEL, requestId);
+        });
     };
-    ipcRenderer.on(DISCARD_REQUEST_CHANNEL, onRequest);
+    ipcRenderer.on(FLUSH_DRAFTS_CHANNEL, onRequest);
     return () => {
-      ipcRenderer.off(DISCARD_REQUEST_CHANNEL, onRequest);
+      ipcRenderer.off(FLUSH_DRAFTS_CHANNEL, onRequest);
     };
   },
 };

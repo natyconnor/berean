@@ -10,11 +10,6 @@ import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useDesktopUpdateState } from "@/hooks/use-desktop-update-state";
 import { cn } from "@/lib/utils";
 import {
-  hasUnsavedNotes,
-  hasUnsavedNotesInAnyWindow,
-  requestDiscardUnsavedNotes,
-} from "@/lib/unsaved-notes";
-import {
   maybeRestoreDot,
   readDotDismissed,
   subscribeToDotDismissed,
@@ -78,23 +73,11 @@ export function UpdateIndicator({
     syncDotDismissedAcrossWindows(ready);
   };
 
-  const handleUpdate = async () => {
+  const handleUpdate = () => {
     // Pending from the first click: repeat clicks while it asks are ignored.
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
-    // A restart quits every window; a refresh reloads only this one.
-    const askFirst = isRestart
-      ? await hasUnsavedNotesInAnyWindow()
-      : hasUnsavedNotes();
-    if (askFirst) {
-      setOpen(false);
-      if (!(await requestDiscardUnsavedNotes())) {
-        pendingRef.current = false;
-        setPending(false);
-        return;
-      }
-    }
     setOpen(false);
     if (isRestart) {
       window.bereanDesktop?.installUpdate?.();
@@ -149,7 +132,7 @@ export function UpdateIndicator({
             ref={primaryRef}
             size="sm"
             disabled={pending}
-            onClick={() => void handleUpdate()}
+            onClick={handleUpdate}
           >
             {pending ? copy.pendingAction : copy.action}
           </Button>

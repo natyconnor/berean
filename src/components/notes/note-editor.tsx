@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "convex-helpers/react/cache";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { Badge } from "@/components/ui/badge";
+import { PassageViewDialogs } from "@/components/passage/passage-view-dialogs";
 import { BookOpen, X } from "lucide-react";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { cn } from "@/lib/utils";
@@ -147,16 +149,16 @@ export function NoteEditor({
     setTags((prev) => prev.filter((t) => t !== tag));
   }, []);
 
-  const { saveFailed, discardOnUnmount, keepDraftOnUnmount } =
-    useNoteDraftAutosave({
-      enabled: Boolean(autosaveKey),
-      clientKey: autosaveKey ?? "",
-      noteId: draftNoteId,
-      body,
-      tags,
-      verseRef,
-      savedNote,
-    });
+  const { saveFailed, discardOnUnmount, flush } = useNoteDraftAutosave({
+    enabled: Boolean(autosaveKey),
+    clientKey: autosaveKey ?? "",
+    noteId: draftNoteId,
+    body,
+    tags,
+    verseRef,
+    savedNote,
+  });
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const handleEditorChange = useCallback((nextBody: NoteBody) => {
     setBody(nextBody);
@@ -203,17 +205,18 @@ export function NoteEditor({
     }
 
     setIsSaving(true);
-    discardOnUnmount();
     try {
+      const flushed = await flush();
+      if (!flushed) return;
       await onSave(body, tags);
+      discardOnUnmount();
       setSaveError(null);
     } catch {
-      keepDraftOnUnmount();
       setSaveError(NOTE_DRAFT_SAVE_ERROR);
     } finally {
       setIsSaving(false);
     }
-  }, [body, discardOnUnmount, isSaving, keepDraftOnUnmount, onSave, tags]);
+  }, [body, discardOnUnmount, flush, isSaving, onSave, tags]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -243,6 +246,23 @@ export function NoteEditor({
   const isPassage = variant === "passage";
   const isChapter = variant === "chapter";
   const canSave = noteBodyHasSubstantiveContent(body);
+  const shouldConfirmClose = savedNote
+    ? editDraftHasChanges({ body, tags, verseRef }, savedNote) || rangeDirty
+    : noteBodyHasSubstantiveContent(body);
+
+  const handleRequestClose = useCallback(() => {
+    if (shouldConfirmClose) {
+      setConfirmOpen(true);
+      return;
+    }
+    onCancel();
+  }, [onCancel, shouldConfirmClose]);
+
+  const handleConfirmClose = useCallback(() => {
+    discardOnUnmount();
+    setConfirmOpen(false);
+    onCancel();
+  }, [discardOnUnmount, onCancel]);
 
   return (
     <div
@@ -283,7 +303,7 @@ export function NoteEditor({
           variant="ghost"
           size="icon"
           className="h-6 w-6"
-          onClick={onCancel}
+          onClick={handleRequestClose}
           tooltip="Cancel"
           aria-label="Cancel"
         >
@@ -350,30 +370,23 @@ export function NoteEditor({
           tutorialAnimatePreview={tour.tutorialAnimateTagPreview}
           trailingSlot={
             <>
-              <TooltipButton
-                variant="ghost"
-                size="sm"
-                onClick={onCancel}
-                tooltip="Cancel (Esc)"
-              >
+              <Button variant="ghost" size="sm" onClick={handleRequestClose}>
                 Cancel
-              </TooltipButton>
+              </Button>
               <TooltipButton
                 variant="default"
                 size="sm"
                 onClick={() => {
                   void handleSave();
                 }}
-                disabled={!canSave || isSaving}
+                disabled={!canSave}
                 tooltip={
                   !canSave
-                    ? "Enter content to save"
-                    : isSaving
-                      ? "Saving note…"
-                      : `Save note (${formatCommandOrControlShortcut("Enter")})`
+                    ? "Type a note first"
+                    : `Done (${formatCommandOrControlShortcut("Enter")})`
                 }
               >
-                {isSaving ? "Saving…" : "Save"}
+                Done
               </TooltipButton>
             </>
           }
@@ -406,8 +419,16 @@ export function NoteEditor({
             <kbd className={kbdShortcutChipClassName}>Enter</kbd>
           </>
         )}
-        <span>to save</span>
+        <span>to finish</span>
       </p>
+      <PassageViewDialogs
+        open={confirmOpen}
+        title={savedNote ? "Discard your changes?" : "Delete this draft?"}
+        confirmLabel={savedNote ? "Discard" : "Delete"}
+        onKeepEditing={() => setConfirmOpen(false)}
+        onConfirm={handleConfirmClose}
+        dismissExempt
+      />
     </div>
   );
 }

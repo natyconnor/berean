@@ -8,12 +8,10 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { UnsavedNotesDiscardDialog } from "@/components/unsaved-notes-discard-dialog";
 import type {
   BereanDesktopBridge,
   DesktopUpdateState,
 } from "@/lib/desktop-platform";
-import { setUnsavedNotes } from "@/lib/unsaved-notes";
 import { UpdateIndicator, type WebUpdate } from "./update-indicator";
 
 const IDLE: DesktopUpdateState = {
@@ -42,8 +40,6 @@ function installShell(initial: DesktopUpdateState) {
       };
     },
     installUpdate: vi.fn(),
-    hasUnsavedNotes: vi.fn(() => Promise.resolve(false)),
-    setHasUnsavedNotes: vi.fn(),
   } satisfies BereanDesktopBridge;
   window.bereanDesktop = bridge;
   return {
@@ -64,7 +60,6 @@ function renderIndicator(update: WebUpdate | null = null) {
   return render(
     <TooltipProvider delayDuration={0}>
       <UpdateIndicator webUpdate={update} />
-      <UnsavedNotesDiscardDialog />
     </TooltipProvider>,
   );
 }
@@ -80,7 +75,6 @@ function dotIsVisible() {
 afterEach(() => {
   delete window.bereanDesktop;
   window.localStorage.clear();
-  setUnsavedNotes("test-editor", false);
 });
 
 describe("UpdateIndicator", () => {
@@ -230,7 +224,7 @@ describe("UpdateIndicator", () => {
     expect(dotIsVisible()).toBe(false);
   });
 
-  it("restarts with no dialog when no window has unsaved notes", async () => {
+  it("restarts with no discard dialog", async () => {
     const user = userEvent.setup();
     const { bridge } = installShell(SHELL_READY);
     renderIndicator();
@@ -248,12 +242,6 @@ describe("UpdateIndicator", () => {
   it("requests the install once however often Restart is clicked", async () => {
     const user = userEvent.setup();
     const { bridge } = installShell(SHELL_READY);
-    let answerUnsavedCheck: (hasUnsaved: boolean) => void = () => {};
-    bridge.hasUnsavedNotes.mockReturnValue(
-      new Promise<boolean>((resolve) => {
-        answerUnsavedCheck = resolve;
-      }),
-    );
     renderIndicator();
 
     await user.click(arrow()!);
@@ -263,62 +251,23 @@ describe("UpdateIndicator", () => {
     fireEvent.click(restart);
     fireEvent.click(restart);
     fireEvent.click(restart);
-    // Disabled while it asks the other windows about unsaved notes.
     expect(restart).toBeDisabled();
-    expect(bridge.hasUnsavedNotes).toHaveBeenCalledOnce();
-
-    await act(async () => {
-      answerUnsavedCheck(false);
-      await Promise.resolve();
-    });
     expect(bridge.installUpdate).toHaveBeenCalledOnce();
   });
 
-  it("asks before restarting when another window has unsaved notes", async () => {
-    const user = userEvent.setup();
-    const { bridge } = installShell(SHELL_READY);
-    bridge.hasUnsavedNotes.mockResolvedValue(true);
-    renderIndicator();
-
-    await user.click(arrow()!);
-    await user.click(
-      await screen.findByRole("button", { name: "Restart to update" }),
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Keep editing" }),
-    );
-
-    expect(bridge.installUpdate).not.toHaveBeenCalled();
-    expect(dotIsVisible()).toBe(true);
-    expect(arrow()).toBeEnabled();
-
-    await user.click(arrow()!);
-    await user.click(
-      await screen.findByRole("button", { name: "Restart to update" }),
-    );
-    expect(
-      await screen.findByText(
-        "You have unsaved changes in your notes. Do you want to discard them?",
-      ),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Discard" }));
-    expect(bridge.installUpdate).toHaveBeenCalledOnce();
-  });
-
-  it("refreshes a web build without quitting, after asking about this window", async () => {
+  it("refreshes a web build without quitting and without a dialog", async () => {
     const user = userEvent.setup();
     const { bridge } = installShell(IDLE);
     const update = webUpdate();
-    setUnsavedNotes("test-editor", true);
     renderIndicator(update);
 
     await user.click(arrow()!);
     await user.click(
       await screen.findByRole("button", { name: "Refresh to update" }),
     );
-    await user.click(await screen.findByRole("button", { name: "Discard" }));
 
     expect(update.refresh).toHaveBeenCalledOnce();
     expect(bridge.installUpdate).not.toHaveBeenCalled();
+    expect(screen.queryByText("Discard unsaved notes?")).toBeNull();
   });
 });
