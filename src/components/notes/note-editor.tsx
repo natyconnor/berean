@@ -173,6 +173,7 @@ export function NoteEditor({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const bodyRef = useRef(body);
   const tagsRef = useRef(tags);
+  const editorAreaRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     bodyRef.current = body;
@@ -289,6 +290,31 @@ export function NoteEditor({
     onCancel();
   }, [discardOnUnmount, onCancel]);
 
+  const restoreEditorFocus = useCallback(() => {
+    const root = editorAreaRef.current;
+    if (!root) return;
+    const editor = root.querySelector<HTMLElement>(
+      'textarea, [contenteditable="true"], [contenteditable=""]',
+    );
+    if (!editor) return;
+    editor.focus();
+    if (
+      editor instanceof HTMLTextAreaElement ||
+      editor instanceof HTMLInputElement
+    ) {
+      const end = editor.value.length;
+      editor.setSelectionRange(end, end);
+      return;
+    }
+    const selection = window.getSelection();
+    if (!selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }, []);
+
   return (
     <div
       className={cn(
@@ -342,20 +368,22 @@ export function NoteEditor({
         description="Type @ followed by a chapter like Genesis 1, or a verse like Genesis 1:1, to drop in a clickable link inside your note."
       />
 
-      <InlineVerseEditor
-        initialBody={initialEditorBody}
-        verseRef={verseRef}
-        currentChapter={
-          currentChapter ?? { book: verseRef.book, chapter: verseRef.chapter }
-        }
-        onChange={handleEditorChange}
-        className={isChapter ? "min-h-[160px]" : "min-h-[96px]"}
-        editorChrome="candlelight"
-        tourId={tour.bodyTourId}
-        tutorialPreviewText={tour.tutorialPreviewText}
-        tutorialAnimateText={tour.tutorialAnimateText}
-        tutorialPreviewQuery={tour.tutorialPreviewQuery}
-      />
+      <div ref={editorAreaRef} className="contents">
+        <InlineVerseEditor
+          initialBody={initialEditorBody}
+          verseRef={verseRef}
+          currentChapter={
+            currentChapter ?? { book: verseRef.book, chapter: verseRef.chapter }
+          }
+          onChange={handleEditorChange}
+          className={isChapter ? "min-h-[160px]" : "min-h-[96px]"}
+          editorChrome="candlelight"
+          tourId={tour.bodyTourId}
+          tutorialPreviewText={tour.tutorialPreviewText}
+          tutorialAnimateText={tour.tutorialAnimateText}
+          tutorialPreviewQuery={tour.tutorialPreviewQuery}
+        />
+      </div>
 
       {saveError || saveFailed ? (
         <p className="text-xs text-destructive" role="status">
@@ -460,6 +488,7 @@ export function NoteEditor({
         confirmLabel={savedNote ? "Discard" : "Delete"}
         onKeepEditing={() => setConfirmOpen(false)}
         onConfirm={handleConfirmClose}
+        restoreFocus={restoreEditorFocus}
         dismissExempt
       />
     </div>

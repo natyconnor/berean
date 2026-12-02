@@ -264,6 +264,24 @@ describe("NoteEditor Cancel and X confirm", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  it("returns the caret to the editor after Keep editing or Esc", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const note = screen.getByLabelText("Note");
+    await user.type(note, "Hotkey probe");
+    await user.click(screen.getByText("Cancel"));
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(document.activeElement).toBe(note);
+    await user.keyboard("h");
+    expect(note).toHaveValue("Hotkey probeh");
+
+    await user.click(screen.getByText("Cancel"));
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(note);
+    await user.keyboard("f");
+    expect(note).toHaveValue("Hotkey probehf");
+  });
+
   it("Esc on the dialog keeps editing", async () => {
     const user = userEvent.setup();
     const { onCancel } = renderEditor();

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +20,8 @@ interface PassageViewDialogsProps {
    * Keep editing leaves the reader exactly as it was.
    */
   dismissExempt?: boolean;
+  /** Put the caret back when Keep editing, Esc, or a click outside closes. */
+  restoreFocus?: () => void;
 }
 
 export function PassageViewDialogs({
@@ -28,7 +31,9 @@ export function PassageViewDialogs({
   onKeepEditing,
   onConfirm,
   dismissExempt = false,
+  restoreFocus,
 }: PassageViewDialogsProps) {
+  const skipRestoreRef = useRef(false);
   const exempt: Record<string, string> = dismissExempt
     ? { "data-passage-dismiss-exempt": "" }
     : {};
@@ -44,6 +49,14 @@ export function PassageViewDialogs({
         aria-describedby={undefined}
         {...exempt}
         overlayProps={exempt}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (skipRestoreRef.current) {
+            skipRestoreRef.current = false;
+            return;
+          }
+          restoreFocus?.();
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
@@ -59,7 +72,13 @@ export function PassageViewDialogs({
           <Button variant="outline" onClick={onKeepEditing}>
             Keep editing
           </Button>
-          <Button variant="destructive" onClick={onConfirm}>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              skipRestoreRef.current = true;
+              onConfirm();
+            }}
+          >
             {confirmLabel}
           </Button>
         </DialogFooter>
