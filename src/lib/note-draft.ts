@@ -13,6 +13,9 @@ export const NOTE_DRAFT_SAVE_ERROR =
 /** Idle time before a Convex write. Typing must not save every key. */
 export const NOTE_DRAFT_IDLE_MS = 1500;
 
+/** A write that has not been acknowledged by then is treated as failed. */
+export const NOTE_DRAFT_ACK_MS = 2000;
+
 const STORAGE_PREFIX = "berean:note-draft:";
 const NEW_PREFIX = "new/";
 const EDIT_PREFIX = "edit/";

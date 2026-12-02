@@ -23,6 +23,10 @@ vi.mock("convex/react", () => ({
     if (reference === "api.noteDrafts.remove") return removeMock;
     return vi.fn();
   },
+  useConvex: () => ({
+    connectionState: () => ({ isWebSocketConnected: true }),
+    subscribeToConnectionState: () => () => undefined,
+  }),
 }));
 
 vi.mock("../../../convex/_generated/api", () => ({

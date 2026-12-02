@@ -24,6 +24,10 @@ vi.mock("convex-helpers/react/cache", () => ({
 
 vi.mock("convex/react", () => ({
   useMutation: () => vi.fn().mockResolvedValue(null),
+  useConvex: () => ({
+    connectionState: () => ({ isWebSocketConnected: true }),
+    subscribeToConnectionState: () => () => undefined,
+  }),
 }));
 
 vi.mock("@tanstack/react-router", () => ({

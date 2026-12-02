@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { NoteBody } from "@/lib/note-inline-content";
 import {
+  NOTE_DRAFT_ACK_MS,
   NOTE_DRAFT_IDLE_MS,
   clearLocalDraft,
   editDraftHasChanges,
@@ -32,27 +33,32 @@ export function useNoteDraftAutosave(args: {
   discardOnUnmount: () => void;
   keepDraftOnUnmount: () => void;
 } {
+  const convex = useConvex();
   const upsertDraft = useMutation(api.noteDrafts.upsert);
   const removeDraft = useMutation(api.noteDrafts.remove);
   const [saveFailed, setSaveFailed] = useState(false);
 
   const unmountActionRef = useRef<UnmountAction>("flush");
   const argsRef = useRef(args);
+  const convexRef = useRef(convex);
   const upsertRef = useRef(upsertDraft);
   const removeRef = useRef(removeDraft);
   const idleTimerRef = useRef<number | null>(null);
   const retryTimerRef = useRef<number | null>(null);
+  const ackTimerRef = useRef<number | null>(null);
   const retryDelayRef = useRef(RETRY_START_MS);
   const inFlightRef = useRef<Promise<void>>(Promise.resolve());
   const failedRef = useRef(false);
+  const pendingAckRef = useRef(false);
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const hadPersistableRef = useRef(false);
 
   useLayoutEffect(() => {
     argsRef.current = args;
+    convexRef.current = convex;
     upsertRef.current = upsertDraft;
     removeRef.current = removeDraft;
-  }, [args, upsertDraft, removeDraft]);
+  }, [args, convex, upsertDraft, removeDraft]);
 
   const discardOnUnmount = () => {
     unmountActionRef.current = "discard";
@@ -75,6 +81,32 @@ export function useNoteDraftAutosave(args: {
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
+    }
+
+    function clearAckWait() {
+      pendingAckRef.current = false;
+      if (ackTimerRef.current !== null) {
+        window.clearTimeout(ackTimerRef.current);
+        ackTimerRef.current = null;
+      }
+    }
+
+    function markUnackedFailed() {
+      failedRef.current = true;
+      setSaveFailed(true);
+    }
+
+    function beginAckWait() {
+      pendingAckRef.current = true;
+      if (!convexRef.current.connectionState().isWebSocketConnected) {
+        markUnackedFailed();
+      }
+      if (ackTimerRef.current !== null) {
+        window.clearTimeout(ackTimerRef.current);
+      }
+      ackTimerRef.current = window.setTimeout(() => {
+        if (pendingAckRef.current) markUnackedFailed();
+      }, NOTE_DRAFT_ACK_MS);
     }
 
     function writeLocal(synced: boolean) {
@@ -128,6 +160,7 @@ export function useNoteDraftAutosave(args: {
       }
 
       writeLocal(false);
+      beginAckWait();
       try {
         await upsertRef.current({
           clientKey: current.clientKey,
@@ -144,11 +177,13 @@ export function useNoteDraftAutosave(args: {
               : {}),
           },
         });
+        clearAckWait();
         writeLocal(true);
         failedRef.current = false;
         setSaveFailed(false);
         retryDelayRef.current = RETRY_START_MS;
       } catch {
+        clearAckWait();
         failedRef.current = true;
         setSaveFailed(true);
         writeLocal(false);
@@ -184,6 +219,16 @@ export function useNoteDraftAutosave(args: {
       if (failedRef.current) void enqueueFlush();
     }
 
+    const unsubscribeConnection = convexRef.current.subscribeToConnectionState(
+      (state) => {
+        if (!state.isWebSocketConnected) {
+          if (pendingAckRef.current) markUnackedFailed();
+          return;
+        }
+        if (failedRef.current || pendingAckRef.current) void enqueueFlush();
+      },
+    );
+
     window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", onOnline);
@@ -191,6 +236,8 @@ export function useNoteDraftAutosave(args: {
     return () => {
       clearIdle();
       clearRetry();
+      clearAckWait();
+      unsubscribeConnection();
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);

@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 import {
+  NOTE_DRAFT_ACK_MS,
   NOTE_DRAFT_IDLE_MS,
   NOTE_DRAFT_SAVE_ERROR,
   clearLocalDraft,
@@ -12,6 +13,10 @@ import { useNoteDraftAutosave } from "./use-note-draft-autosave";
 
 const upsertMock = vi.fn();
 const removeMock = vi.fn();
+const connection = { isWebSocketConnected: true };
+const connectionListeners = new Set<
+  (state: { isWebSocketConnected: boolean }) => void
+>();
 
 vi.mock("convex/react", () => ({
   useMutation: (reference: string) => {
@@ -19,6 +24,17 @@ vi.mock("convex/react", () => ({
     if (reference === "api.noteDrafts.remove") return removeMock;
     throw new Error(reference);
   },
+  useConvex: () => ({
+    connectionState: () => connection,
+    subscribeToConnectionState: (
+      callback: (state: { isWebSocketConnected: boolean }) => void,
+    ) => {
+      connectionListeners.add(callback);
+      return () => {
+        connectionListeners.delete(callback);
+      };
+    },
+  }),
 }));
 
 vi.mock("../../convex/_generated/api", () => ({
@@ -44,6 +60,8 @@ describe("useNoteDraftAutosave", () => {
     removeMock.mockReset();
     upsertMock.mockResolvedValue("draft_1");
     removeMock.mockResolvedValue(null);
+    connection.isWebSocketConnected = true;
+    connectionListeners.clear();
     clearLocalDraft(clientKey);
     vi.useFakeTimers();
   });
@@ -177,6 +195,64 @@ describe("useNoteDraftAutosave", () => {
     });
     expect(removeMock).toHaveBeenCalledWith({ clientKey });
     expect(readLocalDraft(clientKey)).toBeNull();
+  });
+
+  it("shows the error when disconnected and the write is never rejected", async () => {
+    let resolveUpsert: ((id: string) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpsert = resolve;
+        }),
+    );
+    connection.isWebSocketConnected = false;
+
+    const { result } = renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody("still here"),
+        tags: [],
+        verseRef,
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalled();
+    expect(result.current.saveFailed).toBe(true);
+    expect(readLocalDraft(clientKey)?.synced).toBe(false);
+
+    await act(async () => {
+      resolveUpsert?.("draft_1");
+      await Promise.resolve();
+    });
+    expect(result.current.saveFailed).toBe(false);
+  });
+
+  it("shows the error when a hanging write is not acknowledged", async () => {
+    upsertMock.mockImplementation(() => new Promise(() => undefined));
+
+    const { result } = renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody("still here"),
+        tags: [],
+        verseRef,
+      }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(result.current.saveFailed).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_ACK_MS);
+    });
+    expect(result.current.saveFailed).toBe(true);
   });
 
   it("does not let a later remote payload overwrite in-memory args", async () => {
