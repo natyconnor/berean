@@ -371,7 +371,7 @@ export function NoteEditor({
         description="Type @ followed by a chapter like Genesis 1, or a verse like Genesis 1:1, to drop in a clickable link inside your note."
       />
 
-      <div ref={editorAreaRef} className="contents">
+      <div ref={editorAreaRef}>
         <InlineVerseEditor
           initialBody={initialEditorBody}
           verseRef={verseRef}
