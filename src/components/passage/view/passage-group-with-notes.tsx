@@ -521,6 +521,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                             onEditorDirtyChange(draft.editorKey, isDirty)
                           }
                           onFocusWithin={() => onEditorFocus(draft.editorKey)}
+                          autoFocus={draft.autoFocus ?? true}
                           onRetargetVerse={
                             onRetargetNewDraft
                               ? (nextRef, snapshot) =>

@@ -15,6 +15,7 @@ import {
   type PassageNotesUiState,
 } from "./use-passage-notes-ui-state";
 import {
+  clearLocalDraft,
   editDraftClientKey,
   newDraftClientKey,
   readLocalDraft,
@@ -2130,20 +2131,23 @@ describe("persisted draft reload", () => {
 
   it("opens every new-note draft in a new tab once the merged list arrives", () => {
     const { result, rerender } = renderHook(
-      (chapterDrafts: PersistableDraft[] | undefined) =>
+      (props: { chapterDrafts: PersistableDraft[]; ready: boolean }) =>
         usePassageNotesUiState({
           ...johnChapterOptions(),
-          chapterDrafts,
+          chapterDrafts: props.chapterDrafts,
+          chapterDraftsReady: props.ready,
         }),
-      { initialProps: undefined as PersistableDraft[] | undefined },
+      {
+        initialProps: {
+          chapterDrafts: [] as PersistableDraft[],
+          ready: false,
+        },
+      },
     );
 
     expect(result.current.openEditors.size).toBe(0);
 
-    rerender([]);
-    expect(result.current.openEditors.size).toBe(0);
-
-    rerender(johnUnfinishedDrafts());
+    rerender({ chapterDrafts: johnUnfinishedDrafts(), ready: true });
     expectJohnNewDraftsOpen(result);
   });
 
@@ -2185,7 +2189,7 @@ describe("persisted draft reload", () => {
     expect(result.current.openEditors.size).toBe(0);
   });
 
-  it("opens a later range draft after locals have already hydrated", () => {
+  it("opens remaining drafts when the server list arrives as part of chapter open", () => {
     const verse = persistableDraft({
       book: "John",
       editorKey: "new:12:12",
@@ -2201,26 +2205,172 @@ describe("persisted draft reload", () => {
       text: "range after reconnect",
     });
     const { result, rerender } = renderHook(
-      (chapterDrafts: PersistableDraft[]) =>
+      (props: { chapterDrafts: PersistableDraft[]; ready: boolean }) =>
         usePassageNotesUiState({
           ...defaultOptions(),
           book: "John",
           chapter: 1,
-          chapterDrafts,
+          chapterDrafts: props.chapterDrafts,
+          chapterDraftsReady: props.ready,
         }),
-      { initialProps: [verse] },
+      { initialProps: { chapterDrafts: [verse], ready: false } },
     );
 
     expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
     expect(result.current.openEditors.has("new:8:10")).toBe(false);
 
-    rerender([verse, range]);
+    rerender({ chapterDrafts: [verse, range], ready: true });
 
     expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
     const openedRange = result.current.openEditors.get("new:8:10");
     expect(openedRange?.kind).toBe("new");
     if (openedRange?.kind !== "new") return;
     expect(openedRange.verseRef.endVerse).toBe(10);
+    expect(openedRange.autoFocus).toBe(false);
+  });
+
+  it("does not auto-open a draft that appears after the chapter has settled (F25)", () => {
+    const verse = persistableDraft({
+      book: "John",
+      editorKey: "new:12:12",
+      startVerse: 12,
+      endVerse: 12,
+      text: "already open",
+    });
+    const later = persistableDraft({
+      book: "John",
+      editorKey: "new:8:10",
+      startVerse: 8,
+      endVerse: 10,
+      text: "started on the other device",
+    });
+    const { result, rerender } = renderHook(
+      (chapterDrafts: PersistableDraft[]) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          book: "John",
+          chapter: 1,
+          chapterDrafts,
+          chapterDraftsReady: true,
+        }),
+      { initialProps: [verse] },
+    );
+
+    expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
+    rerender([verse, later]);
+    expect(result.current.openEditors.has("new:8:10")).toBe(false);
+    expect(result.current.openEditors.size).toBe(1);
+  });
+
+  it("closes an auto-opened editor when the other device clicks Done and this one did not type (F22)", () => {
+    const draft = persistableDraft({
+      editorKey: "new:21:21",
+      startVerse: 21,
+      endVerse: 21,
+      text: "shared",
+    });
+    clearLocalDraft(USER, draft.clientKey);
+    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender } = renderHook(
+      (props: {
+        chapterDrafts: PersistableDraft[];
+        singleVerseNotes: Map<number, NoteWithRef[]>;
+      }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          onSaveNewNote,
+          chapterDrafts: props.chapterDrafts,
+          singleVerseNotes: props.singleVerseNotes,
+          chapterDraftsReady: true,
+          chapterNotesReady: true,
+        }),
+      {
+        initialProps: {
+          chapterDrafts: [draft],
+          singleVerseNotes: new Map<number, NoteWithRef[]>(),
+        },
+      },
+    );
+
+    const opened = result.current.openEditors.get("new:21:21");
+    expect(opened?.kind).toBe("new");
+    if (opened?.kind !== "new") return;
+    expect(opened.autoFocus).toBe(false);
+
+    const saved: NoteWithRef = {
+      noteId: "note-done" as Id<"notes">,
+      content: "shared",
+      tags: [],
+      verseRef: draft.verseRef,
+      createdAt: 2,
+    };
+    rerender({
+      chapterDrafts: [],
+      singleVerseNotes: new Map([[21, [saved]]]),
+    });
+
+    expect(result.current.openEditors.has("new:21:21")).toBe(false);
+    expect(result.current.openVerseKeys.has(21)).toBe(true);
+    expect(onSaveNewNote).not.toHaveBeenCalled();
+    expect(takeDiscardOnUnmount(draft.clientKey)).toBe(true);
+  });
+
+  it("keeps an auto-opened editor as a draft when this device typed (F23)", () => {
+    const draft = persistableDraft({
+      editorKey: "new:22:22",
+      startVerse: 22,
+      endVerse: 22,
+      text: "shared",
+    });
+    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
+    writeLocalDraft(USER, {
+      clientKey: draft.clientKey,
+      body: createPlainTextNoteBody("typed on B"),
+      tags: [],
+      verseRef: draft.verseRef,
+      updatedAt: 20,
+      synced: false,
+    });
+    const { result, rerender } = renderHook(
+      (props: {
+        chapterDrafts: PersistableDraft[];
+        singleVerseNotes: Map<number, NoteWithRef[]>;
+      }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          onSaveNewNote,
+          chapterDrafts: props.chapterDrafts,
+          singleVerseNotes: props.singleVerseNotes,
+          chapterDraftsReady: true,
+          chapterNotesReady: true,
+        }),
+      {
+        initialProps: {
+          chapterDrafts: [draft],
+          singleVerseNotes: new Map<number, NoteWithRef[]>(),
+        },
+      },
+    );
+
+    expect(result.current.openEditors.get("new:22:22")?.kind).toBe("new");
+
+    const saved: NoteWithRef = {
+      noteId: "note-done-22" as Id<"notes">,
+      content: "shared",
+      tags: [],
+      verseRef: draft.verseRef,
+      createdAt: 2,
+    };
+    rerender({
+      chapterDrafts: [],
+      singleVerseNotes: new Map([[22, [saved]]]),
+    });
+
+    expect(result.current.openEditors.get("new:22:22")?.kind).toBe("new");
+    expect(onSaveNewNote).not.toHaveBeenCalled();
+    expect(takeDiscardOnUnmount(draft.clientKey)).toBe(false);
+    expect(readLocalDraft(USER, draft.clientKey)?.synced).toBe(false);
+    clearLocalDraft(USER, draft.clientKey);
   });
 
   it("does not restore a range draft when tapping a covered interior verse", () => {

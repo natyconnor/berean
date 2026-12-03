@@ -643,6 +643,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
                         onEditorDirtyChange(draft.editorKey, isDirty)
                       }
                       onFocusWithin={() => onEditorFocus(draft.editorKey)}
+                      autoFocus={draft.autoFocus ?? true}
                       onRetargetVerse={
                         onRetargetNewDraft
                           ? (nextRef, snapshot) =>

@@ -96,6 +96,8 @@ interface NoteEditorProps {
   /** Saved note this editor is changing. Omit for a new note. */
   savedNote?: SavedNoteBaseline;
   draftNoteId?: Id<"notes">;
+  /** False for auto-opened drafts so they do not steal the cursor (F24). */
+  autoFocus?: boolean;
 }
 
 export function NoteEditor({
@@ -115,6 +117,7 @@ export function NoteEditor({
   autosaveKey,
   savedNote,
   draftNoteId,
+  autoFocus = true,
 }: NoteEditorProps) {
   const [initialEditorBody] = useState<NoteBody>(() =>
     normalizeNoteBody(initialBody, initialContent),
@@ -382,6 +385,7 @@ export function NoteEditor({
           tutorialPreviewText={tour.tutorialPreviewText}
           tutorialAnimateText={tour.tutorialAnimateText}
           tutorialPreviewQuery={tour.tutorialPreviewQuery}
+          autoFocus={autoFocus}
         />
       </div>
 

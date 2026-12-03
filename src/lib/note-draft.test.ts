@@ -25,6 +25,8 @@ import {
   markDraftForDiscard,
   markLocalDraftDeleted,
   mergeChapterDrafts,
+  draftHasLocalEdits,
+  shouldCloseForRemoteDone,
   type PersistableDraft,
 } from "./note-draft";
 
@@ -258,6 +260,78 @@ describe("F1 / F13 / F14 drafts to open", () => {
       openSpans: new Set(),
     });
     expect(opened).toEqual([]);
+  });
+});
+
+describe("F22 / F23 remote Done", () => {
+  it("closes when the draft is gone, a note appeared, and this device did not type", () => {
+    expect(
+      shouldCloseForRemoteDone({
+        draftStillPresent: false,
+        locallyEdited: false,
+        noteAppearedOnSpan: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps the editor open when this device typed", () => {
+    expect(
+      shouldCloseForRemoteDone({
+        draftStillPresent: false,
+        locallyEdited: true,
+        noteAppearedOnSpan: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps the editor open when the other device only deleted the draft", () => {
+    expect(
+      shouldCloseForRemoteDone({
+        draftStillPresent: false,
+        locallyEdited: false,
+        noteAppearedOnSpan: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("treats an unsynced copy with new text as a local edit", () => {
+    expect(
+      draftHasLocalEdits(
+        {
+          clientKey: "new/John/1/new:1:1",
+          body: createPlainTextNoteBody("typed on B"),
+          tags: [],
+          verseRef: john1,
+          updatedAt: 20,
+          synced: false,
+        },
+        { body: "shared", tags: [], verseRef: john1 },
+      ),
+    ).toBe(true);
+  });
+
+  it("does not treat a synced copy, or matching unsynced copy, as a local edit", () => {
+    const matching = {
+      clientKey: "new/John/1/new:1:1",
+      body: createPlainTextNoteBody("shared"),
+      tags: [],
+      verseRef: john1,
+      updatedAt: 10,
+      synced: false,
+    };
+    expect(
+      draftHasLocalEdits(matching, {
+        body: "shared",
+        tags: [],
+        verseRef: john1,
+      }),
+    ).toBe(false);
+    expect(
+      draftHasLocalEdits(
+        { ...matching, synced: true },
+        { body: "shared", tags: [], verseRef: john1 },
+      ),
+    ).toBe(false);
   });
 });
 

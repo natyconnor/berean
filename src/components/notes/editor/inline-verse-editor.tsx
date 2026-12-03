@@ -44,6 +44,11 @@ interface InlineVerseEditorProps {
   tutorialPreviewText?: string;
   tutorialAnimateText?: boolean;
   tutorialPreviewQuery?: string;
+  /**
+   * When false, fill the editor without taking the cursor. Auto-opened
+   * drafts use this so h/f/r keep working until the user clicks in.
+   */
+  autoFocus?: boolean;
   onChange: (body: NoteBody) => void;
 }
 
@@ -688,6 +693,7 @@ export function InlineVerseEditor({
   tutorialPreviewText,
   tutorialAnimateText = false,
   tutorialPreviewQuery,
+  autoFocus = true,
   onChange,
 }: InlineVerseEditorProps) {
   const editorChrome = editorChromeProp ?? "candlelight";
@@ -1023,7 +1029,7 @@ export function InlineVerseEditor({
     appendSegmentsToEditor(editorRef.current, initialBody ?? EMPTY_NOTE_BODY);
     const trailingTextNode = document.createTextNode("");
     editorRef.current.append(trailingTextNode);
-    placeCaretAfterNode(trailingTextNode);
+    if (autoFocus) placeCaretAfterNode(trailingTextNode);
     noteInlineDebugSeqRef.current += 1;
     const seq = noteInlineDebugSeqRef.current;
     const synced = readBodyFromEditor(editorRef.current);
@@ -1034,7 +1040,7 @@ export function InlineVerseEditor({
       synced,
     );
     onChange(synced);
-  }, [initialBody, onChange]);
+  }, [autoFocus, initialBody, onChange]);
 
   useEffect(() => {
     if (!showTutorialText && !tutorialPreviewQuery) return;

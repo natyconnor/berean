@@ -108,6 +108,23 @@ function singleChapterPartialRangeQueries(): Array<[string, string]> {
 }
 
 describe("InlineVerseEditor", () => {
+  it("does not place the caret when autoFocus is false", () => {
+    const addRange = vi.spyOn(Selection.prototype, "addRange");
+
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 1, startVerse: 1, endVerse: 1 }}
+        autoFocus={false}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(addRange).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).not.toHaveFocus();
+    addRange.mockRestore();
+  });
+
   it("reads a browser-inserted line break between inline and block content", () => {
     let latestBody: NoteBody = EMPTY_NOTE_BODY;
 
