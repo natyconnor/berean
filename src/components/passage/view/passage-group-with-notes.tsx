@@ -17,6 +17,7 @@ import { VerseTextPane } from "./verse-text-pane";
 import { PassageNotesBubble } from "../passage-notes-bubble";
 import { VerseNotesPill } from "../verse-notes";
 import { NoteEditor } from "@/components/notes/note-editor";
+import { editDraftClientKey, newDraftClientKey } from "@/lib/note-draft";
 import type { VerseInteractionHandlers } from "../verse-row";
 import {
   SELECTION_BAR_PINNED_QUERY,
@@ -484,12 +485,21 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                         <NoteEditor
                           verseRef={draft.verseRef}
                           initialContent={draft.snapshot?.body}
+                          initialBody={draft.snapshot?.noteBody}
                           initialTags={draft.snapshot?.tags}
                           variant={
                             draft.verseRef.startVerse !==
                             draft.verseRef.endVerse
                               ? "passage"
                               : "default"
+                          }
+                          autosaveKey={
+                            draft.draftClientKey ??
+                            newDraftClientKey(
+                              draft.verseRef.book,
+                              draft.verseRef.chapter,
+                              draft.editorKey,
+                            )
                           }
                           onSave={(body, tags) =>
                             onSaveNew(draft.verseRef, body, tags)
@@ -541,6 +551,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                         <NoteEditor
                           verseRef={composer.verseRef}
                           initialContent={composer.snapshot?.body}
+                          initialBody={composer.snapshot?.noteBody}
                           initialTags={composer.snapshot?.tags}
                           variant={
                             composer.verseRef.startVerse !==
@@ -551,6 +562,9 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                           dirtyAsNewDraft={false}
                           rangeDirty
                           currentChapter={currentChapter}
+                          autosaveKey={editDraftClientKey(composer.noteId)}
+                          draftNoteId={composer.noteId}
+                          savedNote={composer.savedBaseline}
                           onSave={(body, tags) =>
                             onSaveEdit(composer.noteId, body, tags)
                           }

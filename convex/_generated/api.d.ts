@@ -41,6 +41,7 @@ import type * as lib_verseMemory from "../lib/verseMemory.js";
 import type * as lib_verseRefs from "../lib/verseRefs.js";
 import type * as memoryHome from "../memoryHome.js";
 import type * as migrations from "../migrations.js";
+import type * as noteDrafts from "../noteDrafts.js";
 import type * as noteTransfer from "../noteTransfer.js";
 import type * as noteVerseLinks from "../noteVerseLinks.js";
 import type * as notes from "../notes.js";
@@ -98,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   "lib/verseRefs": typeof lib_verseRefs;
   memoryHome: typeof memoryHome;
   migrations: typeof migrations;
+  noteDrafts: typeof noteDrafts;
   noteTransfer: typeof noteTransfer;
   noteVerseLinks: typeof noteVerseLinks;
   notes: typeof notes;

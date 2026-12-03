@@ -1,0 +1,368 @@
+import {
+  noteBodyHasSubstantiveContent,
+  noteBodyToPlainText,
+  type NoteBody,
+} from "@/lib/note-inline-content";
+import { normalizeTags } from "@/lib/tag-utils";
+import type { VerseRef } from "@/lib/verse-ref-utils";
+
+/** Designer copy. Straight apostrophe, no period. */
+export const NOTE_DRAFT_SAVE_ERROR =
+  "Couldn't save, check your network connection";
+
+/** Idle time before a Convex write. Typing must not save every key. */
+export const NOTE_DRAFT_IDLE_MS = 1500;
+
+/** A write that has not been acknowledged by then is treated as failed. */
+export const NOTE_DRAFT_ACK_MS = 2000;
+
+const STORAGE_PREFIX = "berean:note-draft:";
+const NEW_PREFIX = "new/";
+const EDIT_PREFIX = "edit/";
+
+export type LocalNoteDraft = {
+  clientKey: string;
+  noteId?: string;
+  body: NoteBody;
+  tags: string[];
+  verseRef: VerseRef;
+  updatedAt: number;
+  synced: boolean;
+};
+
+export type SavedNoteBaseline = {
+  body?: NoteBody;
+  content: string;
+  tags: readonly string[];
+  verseRef: VerseRef;
+};
+
+export type PersistableDraft = {
+  clientKey: string;
+  noteId?: string;
+  body: NoteBody;
+  content: string;
+  tags: string[];
+  verseRef: VerseRef;
+  updatedAt: number;
+};
+
+export function newDraftClientKey(
+  book: string,
+  chapter: number,
+  editorKey: string,
+): string {
+  return `${NEW_PREFIX}${encodeURIComponent(book)}/${chapter}/${editorKey}`;
+}
+
+export function editDraftClientKey(noteId: string): string {
+  return `${EDIT_PREFIX}${noteId}`;
+}
+
+export function parseNewDraftClientKey(
+  clientKey: string,
+): { book: string; chapter: number; editorKey: string } | null {
+  if (!clientKey.startsWith(NEW_PREFIX)) return null;
+  const parts = clientKey.slice(NEW_PREFIX.length).split("/");
+  if (parts.length < 3) return null;
+  const chapter = Number(parts[1]);
+  if (!Number.isFinite(chapter)) return null;
+  return {
+    book: decodeURIComponent(parts[0]),
+    chapter,
+    editorKey: parts.slice(2).join("/"),
+  };
+}
+
+export function noteIdFromEditDraftClientKey(clientKey: string): string | null {
+  if (!clientKey.startsWith(EDIT_PREFIX)) return null;
+  const noteId = clientKey.slice(EDIT_PREFIX.length);
+  return noteId.length > 0 ? noteId : null;
+}
+
+export function verseRefFromDraft(draft: {
+  book: string;
+  chapter: number;
+  startVerse: number;
+  endVerse: number;
+  scope?: "chapter";
+}): VerseRef {
+  return {
+    book: draft.book,
+    chapter: draft.chapter,
+    startVerse: draft.startVerse,
+    endVerse: draft.endVerse,
+    ...(draft.scope === "chapter" ? { scope: "chapter" as const } : {}),
+  };
+}
+
+export function verseRefsEqual(a: VerseRef, b: VerseRef): boolean {
+  return (
+    a.book === b.book &&
+    a.chapter === b.chapter &&
+    a.startVerse === b.startVerse &&
+    a.endVerse === b.endVerse &&
+    (a.scope ?? undefined) === (b.scope ?? undefined)
+  );
+}
+
+function verseSpanKey(ref: VerseRef): string {
+  return [
+    ref.book,
+    ref.chapter,
+    ref.startVerse,
+    ref.endVerse,
+    ref.scope ?? "verse",
+  ].join(":");
+}
+
+export function shouldPersistNewDraft(body: NoteBody): boolean {
+  return noteBodyHasSubstantiveContent(body);
+}
+
+export function editDraftHasChanges(
+  current: { body: NoteBody; tags: readonly string[]; verseRef: VerseRef },
+  saved: SavedNoteBaseline,
+): boolean {
+  const currentText = noteBodyToPlainText(current.body);
+  const savedText = saved.body
+    ? noteBodyToPlainText(saved.body)
+    : saved.content;
+  if (currentText !== savedText) return true;
+  const currentTags = normalizeTags([...current.tags]);
+  const savedTags = normalizeTags([...saved.tags]);
+  if (
+    currentTags.length !== savedTags.length ||
+    currentTags.some((tag, index) => tag !== savedTags[index])
+  ) {
+    return true;
+  }
+  return !verseRefsEqual(current.verseRef, saved.verseRef);
+}
+
+/** F5 / F20: leaving without real text deletes the draft. */
+export function shouldKeepDraftOnLeave(body: NoteBody): boolean {
+  return noteBodyHasSubstantiveContent(body);
+}
+
+export function snapshotFromDraft(draft: {
+  content: string;
+  body: NoteBody;
+  tags: readonly string[];
+}): { body: string; tags: string[]; noteBody: NoteBody } {
+  return {
+    body: draft.content,
+    tags: [...draft.tags],
+    noteBody: draft.body,
+  };
+}
+
+export function localDraftStorageKey(
+  userId: string,
+  clientKey: string,
+): string {
+  return `${STORAGE_PREFIX}${userId}:${clientKey}`;
+}
+
+function storagePrefixForUser(userId: string): string {
+  return `${STORAGE_PREFIX}${userId}:`;
+}
+
+function storage(): Storage | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function listLocalDraftsForChapter(
+  userId: string,
+  book: string,
+  chapter: number,
+): LocalNoteDraft[] {
+  const store = storage();
+  if (!store) return [];
+  const prefix = storagePrefixForUser(userId);
+  const drafts: LocalNoteDraft[] = [];
+  for (let index = 0; index < store.length; index += 1) {
+    const key = store.key(index);
+    if (!key || !key.startsWith(prefix)) continue;
+    const clientKey = key.slice(prefix.length);
+    const draft = readLocalDraft(userId, clientKey);
+    if (!draft) continue;
+    if (draft.verseRef.book !== book || draft.verseRef.chapter !== chapter) {
+      continue;
+    }
+    drafts.push(draft);
+  }
+  return drafts;
+}
+
+export function readLocalDraft(
+  userId: string,
+  clientKey: string,
+): LocalNoteDraft | null {
+  const store = storage();
+  if (!store) return null;
+  const raw = store.getItem(localDraftStorageKey(userId, clientKey));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<LocalNoteDraft>;
+    if (
+      parsed.clientKey !== clientKey ||
+      typeof parsed.updatedAt !== "number" ||
+      !parsed.body ||
+      !parsed.verseRef ||
+      !Array.isArray(parsed.tags)
+    ) {
+      return null;
+    }
+    return {
+      clientKey,
+      noteId: typeof parsed.noteId === "string" ? parsed.noteId : undefined,
+      body: parsed.body,
+      tags: parsed.tags,
+      verseRef: parsed.verseRef,
+      updatedAt: parsed.updatedAt,
+      synced: parsed.synced === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalDraft(userId: string, draft: LocalNoteDraft): void {
+  const store = storage();
+  if (!store) return;
+  try {
+    store.setItem(
+      localDraftStorageKey(userId, draft.clientKey),
+      JSON.stringify(draft),
+    );
+  } catch {
+    // quota / private mode
+  }
+}
+
+export function clearLocalDraft(userId: string, clientKey: string): void {
+  const store = storage();
+  if (!store) return;
+  try {
+    store.removeItem(localDraftStorageKey(userId, clientKey));
+  } catch {
+    // ignore
+  }
+}
+
+const discardOnUnmountKeys = new Set<string>();
+
+/** Drop the device copy of an edit draft whose saved note is gone. */
+export function markDraftForDiscard(
+  clientKey: string,
+  userId?: string | null,
+): void {
+  if (userId) clearLocalDraft(userId, clientKey);
+  discardOnUnmountKeys.add(clientKey);
+}
+
+export function takeDiscardOnUnmount(clientKey: string): boolean {
+  return discardOnUnmountKeys.delete(clientKey);
+}
+
+export function isOrphanEditDraft(
+  draft: { clientKey: string; noteId?: string },
+  liveNoteIds: ReadonlySet<string>,
+): boolean {
+  const noteId = draft.noteId ?? noteIdFromEditDraftClientKey(draft.clientKey);
+  return noteId !== null && !liveNoteIds.has(noteId);
+}
+
+/**
+ * Prefer a local copy only when it still has unsynced edits. A synced (or
+ * idle-hydrated) copy must not beat the server. The unsynced copy is flushed
+ * on open, so the last device to reconnect wins.
+ */
+export function resolveDraftForOpen(args: {
+  userId: string;
+  clientKey: string;
+  server: PersistableDraft | null;
+}): PersistableDraft | null {
+  const local = readLocalDraft(args.userId, args.clientKey);
+  if (local && !local.synced) return localToPersistable(local);
+  if (args.server) return args.server;
+  if (local) return localToPersistable(local);
+  return null;
+}
+
+function localToPersistable(local: LocalNoteDraft): PersistableDraft {
+  return {
+    clientKey: local.clientKey,
+    noteId: local.noteId,
+    body: local.body,
+    content: noteBodyToPlainText(local.body),
+    tags: local.tags,
+    verseRef: local.verseRef,
+    updatedAt: local.updatedAt,
+  };
+}
+
+export function persistableFromServerDraft(draft: {
+  clientKey: string;
+  noteId?: string;
+  content: string;
+  body: NoteBody;
+  tags: readonly string[];
+  book: string;
+  chapter: number;
+  startVerse: number;
+  endVerse: number;
+  scope?: "chapter";
+  updatedAt: number;
+}): PersistableDraft {
+  return {
+    clientKey: draft.clientKey,
+    noteId: draft.noteId,
+    body: draft.body,
+    content: draft.content,
+    tags: [...draft.tags],
+    verseRef: verseRefFromDraft(draft),
+    updatedAt: draft.updatedAt,
+  };
+}
+
+/**
+ * New drafts to open for F1 reload. Skips edit drafts, empty bodies, spans
+ * that already have an open editor (F13), and older rows on the same span (F14).
+ */
+export function newDraftsToOpen(args: {
+  drafts: PersistableDraft[];
+  openClientKeys: ReadonlySet<string>;
+  openSpans: ReadonlySet<string>;
+}): PersistableDraft[] {
+  const newestBySpan = new Map<string, PersistableDraft>();
+  for (const draft of args.drafts) {
+    if (draft.noteId) continue;
+    if (!noteBodyHasSubstantiveContent(draft.body, draft.content)) continue;
+    const parsed = parseNewDraftClientKey(draft.clientKey);
+    if (!parsed) continue;
+    const span = verseSpanKey(draft.verseRef);
+    const existing = newestBySpan.get(span);
+    if (!existing || draft.updatedAt > existing.updatedAt) {
+      newestBySpan.set(span, draft);
+    }
+  }
+
+  const toOpen: PersistableDraft[] = [];
+  for (const draft of newestBySpan.values()) {
+    if (args.openClientKeys.has(draft.clientKey)) continue;
+    if (args.openSpans.has(verseSpanKey(draft.verseRef))) continue;
+    toOpen.push(draft);
+  }
+  return toOpen;
+}
+
+export function spanKeyForRef(ref: VerseRef): string {
+  return verseSpanKey(ref);
+}
