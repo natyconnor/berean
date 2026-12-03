@@ -91,6 +91,14 @@ export function newDraftClientKey(
   return `${NEW_PREFIX}${encodeURIComponent(book)}/${chapter}/${editorKey}`;
 }
 
+/** One unfinished new chapter note per chapter; every device shares this key. */
+export function chapterNewDraftClientKey(
+  book: string,
+  chapter: number,
+): string {
+  return newDraftClientKey(book, chapter, "chapter");
+}
+
 export function editDraftClientKey(noteId: string): string {
   return `${EDIT_PREFIX}${noteId}`;
 }
@@ -567,7 +575,9 @@ export function draftHasLocalEdits(
 
 export type DraftRingKind = "verse" | "range";
 
-function isChapterDraft(draft: PersistableDraft): boolean {
+export function isChapterDraft(draft: {
+  verseRef: { scope?: "chapter" };
+}): boolean {
   return draft.verseRef.scope === "chapter";
 }
 
@@ -587,8 +597,9 @@ function isRangeDraft(draft: PersistableDraft): boolean {
 }
 
 /**
- * Closed-verse ring for F6 / F7 / F9 / F10. Chapter drafts are slice 4.
- * One ring per verse; a covering range draft uses the range colour.
+ * Closed-verse ring for F6 / F7 / F9 / F10. Chapter drafts use the
+ * chapter-button ring instead. One ring per verse; a covering range
+ * draft uses the range colour.
  */
 export function draftRingKindForVerse(
   drafts: readonly PersistableDraft[],
@@ -610,8 +621,32 @@ export function editDraftNoteIds(
   const ids = new Set<string>();
   for (const draft of drafts) {
     if (!draft.noteId) continue;
-    if (isChapterDraft(draft) || !draftHasText(draft)) continue;
+    if (!draftHasText(draft)) continue;
     ids.add(draft.noteId);
   }
   return ids;
+}
+
+/** Chapter-button ring: any chapter-scoped draft with real text. */
+export function chapterHasDraftRing(
+  drafts: readonly PersistableDraft[],
+): boolean {
+  return drafts.some((draft) => isChapterDraft(draft) && draftHasText(draft));
+}
+
+/**
+ * The one unfinished new chapter note for this chapter. Newest row wins
+ * when two client keys exist; callers reuse that key instead of starting
+ * another draft.
+ */
+export function newestChapterNewDraft(
+  drafts: readonly PersistableDraft[],
+): PersistableDraft | null {
+  let newest: PersistableDraft | null = null;
+  for (const draft of drafts) {
+    if (draft.noteId) continue;
+    if (!isChapterDraft(draft) || !draftHasText(draft)) continue;
+    if (!newest || draft.updatedAt > newest.updatedAt) newest = draft;
+  }
+  return newest;
 }

@@ -192,6 +192,10 @@ export function usePassageNotesInteraction(
     onSaveNew: saveNewNote,
     onSaveEdit: saveEditedNote,
     onDelete: deleteNote,
+    chapterDrafts,
+    chapterDraftsReady,
+    chapterNotesReady,
+    userId,
   });
 
   const { notifyEditorDirty, handleClickAway: baseClickAway } = uiState;

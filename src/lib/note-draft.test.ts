@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
+  chapterHasDraftRing,
+  chapterNewDraftClientKey,
   editDraftClientKey,
   editDraftHasChanges,
   editDraftNoteIds,
   draftRingKindForVerse,
+  newestChapterNewDraft,
   newDraftClientKey,
   newDraftsToOpen,
   noteIdFromEditDraftClientKey,
@@ -69,6 +72,17 @@ describe("draft client keys", () => {
       "note_9",
     );
     expect(parseNewDraftClientKey(editDraftClientKey("note_9"))).toBeNull();
+  });
+
+  it("uses one client key for a chapter's unfinished new note", () => {
+    expect(chapterNewDraftClientKey("John", 1)).toBe("new/John/1/chapter");
+    expect(
+      parseNewDraftClientKey(chapterNewDraftClientKey("1 Corinthians", 13)),
+    ).toEqual({
+      book: "1 Corinthians",
+      chapter: 13,
+      editorKey: "chapter",
+    });
   });
 });
 
@@ -665,8 +679,89 @@ describe("draft rings (F6, F7, F9, F10)", () => {
     ).toEqual(new Set(["note_9"]));
   });
 
+  it("includes a chapter note that has an edit draft", () => {
+    expect(
+      editDraftNoteIds([
+        draft({
+          clientKey: editDraftClientKey("note_ch"),
+          noteId: "note_ch",
+          verseRef: { ...john1, scope: "chapter" },
+        }),
+      ]),
+    ).toEqual(new Set(["note_ch"]));
+  });
+
   it("drops the edit-draft mark after Delete", () => {
     expect(editDraftNoteIds([])).toEqual(new Set());
+  });
+});
+
+describe("chapter draft ring and single new draft", () => {
+  const chapterRef: VerseRef = { ...john1, scope: "chapter" };
+  const chapterKey = chapterNewDraftClientKey("John", 1);
+
+  it("rings when a chapter-scoped draft has text", () => {
+    expect(
+      chapterHasDraftRing([
+        draft({ clientKey: chapterKey, verseRef: chapterRef }),
+      ]),
+    ).toBe(true);
+  });
+
+  it("does not ring a verse draft or an empty chapter draft", () => {
+    expect(chapterHasDraftRing([draft({ clientKey: "new/John/1/a" })])).toBe(
+      false,
+    );
+    expect(
+      chapterHasDraftRing([
+        draft({
+          clientKey: chapterKey,
+          verseRef: chapterRef,
+          content: "   ",
+          body: createPlainTextNoteBody("   "),
+        }),
+      ]),
+    ).toBe(false);
+  });
+
+  it("picks the newest unfinished new chapter note", () => {
+    const older = draft({
+      clientKey: "new/John/1/phone",
+      verseRef: chapterRef,
+      updatedAt: 1,
+      body: createPlainTextNoteBody("older"),
+      content: "older",
+    });
+    const newer = draft({
+      clientKey: chapterKey,
+      verseRef: chapterRef,
+      updatedAt: 9,
+      body: createPlainTextNoteBody("newer"),
+      content: "newer",
+    });
+    const edit = draft({
+      clientKey: editDraftClientKey("note_ch"),
+      noteId: "note_ch",
+      verseRef: chapterRef,
+      updatedAt: 20,
+    });
+    expect(newestChapterNewDraft([older, newer, edit])?.clientKey).toBe(
+      chapterKey,
+    );
+    expect(newestChapterNewDraft([older, newer, edit])?.content).toBe("newer");
+  });
+
+  it("does not invent a second new chapter draft", () => {
+    expect(newestChapterNewDraft([])).toBeNull();
+    expect(
+      newestChapterNewDraft([
+        draft({
+          clientKey: chapterKey,
+          verseRef: chapterRef,
+          noteId: "note_ch",
+        }),
+      ]),
+    ).toBeNull();
   });
 });
 
