@@ -12,6 +12,7 @@ import {
   getSessionNow,
   resetSessionNowForTests,
   shouldAdvanceSessionNow,
+  syncSessionNow,
   useLiveNow,
 } from "./use-live-now";
 
@@ -284,6 +285,39 @@ describe("useLiveNow", () => {
     expect(delays).toContain(MIN_LEARNING_LOCK_MS);
     expect(delays).not.toContain(dayLateDelay);
     expect(vi.getTimerCount()).toBe(2);
+    unmount();
+  });
+});
+
+describe("syncSessionNow", () => {
+  afterEach(() => {
+    resetSessionNowForTests();
+    vi.useRealTimers();
+  });
+
+  it("catches a stale clock up so a verse just memorized is not locked", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0); // 9am PDT
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+    resetSessionNowForTests();
+
+    const { result, unmount } = renderHook(() => useLiveNow());
+    expect(result.current).toBe(start);
+
+    // An hour of reviews later the frozen clock has not moved.
+    const later = start + 60 * 60 * 1000;
+    vi.setSystemTime(later);
+    const fresh = { status: "learning" as const, dueAt: later };
+    expect(isLearningLocked(fresh, result.current)).toBe(true);
+
+    let stamped = 0;
+    act(() => {
+      stamped = syncSessionNow();
+    });
+
+    expect(stamped).toBe(later);
+    expect(result.current).toBe(later);
+    expect(isLearningLocked(fresh, result.current)).toBe(false);
     unmount();
   });
 });

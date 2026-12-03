@@ -13,6 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { syncSessionNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
@@ -105,7 +106,7 @@ export function NewPack({
         const { packId } = await createAndMemorize({
           name: packName,
           spans: picked,
-          now: Date.now(),
+          now: syncSessionNow(),
         });
         toast.success(`${packName} is in Today.`);
         void navigate({

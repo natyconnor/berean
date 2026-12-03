@@ -17,6 +17,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import type { CardReference } from "@/components/study/study-card-model";
+import { syncSessionNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { MAX_PACK_NAME_LENGTH } from "@/lib/memorize-status";
 import { withReturn } from "@/lib/memory-return";
@@ -190,7 +191,7 @@ function AddToPackMenu({
         const { packId } = await createAndMemorize({
           name: trimmed,
           spans: [span],
-          now: Date.now(),
+          now: syncSessionNow(),
         });
         onAdded(packId);
         setNaming(false);

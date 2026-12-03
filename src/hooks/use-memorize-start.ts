@@ -9,6 +9,7 @@ import {
   planPassagePieces,
   startPassageForPack,
 } from "@/hooks/use-start-passage";
+import { syncSessionNow } from "@/hooks/use-live-now";
 import { useSingleFlight } from "@/hooks/use-submit-lock";
 import { logInteraction } from "@/lib/dev-log";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
@@ -126,7 +127,7 @@ export function useMemorizeStart(): {
       resolved: ResolvedMemorize,
       opts?: MemorizeStartOptions,
     ): Promise<MemorizeResult> => {
-      const now = Date.now();
+      const now = syncSessionNow();
       const memorizeVerse = async (
         span: VerseSpan,
       ): Promise<MemorizeResult> => {
