@@ -137,7 +137,6 @@ export function usePassageNotesInteraction(
     saveEditedNote,
     deleteNote,
     chapterDrafts,
-    chapterDraftsReady,
     userId,
   } = useChapterNotesData(book, chapter);
 
@@ -154,7 +153,6 @@ export function usePassageNotesInteraction(
     onSaveEditNote: saveEditedNote,
     onDeleteNote: deleteNote,
     chapterDrafts,
-    chapterDraftsReady,
     userId,
   });
 

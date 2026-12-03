@@ -207,6 +207,58 @@ describe("F1 / F13 / F14 drafts to open", () => {
     });
     expect(opened).toEqual([]);
   });
+
+  it("opens a range draft in its own editor alongside a verse draft", () => {
+    const verseKey = newDraftClientKey("John", 1, "new:8:8");
+    const rangeKey = newDraftClientKey("John", 1, "new:8:10");
+    const secondKey = newDraftClientKey("John", 1, "new:6:6");
+    const opened = newDraftsToOpen({
+      drafts: [
+        draft({
+          clientKey: verseKey,
+          verseRef: { ...john1, startVerse: 8, endVerse: 8 },
+          body: createPlainTextNoteBody("verse"),
+          content: "verse",
+        }),
+        draft({
+          clientKey: rangeKey,
+          verseRef: { ...john1, startVerse: 8, endVerse: 10 },
+          body: createPlainTextNoteBody("range"),
+          content: "range",
+        }),
+        draft({
+          clientKey: secondKey,
+          verseRef: { ...john1, startVerse: 6, endVerse: 6 },
+          body: createPlainTextNoteBody("second"),
+          content: "second",
+        }),
+        draft({
+          clientKey: editDraftClientKey("note_6"),
+          noteId: "note_6",
+          verseRef: { ...john1, startVerse: 6, endVerse: 6 },
+        }),
+      ],
+      openClientKeys: new Set(),
+      openSpans: new Set(),
+    });
+    expect(opened.map((row) => row.clientKey).sort()).toEqual(
+      [rangeKey, secondKey, verseKey].sort(),
+    );
+  });
+
+  it("does not open a chapter draft as a verse editor", () => {
+    const opened = newDraftsToOpen({
+      drafts: [
+        draft({
+          clientKey: newDraftClientKey("John", 1, "new:1:1"),
+          verseRef: { ...john1, scope: "chapter" },
+        }),
+      ],
+      openClientKeys: new Set(),
+      openSpans: new Set(),
+    });
+    expect(opened).toEqual([]);
+  });
 });
 
 describe("F18 local copy", () => {

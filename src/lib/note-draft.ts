@@ -487,8 +487,11 @@ export function mergeChapterDrafts(args: {
 }
 
 /**
- * New drafts to open for F1 reload. Skips edit drafts, empty bodies, spans
- * that already have an open editor (F13), and older rows on the same span (F14).
+ * New drafts to open when a chapter loads. Every unfinished new note gets its
+ * own editor, including ranges and a second note on a verse that already has
+ * a saved note. Skips edit drafts (those open from Edit), chapter drafts
+ * (slice 4), empty bodies, spans that already have an open editor (F13), and
+ * older rows on the same span (F14).
  */
 export function newDraftsToOpen(args: {
   drafts: PersistableDraft[];
@@ -498,6 +501,7 @@ export function newDraftsToOpen(args: {
   const newestBySpan = new Map<string, PersistableDraft>();
   for (const draft of args.drafts) {
     if (draft.noteId) continue;
+    if (isChapterDraft(draft)) continue;
     if (!noteBodyHasSubstantiveContent(draft.body, draft.content)) continue;
     const parsed = parseNewDraftClientKey(draft.clientKey);
     if (!parsed) continue;

@@ -64,6 +64,37 @@ function defaultOptions() {
   };
 }
 
+function persistableDraft(args: {
+  book?: string;
+  chapter?: number;
+  editorKey: string;
+  startVerse: number;
+  endVerse: number;
+  text: string;
+  noteId?: Id<"notes"> | string;
+  updatedAt?: number;
+}): PersistableDraft {
+  const book = args.book ?? "Genesis";
+  const chapter = args.chapter ?? 1;
+  const verseRef = {
+    book,
+    chapter,
+    startVerse: args.startVerse,
+    endVerse: args.endVerse,
+  };
+  return {
+    clientKey: args.noteId
+      ? editDraftClientKey(String(args.noteId))
+      : newDraftClientKey(book, chapter, args.editorKey),
+    ...(args.noteId ? { noteId: String(args.noteId) } : {}),
+    body: createPlainTextNoteBody(args.text),
+    content: args.text,
+    tags: [],
+    verseRef,
+    updatedAt: args.updatedAt ?? 10,
+  };
+}
+
 function clickElement(el: Element) {
   const event = new MouseEvent("click", { bubbles: true, cancelable: true });
   act(() => {
@@ -1828,5 +1859,269 @@ describe("persisted draft reload", () => {
     expect(slot?.kind).toBe("new");
     if (slot?.kind !== "new") return;
     expect(slot.snapshot).toBeUndefined();
+  });
+
+  it("opens a range draft in its own editor when the chapter loads", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        book: "John",
+        chapter: 1,
+        chapterDrafts: [
+          persistableDraft({
+            book: "John",
+            editorKey: "new:8:10",
+            startVerse: 8,
+            endVerse: 10,
+            text: "range stays",
+          }),
+        ],
+      }),
+    );
+
+    const opened = result.current.openEditors.get("new:8:10");
+    expect(opened?.kind).toBe("new");
+    if (opened?.kind !== "new") return;
+    expect(opened.verseRef).toEqual({
+      book: "John",
+      chapter: 1,
+      startVerse: 8,
+      endVerse: 10,
+    });
+    expect(opened.snapshot?.body).toBe("range stays");
+    expect(result.current.newDraftsByAnchor.get(8)).toHaveLength(1);
+    expect(result.current.expandedPassageRanges).toEqual([
+      { anchorVerse: 8, startVerse: 8, endVerse: 10 },
+    ]);
+  });
+
+  it("opens a grown range on that span even when the client key still names the original verse", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        book: "John",
+        chapter: 1,
+        chapterDrafts: [
+          persistableDraft({
+            book: "John",
+            editorKey: "new:8:8",
+            startVerse: 8,
+            endVerse: 10,
+            text: "grew to 10",
+          }),
+        ],
+      }),
+    );
+
+    const opened = result.current.openEditors.get("new:8:10");
+    expect(opened?.kind).toBe("new");
+    if (opened?.kind !== "new") return;
+    expect(opened.verseRef).toEqual({
+      book: "John",
+      chapter: 1,
+      startVerse: 8,
+      endVerse: 10,
+    });
+    expect(opened.draftClientKey).toBe(newDraftClientKey("John", 1, "new:8:8"));
+    expect(result.current.expandedPassageRanges).toEqual([
+      { anchorVerse: 8, startVerse: 8, endVerse: 10 },
+    ]);
+  });
+
+  it("opens a second new-note draft on a verse that already has a saved note", () => {
+    const noteId = "note-6" as Id<"notes">;
+    const saved: NoteWithRef = {
+      noteId,
+      content: "saved on 6",
+      tags: [],
+      verseRef: {
+        book: "John",
+        chapter: 1,
+        startVerse: 6,
+        endVerse: 6,
+      },
+      createdAt: 1,
+    };
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        book: "John",
+        chapter: 1,
+        singleVerseNotes: new Map([[6, [saved]]]),
+        chapterDrafts: [
+          persistableDraft({
+            book: "John",
+            editorKey: "new:6:6",
+            startVerse: 6,
+            endVerse: 6,
+            text: "second note",
+          }),
+          persistableDraft({
+            book: "John",
+            editorKey: `edit/${noteId}`,
+            startVerse: 6,
+            endVerse: 6,
+            text: "edit stays closed",
+            noteId,
+          }),
+        ],
+      }),
+    );
+
+    const opened = result.current.openEditors.get("new:6:6");
+    expect(opened?.kind).toBe("new");
+    if (opened?.kind !== "new") return;
+    expect(opened.snapshot?.body).toBe("second note");
+    expect(result.current.openEditors.has(`edit:${noteId}`)).toBe(false);
+    expect(result.current.openEditors.size).toBe(1);
+  });
+
+  it("opens each unfinished new-note draft in its own editor", () => {
+    const noteId = "note-6" as Id<"notes">;
+    const saved: NoteWithRef = {
+      noteId,
+      content: "saved on 6",
+      tags: [],
+      verseRef: {
+        book: "John",
+        chapter: 1,
+        startVerse: 6,
+        endVerse: 6,
+      },
+      createdAt: 1,
+    };
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        book: "John",
+        chapter: 1,
+        singleVerseNotes: new Map([[6, [saved]]]),
+        chapterDrafts: [
+          persistableDraft({
+            book: "John",
+            editorKey: "new:12:12",
+            startVerse: 12,
+            endVerse: 12,
+            text: "verse draft",
+          }),
+          persistableDraft({
+            book: "John",
+            editorKey: "new:8:10",
+            startVerse: 8,
+            endVerse: 10,
+            text: "range draft",
+          }),
+          persistableDraft({
+            book: "John",
+            editorKey: "new:6:6",
+            startVerse: 6,
+            endVerse: 6,
+            text: "second note",
+          }),
+          persistableDraft({
+            book: "John",
+            editorKey: `edit/${noteId}`,
+            startVerse: 6,
+            endVerse: 6,
+            text: "edit stays closed",
+            noteId,
+          }),
+        ],
+      }),
+    );
+
+    expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
+    expect(result.current.openEditors.get("new:8:10")?.kind).toBe("new");
+    expect(result.current.openEditors.get("new:6:6")?.kind).toBe("new");
+    expect(result.current.openEditors.has(`edit:${noteId}`)).toBe(false);
+    expect(result.current.openEditors.size).toBe(3);
+  });
+
+  it("does not open a draft omitted from the merged list", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        book: "John",
+        chapter: 1,
+        chapterDrafts: [],
+      }),
+    );
+
+    expect(result.current.openEditors.size).toBe(0);
+  });
+
+  it("opens a later range draft after locals have already hydrated", () => {
+    const verse = persistableDraft({
+      book: "John",
+      editorKey: "new:12:12",
+      startVerse: 12,
+      endVerse: 12,
+      text: "offline verse",
+    });
+    const range = persistableDraft({
+      book: "John",
+      editorKey: "new:8:10",
+      startVerse: 8,
+      endVerse: 10,
+      text: "range after reconnect",
+    });
+    const { result, rerender } = renderHook(
+      (chapterDrafts: PersistableDraft[]) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          book: "John",
+          chapter: 1,
+          chapterDrafts,
+        }),
+      { initialProps: [verse] },
+    );
+
+    expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
+    expect(result.current.openEditors.has("new:8:10")).toBe(false);
+
+    rerender([verse, range]);
+
+    expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
+    const openedRange = result.current.openEditors.get("new:8:10");
+    expect(openedRange?.kind).toBe("new");
+    if (openedRange?.kind !== "new") return;
+    expect(openedRange.verseRef.endVerse).toBe(10);
+  });
+
+  it("does not restore a range draft when tapping a covered interior verse", () => {
+    const range = persistableDraft({
+      book: "John",
+      editorKey: "new:8:10",
+      startVerse: 8,
+      endVerse: 10,
+      text: "range stays",
+    });
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        book: "John",
+        chapter: 1,
+        chapterDrafts: [range],
+      }),
+    );
+
+    act(() => {
+      result.current.cancelEditor("new:8:10");
+    });
+    act(() => {
+      result.current.handleAddNote(9);
+    });
+
+    const slot = result.current.openEditors.get("new:9:9");
+    expect(slot?.kind).toBe("new");
+    if (slot?.kind !== "new") return;
+    expect(slot.snapshot).toBeUndefined();
+    expect(slot.verseRef).toEqual({
+      book: "John",
+      chapter: 1,
+      startVerse: 9,
+      endVerse: 9,
+    });
+    expect(result.current.openEditors.has("new:8:10")).toBe(false);
   });
 });
