@@ -115,6 +115,7 @@ vi.mock("@/hooks/use-media-query", () => ({
 
 vi.mock("@/hooks/use-live-now", () => ({
   useLiveNow: () => NOW,
+  syncSessionNow: () => Date.now(),
 }));
 
 vi.mock("@/lib/dev-log", () => ({

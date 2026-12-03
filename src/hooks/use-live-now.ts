@@ -93,6 +93,23 @@ function notifySessionNowListeners(): void {
   for (const listener of sessionNowListeners) listener();
 }
 
+/**
+ * Catch the session clock up to `Date.now()` and return that instant, for a
+ * mutation that starts memorizing. The new rows are stamped `dueAt` at the
+ * live clock; a frozen clock more than `LEARNING_LOCK_GRACE_MS` behind
+ * would read them as locked until tomorrow, so the Learn session the start
+ * opens would be empty.
+ */
+export function syncSessionNow(): number {
+  const current = Date.now();
+  if (sessionNow === undefined || current > sessionNow) {
+    sessionNow = current;
+    notifySessionNowListeners();
+    if (watchesAttached) scheduleCatchUpTimer();
+  }
+  return current;
+}
+
 function maybeAdvanceSessionNow(): boolean {
   const current = Date.now();
   if (sessionNow === undefined) {
