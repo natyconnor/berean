@@ -55,7 +55,7 @@ interface PassageViewHeaderProps {
   /** Floating chapter panel is open (header button toggles closed). */
   chapterNotesOpen?: boolean;
   onChapterNotesClick?: () => void;
-  /** Chapter Memorize button; hidden in Focus mode. */
+  /** Chapter Memorize button. */
   memorize?: ChapterMemorizeControl | null;
 }
 
@@ -128,7 +128,7 @@ export function PassageViewHeader({
             chapterScopedNoteCount={chapterScopedNoteCount}
             chapterNotesOpen={chapterNotesOpen}
             onChapterNotesClick={onChapterNotesClick}
-            memorize={isFocusMode && !isReadMode ? null : memorize}
+            memorize={memorize}
           />
         </div>
         <div className="min-w-0 py-2">
