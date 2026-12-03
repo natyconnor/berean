@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 import { api } from "../../../../convex/_generated/api";
@@ -15,11 +15,14 @@ import {
 import {
   clearLocalDraft,
   editDraftClientKey,
+  getLocalDraftsEpoch,
   isOrphanEditDraft,
+  listLocalDeletedAtByClientKey,
   listLocalDraftsForChapter,
   markDraftForDiscard,
+  mergeChapterDrafts,
   persistableFromServerDraft,
-  resolveDraftForOpen,
+  subscribeLocalDrafts,
   type PersistableDraft,
 } from "@/lib/note-draft";
 
@@ -41,46 +44,69 @@ export function useChapterNotesData(book: string, chapter: number) {
   const linkNote = useMutation(api.noteVerseLinks.link);
 
   const chapterNotes = chapterNotesResult;
-  const chapterDrafts = useMemo((): PersistableDraft[] | undefined => {
-    if (chapterDraftsResult === undefined) return undefined;
-    const liveNoteIds =
-      chapterNotesResult === undefined
+  const localDraftsEpoch = useSyncExternalStore(
+    subscribeLocalDrafts,
+    getLocalDraftsEpoch,
+    getLocalDraftsEpoch,
+  );
+  const liveNoteIds = useMemo(() => {
+    if (chapterNotesResult === undefined) return null;
+    return new Set(
+      chapterNotesResult.flatMap((entry) =>
+        entry.notes.map((note) => String(note._id)),
+      ),
+    );
+  }, [chapterNotesResult]);
+  const chapterDrafts = useMemo((): PersistableDraft[] => {
+    void localDraftsEpoch;
+    const server =
+      chapterDraftsResult === undefined
         ? null
-        : new Set(
-            chapterNotesResult.flatMap((entry) =>
-              entry.notes.map((note) => String(note._id)),
-            ),
-          );
-    const byKey = new Map<string, PersistableDraft>();
-    for (const row of chapterDraftsResult) {
-      if (liveNoteIds && isOrphanEditDraft(row, liveNoteIds)) {
-        if (userId) clearLocalDraft(userId, row.clientKey);
-        continue;
-      }
-      const resolved = resolveDraftForOpen({
-        userId: userId ?? "",
-        clientKey: row.clientKey,
-        server: persistableFromServerDraft(row),
-      });
-      if (resolved) byKey.set(resolved.clientKey, resolved);
-    }
-    if (userId) {
-      for (const local of listLocalDraftsForChapter(userId, book, chapter)) {
-        if (byKey.has(local.clientKey)) continue;
-        if (liveNoteIds && isOrphanEditDraft(local, liveNoteIds)) {
-          clearLocalDraft(userId, local.clientKey);
-          continue;
+        : chapterDraftsResult.map(persistableFromServerDraft);
+    const locals = userId
+      ? listLocalDraftsForChapter(userId, book, chapter)
+      : [];
+    const deletedAtByClientKey = userId
+      ? listLocalDeletedAtByClientKey(userId)
+      : new Map<string, number>();
+    return mergeChapterDrafts({
+      server,
+      locals,
+      deletedAtByClientKey,
+      liveNoteIds,
+    });
+  }, [
+    book,
+    chapter,
+    chapterDraftsResult,
+    liveNoteIds,
+    localDraftsEpoch,
+    userId,
+  ]);
+  const chapterDraftsReady = chapterDraftsResult !== undefined;
+
+  useEffect(() => {
+    if (!userId || liveNoteIds === null) return;
+    if (chapterDraftsResult) {
+      for (const row of chapterDraftsResult) {
+        if (isOrphanEditDraft(row, liveNoteIds)) {
+          clearLocalDraft(userId, row.clientKey);
         }
-        const resolved = resolveDraftForOpen({
-          userId,
-          clientKey: local.clientKey,
-          server: null,
-        });
-        if (resolved) byKey.set(resolved.clientKey, resolved);
       }
     }
-    return Array.from(byKey.values());
-  }, [book, chapter, chapterDraftsResult, chapterNotesResult, userId]);
+    for (const local of listLocalDraftsForChapter(userId, book, chapter)) {
+      if (isOrphanEditDraft(local, liveNoteIds)) {
+        clearLocalDraft(userId, local.clientKey);
+      }
+    }
+  }, [
+    book,
+    chapter,
+    chapterDraftsResult,
+    liveNoteIds,
+    localDraftsEpoch,
+    userId,
+  ]);
 
   const chapterScopedNotes = useMemo(
     () => buildChapterScopedNotes(chapterNotes),
@@ -213,6 +239,7 @@ export function useChapterNotesData(book: string, chapter: number) {
     passageNotesByAnchor,
     verseToPassageAnchor,
     chapterDrafts,
+    chapterDraftsReady,
     userId,
     saveNewNote,
     saveEditedNote,

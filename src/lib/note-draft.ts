@@ -17,8 +17,44 @@ export const NOTE_DRAFT_IDLE_MS = 1500;
 export const NOTE_DRAFT_ACK_MS = 2000;
 
 const STORAGE_PREFIX = "berean:note-draft:";
+const DELETED_PREFIX = "berean:note-draft-deleted:";
 const NEW_PREFIX = "new/";
 const EDIT_PREFIX = "edit/";
+
+const localDraftListeners = new Set<() => void>();
+let localDraftsEpoch = 0;
+
+function notifyLocalDrafts(): void {
+  localDraftsEpoch += 1;
+  for (const listener of localDraftListeners) listener();
+}
+
+function onWindowStorage(event: StorageEvent): void {
+  if (!event.key) return;
+  if (
+    event.key.startsWith(STORAGE_PREFIX) ||
+    event.key.startsWith(DELETED_PREFIX)
+  ) {
+    notifyLocalDrafts();
+  }
+}
+
+export function subscribeLocalDrafts(onStoreChange: () => void): () => void {
+  if (localDraftListeners.size === 0 && typeof window !== "undefined") {
+    window.addEventListener("storage", onWindowStorage);
+  }
+  localDraftListeners.add(onStoreChange);
+  return () => {
+    localDraftListeners.delete(onStoreChange);
+    if (localDraftListeners.size === 0 && typeof window !== "undefined") {
+      window.removeEventListener("storage", onWindowStorage);
+    }
+  };
+}
+
+export function getLocalDraftsEpoch(): number {
+  return localDraftsEpoch;
+}
 
 export type LocalNoteDraft = {
   clientKey: string;
@@ -164,6 +200,13 @@ export function localDraftStorageKey(
   return `${STORAGE_PREFIX}${userId}:${clientKey}`;
 }
 
+export function localDraftDeletedStorageKey(
+  userId: string,
+  clientKey: string,
+): string {
+  return `${DELETED_PREFIX}${userId}:${clientKey}`;
+}
+
 function storagePrefixForUser(userId: string): string {
   return `${STORAGE_PREFIX}${userId}:`;
 }
@@ -237,6 +280,7 @@ export function writeLocalDraft(userId: string, draft: LocalNoteDraft): void {
   const store = storage();
   if (!store) return;
   try {
+    store.removeItem(localDraftDeletedStorageKey(userId, draft.clientKey));
     store.setItem(
       localDraftStorageKey(userId, draft.clientKey),
       JSON.stringify(draft),
@@ -244,16 +288,60 @@ export function writeLocalDraft(userId: string, draft: LocalNoteDraft): void {
   } catch {
     // quota / private mode
   }
+  notifyLocalDrafts();
 }
 
 export function clearLocalDraft(userId: string, clientKey: string): void {
   const store = storage();
   if (!store) return;
+  const key = localDraftStorageKey(userId, clientKey);
+  try {
+    if (store.getItem(key) === null) return;
+    store.removeItem(key);
+  } catch {
+    return;
+  }
+  notifyLocalDrafts();
+}
+
+/** Hide this draft until the server row is gone or is newer than this delete. */
+export function markLocalDraftDeleted(userId: string, clientKey: string): void {
+  const store = storage();
+  if (!store) return;
   try {
     store.removeItem(localDraftStorageKey(userId, clientKey));
+    store.setItem(
+      localDraftDeletedStorageKey(userId, clientKey),
+      JSON.stringify({ clientKey, deletedAt: Date.now() }),
+    );
   } catch {
-    // ignore
+    // quota / private mode
   }
+  notifyLocalDrafts();
+}
+
+export function listLocalDeletedAtByClientKey(
+  userId: string,
+): Map<string, number> {
+  const store = storage();
+  if (!store) return new Map();
+  const prefix = `${DELETED_PREFIX}${userId}:`;
+  const deleted = new Map<string, number>();
+  for (let index = 0; index < store.length; index += 1) {
+    const key = store.key(index);
+    if (!key || !key.startsWith(prefix)) continue;
+    const clientKey = key.slice(prefix.length);
+    const raw = store.getItem(key);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as { deletedAt?: number };
+      if (typeof parsed.deletedAt !== "number") continue;
+      deleted.set(clientKey, parsed.deletedAt);
+    } catch {
+      // ignore corrupt tombstones
+    }
+  }
+  return deleted;
 }
 
 const discardOnUnmountKeys = new Set<string>();
@@ -332,9 +420,78 @@ export function persistableFromServerDraft(draft: {
   };
 }
 
+function isLocallyDeleted(
+  clientKey: string,
+  deletedAtByClientKey: ReadonlyMap<string, number>,
+  serverUpdatedAt?: number,
+): boolean {
+  const deletedAt = deletedAtByClientKey.get(clientKey);
+  if (deletedAt === undefined) return false;
+  if (serverUpdatedAt !== undefined && serverUpdatedAt > deletedAt) {
+    return false;
+  }
+  return true;
+}
+
 /**
- * New drafts to open for F1 reload. Skips edit drafts, empty bodies, spans
- * that already have an open editor (F13), and older rows on the same span (F14).
+ * One list for rings, hydrate, and reopen: server rows, unsynced (and
+ * server-missing) local copies, minus local deletions.
+ */
+export function mergeChapterDrafts(args: {
+  server: readonly PersistableDraft[] | null;
+  locals: readonly LocalNoteDraft[];
+  deletedAtByClientKey: ReadonlyMap<string, number>;
+  liveNoteIds: ReadonlySet<string> | null;
+}): PersistableDraft[] {
+  const byKey = new Map<string, PersistableDraft>();
+  const localByKey = new Map<string, LocalNoteDraft>();
+  for (const local of args.locals) {
+    localByKey.set(local.clientKey, local);
+  }
+
+  if (args.server) {
+    for (const row of args.server) {
+      if (args.liveNoteIds && isOrphanEditDraft(row, args.liveNoteIds)) {
+        continue;
+      }
+      if (
+        isLocallyDeleted(
+          row.clientKey,
+          args.deletedAtByClientKey,
+          row.updatedAt,
+        )
+      ) {
+        continue;
+      }
+      const local = localByKey.get(row.clientKey);
+      if (local && !local.synced) {
+        byKey.set(row.clientKey, localToPersistable(local));
+      } else {
+        byKey.set(row.clientKey, row);
+      }
+    }
+  }
+
+  for (const local of args.locals) {
+    if (byKey.has(local.clientKey)) continue;
+    if (args.liveNoteIds && isOrphanEditDraft(local, args.liveNoteIds)) {
+      continue;
+    }
+    if (isLocallyDeleted(local.clientKey, args.deletedAtByClientKey)) {
+      continue;
+    }
+    byKey.set(local.clientKey, localToPersistable(local));
+  }
+
+  return Array.from(byKey.values());
+}
+
+/**
+ * New drafts to open when a chapter loads. Every unfinished new note gets its
+ * own editor, including ranges and a second note on a verse that already has
+ * a saved note. Skips edit drafts (those open from Edit), chapter drafts
+ * (slice 4), empty bodies, spans that already have an open editor (F13), and
+ * older rows on the same span (F14).
  */
 export function newDraftsToOpen(args: {
   drafts: PersistableDraft[];
@@ -344,6 +501,7 @@ export function newDraftsToOpen(args: {
   const newestBySpan = new Map<string, PersistableDraft>();
   for (const draft of args.drafts) {
     if (draft.noteId) continue;
+    if (isChapterDraft(draft)) continue;
     if (!noteBodyHasSubstantiveContent(draft.body, draft.content)) continue;
     const parsed = parseNewDraftClientKey(draft.clientKey);
     if (!parsed) continue;
@@ -365,4 +523,55 @@ export function newDraftsToOpen(args: {
 
 export function spanKeyForRef(ref: VerseRef): string {
   return verseSpanKey(ref);
+}
+
+export type DraftRingKind = "verse" | "range";
+
+function isChapterDraft(draft: PersistableDraft): boolean {
+  return draft.verseRef.scope === "chapter";
+}
+
+function draftHasText(draft: PersistableDraft): boolean {
+  return noteBodyHasSubstantiveContent(draft.body, draft.content);
+}
+
+function coversVerse(draft: PersistableDraft, verseNumber: number): boolean {
+  return (
+    verseNumber >= draft.verseRef.startVerse &&
+    verseNumber <= draft.verseRef.endVerse
+  );
+}
+
+function isRangeDraft(draft: PersistableDraft): boolean {
+  return draft.verseRef.startVerse !== draft.verseRef.endVerse;
+}
+
+/**
+ * Closed-verse ring for F6 / F7 / F9 / F10. Chapter drafts are slice 4.
+ * One ring per verse; a covering range draft uses the range colour.
+ */
+export function draftRingKindForVerse(
+  drafts: readonly PersistableDraft[],
+  verseNumber: number,
+): DraftRingKind | null {
+  let verse = false;
+  for (const draft of drafts) {
+    if (isChapterDraft(draft) || !draftHasText(draft)) continue;
+    if (!coversVerse(draft, verseNumber)) continue;
+    if (isRangeDraft(draft)) return "range";
+    verse = true;
+  }
+  return verse ? "verse" : null;
+}
+
+export function editDraftNoteIds(
+  drafts: readonly PersistableDraft[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const draft of drafts) {
+    if (!draft.noteId) continue;
+    if (isChapterDraft(draft) || !draftHasText(draft)) continue;
+    ids.add(draft.noteId);
+  }
+  return ids;
 }

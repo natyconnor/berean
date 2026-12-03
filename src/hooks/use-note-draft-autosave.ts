@@ -13,8 +13,8 @@ import type { NoteBody } from "@/lib/note-inline-content";
 import {
   NOTE_DRAFT_ACK_MS,
   NOTE_DRAFT_IDLE_MS,
-  clearLocalDraft,
   editDraftHasChanges,
+  markLocalDraftDeleted,
   readLocalDraft,
   shouldKeepDraftOnLeave,
   shouldPersistNewDraft,
@@ -187,7 +187,7 @@ export function useNoteDraftAutosave(args: {
 
     function forgetDiscardedDraft(clientKey: string) {
       const owner = userIdRef.current;
-      if (owner) clearLocalDraft(owner, clientKey);
+      if (owner) markLocalDraftDeleted(owner, clientKey);
       void removeRef.current({ clientKey }).catch(() => undefined);
     }
 
@@ -199,7 +199,7 @@ export function useNoteDraftAutosave(args: {
       const keepOnLeave = shouldKeepDraftOnLeave(current.body);
       if (!persist || !keepOnLeave) {
         const owner = userIdRef.current;
-        if (owner) clearLocalDraft(owner, current.clientKey);
+        if (owner) markLocalDraftDeleted(owner, current.clientKey);
         dirtyRef.current = false;
         if (!hadPersistableRef.current) return;
         try {
@@ -394,42 +394,56 @@ export function useNoteDraftAutosave(args: {
     const seen = lastSeenSignatureRef.current;
     if (seen === persistSignature) return;
 
-    if (seen === null) {
-      lastSeenSignatureRef.current = persistSignature;
-      if (persist) {
-        hadPersistableRef.current = true;
-        const owner = userIdRef.current;
-        const local = owner ? readLocalDraft(owner, args.clientKey) : null;
-        if (local && !local.synced) {
-          dirtyRef.current = true;
-          void flushRef.current();
-        }
-      }
-      return;
-    }
-
+    const isFirstSeen = seen === null;
     lastSeenSignatureRef.current = persistSignature;
-    if (persist) {
-      hadPersistableRef.current = true;
+
+    if (!persist) {
+      if (!hadPersistableRef.current) return;
+      const owner = userIdRef.current;
+      if (owner) markLocalDraftDeleted(owner, args.clientKey);
       dirtyRef.current = true;
+    } else {
+      hadPersistableRef.current = true;
       const current = argsRef.current;
       const owner = userIdRef.current;
+      const local = owner ? readLocalDraft(owner, current.clientKey) : null;
+      const currentWrite: DraftWrite = {
+        clientKey: current.clientKey,
+        noteId: current.noteId,
+        body: current.body,
+        tags: [...current.tags],
+        verseRef: { ...current.verseRef },
+      };
+      const localDiffers =
+        !local ||
+        writeSignature({
+          clientKey: local.clientKey,
+          noteId: local.noteId as DraftWrite["noteId"],
+          body: local.body,
+          tags: local.tags,
+          verseRef: local.verseRef,
+        }) !== writeSignature(currentWrite);
+
+      if (isFirstSeen && local && !local.synced && !localDiffers) {
+        dirtyRef.current = true;
+        void flushRef.current();
+        return;
+      }
+      if (isFirstSeen && !local) return;
+      if (isFirstSeen && !localDiffers) return;
+
+      dirtyRef.current = true;
       if (owner) {
         writeLocalDraft(owner, {
-          clientKey: current.clientKey,
-          noteId: current.noteId,
-          body: current.body,
-          tags: current.tags,
-          verseRef: current.verseRef,
+          clientKey: currentWrite.clientKey,
+          noteId: currentWrite.noteId,
+          body: currentWrite.body,
+          tags: currentWrite.tags,
+          verseRef: currentWrite.verseRef,
           updatedAt: Date.now(),
           synced: false,
         });
       }
-    } else {
-      const owner = userIdRef.current;
-      if (owner) clearLocalDraft(owner, args.clientKey);
-      if (!hadPersistableRef.current) return;
-      dirtyRef.current = true;
     }
 
     if (idleTimerRef.current !== null) {

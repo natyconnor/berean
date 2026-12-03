@@ -4,6 +4,8 @@ import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   editDraftClientKey,
   editDraftHasChanges,
+  editDraftNoteIds,
+  draftRingKindForVerse,
   newDraftClientKey,
   newDraftsToOpen,
   noteIdFromEditDraftClientKey,
@@ -17,9 +19,12 @@ import {
   writeLocalDraft,
   clearLocalDraft,
   isOrphanEditDraft,
+  listLocalDeletedAtByClientKey,
   listLocalDraftsForChapter,
   localDraftStorageKey,
   markDraftForDiscard,
+  markLocalDraftDeleted,
+  mergeChapterDrafts,
   type PersistableDraft,
 } from "./note-draft";
 
@@ -198,6 +203,58 @@ describe("F1 / F13 / F14 drafts to open", () => {
     const opened = newDraftsToOpen({
       drafts: [draft({ clientKey: keyA })],
       openClientKeys: new Set([keyA]),
+      openSpans: new Set(),
+    });
+    expect(opened).toEqual([]);
+  });
+
+  it("opens a range draft in its own editor alongside a verse draft", () => {
+    const verseKey = newDraftClientKey("John", 1, "new:8:8");
+    const rangeKey = newDraftClientKey("John", 1, "new:8:10");
+    const secondKey = newDraftClientKey("John", 1, "new:6:6");
+    const opened = newDraftsToOpen({
+      drafts: [
+        draft({
+          clientKey: verseKey,
+          verseRef: { ...john1, startVerse: 8, endVerse: 8 },
+          body: createPlainTextNoteBody("verse"),
+          content: "verse",
+        }),
+        draft({
+          clientKey: rangeKey,
+          verseRef: { ...john1, startVerse: 8, endVerse: 10 },
+          body: createPlainTextNoteBody("range"),
+          content: "range",
+        }),
+        draft({
+          clientKey: secondKey,
+          verseRef: { ...john1, startVerse: 6, endVerse: 6 },
+          body: createPlainTextNoteBody("second"),
+          content: "second",
+        }),
+        draft({
+          clientKey: editDraftClientKey("note_6"),
+          noteId: "note_6",
+          verseRef: { ...john1, startVerse: 6, endVerse: 6 },
+        }),
+      ],
+      openClientKeys: new Set(),
+      openSpans: new Set(),
+    });
+    expect(opened.map((row) => row.clientKey).sort()).toEqual(
+      [rangeKey, secondKey, verseKey].sort(),
+    );
+  });
+
+  it("does not open a chapter draft as a verse editor", () => {
+    const opened = newDraftsToOpen({
+      drafts: [
+        draft({
+          clientKey: newDraftClientKey("John", 1, "new:1:1"),
+          verseRef: { ...john1, scope: "chapter" },
+        }),
+      ],
+      openClientKeys: new Set(),
       openSpans: new Set(),
     });
     expect(opened).toEqual([]);
@@ -425,5 +482,244 @@ describe("readLocalDraft", () => {
       createPlainTextNoteBody("still mine"),
     );
     clearLocalDraft(USER, key);
+  });
+});
+
+describe("draft rings (F6, F7, F9, F10)", () => {
+  it("shows a verse ring when a draft exists for that verse", () => {
+    expect(
+      draftRingKindForVerse([draft({ clientKey: "new/John/1/a" })], 1),
+    ).toBe("verse");
+  });
+
+  it("shows a range ring on every verse in the draft's span", () => {
+    const range = draft({
+      clientKey: "new/John/1/range",
+      verseRef: { book: "John", chapter: 1, startVerse: 2, endVerse: 4 },
+    });
+    expect(draftRingKindForVerse([range], 1)).toBeNull();
+    expect(draftRingKindForVerse([range], 2)).toBe("range");
+    expect(draftRingKindForVerse([range], 3)).toBe("range");
+    expect(draftRingKindForVerse([range], 4)).toBe("range");
+    expect(draftRingKindForVerse([range], 5)).toBeNull();
+  });
+
+  it("goes away after Done or Delete remove the draft", () => {
+    const rows = [draft({ clientKey: "new/John/1/a" })];
+    expect(draftRingKindForVerse(rows, 1)).toBe("verse");
+    expect(draftRingKindForVerse([], 1)).toBeNull();
+  });
+
+  it("follows a server draft from another device", () => {
+    const fromServer = draft({
+      clientKey: "new/John/1/phone",
+      content: "typed on my phone",
+      body: createPlainTextNoteBody("typed on my phone"),
+      updatedAt: 99,
+    });
+    expect(draftRingKindForVerse([fromServer], 1)).toBe("verse");
+  });
+
+  it("keeps one ring when several drafts cover the same verse", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({ clientKey: "new/John/1/a" }),
+          draft({ clientKey: "edit/note_1", noteId: "note_1" }),
+        ],
+        1,
+      ),
+    ).toBe("verse");
+  });
+
+  it("uses the range colour when a range draft and a verse draft both cover the verse", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({ clientKey: "new/John/1/a" }),
+          draft({
+            clientKey: "new/John/1/range",
+            verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
+          }),
+        ],
+        1,
+      ),
+    ).toBe("range");
+  });
+
+  it("does not mark verses for a chapter draft", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({
+            clientKey: "new/John/1/chapter",
+            verseRef: {
+              book: "John",
+              chapter: 1,
+              startVerse: 1,
+              endVerse: 1,
+              scope: "chapter",
+            },
+          }),
+        ],
+        1,
+      ),
+    ).toBeNull();
+  });
+
+  it("does not mark a draft with no text", () => {
+    expect(
+      draftRingKindForVerse(
+        [
+          draft({
+            clientKey: "new/John/1/empty",
+            content: "   ",
+            body: createPlainTextNoteBody("   "),
+          }),
+        ],
+        1,
+      ),
+    ).toBeNull();
+  });
+
+  it("names the saved note that has an edit draft", () => {
+    expect(
+      editDraftNoteIds([
+        draft({ clientKey: "new/John/1/a" }),
+        draft({ clientKey: "edit/note_9", noteId: "note_9" }),
+      ]),
+    ).toEqual(new Set(["note_9"]));
+  });
+
+  it("drops the edit-draft mark after Delete", () => {
+    expect(editDraftNoteIds([])).toEqual(new Set());
+  });
+});
+
+describe("mergeChapterDrafts", () => {
+  const key = newDraftClientKey("John", 1, "new:12:12");
+  const editKey = editDraftClientKey("note-6");
+  const verse12: VerseRef = {
+    book: "John",
+    chapter: 1,
+    startVerse: 12,
+    endVerse: 12,
+  };
+
+  afterEach(() => {
+    clearLocalDraft(USER, key);
+    clearLocalDraft(USER, editKey);
+    localStorage.removeItem(`berean:note-draft-deleted:${USER}:${key}`);
+    localStorage.removeItem(`berean:note-draft-deleted:${USER}:${editKey}`);
+  });
+
+  it("includes an unsynced local draft when the server list is empty", () => {
+    const local = {
+      clientKey: key,
+      body: createPlainTextNoteBody("offline only"),
+      tags: [],
+      verseRef: verse12,
+      updatedAt: 1,
+      synced: false as const,
+    };
+    const merged = mergeChapterDrafts({
+      server: [],
+      locals: [local],
+      deletedAtByClientKey: new Map(),
+      liveNoteIds: new Set(),
+    });
+    expect(merged).toEqual([
+      expect.objectContaining({
+        clientKey: key,
+        content: "offline only",
+        verseRef: verse12,
+      }),
+    ]);
+    expect(draftRingKindForVerse(merged, 12)).toBe("verse");
+  });
+
+  it("includes an unsynced local draft when the server list has not loaded", () => {
+    const merged = mergeChapterDrafts({
+      server: null,
+      locals: [
+        {
+          clientKey: key,
+          body: createPlainTextNoteBody("offline only"),
+          tags: [],
+          verseRef: verse12,
+          updatedAt: 1,
+          synced: false,
+        },
+      ],
+      deletedAtByClientKey: new Map(),
+      liveNoteIds: null,
+    });
+    expect(merged[0]?.content).toBe("offline only");
+  });
+
+  it("includes an unsynced edit draft so the pencil can ring", () => {
+    const merged = mergeChapterDrafts({
+      server: [],
+      locals: [
+        {
+          clientKey: editKey,
+          noteId: "note-6",
+          body: createPlainTextNoteBody("saved OFFLINE-EDIT"),
+          tags: [],
+          verseRef: {
+            book: "John",
+            chapter: 1,
+            startVerse: 6,
+            endVerse: 6,
+          },
+          updatedAt: 2,
+          synced: false,
+        },
+      ],
+      deletedAtByClientKey: new Map(),
+      liveNoteIds: new Set(["note-6"]),
+    });
+    expect(editDraftNoteIds(merged)).toEqual(new Set(["note-6"]));
+  });
+
+  it("hides a server draft after a local delete", () => {
+    markLocalDraftDeleted(USER, key);
+    const deletedAt = listLocalDeletedAtByClientKey(USER).get(key);
+    expect(deletedAt).toEqual(expect.any(Number));
+    const merged = mergeChapterDrafts({
+      server: [
+        draft({
+          clientKey: key,
+          content: "still on the server",
+          body: createPlainTextNoteBody("still on the server"),
+          verseRef: verse12,
+          updatedAt: 1,
+        }),
+      ],
+      locals: [],
+      deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
+      liveNoteIds: new Set(),
+    });
+    expect(merged).toEqual([]);
+    expect(draftRingKindForVerse(merged, 12)).toBeNull();
+  });
+
+  it("shows the server row again when it is newer than the local delete", () => {
+    markLocalDraftDeleted(USER, key);
+    const merged = mergeChapterDrafts({
+      server: [
+        draft({
+          clientKey: key,
+          content: "typed on another device",
+          body: createPlainTextNoteBody("typed on another device"),
+          verseRef: verse12,
+          updatedAt: Date.now() + 10_000,
+        }),
+      ],
+      locals: [],
+      deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
+      liveNoteIds: new Set(),
+    });
+    expect(merged[0]?.content).toBe("typed on another device");
   });
 });

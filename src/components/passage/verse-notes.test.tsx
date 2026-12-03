@@ -172,4 +172,28 @@ describe("VerseNotes", () => {
       expect.objectContaining({ body: "A short sample note" }),
     );
   });
+
+  it("labels the Edit pencil as Edit draft when that note has an edit draft", () => {
+    render(
+      <TooltipProvider>
+        <VerseNotes
+          notes={[baseNote]}
+          isOpen
+          editDraftNoteIds={new Set([baseNote.noteId])}
+          onOpen={vi.fn()}
+          onClose={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn().mockResolvedValue(undefined)}
+          onAddNote={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Edit draft" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit note" }),
+    ).not.toBeInTheDocument();
+  });
 });

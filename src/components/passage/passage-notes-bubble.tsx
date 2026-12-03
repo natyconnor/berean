@@ -75,6 +75,8 @@ interface PassageNotesBubbleProps {
   onExitingLastChange?: (isExiting: boolean) => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
+  /** Saved notes in this group that currently have an edit draft. */
+  editDraftNoteIds?: ReadonlySet<string>;
 }
 
 export const PassageNotesBubble = memo(function PassageNotesBubble({
@@ -101,6 +103,7 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
   onExitingLastChange,
   onMouseEnter,
   onMouseLeave,
+  editDraftNoteIds,
 }: PassageNotesBubbleProps) {
   const reduceMotion = useReducedMotion();
   const {
@@ -313,6 +316,7 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
                     showRangeLabel={showPerNoteRanges}
                     currentChapter={currentChapter}
                     density={isReadMode ? "reading" : "default"}
+                    hasEditDraft={editDraftNoteIds?.has(note.noteId) === true}
                     onEdit={() => onEdit(note.noteId)}
                     onDelete={() => requestRemove(note.noteId)}
                   />
@@ -470,6 +474,7 @@ function ExpandedPassageNote({
   showRangeLabel,
   currentChapter,
   density = "default",
+  hasEditDraft = false,
   onEdit,
   onDelete,
 }: {
@@ -477,6 +482,7 @@ function ExpandedPassageNote({
   showRangeLabel: boolean;
   currentChapter?: { book: string; chapter: number };
   density?: "default" | "reading";
+  hasEditDraft?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -515,7 +521,8 @@ function ExpandedPassageNote({
           onEdit={onEdit}
           onDelete={onDelete}
           variant="passage"
-          reveal={isReading ? "hover" : "always"}
+          hasEditDraft={hasEditDraft}
+          reveal={hasEditDraft || !isReading ? "always" : "hover"}
         />
       </div>
       <NoteTagList

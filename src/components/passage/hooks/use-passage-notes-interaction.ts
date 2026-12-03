@@ -6,6 +6,7 @@ import {
   applyNoteLocationOverrides,
   type NoteWithRef,
 } from "@/components/notes/model/note-model";
+import type { PersistableDraft } from "@/lib/note-draft";
 import { useChapterNotesData } from "./use-chapter-notes-data";
 import {
   useChapterNotesPanel,
@@ -23,6 +24,7 @@ import {
 } from "./use-passage-notes-ui-state";
 
 const CHAPTER_NOTES_DIRTY_KEY = "chapter-notes";
+const EMPTY_CHAPTER_DRAFTS: PersistableDraft[] = [];
 
 export interface PassageNotesInteraction {
   selectedVerses: Set<number>;
@@ -47,6 +49,7 @@ export interface PassageNotesInteraction {
 
   chapterScopedNotes: NoteWithRef[];
   chapterNotesPanel: ChapterNotesPanelState;
+  chapterDrafts: PersistableDraft[];
   singleVerseNotes: Map<number, NoteWithRef[]>;
   passageNotesByAnchor: Map<number, NoteWithRef[]>;
   verseToPassageAnchor: Map<number, number>;
@@ -304,6 +307,7 @@ export function usePassageNotesInteraction(
     handleClickAway,
     chapterScopedNotes,
     chapterNotesPanel,
+    chapterDrafts: chapterDrafts ?? EMPTY_CHAPTER_DRAFTS,
     singleVerseNotes: resolvedNoteLocations.singleVerseNotes,
     passageNotesByAnchor: resolvedNoteLocations.passageNotesByAnchor,
     verseToPassageAnchor: resolvedNoteLocations.verseToPassageAnchor,

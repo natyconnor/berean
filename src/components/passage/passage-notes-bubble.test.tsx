@@ -197,4 +197,26 @@ describe("PassageNotesBubble overlapping ranges", () => {
       }),
     );
   });
+
+  it("labels the Edit pencil as Edit draft when that note has an edit draft", () => {
+    render(
+      <TooltipProvider>
+        <PassageNotesBubble
+          notes={overlappingNotes}
+          isOpen
+          isGlowing={false}
+          editDraftNoteIds={new Set([overlappingNotes[0].noteId])}
+          onOpen={vi.fn()}
+          onClose={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn().mockResolvedValue(undefined)}
+          onAddNote={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Edit draft" }),
+    ).toBeInTheDocument();
+  });
 });
