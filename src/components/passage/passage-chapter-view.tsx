@@ -696,6 +696,7 @@ export function PassageChapterView({
         onToggleSectionHeaders={handleSectionHeadersToggle}
         chapterScopedNoteCount={chapterScopedNotes.length}
         chapterNotesOpen={chapterNotesPanel.overlayOpen}
+        hasChapterDraft={chapterNotesPanel.hasChapterDraft}
         onChapterNotesClick={chapterNotesPanel.handleHeaderToggle}
         memorize={memorizeControl}
       />

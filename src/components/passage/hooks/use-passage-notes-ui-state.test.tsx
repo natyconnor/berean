@@ -2409,4 +2409,37 @@ describe("persisted draft reload", () => {
     });
     expect(result.current.openEditors.has("new:8:10")).toBe(false);
   });
+
+  it("does not pick up a chapter draft when starting a verse 1 note", () => {
+    const chapter = persistableDraft({
+      book: "John",
+      editorKey: "chapter",
+      startVerse: 1,
+      endVerse: 1,
+      text: "chapter thought",
+    });
+    chapter.verseRef = { ...chapter.verseRef, scope: "chapter" };
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        book: "John",
+        chapter: 1,
+        chapterDrafts: [chapter],
+        chapterDraftsReady: true,
+      }),
+    );
+
+    expect(result.current.openEditors.size).toBe(0);
+
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+
+    const slot = result.current.openEditors.get("new:1:1");
+    expect(slot?.kind).toBe("new");
+    if (slot?.kind !== "new") return;
+    expect(slot.snapshot).toBeUndefined();
+    expect(slot.draftClientKey).toBe(newDraftClientKey("John", 1, "new:1:1"));
+    expect(slot.verseRef.scope).toBeUndefined();
+  });
 });

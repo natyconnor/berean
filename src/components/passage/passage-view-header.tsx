@@ -54,6 +54,8 @@ interface PassageViewHeaderProps {
   chapterScopedNoteCount?: number;
   /** Floating chapter panel is open (header button toggles closed). */
   chapterNotesOpen?: boolean;
+  /** A chapter-scoped draft with text is waiting. */
+  hasChapterDraft?: boolean;
   onChapterNotesClick?: () => void;
   /** Chapter Memorize button. */
   memorize?: ChapterMemorizeControl | null;
@@ -79,6 +81,7 @@ export function PassageViewHeader({
   onToggleSectionHeaders,
   chapterScopedNoteCount = 0,
   chapterNotesOpen = false,
+  hasChapterDraft = false,
   onChapterNotesClick,
   memorize = null,
 }: PassageViewHeaderProps) {
@@ -127,6 +130,7 @@ export function PassageViewHeader({
             onToggleSectionHeaders={onToggleSectionHeaders}
             chapterScopedNoteCount={chapterScopedNoteCount}
             chapterNotesOpen={chapterNotesOpen}
+            hasChapterDraft={hasChapterDraft}
             onChapterNotesClick={onChapterNotesClick}
             memorize={memorize}
           />

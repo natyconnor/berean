@@ -7,8 +7,16 @@ import {
   NoteContent,
   NoteTagList,
 } from "@/components/notes/view/note-card-primitives";
+import {
+  editDraftClientKey,
+  editDraftNoteIds,
+  snapshotFromDraft,
+  type PersistableDraft,
+  type SavedNoteBaseline,
+} from "@/lib/note-draft";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { cn } from "@/lib/utils";
+import type { NoteWithRef } from "@/components/notes/model/note-model";
 import type { ChapterNotesPanelState } from "./hooks/use-chapter-notes-panel";
 import {
   CHAPTER_OVERLAY_TRANSITION,
@@ -42,6 +50,10 @@ export function ChapterNotesChrome({
     notes,
     overlayOpen,
     drafting,
+    newDraftClientKey,
+    newDraftSnapshot,
+    newDraftAutoFocus,
+    chapterDrafts,
     editingId,
     closePanel,
     startDraft,
@@ -56,6 +68,7 @@ export function ChapterNotesChrome({
 
   const label = formatVerseRef(chapterRef);
   const isReadMode = viewMode === "read";
+  const editDraftIds = editDraftNoteIds(chapterDrafts);
 
   return (
     <AnimatePresence>
@@ -143,10 +156,16 @@ export function ChapterNotesChrome({
                       <NoteEditor
                         verseRef={chapterRef}
                         variant="chapter"
+                        initialContent={newDraftSnapshot?.body}
+                        initialBody={newDraftSnapshot?.noteBody}
+                        initialTags={newDraftSnapshot?.tags}
                         currentChapter={{
                           book: chapterRef.book,
                           chapter: chapterRef.chapter,
                         }}
+                        autosaveKey={newDraftClientKey}
+                        autoFocus={newDraftAutoFocus}
+                        dirtyAsNewDraft
                         onSave={saveDraft}
                         onCancel={cancelDraft}
                         onDirtyChange={setDirty}
@@ -154,8 +173,9 @@ export function ChapterNotesChrome({
                     </motion.div>
                   )}
 
-                  {notes.map((note) =>
-                    editingId === note.noteId ? (
+                  {notes.map((note) => {
+                    const draftSnapshot = editSnapshot(note, chapterDrafts);
+                    return editingId === note.noteId ? (
                       <motion.div
                         key={note.noteId}
                         data-note-surface
@@ -169,13 +189,16 @@ export function ChapterNotesChrome({
                         <NoteEditor
                           verseRef={note.verseRef}
                           variant="chapter"
-                          initialContent={note.content}
-                          initialBody={note.body}
-                          initialTags={note.tags}
+                          initialContent={draftSnapshot?.body ?? note.content}
+                          initialBody={draftSnapshot?.noteBody ?? note.body}
+                          initialTags={draftSnapshot?.tags ?? note.tags}
                           currentChapter={{
                             book: chapterRef.book,
                             chapter: chapterRef.chapter,
                           }}
+                          autosaveKey={editDraftClientKey(note.noteId)}
+                          draftNoteId={note.noteId}
+                          savedNote={savedBaseline(note)}
                           onSave={(body, tags) =>
                             saveEdit(note.noteId, body, tags)
                           }
@@ -223,12 +246,17 @@ export function ChapterNotesChrome({
                             onDelete={() => {
                               void deleteNote(note.noteId);
                             }}
-                            reveal={isReadMode ? "hover" : "always"}
+                            hasEditDraft={editDraftIds.has(note.noteId)}
+                            reveal={
+                              editDraftIds.has(note.noteId) || !isReadMode
+                                ? "always"
+                                : "hover"
+                            }
                           />
                         </div>
                       </motion.div>
-                    ),
-                  )}
+                    );
+                  })}
                 </AnimatePresence>
 
                 {!drafting && notes.length === 0 && (
@@ -243,4 +271,21 @@ export function ChapterNotesChrome({
       ) : null}
     </AnimatePresence>
   );
+}
+
+function editSnapshot(
+  note: NoteWithRef,
+  drafts: PersistableDraft[],
+): ReturnType<typeof snapshotFromDraft> | undefined {
+  const draft = drafts.find((row) => row.noteId === note.noteId);
+  return draft ? snapshotFromDraft(draft) : undefined;
+}
+
+function savedBaseline(note: NoteWithRef): SavedNoteBaseline {
+  return {
+    content: note.content,
+    ...(note.body ? { body: note.body } : {}),
+    tags: note.tags,
+    verseRef: note.verseRef,
+  };
 }

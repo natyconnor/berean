@@ -16,6 +16,7 @@ import {
   draftHasLocalEdits,
   editDraftClientKey,
   editDraftHasChanges,
+  isChapterDraft,
   markDraftForDiscard,
   newDraftClientKey,
   newDraftsToOpen,
@@ -258,7 +259,9 @@ function matchingNewDraft(
   ref: VerseRef,
 ): PersistableDraft | undefined {
   if (!drafts || drafts.length === 0) return undefined;
-  const candidates = drafts.filter((draft) => !draft.noteId);
+  const candidates = drafts.filter(
+    (draft) => !draft.noteId && !isChapterDraft(draft),
+  );
   const exact = candidates.filter((draft) =>
     verseRefsMatch(draft.verseRef, ref),
   );

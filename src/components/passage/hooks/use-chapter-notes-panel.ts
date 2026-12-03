@@ -1,8 +1,25 @@
-import { useCallback, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { chapterScopeVerseRef } from "@/components/notes/model/note-model";
+import {
+  chapterHasDraftRing,
+  chapterNewDraftClientKey,
+  draftHasLocalEdits,
+  markDraftForDiscard,
+  newestChapterNewDraft,
+  readLocalDraft,
+  shouldCloseForRemoteDone,
+  snapshotFromDraft,
+  type PersistableDraft,
+} from "@/lib/note-draft";
 
 interface UseChapterNotesPanelOptions {
   book: string;
@@ -19,6 +36,27 @@ interface UseChapterNotesPanelOptions {
     tags: string[],
   ) => Promise<void>;
   onDelete: (noteId: Id<"notes">) => Promise<void>;
+  chapterDrafts?: PersistableDraft[];
+  chapterDraftsReady?: boolean;
+  chapterNotesReady?: boolean;
+  userId?: string | null;
+}
+
+type ChapterNewDraftSlot = {
+  clientKey: string;
+  snapshot?: ReturnType<typeof snapshotFromDraft>;
+  autoFocus: boolean;
+};
+
+function slotFromDraft(
+  draft: PersistableDraft,
+  autoFocus: boolean,
+): ChapterNewDraftSlot {
+  return {
+    clientKey: draft.clientKey,
+    snapshot: snapshotFromDraft(draft),
+    autoFocus,
+  };
 }
 
 export function useChapterNotesPanel({
@@ -28,15 +66,94 @@ export function useChapterNotesPanel({
   onSaveNew,
   onSaveEdit,
   onDelete,
+  chapterDrafts = [],
+  chapterDraftsReady,
+  chapterNotesReady,
+  userId,
 }: UseChapterNotesPanelOptions) {
   // PassageChapterView remounts per book/chapter, so no cross-chapter reset needed.
   const [open, setOpen] = useState(false);
-  const [drafting, setDrafting] = useState(false);
+  const [newDraftSlot, setNewDraftSlot] = useState<ChapterNewDraftSlot | null>(
+    null,
+  );
   const [editingId, setEditingId] = useState<Id<"notes"> | null>(null);
   const [dirty, setDirty] = useState(false);
 
   const chapterRef = chapterScopeVerseRef(book, chapter);
+  const drafting = newDraftSlot !== null;
   const overlayOpen = open || drafting;
+  const draftsQueryReady = chapterDraftsReady ?? true;
+
+  const newDraftSlotRef = useRef(newDraftSlot);
+  useLayoutEffect(() => {
+    newDraftSlotRef.current = newDraftSlot;
+  }, [newDraftSlot]);
+  const chapterDraftsRef = useRef(chapterDrafts);
+  useLayoutEffect(() => {
+    chapterDraftsRef.current = chapterDrafts;
+  }, [chapterDrafts]);
+  const hydrateSettledRef = useRef(false);
+  const notesBaselineReadyRef = useRef(false);
+  const seenNoteIdsRef = useRef(new Set<string>());
+
+  const restoreWaitingNewDraft = useCallback((autoFocus: boolean) => {
+    const waiting = newestChapterNewDraft(chapterDraftsRef.current);
+    if (!waiting) return false;
+    setOpen(true);
+    setNewDraftSlot((prev) => prev ?? slotFromDraft(waiting, autoFocus));
+    return true;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (hydrateSettledRef.current) return;
+    const waiting = newestChapterNewDraft(chapterDrafts);
+    if (draftsQueryReady) hydrateSettledRef.current = true;
+    if (!waiting) return;
+    if (newDraftSlotRef.current) return;
+    setOpen(true);
+    setNewDraftSlot(slotFromDraft(waiting, false));
+  }, [chapterDrafts, draftsQueryReady]);
+
+  useEffect(() => {
+    if (!chapterNotesReady) return;
+    const liveIds = new Set(notes.map((note) => String(note.noteId)));
+    if (!notesBaselineReadyRef.current) {
+      notesBaselineReadyRef.current = true;
+      seenNoteIdsRef.current = liveIds;
+      return;
+    }
+    let noteAppeared = false;
+    for (const note of notes) {
+      if (!seenNoteIdsRef.current.has(String(note.noteId))) {
+        noteAppeared = true;
+        break;
+      }
+    }
+    seenNoteIdsRef.current = liveIds;
+
+    const slot = newDraftSlotRef.current;
+    if (!slot) return;
+    const local = userId ? readLocalDraft(userId, slot.clientKey) : null;
+    const draftStillPresent = chapterDrafts.some(
+      (draft) => draft.clientKey === slot.clientKey,
+    );
+    if (
+      !shouldCloseForRemoteDone({
+        draftStillPresent,
+        locallyEdited: draftHasLocalEdits(local, {
+          body: slot.snapshot?.body,
+          tags: slot.snapshot?.tags,
+          verseRef: chapterRef,
+        }),
+        noteAppearedOnSpan: noteAppeared,
+      })
+    ) {
+      return;
+    }
+    markDraftForDiscard(slot.clientKey, userId);
+    setNewDraftSlot(null);
+    setDirty(false);
+  }, [chapterDrafts, chapterNotesReady, chapterRef, notes, userId]);
 
   const openPanel = useCallback(() => {
     setOpen(true);
@@ -44,19 +161,26 @@ export function useChapterNotesPanel({
 
   const closePanel = useCallback(() => {
     setOpen(false);
-    setDrafting(false);
+    setNewDraftSlot(null);
     setEditingId(null);
     setDirty(false);
   }, []);
 
   const startDraft = useCallback(() => {
     setOpen(true);
-    setDrafting(true);
-    setEditingId(null);
-  }, []);
+    setNewDraftSlot((prev) => {
+      if (prev) return prev;
+      const waiting = newestChapterNewDraft(chapterDraftsRef.current);
+      if (waiting) return slotFromDraft(waiting, true);
+      return {
+        clientKey: chapterNewDraftClientKey(book, chapter),
+        autoFocus: true,
+      };
+    });
+  }, [book, chapter]);
 
   const cancelDraft = useCallback(() => {
-    setDrafting(false);
+    setNewDraftSlot(null);
     setDirty(false);
     if (notes.length === 0) setOpen(false);
   }, [notes.length]);
@@ -74,7 +198,7 @@ export function useChapterNotesPanel({
         body,
         tags,
       );
-      setDrafting(false);
+      setNewDraftSlot(null);
       setDirty(false);
       setOpen(true);
     },
@@ -84,7 +208,6 @@ export function useChapterNotesPanel({
   const startEdit = useCallback((noteId: Id<"notes">) => {
     setOpen(true);
     setEditingId(noteId);
-    setDrafting(false);
   }, []);
 
   const cancelEdit = useCallback(() => {
@@ -115,9 +238,20 @@ export function useChapterNotesPanel({
       closePanel();
       return;
     }
-    if (notes.length > 0) openPanel();
-    else startDraft();
-  }, [closePanel, notes.length, openPanel, overlayOpen, startDraft]);
+    if (notes.length > 0) {
+      openPanel();
+      restoreWaitingNewDraft(true);
+      return;
+    }
+    startDraft();
+  }, [
+    closePanel,
+    notes.length,
+    openPanel,
+    overlayOpen,
+    restoreWaitingNewDraft,
+    startDraft,
+  ]);
 
   return {
     chapterRef,
@@ -125,6 +259,12 @@ export function useChapterNotesPanel({
     overlayOpen,
     open,
     drafting,
+    newDraftClientKey:
+      newDraftSlot?.clientKey ?? chapterNewDraftClientKey(book, chapter),
+    newDraftSnapshot: newDraftSlot?.snapshot,
+    newDraftAutoFocus: newDraftSlot?.autoFocus ?? true,
+    chapterDrafts,
+    hasChapterDraft: chapterHasDraftRing(chapterDrafts),
     editingId,
     dirty,
     setDirty,

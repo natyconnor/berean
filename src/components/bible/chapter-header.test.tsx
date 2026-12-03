@@ -89,6 +89,66 @@ describe("ChapterHeader compact chrome", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a teal draft ring and Open copy when a chapter draft is waiting", async () => {
+    const user = userEvent.setup();
+    renderHeader({ hasChapterDraft: true });
+
+    const button = screen.getByRole("button", {
+      name: "Open chapter notes for Mark 9, unfinished draft",
+    });
+    const ring = button.querySelector("[data-chapter-draft-ring]");
+    expect(ring).toHaveAttribute("aria-hidden", "true");
+    expect(ring).toHaveClass(
+      "absolute",
+      "-bottom-0.5",
+      "-right-0.5",
+      "h-2",
+      "w-2",
+      "rounded-full",
+      "border-[1.5px]",
+      "bg-background",
+    );
+    expect(button.querySelector("span.absolute.-top-1")).toBeNull();
+
+    await user.hover(button);
+    expect(
+      await screen.findByRole("tooltip", {
+        name: "Open chapter notes · Unfinished draft",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the ring with the count badge and does not overlap copy", async () => {
+    const user = userEvent.setup();
+    renderHeader({
+      chapterScopedNoteCount: 3,
+      hasChapterDraft: true,
+      chapterNotesOpen: true,
+    });
+
+    const button = screen.getByRole("button", {
+      name: "Close chapter notes for Mark 9, unfinished draft",
+    });
+    expect(within(button).getByText("3")).toHaveClass(
+      "absolute",
+      "-top-1",
+      "-right-1",
+    );
+    expect(button.querySelector("[data-chapter-draft-ring]")).toHaveClass(
+      "absolute",
+      "-bottom-0.5",
+      "-right-0.5",
+    );
+    expect(button).toHaveClass("ring-1");
+
+    await user.hover(button);
+    expect(
+      await screen.findByRole("tooltip", {
+        name: "Close chapter notes · 3 · Unfinished draft",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("caps the chapter-note badge at 9+", async () => {
     const user = userEvent.setup();
     const { rerender } = renderHeader({

@@ -259,6 +259,8 @@ interface ChapterHeaderProps {
   chapterScopedNoteCount?: number;
   /** Floating chapter panel is open (button toggles closed). */
   chapterNotesOpen?: boolean;
+  /** A chapter-scoped draft with text is waiting. */
+  hasChapterDraft?: boolean;
   onChapterNotesClick?: () => void;
   /** Memorize button beside the chapter-note well; absent hides it. */
   memorize?: ChapterMemorizeControl | null;
@@ -271,6 +273,7 @@ export function ChapterHeader({
   onToggleSectionHeaders,
   chapterScopedNoteCount = 0,
   chapterNotesOpen = false,
+  hasChapterDraft = false,
   onChapterNotesClick,
   memorize = null,
 }: ChapterHeaderProps) {
@@ -293,12 +296,19 @@ export function ChapterHeader({
   const hasChapterNotes = chapterScopedNoteCount > 0;
   const chapterNotesAction = chapterNotesOpen
     ? "Close chapter notes"
-    : hasChapterNotes
+    : hasChapterNotes || hasChapterDraft
       ? "Open chapter notes"
       : "Add a chapter note";
-  const chapterNotesTooltip = hasChapterNotes
-    ? `${chapterNotesAction} · ${chapterScopedNoteCount}`
-    : chapterNotesAction;
+  const chapterNotesTooltip = [
+    chapterNotesAction,
+    hasChapterNotes ? String(chapterScopedNoteCount) : null,
+    hasChapterDraft ? "Unfinished draft" : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+  const chapterNotesAriaLabel = `${chapterNotesAction} for ${chapterLabel}${
+    hasChapterDraft ? ", unfinished draft" : ""
+  }`;
   const chapterNotesBadge =
     chapterScopedNoteCount > 9 ? "9+" : String(chapterScopedNoteCount);
 
@@ -445,13 +455,7 @@ export function ChapterHeader({
               onClick={onChapterNotesClick}
               data-note-trigger
               aria-expanded={chapterNotesOpen}
-              aria-label={
-                chapterNotesOpen
-                  ? `Close chapter notes for ${chapterLabel}`
-                  : hasChapterNotes
-                    ? `Open chapter notes for ${chapterLabel}`
-                    : `Add a chapter note for ${chapterLabel}`
-              }
+              aria-label={chapterNotesAriaLabel}
               className={cn(
                 "relative inline-flex items-center overflow-visible rounded-lg text-left cl-well transition-colors",
                 CHAPTER_CHROME_ICON_BUTTON_CLASS,
@@ -473,6 +477,13 @@ export function ChapterHeader({
                 >
                   {chapterNotesBadge}
                 </span>
+              ) : null}
+              {hasChapterDraft ? (
+                <span
+                  aria-hidden
+                  data-chapter-draft-ring
+                  className="pointer-events-none absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-[1.5px] border-[oklch(0.42_0.07_200)] bg-background dark:border-[oklch(0.78_0.07_200)]"
+                />
               ) : null}
             </button>
           </TooltipTrigger>
