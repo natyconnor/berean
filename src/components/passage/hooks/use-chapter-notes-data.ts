@@ -84,6 +84,7 @@ export function useChapterNotesData(book: string, chapter: number) {
     userId,
   ]);
   const chapterDraftsReady = chapterDraftsResult !== undefined;
+  const chapterNotesReady = chapterNotesResult !== undefined;
 
   useEffect(() => {
     if (!userId || liveNoteIds === null) return;
@@ -240,6 +241,7 @@ export function useChapterNotesData(book: string, chapter: number) {
     verseToPassageAnchor,
     chapterDrafts,
     chapterDraftsReady,
+    chapterNotesReady,
     userId,
     saveNewNote,
     saveEditedNote,

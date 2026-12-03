@@ -13,12 +13,15 @@ import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
+  draftHasLocalEdits,
   editDraftClientKey,
   editDraftHasChanges,
   markDraftForDiscard,
   newDraftClientKey,
   newDraftsToOpen,
   parseNewDraftClientKey,
+  readLocalDraft,
+  shouldCloseForRemoteDone,
   snapshotFromDraft,
   spanKeyForRef,
   type PersistableDraft,
@@ -55,6 +58,10 @@ interface UsePassageNotesUiStateOptions {
   ) => Promise<void>;
   onDeleteNote: (noteId: Id<"notes">) => Promise<void>;
   chapterDrafts?: PersistableDraft[];
+  /** Server draft query has returned. Until then, keep opening as rows arrive. */
+  chapterDraftsReady?: boolean;
+  /** Server notes query has returned. F22 waits for this baseline. */
+  chapterNotesReady?: boolean;
   userId?: string | null;
 }
 
@@ -69,6 +76,7 @@ export interface NewDraftAtAnchor {
   verseRef: VerseRef;
   snapshot?: NewDraftSnapshot;
   draftClientKey?: string;
+  autoFocus?: boolean;
 }
 
 export type EditorSlot =
@@ -78,6 +86,7 @@ export type EditorSlot =
       verseRef: VerseRef;
       snapshot?: NewDraftSnapshot;
       draftClientKey?: string;
+      autoFocus?: boolean;
     }
   | {
       kind: "edit";
@@ -208,6 +217,25 @@ function verseRefsMatch(a: VerseRef, b: VerseRef): boolean {
     a.startVerse === b.startVerse &&
     a.endVerse === b.endVerse
   );
+}
+
+function collectChapterNotes(
+  singleVerseNotes: Map<number, NoteWithRef[]>,
+  passageNotesByAnchor: Map<number, NoteWithRef[]>,
+): NoteWithRef[] {
+  const notes: NoteWithRef[] = [];
+  const seen = new Set<string>();
+  for (const list of [singleVerseNotes, passageNotesByAnchor]) {
+    for (const group of list.values()) {
+      for (const note of group) {
+        const id = String(note.noteId);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        notes.push(note);
+      }
+    }
+  }
+  return notes;
 }
 
 /** No-op (null) when a new slot already points at this span. */
@@ -458,6 +486,8 @@ export function usePassageNotesUiState({
   onSaveEditNote,
   onDeleteNote,
   chapterDrafts,
+  chapterDraftsReady,
+  chapterNotesReady = true,
   userId,
 }: UsePassageNotesUiStateOptions): PassageNotesUiState {
   const [openEditors, setOpenEditors] = useState<Map<string, EditorSlot>>(
@@ -496,6 +526,11 @@ export function usePassageNotesUiState({
   const readPassageAutoOpenSuppressedRef = useRef<Set<number>>(new Set());
   const hydratedChapterRef = useRef<string | null>(null);
   const hydratedDraftKeysRef = useRef<Set<string>>(new Set());
+  const hydrateSettledRef = useRef(false);
+  const notesBaselineReadyRef = useRef(false);
+  const seenNoteIdsForRemoteDoneRef = useRef<Set<string>>(new Set());
+  const remoteDoneSpansRef = useRef<Set<string>>(new Set());
+  const remoteDoneChapterRef = useRef<string | null>(null);
   const seenNoteIdsRef = useRef<Set<string>>(new Set());
   const seenNotesChapterRef = useRef<string | null>(null);
   const chapterDraftsRef = useRef(chapterDrafts);
@@ -511,10 +546,13 @@ export function usePassageNotesUiState({
     retargetingEditorKeyRef.current = retargetingEditorKey;
   }, [retargetingEditorKey]);
 
+  const draftsQueryReady = chapterDraftsReady ?? chapterDrafts !== undefined;
+
   useLayoutEffect(() => {
     if (viewMode !== "compose") {
       hydratedChapterRef.current = null;
       hydratedDraftKeysRef.current = new Set();
+      hydrateSettledRef.current = false;
       return;
     }
     if (chapterDrafts === undefined) return;
@@ -523,7 +561,10 @@ export function usePassageNotesUiState({
     if (chapterChanged) {
       hydratedChapterRef.current = chapterKey;
       hydratedDraftKeysRef.current = new Set();
+      hydrateSettledRef.current = false;
     }
+
+    if (hydrateSettledRef.current) return;
 
     const draftsForChapter = chapterDrafts.filter(
       (draft) =>
@@ -549,6 +590,7 @@ export function usePassageNotesUiState({
     for (const draft of draftsForChapter) {
       if (!draft.noteId) hydratedDraftKeysRef.current.add(draft.clientKey);
     }
+    if (draftsQueryReady) hydrateSettledRef.current = true;
     if (!chapterChanged && toOpen.length === 0) return;
 
     // Draft list is an external Convex/localStorage snapshot.
@@ -569,11 +611,12 @@ export function usePassageNotesUiState({
           verseRef: draft.verseRef,
           snapshot: snapshotFromDraft(draft),
           draftClientKey: draft.clientKey,
+          autoFocus: false,
         });
       }
       return next;
     });
-  }, [book, chapter, chapterDrafts, viewMode]);
+  }, [book, chapter, chapterDrafts, draftsQueryReady, viewMode]);
 
   useEffect(() => {
     const chapterKey = `${book}:${chapter}`;
@@ -626,6 +669,122 @@ export function usePassageNotesUiState({
     });
   }, [book, chapter, passageNotesByAnchor, singleVerseNotes, userId]);
 
+  useEffect(() => {
+    const chapterKey = `${book}:${chapter}`;
+    if (remoteDoneChapterRef.current !== chapterKey) {
+      remoteDoneChapterRef.current = chapterKey;
+      notesBaselineReadyRef.current = false;
+      seenNoteIdsForRemoteDoneRef.current = new Set();
+      remoteDoneSpansRef.current = new Set();
+    }
+    const liveNotes = collectChapterNotes(
+      singleVerseNotes,
+      passageNotesByAnchor,
+    );
+    const liveIds = new Set(liveNotes.map((note) => String(note.noteId)));
+    if (!chapterNotesReady) return;
+    if (!notesBaselineReadyRef.current) {
+      notesBaselineReadyRef.current = true;
+      seenNoteIdsForRemoteDoneRef.current = liveIds;
+      return;
+    }
+    for (const note of liveNotes) {
+      if (seenNoteIdsForRemoteDoneRef.current.has(String(note.noteId))) {
+        continue;
+      }
+      remoteDoneSpansRef.current.add(spanKeyForRef(note.verseRef));
+    }
+    seenNoteIdsForRemoteDoneRef.current = liveIds;
+
+    const draftKeys = new Set(
+      (chapterDrafts ?? []).map((draft) => draft.clientKey),
+    );
+    const toClose: Array<{
+      key: string;
+      verseRef: VerseRef;
+      clientKey: string;
+    }> = [];
+    for (const [key, slot] of openEditorsRef.current) {
+      if (slot.kind !== "new" || slot.autoFocus !== false) continue;
+      const clientKey =
+        slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey);
+      const local = userId ? readLocalDraft(userId, clientKey) : null;
+      if (
+        !shouldCloseForRemoteDone({
+          draftStillPresent: draftKeys.has(clientKey),
+          locallyEdited: draftHasLocalEdits(local, {
+            body: slot.snapshot?.body,
+            tags: slot.snapshot?.tags,
+            verseRef: slot.verseRef,
+          }),
+          noteAppearedOnSpan: remoteDoneSpansRef.current.has(
+            spanKeyForRef(slot.verseRef),
+          ),
+        })
+      ) {
+        continue;
+      }
+      toClose.push({ key, verseRef: slot.verseRef, clientKey });
+    }
+    if (toClose.length === 0) return;
+
+    for (const item of toClose) {
+      markDraftForDiscard(item.clientKey, userId);
+    }
+    // Remote Done on another device; close the stale auto-opened editor.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- close editors whose drafts became saved notes
+    setOpenEditors((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const item of toClose) {
+        if (!next.has(item.key)) continue;
+        next.delete(item.key);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+    setEditorHasChanges((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const item of toClose) {
+        if (!next.has(item.key)) continue;
+        next.delete(item.key);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+    setOpenVerseKeys((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const item of toClose) {
+        if (item.verseRef.startVerse !== item.verseRef.endVerse) continue;
+        if (next.has(item.verseRef.startVerse)) continue;
+        next.add(item.verseRef.startVerse);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+    setOpenPassageKeys((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const item of toClose) {
+        if (item.verseRef.startVerse === item.verseRef.endVerse) continue;
+        if (next.has(item.verseRef.startVerse)) continue;
+        next.add(item.verseRef.startVerse);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [
+    book,
+    chapter,
+    chapterDrafts,
+    chapterNotesReady,
+    passageNotesByAnchor,
+    singleVerseNotes,
+    userId,
+  ]);
+
   // --- Derived values from the unified openEditors map ---
 
   const editingNoteIds = useMemo(() => {
@@ -646,6 +805,7 @@ export function usePassageNotesUiState({
         verseRef: slot.verseRef,
         snapshot: slot.snapshot,
         draftClientKey: slot.draftClientKey,
+        autoFocus: slot.autoFocus,
       };
       const arr = m.get(anchor);
       if (arr) {

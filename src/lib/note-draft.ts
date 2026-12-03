@@ -525,6 +525,46 @@ export function spanKeyForRef(ref: VerseRef): string {
   return verseSpanKey(ref);
 }
 
+/**
+ * F22 / F23: close the auto-opened editor when another device clicks Done,
+ * unless this device has typed something new into that editor.
+ */
+export function shouldCloseForRemoteDone(args: {
+  draftStillPresent: boolean;
+  locallyEdited: boolean;
+  noteAppearedOnSpan: boolean;
+}): boolean {
+  return (
+    !args.draftStillPresent && !args.locallyEdited && args.noteAppearedOnSpan
+  );
+}
+
+/**
+ * Unsynced device copy whose text, tags, or range differ from the snapshot
+ * the auto-opened editor loaded. A synced copy, or an unsynced copy that
+ * still matches, is not "typed something new".
+ */
+export function draftHasLocalEdits(
+  local: LocalNoteDraft | null | undefined,
+  opened: {
+    body?: string;
+    tags?: readonly string[];
+    verseRef: VerseRef;
+  },
+): boolean {
+  if (!local || local.synced) return false;
+  if (noteBodyToPlainText(local.body) !== (opened.body ?? "")) return true;
+  const localTags = normalizeTags(local.tags);
+  const openedTags = normalizeTags([...(opened.tags ?? [])]);
+  if (
+    localTags.length !== openedTags.length ||
+    localTags.some((tag, index) => tag !== openedTags[index])
+  ) {
+    return true;
+  }
+  return !verseRefsEqual(local.verseRef, opened.verseRef);
+}
+
 export type DraftRingKind = "verse" | "range";
 
 function isChapterDraft(draft: PersistableDraft): boolean {

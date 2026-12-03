@@ -77,4 +77,36 @@ describe("usePassageKeyboardShortcuts", () => {
     expect(onToggleSectionHeaders).not.toHaveBeenCalled();
     input.remove();
   });
+
+  it("still handles h, f, and r when a contenteditable is on the page but not focused", () => {
+    const onToggleSectionHeaders = vi.fn();
+    const onToggleFocusMode = vi.fn();
+    const setViewMode = vi.fn();
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    editor.setAttribute("role", "textbox");
+    document.body.appendChild(editor);
+
+    renderHook(() =>
+      usePassageKeyboardShortcuts({
+        previous: null,
+        next: null,
+        navigateActiveTab: vi.fn(),
+        setViewMode,
+        onToggleFocusMode,
+        onToggleSectionHeaders,
+      }),
+    );
+
+    act(() => {
+      dispatchKey({ code: "KeyH", key: "h" });
+      dispatchKey({ code: "KeyF", key: "f" });
+      dispatchKey({ code: "KeyR", key: "r" });
+    });
+
+    expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);
+    expect(onToggleFocusMode).toHaveBeenCalledTimes(1);
+    expect(setViewMode).toHaveBeenCalledWith("read");
+    editor.remove();
+  });
 });
