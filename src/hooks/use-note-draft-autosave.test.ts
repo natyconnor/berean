@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
+import { nudgeVerseRange } from "@/lib/verse-range-nudge";
 import {
   NOTE_DRAFT_ACK_MS,
   NOTE_DRAFT_IDLE_MS,
@@ -663,6 +664,46 @@ describe("useNoteDraftAutosave", () => {
         body: createPlainTextNoteBody("mine, still typing"),
       }),
     );
+  });
+
+  it("saves an Add next verse range change without typing afterwards", async () => {
+    const { rerender } = renderHook(
+      (props: { body: string; verseRef: typeof verseRef }) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(props.body),
+          tags: [],
+          verseRef: props.verseRef,
+        }),
+      { initialProps: { body: "", verseRef } },
+    );
+    rerender({ body: "Add next verse draft", verseRef });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(1);
+
+    const grown = nudgeVerseRange(verseRef, "end", "grow");
+    expect(grown?.endVerse).toBe(2);
+    rerender({
+      body: "Add next verse draft",
+      verseRef: grown ?? verseRef,
+    });
+    expect(readLocalDraft(USER, clientKey)?.verseRef).toEqual({
+      book: "John",
+      chapter: 1,
+      startVerse: 1,
+      endVerse: 2,
+    });
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 2 },
+    });
   });
 
   it("persists a range-only change through the same debounce as typing", async () => {

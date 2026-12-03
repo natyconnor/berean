@@ -511,7 +511,7 @@ export function usePassageNotesUiState({
     retargetingEditorKeyRef.current = retargetingEditorKey;
   }, [retargetingEditorKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (viewMode !== "compose") {
       hydratedChapterRef.current = null;
       hydratedDraftKeysRef.current = new Set();
@@ -519,14 +519,22 @@ export function usePassageNotesUiState({
     }
     if (chapterDrafts === undefined) return;
     const chapterKey = `${book}:${chapter}`;
-    if (hydratedChapterRef.current !== chapterKey) {
+    const chapterChanged = hydratedChapterRef.current !== chapterKey;
+    if (chapterChanged) {
       hydratedChapterRef.current = chapterKey;
       hydratedDraftKeysRef.current = new Set();
     }
 
+    const draftsForChapter = chapterDrafts.filter(
+      (draft) =>
+        draft.verseRef.book === book && draft.verseRef.chapter === chapter,
+    );
+    const sourceEditors = chapterChanged
+      ? new Map<string, EditorSlot>()
+      : openEditorsRef.current;
     const openClientKeys = new Set<string>(hydratedDraftKeysRef.current);
     const openSpans = new Set<string>();
-    for (const slot of openEditorsRef.current.values()) {
+    for (const slot of sourceEditors.values()) {
       if (slot.kind !== "new") continue;
       openClientKeys.add(
         slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey),
@@ -534,19 +542,21 @@ export function usePassageNotesUiState({
       openSpans.add(spanKeyForRef(slot.verseRef));
     }
     const toOpen = newDraftsToOpen({
-      drafts: chapterDrafts,
+      drafts: draftsForChapter,
       openClientKeys,
       openSpans,
     });
-    for (const draft of chapterDrafts) {
+    for (const draft of draftsForChapter) {
       if (!draft.noteId) hydratedDraftKeysRef.current.add(draft.clientKey);
     }
-    if (toOpen.length === 0) return;
+    if (!chapterChanged && toOpen.length === 0) return;
 
     // Draft list is an external Convex/localStorage snapshot.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate open editors from persisted drafts
     setOpenEditors((prev) => {
-      const next = new Map(prev);
+      const next = new Map<string, EditorSlot>();
+      if (!chapterChanged) {
+        for (const [key, slot] of prev) next.set(key, slot);
+      }
       for (const draft of toOpen) {
         const parsed = parseNewDraftClientKey(draft.clientKey);
         if (!parsed) continue;

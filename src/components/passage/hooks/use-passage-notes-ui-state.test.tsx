@@ -95,6 +95,99 @@ function persistableDraft(args: {
   };
 }
 
+const JOHN_SAVED_NOTE_ID = "note-6" as Id<"notes">;
+
+function johnSavedOnSix(): NoteWithRef {
+  return {
+    noteId: JOHN_SAVED_NOTE_ID,
+    content: "saved on 6",
+    tags: [],
+    verseRef: {
+      book: "John",
+      chapter: 1,
+      startVerse: 6,
+      endVerse: 6,
+    },
+    createdAt: 1,
+  };
+}
+
+function johnUnfinishedDrafts(): PersistableDraft[] {
+  return [
+    persistableDraft({
+      book: "John",
+      editorKey: "new:12:12",
+      startVerse: 12,
+      endVerse: 12,
+      text: "verse draft",
+    }),
+    persistableDraft({
+      book: "John",
+      editorKey: "new:8:10",
+      startVerse: 8,
+      endVerse: 10,
+      text: "range draft",
+    }),
+    persistableDraft({
+      book: "John",
+      editorKey: "new:6:6",
+      startVerse: 6,
+      endVerse: 6,
+      text: "second note",
+    }),
+    persistableDraft({
+      book: "John",
+      editorKey: `edit/${JOHN_SAVED_NOTE_ID}`,
+      startVerse: 6,
+      endVerse: 6,
+      text: "edit stays closed",
+      noteId: JOHN_SAVED_NOTE_ID,
+    }),
+  ];
+}
+
+function johnChapterOptions(
+  overrides: Partial<ReturnType<typeof defaultOptions>> & {
+    chapterDrafts?: PersistableDraft[];
+  } = {},
+) {
+  return {
+    ...defaultOptions(),
+    book: "John",
+    chapter: 1,
+    singleVerseNotes: new Map([[6, [johnSavedOnSix()]]]),
+    chapterDrafts: johnUnfinishedDrafts(),
+    ...overrides,
+  };
+}
+
+function expectJohnNewDraftsOpen(result: { current: PassageNotesUiState }) {
+  expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
+  const range = result.current.openEditors.get("new:8:10");
+  expect(range?.kind).toBe("new");
+  if (range?.kind === "new") {
+    expect(range.verseRef).toEqual({
+      book: "John",
+      chapter: 1,
+      startVerse: 8,
+      endVerse: 10,
+    });
+    expect(range.snapshot?.body).toBe("range draft");
+  }
+  const second = result.current.openEditors.get("new:6:6");
+  expect(second?.kind).toBe("new");
+  if (second?.kind === "new") {
+    expect(second.snapshot?.body).toBe("second note");
+  }
+  expect(result.current.openEditors.has(`edit:${JOHN_SAVED_NOTE_ID}`)).toBe(
+    false,
+  );
+  expect(result.current.openEditors.size).toBe(3);
+  expect(result.current.expandedPassageRanges).toEqual([
+    { anchorVerse: 8, startVerse: 8, endVerse: 10 },
+  ]);
+}
+
 function clickElement(el: Element) {
   const event = new MouseEvent("click", { bubbles: true, cancelable: true });
   act(() => {
@@ -1976,65 +2069,107 @@ describe("persisted draft reload", () => {
     expect(result.current.openEditors.size).toBe(1);
   });
 
-  it("opens each unfinished new-note draft in its own editor", () => {
-    const noteId = "note-6" as Id<"notes">;
-    const saved: NoteWithRef = {
-      noteId,
-      content: "saved on 6",
-      tags: [],
-      verseRef: {
-        book: "John",
-        chapter: 1,
-        startVerse: 6,
-        endVerse: 6,
-      },
-      createdAt: 1,
-    };
+  it("opens every new-note draft on reload", () => {
     const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        singleVerseNotes: new Map([[6, [saved]]]),
-        chapterDrafts: [
-          persistableDraft({
-            book: "John",
-            editorKey: "new:12:12",
-            startVerse: 12,
-            endVerse: 12,
-            text: "verse draft",
-          }),
-          persistableDraft({
-            book: "John",
-            editorKey: "new:8:10",
-            startVerse: 8,
-            endVerse: 10,
-            text: "range draft",
-          }),
-          persistableDraft({
-            book: "John",
-            editorKey: "new:6:6",
-            startVerse: 6,
-            endVerse: 6,
-            text: "second note",
-          }),
-          persistableDraft({
-            book: "John",
-            editorKey: `edit/${noteId}`,
-            startVerse: 6,
-            endVerse: 6,
-            text: "edit stays closed",
-            noteId,
-          }),
-        ],
-      }),
+      usePassageNotesUiState(johnChapterOptions()),
+    );
+    expectJohnNewDraftsOpen(result);
+  });
+
+  it("opens every new-note draft after navigating to the chapter", () => {
+    const { result, rerender } = renderHook(
+      (props: {
+        book: string;
+        chapter: number;
+        chapterDrafts: PersistableDraft[];
+        singleVerseNotes: Map<number, NoteWithRef[]>;
+      }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          book: props.book,
+          chapter: props.chapter,
+          chapterDrafts: props.chapterDrafts,
+          singleVerseNotes: props.singleVerseNotes,
+        }),
+      {
+        initialProps: {
+          book: "Exodus",
+          chapter: 2,
+          chapterDrafts: [] as PersistableDraft[],
+          singleVerseNotes: new Map<number, NoteWithRef[]>(),
+        },
+      },
     );
 
-    expect(result.current.openEditors.get("new:12:12")?.kind).toBe("new");
-    expect(result.current.openEditors.get("new:8:10")?.kind).toBe("new");
-    expect(result.current.openEditors.get("new:6:6")?.kind).toBe("new");
-    expect(result.current.openEditors.has(`edit:${noteId}`)).toBe(false);
-    expect(result.current.openEditors.size).toBe(3);
+    expect(result.current.openEditors.size).toBe(0);
+
+    rerender({
+      book: "John",
+      chapter: 1,
+      chapterDrafts: johnUnfinishedDrafts(),
+      singleVerseNotes: new Map([[6, [johnSavedOnSix()]]]),
+    });
+    expectJohnNewDraftsOpen(result);
+
+    rerender({
+      book: "Exodus",
+      chapter: 2,
+      chapterDrafts: [],
+      singleVerseNotes: new Map(),
+    });
+    expect(result.current.openEditors.size).toBe(0);
+
+    rerender({
+      book: "John",
+      chapter: 1,
+      chapterDrafts: johnUnfinishedDrafts(),
+      singleVerseNotes: new Map([[6, [johnSavedOnSix()]]]),
+    });
+    expectJohnNewDraftsOpen(result);
+  });
+
+  it("opens every new-note draft in a new tab once the merged list arrives", () => {
+    const { result, rerender } = renderHook(
+      (chapterDrafts: PersistableDraft[] | undefined) =>
+        usePassageNotesUiState({
+          ...johnChapterOptions(),
+          chapterDrafts,
+        }),
+      { initialProps: undefined as PersistableDraft[] | undefined },
+    );
+
+    expect(result.current.openEditors.size).toBe(0);
+
+    rerender([]);
+    expect(result.current.openEditors.size).toBe(0);
+
+    rerender(johnUnfinishedDrafts());
+    expectJohnNewDraftsOpen(result);
+  });
+
+  it("opens every new-note draft when switching back from Read", () => {
+    const { result, rerender } = renderHook(
+      ({ viewMode }: { viewMode: "compose" | "read" }) =>
+        usePassageNotesUiState({
+          ...johnChapterOptions(),
+          viewMode,
+        }),
+      { initialProps: { viewMode: "compose" as "compose" | "read" } },
+    );
+
+    expectJohnNewDraftsOpen(result);
+
+    act(() => {
+      result.current.setViewModeWithNotesReset("read");
+    });
+    rerender({ viewMode: "read" });
+    expect(result.current.openEditors.size).toBe(0);
+
+    act(() => {
+      result.current.setViewModeWithNotesReset("compose");
+    });
+    rerender({ viewMode: "compose" });
+    expectJohnNewDraftsOpen(result);
   });
 
   it("does not open a draft omitted from the merged list", () => {
