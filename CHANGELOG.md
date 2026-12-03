@@ -30,6 +30,24 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.26.0](https://github.com/natyconnor/berean/compare/v1.25.1...v1.26.0) (2026-12-03)
+
+
+### Features
+
+* Autosave chapter-note drafts and show the chapter ring ([#474](https://github.com/natyconnor/berean/issues/474)) ([fe98b71](https://github.com/natyconnor/berean/commit/fe98b717cb9f3a57b88824af5198ff2316e3887e))
+* Autosave unfinished notes as drafts ([#466](https://github.com/natyconnor/berean/issues/466)) ([8a09afb](https://github.com/natyconnor/berean/commit/8a09afb4c286976209705d6c1a7efbf78e0aa26d))
+* Close stale auto-opened drafts without taking the cursor ([#473](https://github.com/natyconnor/berean/issues/473)) ([8ac2998](https://github.com/natyconnor/berean/commit/8ac299884469e9715a10eabdafc3fdc280923de2))
+* Done button, one Cancel confirm, and save before close ([#469](https://github.com/natyconnor/berean/issues/469)) ([a64660d](https://github.com/natyconnor/berean/commit/a64660d9107a1598de453a1d5ec77f114ebb4771))
+* Draft rings on verses, ranges, and the Edit pencil ([#471](https://github.com/natyconnor/berean/issues/471)) ([6e2576f](https://github.com/natyconnor/berean/commit/6e2576f09a0343d984800c4d987aa757fb9e305e))
+
+
+### Bug Fixes
+
+* Keep the Memorize button in Focus mode ([#468](https://github.com/natyconnor/berean/issues/468)) ([0f2826c](https://github.com/natyconnor/berean/commit/0f2826ccde66de435390eaac137ed3f91b861d62))
+* Open the Learn step for a verse memorized late in a sitting ([#476](https://github.com/natyconnor/berean/issues/476)) ([5fdd02d](https://github.com/natyconnor/berean/commit/5fdd02d85bbd5394f713ecba47204c133ae975a5))
+* Restore the gap between the note box and the tag row ([#477](https://github.com/natyconnor/berean/issues/477)) ([694f329](https://github.com/natyconnor/berean/commit/694f3299048ce32f645ec2e6ba6bdfec35ea1ec8))
+
 ## [1.25.1](https://github.com/natyconnor/berean/compare/v1.25.0...v1.25.1) (2026-12-02)
 
 
