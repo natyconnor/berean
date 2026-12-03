@@ -287,7 +287,21 @@ describe("usePassageNotesUiState view mode switch", () => {
     expect(result.current.selectedVerses.size).toBe(0);
   });
 
-  it("opens discard confirmation when switching with dirty editors; confirm applies mode", () => {
+  it("switches Compose/Read with a dirty editor and no dialog, keeping the draft", () => {
+    const key = newDraftClientKey("Genesis", 1, "new:1:1");
+    writeLocalDraft(USER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("typed"),
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      updatedAt: 1,
+      synced: false,
+    });
     const setViewMode = vi.fn();
     const { result } = renderHook(() =>
       usePassageNotesUiState({
@@ -300,58 +314,79 @@ describe("usePassageNotesUiState view mode switch", () => {
       result.current.handleAddNote(1);
     });
     const editorKey = Array.from(result.current.openEditors.keys())[0];
-    expect(editorKey).toBeDefined();
-
     act(() => {
       result.current.notifyEditorDirty(editorKey, true);
     });
-
     act(() => {
       result.current.setViewModeWithNotesReset("read");
-    });
-
-    expect(setViewMode).not.toHaveBeenCalled();
-    expect(result.current.showDiscardConfirmation).toBe(true);
-    expect(result.current.openEditors.has(editorKey)).toBe(true);
-
-    act(() => {
-      result.current.confirmDiscard();
     });
 
     expect(setViewMode).toHaveBeenCalledWith("read");
-    expect(result.current.showDiscardConfirmation).toBe(false);
     expect(result.current.openEditors.size).toBe(0);
+    expect(readLocalDraft(USER, key)?.body).toEqual(
+      createPlainTextNoteBody("typed"),
+    );
   });
+});
 
-  it("cancel discard leaves mode unchanged and clears pending switch", () => {
-    const setViewMode = vi.fn();
+describe("usePassageNotesUiState Escape", () => {
+  it("closes the editor with no dialog and keeps the draft", () => {
+    const key = newDraftClientKey("Genesis", 1, "new:1:1");
+    writeLocalDraft(USER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("typed"),
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      updatedAt: 1,
+      synced: false,
+    });
     const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        setViewMode,
-      }),
+      usePassageNotesUiState(defaultOptions()),
     );
 
     act(() => {
       result.current.handleAddNote(1);
     });
     const editorKey = Array.from(result.current.openEditors.keys())[0];
-
     act(() => {
       result.current.notifyEditorDirty(editorKey, true);
     });
-
     act(() => {
-      result.current.setViewModeWithNotesReset("read");
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
     });
 
-    act(() => {
-      result.current.cancelDiscard();
-    });
+    expect(result.current.openEditors.size).toBe(0);
+    expect(readLocalDraft(USER, key)?.body).toEqual(
+      createPlainTextNoteBody("typed"),
+    );
+  });
 
-    expect(setViewMode).not.toHaveBeenCalled();
-    expect(result.current.showDiscardConfirmation).toBe(false);
-    expect(result.current.openEditors.has(editorKey)).toBe(true);
+  it("leaves the editor open when Escape is for an open dialog", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState(defaultOptions()),
+    );
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+    expect(result.current.openEditors.size).toBe(1);
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(result.current.openEditors.size).toBe(1);
+    dialog.remove();
   });
 });
 
@@ -409,7 +444,6 @@ describe("usePassageNotesUiState read-mode single-editor gate", () => {
     });
 
     expect(result.current.openEditors.size).toBe(1);
-    expect(result.current.showDiscardConfirmation).toBe(false);
   });
 
   it("silently replaces a clean editor when opening another", () => {
@@ -430,7 +464,21 @@ describe("usePassageNotesUiState read-mode single-editor gate", () => {
     expect(result.current.openEditors.has(firstKey)).toBe(false);
   });
 
-  it("shows discard confirmation when replacing a dirty editor", () => {
+  it("replaces a dirty editor with no dialog and keeps its draft", () => {
+    const key = newDraftClientKey("Genesis", 1, "new:1:1");
+    writeLocalDraft(USER, {
+      clientKey: key,
+      body: createPlainTextNoteBody("typed"),
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+      },
+      updatedAt: 1,
+      synced: false,
+    });
     const { result } = renderHook(() =>
       usePassageNotesUiState(readModeOptions()),
     );
@@ -439,73 +487,20 @@ describe("usePassageNotesUiState read-mode single-editor gate", () => {
       result.current.handleAddNote(1);
     });
     const firstKey = Array.from(result.current.openEditors.keys())[0];
-
     act(() => {
       result.current.notifyEditorDirty(firstKey, true);
     });
-
-    act(() => {
-      result.current.handleAddNote(2);
-    });
-    expect(result.current.showDiscardConfirmation).toBe(true);
-    expect(result.current.openEditors.has(firstKey)).toBe(true);
-    expect(result.current.openEditors.size).toBe(1);
-  });
-
-  it("confirm discard replaces the dirty editor with the new one", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(readModeOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    const firstKey = Array.from(result.current.openEditors.keys())[0];
-
-    act(() => {
-      result.current.notifyEditorDirty(firstKey, true);
-    });
-
     act(() => {
       result.current.handleAddNote(2);
     });
 
-    act(() => {
-      result.current.confirmDiscard();
-    });
-
-    expect(result.current.showDiscardConfirmation).toBe(false);
     expect(result.current.openEditors.has(firstKey)).toBe(false);
     expect(result.current.openEditors.size).toBe(1);
     const newKey = Array.from(result.current.openEditors.keys())[0];
     expect(newKey).toContain("new:2:2");
-  });
-
-  it("cancel discard keeps the original dirty editor", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(readModeOptions()),
+    expect(readLocalDraft(USER, key)?.body).toEqual(
+      createPlainTextNoteBody("typed"),
     );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    const firstKey = Array.from(result.current.openEditors.keys())[0];
-
-    act(() => {
-      result.current.notifyEditorDirty(firstKey, true);
-    });
-
-    act(() => {
-      result.current.handleAddNote(2);
-    });
-
-    act(() => {
-      result.current.cancelDiscard();
-    });
-
-    expect(result.current.showDiscardConfirmation).toBe(false);
-    expect(result.current.openEditors.has(firstKey)).toBe(true);
-    expect(result.current.openEditors.size).toBe(1);
   });
 
   it("startEditingNote replaces a clean draft in read mode", () => {
@@ -609,7 +604,7 @@ describe("usePassageNotesUiState editor cancellation", () => {
     expect(result.current.selectedVerses.has(1)).toBe(true);
   });
 
-  it("opens the discard dialog when Cancel is pressed on a draft with real text", () => {
+  it("closes a dirty editor when cancelEditor is called", () => {
     const { result } = renderHook(() =>
       usePassageNotesUiState(defaultOptions()),
     );
@@ -625,47 +620,7 @@ describe("usePassageNotesUiState editor cancellation", () => {
       result.current.cancelEditor(editorKey);
     });
 
-    expect(result.current.showDiscardConfirmation).toBe(true);
-    expect(result.current.openEditors.size).toBe(1);
-  });
-
-  it("deletes the draft and local key when Discard is confirmed", () => {
-    const key = newDraftClientKey("Genesis", 1, "new:1:1");
-    writeLocalDraft(USER, {
-      clientKey: key,
-      body: createPlainTextNoteBody("typed"),
-      tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
-      updatedAt: 1,
-      synced: false,
-    });
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    const editorKey = Array.from(result.current.openEditors.keys())[0];
-    act(() => {
-      result.current.notifyEditorDirty(editorKey, true);
-    });
-    act(() => {
-      result.current.cancelEditor(editorKey);
-    });
-    act(() => {
-      result.current.confirmDiscard();
-    });
-
-    expect(result.current.showDiscardConfirmation).toBe(false);
     expect(result.current.openEditors.size).toBe(0);
-    expect(readLocalDraft(USER, key)).toBeNull();
-    takeDiscardOnUnmount(key);
   });
 
   it("cancels an empty or tags-only draft without a dialog", () => {
@@ -681,11 +636,10 @@ describe("usePassageNotesUiState editor cancellation", () => {
       result.current.cancelEditor(editorKey);
     });
 
-    expect(result.current.showDiscardConfirmation).toBe(false);
     expect(result.current.openEditors.size).toBe(0);
   });
 
-  it("does not open a dialog or make a draft when Cancel is pressed on an unchanged saved note", () => {
+  it("does not make a draft when Cancel is pressed on an unchanged saved note", () => {
     const saved: NoteWithRef = {
       noteId: "n1" as Id<"notes">,
       content: "saved",
@@ -713,11 +667,10 @@ describe("usePassageNotesUiState editor cancellation", () => {
       result.current.cancelEditor(editorKey);
     });
 
-    expect(result.current.showDiscardConfirmation).toBe(false);
     expect(result.current.openEditors.size).toBe(0);
   });
 
-  it("asks to discard a restored edit draft that differs from the saved note", () => {
+  it("marks a restored edit draft dirty against the saved note", () => {
     const saved: NoteWithRef = {
       noteId: "n1" as Id<"notes">,
       content: "saved",
@@ -731,15 +684,6 @@ describe("usePassageNotesUiState editor cancellation", () => {
       createdAt: 0,
     };
     const key = editDraftClientKey(saved.noteId);
-    writeLocalDraft(USER, {
-      clientKey: key,
-      noteId: saved.noteId,
-      body: createPlainTextNoteBody("saved EDAR"),
-      tags: [],
-      verseRef: saved.verseRef,
-      updatedAt: 5,
-      synced: true,
-    });
     const { result } = renderHook(() =>
       usePassageNotesUiState({
         ...defaultOptions(),
@@ -762,20 +706,8 @@ describe("usePassageNotesUiState editor cancellation", () => {
       result.current.startEditingNote(saved.noteId, saved.verseRef, 1, false);
     });
     const editorKey = Array.from(result.current.openEditors.keys())[0];
-    act(() => {
-      result.current.cancelEditor(editorKey);
-    });
-
-    expect(result.current.showDiscardConfirmation).toBe(true);
-    expect(result.current.openEditors.size).toBe(1);
-
-    act(() => {
-      result.current.confirmDiscard();
-    });
-    expect(result.current.showDiscardConfirmation).toBe(false);
-    expect(result.current.openEditors.size).toBe(0);
-    expect(readLocalDraft(USER, key)).toBeNull();
-    takeDiscardOnUnmount(key);
+    expect(result.current.hasDirtyEditors).toBe(true);
+    expect(editorKey).toBe(`edit:${saved.noteId}`);
   });
 
   it("clears lingering selection state when the last verse note is deleted", () => {
@@ -1054,6 +986,51 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
     expect(result.current.selectedVerses).toEqual(new Set([2]));
     expect(result.current.openPassageKeys.size).toBe(0);
     expect(result.current.openVerseKeys.size).toBe(0);
+  });
+
+  it("opens the next verse with its draft after Done in Focus", async () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        isFocusMode: true,
+        chapterDrafts: [
+          {
+            clientKey: newDraftClientKey("Genesis", 1, "new:2:2"),
+            body: createPlainTextNoteBody("already typing"),
+            content: "already typing",
+            tags: [],
+            verseRef: {
+              book: "Genesis",
+              chapter: 1,
+              startVerse: 2,
+              endVerse: 2,
+            },
+            updatedAt: 5,
+          },
+        ],
+      }),
+    );
+
+    act(() => {
+      result.current.handleAddNote(1);
+    });
+
+    await act(async () => {
+      await result.current.handleSaveNew(
+        {
+          book: "Genesis",
+          chapter: 1,
+          startVerse: 1,
+          endVerse: 1,
+        },
+        EMPTY_NOTE_BODY,
+        [],
+      );
+    });
+
+    const next = result.current.openEditors.get("new:2:2");
+    expect(next?.kind).toBe("new");
+    expect(next?.snapshot?.body).toBe("already typing");
   });
 
   it("opens the next verse notes when the auto-advanced verse already has notes", async () => {
@@ -1639,6 +1616,52 @@ describe("persisted draft reload", () => {
     if (opened?.kind !== "new") return;
     expect(opened.draftClientKey).toBe("new/Genesis/1/new:1:1");
     expect(opened.snapshot?.body).toBe("keep me");
+  });
+
+  it("reopens a new-note draft when switching back to Compose", () => {
+    const drafts: PersistableDraft[] = [
+      {
+        clientKey: "new/Genesis/1/new:1:1",
+        body: { version: 1, segments: [{ type: "text", text: "keep me" }] },
+        content: "keep me",
+        tags: ["grace"],
+        verseRef: {
+          book: "Genesis",
+          chapter: 1,
+          startVerse: 1,
+          endVerse: 1,
+        },
+        updatedAt: 10,
+      },
+    ];
+    const { result, rerender } = renderHook(
+      ({ viewMode }: { viewMode: "compose" | "read" }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          viewMode,
+          chapterDrafts: drafts,
+        }),
+      { initialProps: { viewMode: "compose" as "compose" | "read" } },
+    );
+
+    expect(result.current.openEditors.get("new:1:1")?.kind).toBe("new");
+
+    act(() => {
+      result.current.setViewModeWithNotesReset("read");
+    });
+    rerender({ viewMode: "read" });
+    expect(result.current.openEditors.size).toBe(0);
+
+    act(() => {
+      result.current.setViewModeWithNotesReset("compose");
+    });
+    rerender({ viewMode: "compose" });
+
+    const reopened = result.current.openEditors.get("new:1:1");
+    expect(reopened?.kind).toBe("new");
+    if (reopened?.kind !== "new") return;
+    expect(reopened.draftClientKey).toBe("new/Genesis/1/new:1:1");
+    expect(reopened.snapshot?.body).toBe("keep me");
   });
 
   it("does not overwrite an editor that is already open", () => {

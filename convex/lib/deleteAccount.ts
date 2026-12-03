@@ -38,6 +38,13 @@ export async function deleteAllDataForUser(
   }
 
   for (const row of await ctx.db
+    .query("noteDraftDeletions")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  for (const row of await ctx.db
     .query("notes")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect()) {

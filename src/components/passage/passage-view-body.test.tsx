@@ -88,9 +88,6 @@ function interaction(): PassageNotesInteraction {
     startCreatingPassageNote: vi.fn(),
     handleEditorFocus: vi.fn(),
     normalizeForFocusMode: vi.fn(),
-    showDiscardConfirmation: false,
-    confirmDiscard: vi.fn(),
-    cancelDiscard: vi.fn(),
     setViewModeWithNotesReset: vi.fn(),
   };
 }

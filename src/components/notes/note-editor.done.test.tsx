@@ -1,0 +1,303 @@
+import type { ComponentProps } from "react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { NoteEditor } from "@/components/notes/note-editor";
+import {
+  createPlainTextNoteBody,
+  type NoteBody,
+} from "@/lib/note-inline-content";
+import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
+import { newDraftClientKey } from "@/lib/note-draft";
+
+const upsertMock = vi.fn();
+const removeMock = vi.fn();
+
+vi.mock("convex-helpers/react/cache", () => ({
+  useQuery: (reference: unknown) => {
+    if (reference === "api.users.getMe") return { id: "user_1" };
+    return [];
+  },
+}));
+
+vi.mock("convex/react", () => ({
+  useMutation: (reference: string) => {
+    if (reference === "api.noteDrafts.upsert") return upsertMock;
+    if (reference === "api.noteDrafts.remove") return removeMock;
+    return vi.fn();
+  },
+  useConvex: () => ({
+    connectionState: () => ({ isWebSocketConnected: true }),
+    subscribeToConnectionState: () => () => undefined,
+  }),
+}));
+
+vi.mock("../../../convex/_generated/api", () => ({
+  api: {
+    tags: { listCatalog: "tags.listCatalog" },
+    userSettings: {
+      getTutorialStatus: "api.userSettings.getTutorialStatus",
+    },
+    noteDrafts: {
+      upsert: "api.noteDrafts.upsert",
+      remove: "api.noteDrafts.remove",
+    },
+    users: {
+      getMe: "api.users.getMe",
+    },
+  },
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => () => Promise.resolve(),
+}));
+
+vi.mock("@/components/notes/editor/inline-verse-editor", () => ({
+  InlineVerseEditor: ({ onChange }: { onChange: (body: NoteBody) => void }) => (
+    <textarea
+      aria-label="Note"
+      onChange={(event) =>
+        onChange({
+          version: 1,
+          segments: [{ type: "text", text: event.target.value }],
+        })
+      }
+    />
+  ),
+}));
+
+const verseRef = {
+  book: "John",
+  chapter: 1,
+  startVerse: 1,
+  endVerse: 1,
+};
+
+function renderEditor(props: Partial<ComponentProps<typeof NoteEditor>> = {}) {
+  const onSave = props.onSave ?? vi.fn();
+  const onCancel = props.onCancel ?? vi.fn();
+  const view = render(
+    <TooltipProvider delayDuration={0}>
+      <NoteEditor
+        verseRef={verseRef}
+        onSave={onSave}
+        onCancel={onCancel}
+        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+        {...props}
+      />
+    </TooltipProvider>,
+  );
+  return { ...view, onSave, onCancel };
+}
+
+describe("NoteEditor Done footer", () => {
+  beforeEach(() => {
+    upsertMock.mockReset();
+    removeMock.mockReset();
+    upsertMock.mockResolvedValue("draft_1");
+    removeMock.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("labels the main button Done and never Saving…", () => {
+    renderEditor();
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done).toHaveTextContent("Done");
+    expect(done).toBeDisabled();
+    expect(screen.getByText("to finish")).toBeInTheDocument();
+    expect(screen.queryByText("to save")).toBeNull();
+  });
+
+  it("shows Type a note first when Done is disabled", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const done = screen.getByRole("button", { name: "Done" });
+    await user.hover(done);
+    expect(
+      await screen.findByRole("tooltip", { name: "Type a note first" }),
+    ).toBeInTheDocument();
+
+    await user.unhover(done);
+    await user.keyboard("{Tab}");
+    done.parentElement?.focus();
+    expect(
+      await screen.findByRole("tooltip", { name: "Type a note first" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows Done (shortcut) once there is text", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await user.type(screen.getByLabelText("Note"), "hello");
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    await user.hover(done);
+    expect(
+      await screen.findByRole("tooltip", {
+        name: `Done (${formatCommandOrControlShortcut("Enter")})`,
+      }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("NoteEditor Cancel and X confirm", () => {
+  beforeEach(() => {
+    upsertMock.mockReset();
+    removeMock.mockReset();
+    upsertMock.mockResolvedValue("draft_1");
+    removeMock.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("asks Delete this draft? on Cancel, and Keep editing leaves the text", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderEditor();
+    await user.type(screen.getByLabelText("Note"), "keep me");
+    await user.click(screen.getByText("Cancel"));
+
+    expect(
+      screen.getByRole("heading", { name: "Delete this draft?" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Keep editing" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(
+      screen.queryByRole("heading", { name: "Delete this draft?" }),
+    ).toBeNull();
+    expect(screen.getByLabelText("Note")).toHaveValue("keep me");
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it("Delete closes the editor", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderEditor();
+    await user.type(screen.getByLabelText("Note"), "gone");
+    await user.click(screen.getByText("Cancel"));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("the X uses the same Delete this draft? dialog", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await user.type(screen.getByLabelText("Note"), "from x");
+    const iconCancel = screen
+      .getAllByRole("button", { name: "Cancel" })
+      .find((button) => button.getAttribute("aria-label") === "Cancel");
+    expect(iconCancel).toBeDefined();
+    await user.click(iconCancel!);
+    expect(
+      screen.getByRole("heading", { name: "Delete this draft?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("asks Discard your changes? when cancelling an edit", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderEditor({
+      initialBody: createPlainTextNoteBody("saved"),
+      initialContent: "saved",
+      dirtyAsNewDraft: false,
+      savedNote: {
+        body: createPlainTextNoteBody("saved"),
+        content: "saved",
+        tags: [],
+        verseRef,
+      },
+      autosaveKey: "edit/note_1",
+    });
+    await user.type(screen.getByLabelText("Note"), " changed");
+    await user.click(screen.getByText("Cancel"));
+
+    expect(
+      screen.getByRole("heading", { name: "Discard your changes?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: "Discard your changes?" }),
+    ).toBeNull();
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+  });
+
+  it("asks to discard a restored edit draft that differs from the saved note", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderEditor({
+      initialBody: createPlainTextNoteBody("saved EDAR"),
+      initialContent: "saved EDAR",
+      dirtyAsNewDraft: false,
+      savedNote: {
+        body: createPlainTextNoteBody("saved"),
+        content: "saved",
+        tags: [],
+        verseRef,
+      },
+      autosaveKey: "edit/note_1",
+    });
+    await user.click(screen.getByText("Cancel"));
+    expect(
+      screen.getByRole("heading", { name: "Discard your changes?" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("closes tags-only and empty drafts with no question", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderEditor({
+      initialTags: ["grace"],
+    });
+    await user.click(screen.getByText("Cancel"));
+    expect(
+      screen.queryByRole("heading", { name: "Delete this draft?" }),
+    ).toBeNull();
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("returns the caret to the editor after Keep editing or Esc", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const note = screen.getByLabelText("Note");
+    await user.type(note, "Hotkey probe");
+    await user.click(screen.getByText("Cancel"));
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(document.activeElement).toBe(note);
+    await user.keyboard("h");
+    expect(note).toHaveValue("Hotkey probeh");
+
+    await user.click(screen.getByText("Cancel"));
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(note);
+    await user.keyboard("f");
+    expect(note).toHaveValue("Hotkey probehf");
+  });
+
+  it("Esc on the dialog keeps editing", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderEditor();
+    await user.type(screen.getByLabelText("Note"), "stay");
+    await user.click(screen.getByText("Cancel"));
+
+    const seenOnDocument = vi.fn();
+    document.addEventListener("keydown", seenOnDocument);
+    await user.keyboard("{Escape}");
+    document.removeEventListener("keydown", seenOnDocument);
+
+    expect(seenOnDocument).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: "Delete this draft?" }),
+    ).toBeNull();
+    expect(screen.getByLabelText("Note")).toHaveValue("stay");
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});

@@ -34,17 +34,13 @@ export type BereanDesktopBridge = {
   ) => () => void;
   /** The same check as Berean → Check for Updates…, without its windows. */
   checkForUpdates?: () => Promise<DesktopUpdateCheckResult>;
-  /** Quits and installs a downloaded update. Ask about unsaved notes first. */
+  /** Quits and installs a downloaded update. Drafts flush on before-quit. */
   installUpdate?: () => void;
-  /** Tells the shell whether this window has unsaved notes. */
-  setHasUnsavedNotes?: (hasUnsavedNotes: boolean) => void;
-  /** Whether any window has unsaved notes. */
-  hasUnsavedNotes?: () => Promise<boolean>;
   /**
-   * Lets the shell ask this window "Discard unsaved notes?" before it quits.
-   * `confirm` resolves true for Discard, false for Keep editing.
+   * Lets the shell ask this window to flush note drafts before it closes.
+   * `flush` should resolve once the writes have been attempted.
    */
-  onDiscardRequest?: (confirm: () => Promise<boolean>) => () => void;
+  onFlushDrafts?: (flush: () => Promise<void>) => () => void;
 };
 
 // Declared here rather than in `vite-env.d.ts` so the Electron preload, which

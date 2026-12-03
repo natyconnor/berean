@@ -54,6 +54,19 @@ export default defineSchema({
     .index("by_userId_noteId", ["userId", "noteId"])
     .index("by_userId_book_chapter", ["userId", "book", "chapter"]),
 
+  /**
+   * A deleted draft's clientKey. In-flight upserts that land after remove
+   * must not recreate the row. A later editor session with a newer
+   * `clientUpdatedAt` clears the tombstone.
+   */
+  noteDraftDeletions: defineTable({
+    userId: v.id("users"),
+    clientKey: v.string(),
+    deletedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_clientKey", ["userId", "clientKey"]),
+
   userTags: defineTable({
     userId: v.id("users"),
     tag: v.string(),
