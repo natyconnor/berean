@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/natyconnor/berean/compare/desktop-v1.0.3...desktop-v1.1.0) (2026-12-03)
+
+
+### Features
+
+* Done button, one Cancel confirm, and save before close ([#469](https://github.com/natyconnor/berean/issues/469)) ([a64660d](https://github.com/natyconnor/berean/commit/a64660d9107a1598de453a1d5ec77f114ebb4771))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the desktop-dependencies group in /electron with 2 updates ([#461](https://github.com/natyconnor/berean/issues/461)) ([7a6d678](https://github.com/natyconnor/berean/commit/7a6d67857f75d69eb4687e98f5c1ca1f74759ad0))
+
 ## [1.0.3](https://github.com/natyconnor/berean/compare/desktop-v1.0.2...desktop-v1.0.3) (2026-11-26)
 
 
