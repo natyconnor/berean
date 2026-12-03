@@ -1789,4 +1789,44 @@ describe("persisted draft reload", () => {
     expect(readLocalDraft(USER, key)).toBeNull();
     takeDiscardOnUnmount(key);
   });
+
+  it("does not reopen draft text after the merged list drops that draft", () => {
+    const clientKey = newDraftClientKey("Genesis", 1, "new:12:12");
+    const persisted: PersistableDraft = {
+      clientKey,
+      body: createPlainTextNoteBody("Offline only draft v12"),
+      content: "Offline only draft v12",
+      tags: [],
+      verseRef: {
+        book: "Genesis",
+        chapter: 1,
+        startVerse: 12,
+        endVerse: 12,
+      },
+      updatedAt: 5,
+    };
+    const { result, rerender } = renderHook(
+      (chapterDrafts: PersistableDraft[]) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          chapterDrafts,
+        }),
+      { initialProps: [persisted] },
+    );
+
+    act(() => {
+      for (const key of result.current.openEditors.keys()) {
+        result.current.cancelEditor(key);
+      }
+    });
+    rerender([]);
+
+    act(() => {
+      result.current.handleAddNote(12);
+    });
+    const slot = result.current.openEditors.get("new:12:12");
+    expect(slot?.kind).toBe("new");
+    if (slot?.kind !== "new") return;
+    expect(slot.snapshot).toBeUndefined();
+  });
 });

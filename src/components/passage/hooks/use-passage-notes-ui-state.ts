@@ -55,6 +55,7 @@ interface UsePassageNotesUiStateOptions {
   ) => Promise<void>;
   onDeleteNote: (noteId: Id<"notes">) => Promise<void>;
   chapterDrafts?: PersistableDraft[];
+  chapterDraftsReady?: boolean;
   userId?: string | null;
 }
 
@@ -458,6 +459,7 @@ export function usePassageNotesUiState({
   onSaveEditNote,
   onDeleteNote,
   chapterDrafts,
+  chapterDraftsReady,
   userId,
 }: UsePassageNotesUiStateOptions): PassageNotesUiState {
   const [openEditors, setOpenEditors] = useState<Map<string, EditorSlot>>(
@@ -515,6 +517,8 @@ export function usePassageNotesUiState({
       hydratedChapterRef.current = null;
       return;
     }
+    const draftsReady = chapterDraftsReady ?? chapterDrafts !== undefined;
+    if (!draftsReady) return;
     if (chapterDrafts === undefined) return;
     const chapterKey = `${book}:${chapter}`;
     if (hydratedChapterRef.current === chapterKey) return;
@@ -556,7 +560,7 @@ export function usePassageNotesUiState({
       }
       return next;
     });
-  }, [book, chapter, chapterDrafts, viewMode]);
+  }, [book, chapter, chapterDrafts, chapterDraftsReady, viewMode]);
 
   useEffect(() => {
     const chapterKey = `${book}:${chapter}`;

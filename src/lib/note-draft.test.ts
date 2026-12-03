@@ -19,9 +19,12 @@ import {
   writeLocalDraft,
   clearLocalDraft,
   isOrphanEditDraft,
+  listLocalDeletedAtByClientKey,
   listLocalDraftsForChapter,
   localDraftStorageKey,
   markDraftForDiscard,
+  markLocalDraftDeleted,
+  mergeChapterDrafts,
   type PersistableDraft,
 } from "./note-draft";
 
@@ -538,5 +541,133 @@ describe("draft rings (F6, F7, F9, F10)", () => {
 
   it("drops the edit-draft mark after Delete", () => {
     expect(editDraftNoteIds([])).toEqual(new Set());
+  });
+});
+
+describe("mergeChapterDrafts", () => {
+  const key = newDraftClientKey("John", 1, "new:12:12");
+  const editKey = editDraftClientKey("note-6");
+  const verse12: VerseRef = {
+    book: "John",
+    chapter: 1,
+    startVerse: 12,
+    endVerse: 12,
+  };
+
+  afterEach(() => {
+    clearLocalDraft(USER, key);
+    clearLocalDraft(USER, editKey);
+    localStorage.removeItem(`berean:note-draft-deleted:${USER}:${key}`);
+    localStorage.removeItem(`berean:note-draft-deleted:${USER}:${editKey}`);
+  });
+
+  it("includes an unsynced local draft when the server list is empty", () => {
+    const local = {
+      clientKey: key,
+      body: createPlainTextNoteBody("offline only"),
+      tags: [],
+      verseRef: verse12,
+      updatedAt: 1,
+      synced: false as const,
+    };
+    const merged = mergeChapterDrafts({
+      server: [],
+      locals: [local],
+      deletedAtByClientKey: new Map(),
+      liveNoteIds: new Set(),
+    });
+    expect(merged).toEqual([
+      expect.objectContaining({
+        clientKey: key,
+        content: "offline only",
+        verseRef: verse12,
+      }),
+    ]);
+    expect(draftRingKindForVerse(merged, 12)).toBe("verse");
+  });
+
+  it("includes an unsynced local draft when the server list has not loaded", () => {
+    const merged = mergeChapterDrafts({
+      server: null,
+      locals: [
+        {
+          clientKey: key,
+          body: createPlainTextNoteBody("offline only"),
+          tags: [],
+          verseRef: verse12,
+          updatedAt: 1,
+          synced: false,
+        },
+      ],
+      deletedAtByClientKey: new Map(),
+      liveNoteIds: null,
+    });
+    expect(merged[0]?.content).toBe("offline only");
+  });
+
+  it("includes an unsynced edit draft so the pencil can ring", () => {
+    const merged = mergeChapterDrafts({
+      server: [],
+      locals: [
+        {
+          clientKey: editKey,
+          noteId: "note-6",
+          body: createPlainTextNoteBody("saved OFFLINE-EDIT"),
+          tags: [],
+          verseRef: {
+            book: "John",
+            chapter: 1,
+            startVerse: 6,
+            endVerse: 6,
+          },
+          updatedAt: 2,
+          synced: false,
+        },
+      ],
+      deletedAtByClientKey: new Map(),
+      liveNoteIds: new Set(["note-6"]),
+    });
+    expect(editDraftNoteIds(merged)).toEqual(new Set(["note-6"]));
+  });
+
+  it("hides a server draft after a local delete", () => {
+    markLocalDraftDeleted(USER, key);
+    const deletedAt = listLocalDeletedAtByClientKey(USER).get(key);
+    expect(deletedAt).toEqual(expect.any(Number));
+    const merged = mergeChapterDrafts({
+      server: [
+        draft({
+          clientKey: key,
+          content: "still on the server",
+          body: createPlainTextNoteBody("still on the server"),
+          verseRef: verse12,
+          updatedAt: 1,
+        }),
+      ],
+      locals: [],
+      deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
+      liveNoteIds: new Set(),
+    });
+    expect(merged).toEqual([]);
+    expect(draftRingKindForVerse(merged, 12)).toBeNull();
+  });
+
+  it("shows the server row again when it is newer than the local delete", () => {
+    markLocalDraftDeleted(USER, key);
+    const merged = mergeChapterDrafts({
+      server: [
+        draft({
+          clientKey: key,
+          content: "typed on another device",
+          body: createPlainTextNoteBody("typed on another device"),
+          verseRef: verse12,
+          updatedAt: Date.now() + 10_000,
+        }),
+      ],
+      locals: [],
+      deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
+      liveNoteIds: new Set(),
+    });
+    expect(merged[0]?.content).toBe("typed on another device");
   });
 });

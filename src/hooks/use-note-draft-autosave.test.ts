@@ -81,6 +81,7 @@ describe("useNoteDraftAutosave", () => {
   afterEach(() => {
     vi.useRealTimers();
     clearLocalDraft(USER, clientKey);
+    localStorage.removeItem(`berean:note-draft-deleted:${USER}:${clientKey}`);
   });
 
   it("debounces heavy typing into one save and restores after reload via local copy", async () => {
@@ -662,5 +663,78 @@ describe("useNoteDraftAutosave", () => {
         body: createPlainTextNoteBody("mine, still typing"),
       }),
     );
+  });
+
+  it("persists a range-only change through the same debounce as typing", async () => {
+    const { rerender } = renderHook(
+      (props: { body: string; verseRef: typeof verseRef }) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(props.body),
+          tags: [],
+          verseRef: props.verseRef,
+        }),
+      { initialProps: { body: "", verseRef } },
+    );
+    rerender({ body: "Range draft text", verseRef });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(1);
+
+    rerender({
+      body: "Range draft text",
+      verseRef: { ...verseRef, endVerse: 3 },
+    });
+    expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(3);
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock).toHaveBeenCalledTimes(2);
+    expect(upsertMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
+    });
+  });
+
+  it("persists a range change when the editor remounts without typing", async () => {
+    const { rerender, unmount } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
+    );
+    rerender("Range draft text");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
+    unmount();
+
+    renderHook(() =>
+      useNoteDraftAutosave({
+        enabled: true,
+        clientKey,
+        body: createPlainTextNoteBody("Range draft text"),
+        tags: [],
+        verseRef: { ...verseRef, endVerse: 3 },
+      }),
+    );
+    expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(3);
+    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
+    });
   });
 });
