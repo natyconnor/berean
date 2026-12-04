@@ -1,4 +1,5 @@
 import type { FunctionReference } from "convex/server";
+import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -151,7 +152,7 @@ export async function holdPassageMiss(
   backstop: HeldBackstop,
 ): Promise<Id<"heldPassageAttempts">> {
   if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) {
-    throw new Error("This try cannot be held.");
+    throw new ConvexError("This try cannot be held.");
   }
   await deleteHeldForPassage(ctx, row._id);
   const heldId = await ctx.db.insert("heldPassageAttempts", {

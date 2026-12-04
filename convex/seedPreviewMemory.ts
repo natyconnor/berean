@@ -1,5 +1,5 @@
 import { mutation } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
@@ -51,7 +51,7 @@ async function assertPreviewMemorySeedAllowed(
 ): Promise<void> {
   if (!isProdDeployment()) return;
   if (await isAnonymousUser(ctx, userId)) return;
-  throw new Error(
+  throw new ConvexError(
     "Sample memory data on production is limited to anonymous preview users.",
   );
 }

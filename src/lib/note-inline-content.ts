@@ -1,4 +1,6 @@
-import { formatVerseRef, type VerseRef } from "@/lib/verse-ref-utils";
+// Relative imports: convex/lib/noteContent.ts bundles this module for the
+// server, so the note-body rules stay identical on both sides.
+import { formatVerseRef, type VerseRef } from "./verse-ref-utils";
 import { verseRefKey } from "../../shared/verse-ref-key";
 
 export interface NoteTextSegment {

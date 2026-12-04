@@ -26,6 +26,7 @@ import {
   formatRecentDevLogEntriesForExport,
   logInteraction,
 } from "@/lib/dev-log";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
 
 const CAPTURE_FILTER = (node: HTMLElement) => {
@@ -390,7 +391,7 @@ export function FeedbackFab() {
         kind,
         message: e instanceof Error ? e.message : "unknown-error",
       });
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(userFacingErrorMessage(e, "Something went wrong."));
     } finally {
       setSubmitting(false);
     }

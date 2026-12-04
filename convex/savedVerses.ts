@@ -1,6 +1,6 @@
 import { query, mutation, type QueryCtx } from "./_generated/server";
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { findOrCreateVerseRefId, findVerseRefId } from "./lib/verseRefs";
@@ -450,7 +450,7 @@ export const toggle = mutation({
       endVerse: args.endVerse,
     });
     if (boundsError) {
-      throw new Error(boundsError);
+      throw new ConvexError(boundsError);
     }
 
     const span = {

@@ -3,7 +3,7 @@ import {
   displayBookName,
   formatBookChapter,
   getBookInfo,
-} from "@/lib/bible-books";
+} from "./bible-books";
 import { getVerseRefBoundsErrorMessage } from "../../shared/verse-ref-validation";
 import type { VerseRef, VerseRefScope } from "../../shared/verse-ref";
 

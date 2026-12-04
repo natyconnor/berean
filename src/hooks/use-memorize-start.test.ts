@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { ConvexError } from "convex/values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolveMemorizeTarget } from "@/lib/memorize-target";
@@ -457,6 +458,18 @@ describe("overlapErrorMessage", () => {
       ),
     ).toBe("This overlaps Romans 8, which you're memorizing. Stop it first.");
     expect(overlapErrorMessage(new Error("down"))).toBeNull();
+  });
+
+  it("reads the overlap sentence from a ConvexError's data", () => {
+    // Production hides the message of a plain server Error; ConvexError data
+    // reaches the client intact.
+    const error = new ConvexError(
+      "This overlaps Romans 8, which you're memorizing. Stop it first.",
+    );
+    error.message = "[CONVEX M(passageMemory:start)] Server Error";
+    expect(overlapErrorMessage(error)).toBe(
+      "This overlaps Romans 8, which you're memorizing. Stop it first.",
+    );
   });
 });
 

@@ -1,6 +1,6 @@
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import {
   deletePassageAndReviews,
@@ -154,7 +154,7 @@ export const start = mutation({
       !packAllowsPassageMode(pack.scope) ||
       (range !== null && !rangeAllowsPassageMode(range))
     ) {
-      throw new Error("This pack can't be learned as a passage");
+      throw new ConvexError("This pack can't be learned as a passage");
     }
 
     assertPiecesMatchScope(args.pieces, pack.scope, range);
@@ -167,7 +167,7 @@ export const start = mutation({
     );
     if (overlapping) {
       const other = await ctx.db.get(overlapping.packId);
-      throw new Error(
+      throw new ConvexError(
         other
           ? `This overlaps ${other.name}, which you're memorizing. Stop it first.`
           : "This overlaps a passage you're memorizing. Stop it first.",

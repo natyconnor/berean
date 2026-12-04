@@ -1,5 +1,5 @@
 import { query, mutation, type MutationCtx } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import {
@@ -93,7 +93,7 @@ function assertValidInlineVerseRefs(body: NoteBodyInput) {
   for (const ref of refs) {
     const errorMessage = getVerseRefBoundsErrorMessage(ref);
     if (errorMessage) {
-      throw new Error(
+      throw new ConvexError(
         `Invalid inline verse reference "${formatInlineVerseRef(ref)}": ${errorMessage}`,
       );
     }
@@ -358,7 +358,7 @@ export const create = mutation({
       : (args.content ?? "");
 
     if (content.trim().length === 0) {
-      throw new Error("Note content is required");
+      throw new ConvexError("Note content is required");
     }
 
     if (args.body) {
@@ -395,7 +395,7 @@ async function replaceNoteLocationLinks(
 ) {
   const errorMessage = getVerseRefBoundsErrorMessage(verseRef);
   if (errorMessage) {
-    throw new Error(
+    throw new ConvexError(
       `Invalid verse reference "${formatInlineVerseRef(verseRef)}": ${errorMessage}`,
     );
   }
@@ -449,14 +449,14 @@ export const update = mutation({
     if (args.body !== undefined) {
       const nextContent = noteBodyToPlainText(args.body);
       if (nextContent.trim().length === 0) {
-        throw new Error("Note content is required");
+        throw new ConvexError("Note content is required");
       }
       assertValidInlineVerseRefs(args.body);
       patch.body = args.body;
       patch.content = nextContent;
     } else if (args.content !== undefined) {
       if (args.content.trim().length === 0) {
-        throw new Error("Note content is required");
+        throw new ConvexError("Note content is required");
       }
       patch.content = args.content;
     }

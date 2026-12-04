@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { loadInMemoryVerseMemoryByRef } from "./verseMemory";
@@ -439,7 +440,7 @@ export async function reorderPackVerses(
     ordered,
   );
   if (!plan) {
-    throw new Error("That order doesn't match the verses in this pack.");
+    throw new ConvexError("That order doesn't match the verses in this pack.");
   }
 
   const rowByRef = new Map(rows.map((row) => [row.verseRefId, row]));

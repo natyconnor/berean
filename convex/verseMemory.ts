@@ -4,7 +4,7 @@ import {
   internalMutation,
   type QueryCtx,
 } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { paginationOptsValidator, type PaginationResult } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -588,7 +588,7 @@ export const recordAttempt = mutation({
         userId,
       );
       if (unifiedVerseRefIds.has(args.verseRefId)) {
-        throw new Error(
+        throw new ConvexError(
           "This verse is part of a pack recited as one passage. Review it from the pack.",
         );
       }
@@ -679,10 +679,10 @@ export const holdAttempt = mutation({
     }
     const memory = await requireInMemory(ctx, userId, args.verseRefId);
     if (!canHoldColdMiss(memory, args.accuracy, args.now)) {
-      throw new Error("This try cannot be held.");
+      throw new ConvexError("This try cannot be held.");
     }
     if (await hasCountedReviewToday(ctx, memory._id, args.now, args.timeZone)) {
-      throw new Error("This verse already has a counted try today.");
+      throw new ConvexError("This verse already has a counted try today.");
     }
     const heldId = await replaceHeldForVerse(ctx, {
       userId,
@@ -798,7 +798,7 @@ export const memorize = mutation({
     const userId = await getCurrentUserId(ctx);
 
     if (args.spans.length === 0 || args.spans.length > MAX_MEMORIZE_SPANS) {
-      throw new Error(
+      throw new ConvexError(
         `Memorize between 1 and ${MAX_MEMORIZE_SPANS} verses at a time.`,
       );
     }

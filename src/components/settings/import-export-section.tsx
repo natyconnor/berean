@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { logInteraction } from "@/lib/dev-log";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import {
   buildChapterExportRows,
   formatChapterSheetName,
@@ -396,7 +397,7 @@ export function ImportExportSection() {
         message: error instanceof Error ? error.message : "unknown-error",
       });
       setImportParseError(
-        error instanceof Error ? error.message : "Couldn't import notes.",
+        userFacingErrorMessage(error, "Couldn't import notes."),
       );
     } finally {
       setImportProgress(null);
@@ -489,9 +490,7 @@ export function ImportExportSection() {
         message: error instanceof Error ? error.message : "unknown-error",
         scope: exportScope,
       });
-      setExportError(
-        error instanceof Error ? error.message : "Couldn't export notes.",
-      );
+      setExportError(userFacingErrorMessage(error, "Couldn't export notes."));
     } finally {
       setExportProgress(null);
     }
