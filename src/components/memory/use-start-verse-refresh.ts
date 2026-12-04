@@ -2,16 +2,13 @@ import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { useEffect, useState, type RefObject } from "react";
 
-import { api } from "../../convex/_generated/api";
-import {
-  getCachedPassage,
-  setCachedPassage,
-  sliceEsvChapterToVerseRange,
-} from "../../shared/esv-api";
-import { toEsvQuery } from "../../shared/esv-query";
-import { verseRefKey } from "../../shared/verse-ref-key";
+import { api } from "../../../convex/_generated/api";
+import { sliceEsvChapterToVerseRange } from "../../../shared/esv-api";
+import { toEsvQuery } from "../../../shared/esv-query";
+import { verseRefKey } from "../../../shared/verse-ref-key";
 import type { SessionCompleteVerse } from "@/components/memory/practice/session-complete";
 import { prefetchCompositePassage } from "@/hooks/use-esv-composite-passage";
+import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 import type { MemoryExitAction } from "@/hooks/use-memory-back";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import {

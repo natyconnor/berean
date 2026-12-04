@@ -95,7 +95,7 @@ import {
   useRefreshReturnFocus,
   useStartPassageRefresh,
   useStartVerseRefresh,
-} from "@/hooks/use-start-verse-refresh";
+} from "@/components/memory/use-start-verse-refresh";
 import { withReturn } from "@/lib/memory-return";
 import { isDueForReview, isReviewPhase } from "@/lib/memory-scheduler";
 import {

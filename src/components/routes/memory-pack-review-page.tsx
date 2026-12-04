@@ -17,7 +17,7 @@ import { useLiveNow } from "@/hooks/use-live-now";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useMemoryExit } from "@/hooks/use-memory-back";
-import { usePassageRefreshExit } from "@/hooks/use-start-verse-refresh";
+import { usePassageRefreshExit } from "@/components/memory/use-start-verse-refresh";
 import { isReviewPhase } from "@/lib/memory-scheduler";
 import { remainingDueAfterQueue } from "@/lib/memory-session";
 import { Route } from "@/routes/memory_.$packId.review";

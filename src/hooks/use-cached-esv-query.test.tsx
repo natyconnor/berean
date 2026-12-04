@@ -19,7 +19,7 @@ vi.mock("../../convex/_generated/api", () => ({
   api: { esv: { getPassage: "getPassage" } },
 }));
 
-vi.mock("../../shared/esv-api", () => ({
+vi.mock("@/lib/esv-passage-cache", () => ({
   getCachedPassage: (query: string) => {
     if (cacheReadGate.missCount > 0) {
       cacheReadGate.missCount -= 1;

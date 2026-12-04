@@ -42,7 +42,7 @@ import { useLiveNow } from "@/hooks/use-live-now";
 import {
   useRefreshReturnFocus,
   useStartVerseRefresh,
-} from "@/hooks/use-start-verse-refresh";
+} from "@/components/memory/use-start-verse-refresh";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import {
   canStartOver,

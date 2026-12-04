@@ -1,8 +1,8 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CardReference } from "@/components/study/study-card-model";
 import type { EsvChapterData } from "../../shared/esv-api";
+import type { VerseSpan } from "../../shared/verse-ref";
 import { useEsvCompositePassage } from "./use-esv-composite-passage";
 
 const { fetchChaptersBatchMock, cache } = vi.hoisted(() => ({
@@ -18,7 +18,7 @@ vi.mock("../../convex/_generated/api", () => ({
   api: { esv: { getChaptersBatch: "getChaptersBatch" } },
 }));
 
-vi.mock("../../shared/esv-api", () => ({
+vi.mock("@/lib/esv-passage-cache", () => ({
   getCachedPassage: (query: string) => cache.get(query) ?? null,
   setCachedPassage: (query: string, data: unknown) => {
     cache.set(query, data);
@@ -44,7 +44,7 @@ function span(
   chapterNumber: number,
   startVerse: number,
   endVerse: number,
-): CardReference {
+): VerseSpan {
   return {
     book: "Psalms",
     chapter: chapterNumber,

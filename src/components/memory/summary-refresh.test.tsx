@@ -22,7 +22,7 @@ import { TodaySessionSummary } from "@/components/memory/practice/today-session-
 import { ReviewSummary } from "@/components/memory/review-summary";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
-import { useSummaryRefreshExit } from "@/hooks/use-start-verse-refresh";
+import { useSummaryRefreshExit } from "@/components/memory/use-start-verse-refresh";
 import {
   PRACTICE_ONLY_CLOSING,
   REFRESH_START_ERROR,

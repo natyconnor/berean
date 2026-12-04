@@ -4,12 +4,9 @@ import { useCallback, useRef, useState } from "react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import {
-  getCachedPassage,
-  setCachedPassage,
-  type EsvChapterData,
-} from "../../shared/esv-api";
+import type { EsvChapterData } from "../../shared/esv-api";
 import { toEsvQuery } from "../../shared/esv-query";
+import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 import {
   piecesAllowPassageMode,

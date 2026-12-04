@@ -15,7 +15,7 @@ import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-at
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
-import { usePassageRefreshExit } from "@/hooks/use-start-verse-refresh";
+import { usePassageRefreshExit } from "@/components/memory/use-start-verse-refresh";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,

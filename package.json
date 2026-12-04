@@ -14,7 +14,7 @@
     "codegen": "pnpm exec convex codegen --typecheck disable",
     "build": "vite build",
     "build:vercel": "bash scripts/vercel-build.sh",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-backend-boundary.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
