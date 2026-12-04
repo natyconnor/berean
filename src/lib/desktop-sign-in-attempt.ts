@@ -3,6 +3,11 @@ import {
   SIGN_IN_ATTEMPT_PARAM,
 } from "../../shared/desktop-deep-link";
 import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "./browser-storage";
+import {
   DESKTOP_AUTH_REDIRECT_PATH,
   isBereanDesktop,
 } from "./desktop-platform";
@@ -26,14 +31,6 @@ import {
 
 const STORAGE_KEY = "berean.desktopSignInAttempt";
 
-function safeStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function newAttemptId(): string {
   return crypto.randomUUID();
 }
@@ -44,7 +41,7 @@ function newAttemptId(): string {
  */
 export function startDesktopSignInAttempt(): string {
   const attempt = newAttemptId();
-  safeStorage()?.setItem(STORAGE_KEY, attempt);
+  writeStorageItem("local", STORAGE_KEY, attempt);
   const search = new URLSearchParams({ [SIGN_IN_ATTEMPT_PARAM]: attempt });
   return `${DESKTOP_AUTH_REDIRECT_PATH}?${search.toString()}`;
 }
@@ -73,13 +70,12 @@ export function shouldHandleSignInCode(): boolean {
   const url = new URL(window.location.href);
   const attempt = url.searchParams.get(SIGN_IN_ATTEMPT_PARAM);
   url.searchParams.delete(SIGN_IN_ATTEMPT_PARAM);
-  const storage = safeStorage();
-  const pending = storage?.getItem(STORAGE_KEY) ?? null;
+  const pending = readStorageItem("local", STORAGE_KEY);
   const isPending =
     attempt !== null && isSignInAttemptId(attempt) && attempt === pending;
 
   if (isPending) {
-    storage?.removeItem(STORAGE_KEY);
+    removeStorageItem("local", STORAGE_KEY);
   } else {
     url.searchParams.delete("code");
   }

@@ -1,19 +1,14 @@
 import { useCallback, useState } from "react";
 
+import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
+
 type PassageViewMode = "compose" | "read";
 
 const READING_MODE_STORAGE_KEY = "bible-notes-passage-view-mode";
 
 function resolveInitialViewMode(): PassageViewMode {
-  try {
-    const saved = localStorage.getItem(READING_MODE_STORAGE_KEY);
-    if (saved === "compose" || saved === "read") {
-      return saved;
-    }
-  } catch {
-    // localStorage unavailable
-  }
-  return "compose";
+  const saved = readStorageItem("local", READING_MODE_STORAGE_KEY);
+  return saved === "compose" || saved === "read" ? saved : "compose";
 }
 
 interface UsePassageViewModeOptions {
@@ -45,11 +40,7 @@ export function usePassageViewMode({
   const setViewMode = useCallback((next: PassageViewMode) => {
     setSearchModeLock(false);
     setViewModeState(next);
-    try {
-      localStorage.setItem(READING_MODE_STORAGE_KEY, next);
-    } catch {
-      // localStorage unavailable
-    }
+    writeStorageItem("local", READING_MODE_STORAGE_KEY, next);
   }, []);
 
   const hasFocusRange =

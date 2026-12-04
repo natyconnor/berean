@@ -1,16 +1,11 @@
 import { useCallback, useState } from "react";
 
+import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
+
 const SECTION_HEADERS_STORAGE_KEY = "bible-section-headers";
 
 function resolveInitialSectionHeaders(): boolean {
-  try {
-    const saved = localStorage.getItem(SECTION_HEADERS_STORAGE_KEY);
-    if (saved === "true") return true;
-    if (saved === "false") return false;
-  } catch {
-    // localStorage unavailable
-  }
-  return false;
+  return readStorageItem("local", SECTION_HEADERS_STORAGE_KEY) === "true";
 }
 
 interface UseSectionHeadersResult {
@@ -26,11 +21,7 @@ export function useSectionHeaders(): UseSectionHeadersResult {
   const toggleSectionHeaders = useCallback(() => {
     setShowSectionHeaders((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem(SECTION_HEADERS_STORAGE_KEY, String(next));
-      } catch {
-        // localStorage unavailable
-      }
+      writeStorageItem("local", SECTION_HEADERS_STORAGE_KEY, String(next));
       return next;
     });
   }, []);

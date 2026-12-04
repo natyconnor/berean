@@ -7,6 +7,11 @@
  * back there when done is a side trip, so Memory does not remember it.
  */
 
+import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
 import { validateMemoryPackSearch } from "@/lib/memory-pack-search";
 import { isMemorySessionPath } from "@/lib/memory-session-path";
 import { validateMemoryVerseSearch } from "@/lib/memory-verse-search";
@@ -112,24 +117,8 @@ function parseStoredLocations(raw: unknown): ModeLastLocations {
   return next;
 }
 
-function readSessionItem(): string | null {
-  try {
-    return sessionStorage.getItem(MODE_LAST_LOCATION_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeSessionItem(value: string): void {
-  try {
-    sessionStorage.setItem(MODE_LAST_LOCATION_STORAGE_KEY, value);
-  } catch {
-    // ignore quota / private-mode failures
-  }
-}
-
 export function readModeLastLocations(): ModeLastLocations {
-  const saved = readSessionItem();
+  const saved = readStorageItem("session", MODE_LAST_LOCATION_STORAGE_KEY);
   if (!saved) return {};
   try {
     return parseStoredLocations(JSON.parse(saved) as unknown);
@@ -139,15 +128,15 @@ export function readModeLastLocations(): ModeLastLocations {
 }
 
 export function writeModeLastLocations(locations: ModeLastLocations): void {
-  writeSessionItem(JSON.stringify(parseStoredLocations(locations)));
+  writeStorageItem(
+    "session",
+    MODE_LAST_LOCATION_STORAGE_KEY,
+    JSON.stringify(parseStoredLocations(locations)),
+  );
 }
 
 export function clearModeLastLocations(): void {
-  try {
-    sessionStorage.removeItem(MODE_LAST_LOCATION_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
+  removeStorageItem("session", MODE_LAST_LOCATION_STORAGE_KEY);
 }
 
 /**

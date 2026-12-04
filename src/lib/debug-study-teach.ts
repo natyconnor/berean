@@ -11,17 +11,10 @@
  *   localStorage.removeItem("berean:debugStudyTeach")
  */
 
+import { debugFlagEnabled } from "@/lib/browser-storage";
+
 const STORAGE_KEY = "berean:debugStudyTeach";
 
 export function studyTeachDebugEnabled(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const q = new URLSearchParams(window.location.search);
-    if (q.get("debugStudyTeach") === "1") {
-      localStorage.setItem(STORAGE_KEY, "1");
-    }
-    return localStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return debugFlagEnabled("debugStudyTeach", STORAGE_KEY);
 }

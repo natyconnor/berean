@@ -1,16 +1,11 @@
 import { useCallback, useState } from "react";
 
+import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
+
 const FOCUS_MODE_STORAGE_KEY = "bible-notes-focus-mode";
 
 function resolveInitialFocusMode(): boolean {
-  try {
-    const saved = localStorage.getItem(FOCUS_MODE_STORAGE_KEY);
-    if (saved === "true") return true;
-    if (saved === "false") return false;
-  } catch {
-    // localStorage unavailable
-  }
-  return false;
+  return readStorageItem("local", FOCUS_MODE_STORAGE_KEY) === "true";
 }
 
 interface UseFocusModeResult {
@@ -24,11 +19,7 @@ export function useFocusMode(): UseFocusModeResult {
   const toggleFocusMode = useCallback(() => {
     setIsFocusMode((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem(FOCUS_MODE_STORAGE_KEY, String(next));
-      } catch {
-        // localStorage unavailable
-      }
+      writeStorageItem("local", FOCUS_MODE_STORAGE_KEY, String(next));
       return next;
     });
   }, []);
