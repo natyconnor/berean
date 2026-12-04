@@ -2928,6 +2928,26 @@ describe("PracticeBoard held first try", () => {
     );
   });
 
+  it("records the held try's accuracy when Back applies it mid-refresher", async () => {
+    const onRunStateChange =
+      vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
+    renderReview({ onRunStateChange });
+    const offer = await holdColdMiss(CLOSE_MISS);
+    await userEvent.click(offer);
+    // The refresher's empty answer box must not stand in for the held try.
+    expect(await screen.findByText(refresherHeader(1))).toBeVisible();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /Back to Memory/ }),
+    );
+    await waitFor(() => {
+      const [state] = onRunStateChange.mock.lastCall ?? [];
+      expect(state?.attempts.map((attempt) => attempt.accuracy)).toEqual([
+        verseAttemptAccuracy(diffWords(CLOSE_MISS, PASSAGE_ONE)),
+      ]);
+    });
+  });
+
   it("never shows the leave line on a pre-try refresher", async () => {
     renderReview();
     await userEvent.click(
