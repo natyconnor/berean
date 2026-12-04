@@ -23,8 +23,6 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
-    .index("by_createdAt", ["createdAt"])
-    .index("by_updatedAt", ["updatedAt"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["tags", "userId"],
@@ -120,14 +118,7 @@ export default defineSchema({
     scope: v.optional(v.literal("chapter")),
   })
     .index("by_userId", ["userId"])
-    .index("by_book_chapter", ["book", "chapter"])
     .index("by_userId_book_chapter", ["userId", "book", "chapter"])
-    .index("by_book_chapter_verses", [
-      "book",
-      "chapter",
-      "startVerse",
-      "endVerse",
-    ])
     .index("by_userId_book_chapter_verses", [
       "userId",
       "book",
@@ -224,7 +215,7 @@ export default defineSchema({
         endVerse: v.number(),
       }),
     ),
-  }).index("by_label", ["label"]),
+  }),
 
   studySessions: defineTable({
     userId: v.id("users"),
@@ -348,9 +339,7 @@ export default defineSchema({
     userAgent: v.optional(v.string()),
     logsText: v.optional(v.string()),
     screenshotId: v.optional(v.id("_storage")),
-  })
-    .index("by_createdAt", ["createdAt"])
-    .index("by_userId", ["userId"]),
+  }).index("by_userId", ["userId"]),
 
   verseMemory: defineTable({
     userId: v.id("users"),
@@ -381,13 +370,9 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_userId_dueAt", ["userId", "dueAt"]) // Today queue + badge
-    .index("by_userId_isHearted", ["userId", "isHearted"])
-    .index("by_userId_isHearted_dueAt", ["userId", "isHearted", "dueAt"])
-    .index("by_userId_isHearted_status", ["userId", "isHearted", "status"])
     .index("by_userId_inMemory", ["userId", "inMemory"])
     .index("by_userId_inMemory_dueAt", ["userId", "inMemory", "dueAt"])
     .index("by_userId_inMemory_status", ["userId", "inMemory", "status"])
-    .index("by_userId_status", ["userId", "status"])
     .index("by_userId_verseRefId", ["userId", "verseRefId"]), // upsert on heart
 
   verseMemoryReviews: defineTable({
