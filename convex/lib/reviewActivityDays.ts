@@ -1,3 +1,4 @@
+import type { WithoutSystemFields } from "convex/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
@@ -191,7 +192,7 @@ async function loadDayRows(
     .take(DUPLICATE_TAKE);
 }
 
-export async function noteVerseReviewForActivity(
+async function noteVerseReviewForActivity(
   ctx: MutationCtx,
   args: {
     userId: Id<"users">;
@@ -246,5 +247,30 @@ export async function noteVerseReviewForActivity(
     count: countDelta,
     accuracySum: accuracyDelta,
     accuracyCount: accuracyCountDelta,
+  });
+}
+
+/**
+ * Insert one `verseMemoryReviews` row and count it in the per-day activity
+ * totals. Every review insert goes through here so the heatmap's running
+ * totals match what {@link rebuildReviewActivityDays} would count from the
+ * logs. Without a `timeZone` there is no day to count it in, and the next
+ * rebuild picks it up.
+ */
+export async function insertVerseMemoryReview(
+  ctx: MutationCtx,
+  timeZone: string | undefined,
+  row: WithoutSystemFields<Doc<"verseMemoryReviews">>,
+): Promise<void> {
+  await ctx.db.insert("verseMemoryReviews", row);
+  if (!timeZone) return;
+  await noteVerseReviewForActivity(ctx, {
+    userId: row.userId,
+    createdAt: row.createdAt,
+    accuracy: row.accuracy,
+    mode: row.mode,
+    stage: row.stage,
+    timeZone,
+    ...(row.holdSchedule ? { holdSchedule: true } : {}),
   });
 }

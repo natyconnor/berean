@@ -1,7 +1,7 @@
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { adjustUserMemoryStats } from "./verseMemory";
-import { noteVerseReviewForActivity } from "./reviewActivityDays";
+import { insertVerseMemoryReview } from "./reviewActivityDays";
 import { startOfZonedDay, normalizeTimeZone } from "../../src/lib/day-time";
 import {
   isDueForReview,
@@ -142,7 +142,7 @@ async function commitCountedReview(
     return current;
   }
 
-  await ctx.db.insert("verseMemoryReviews", {
+  await insertVerseMemoryReview(ctx, args.timeZone, {
     userId: memory.userId,
     verseRefId: memory.verseRefId,
     verseMemoryId: memory._id,
@@ -156,18 +156,6 @@ async function commitCountedReview(
     ...(holdSchedule ? { holdSchedule: true } : {}),
     ...(refresherUsed ? { refresherUsed: true } : {}),
   });
-
-  if (args.timeZone) {
-    await noteVerseReviewForActivity(ctx, {
-      userId: memory.userId,
-      createdAt: args.now,
-      accuracy: args.accuracy,
-      mode: args.mode,
-      stage: args.stage,
-      timeZone: args.timeZone,
-      ...(holdSchedule ? { holdSchedule: true } : {}),
-    });
-  }
 
   const { next, patch } = planVerseAttemptSchedule(current, {
     quality: args.quality,

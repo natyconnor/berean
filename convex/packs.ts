@@ -33,6 +33,7 @@ import {
   passageRangeValidator,
   passageStatusValidator,
 } from "./lib/passageValues";
+import { insertVerseMemoryReview } from "./lib/reviewActivityDays";
 import { passageGoal } from "../src/lib/memory-goals";
 import {
   packListSummary,
@@ -945,7 +946,7 @@ export const recordUnifiedReview = mutation({
 
     for (const [index, { member, memory }] of memories.entries()) {
       const memberNext = nextByMember[index] ?? next;
-      await ctx.db.insert("verseMemoryReviews", {
+      await insertVerseMemoryReview(ctx, args.timeZone, {
         userId,
         verseRefId: member.verseRefId,
         verseMemoryId: memory._id,
