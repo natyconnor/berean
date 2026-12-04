@@ -14,7 +14,7 @@ import { useMemoryExit } from "@/hooks/use-memory-back";
 import {
   refreshReturnState,
   useSummaryRefreshExit,
-} from "@/hooks/use-start-verse-refresh";
+} from "@/components/memory/use-start-verse-refresh";
 import {
   hasPracticeVerseScope,
   type MemoryPracticeSearch,

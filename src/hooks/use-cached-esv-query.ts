@@ -1,12 +1,9 @@
 import { useAction } from "convex/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
-import {
-  type EsvChapterData,
-  getCachedPassage,
-  setCachedPassage,
-} from "../../shared/esv-api";
+import type { EsvChapterData } from "../../shared/esv-api";
 import { logInteraction } from "@/lib/dev-log";
+import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 
 interface AsyncQueryState {
   query: string | null;

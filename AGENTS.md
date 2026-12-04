@@ -8,6 +8,13 @@ This file is the canonical, repository-wide instruction set for coding agents.
 - Preserve existing behavior unless the user asks for a behavior change.
 - Do not revert or overwrite unrelated user changes.
 
+## Orientation
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): where each feature lives, what runs in the browser vs on Convex, where new code goes, and a glossary of domain terms.
+- [`convex/README.md`](convex/README.md): backend rules (auth, errors, time arguments, denormalized data to keep in step, migrations, tests).
+
+Read the architecture doc before adding files or touching the backend, and `convex/README.md` before changing anything under `convex/`.
+
 ## Workflow
 
 1. Read the relevant files before editing.
@@ -25,7 +32,7 @@ Validation is required, not optional. A Cursor **stop hook** (`.cursor/hooks/age
 - Individual commands:
   - `pnpm run format` (Prettier, write)
   - `pnpm run format:check` (Prettier, CI parity)
-  - `pnpm run lint`
+  - `pnpm run lint` (ESLint, including import-direction and file-size rules, then `scripts/check-backend-boundary.mjs`, which keeps browser-only code out of what Convex imports; see `docs/ARCHITECTURE.md`)
   - `pnpm run typecheck`
   - `pnpm run desktop:check` (typecheck + lint of `electron/`; skipped unless `pnpm --dir electron install` has been run — see `electron/README.md`)
   - `pnpm run agent:test` (`vitest related` for changed and new files under `src/`, `shared/`, `convex/`)

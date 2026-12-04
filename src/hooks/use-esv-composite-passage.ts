@@ -2,17 +2,14 @@ import { useAction } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../../convex/_generated/api";
-import {
-  getCachedPassage,
-  setCachedPassage,
-  type EsvChapterData,
-} from "../../shared/esv-api";
+import type { EsvChapterData } from "../../shared/esv-api";
 import { toEsvQuery } from "../../shared/esv-query";
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseSpan } from "../../shared/verse-ref";
+import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 
 /** One hearted span of the composite passage, with the text it covers. */
 export interface CompositePassageSegment {
-  reference: CardReference;
+  reference: VerseSpan;
   /** The span's verse texts, joined by a single space. */
   text: string;
   /** The same text verse by verse, for grading each verse on its own. */
@@ -52,13 +49,13 @@ function chapterKey(book: string, chapter: number): string {
   return `${book}|${chapter}`;
 }
 
-function referencesKey(references: readonly CardReference[]): string {
+function referencesKey(references: readonly VerseSpan[]): string {
   return references
     .map((r) => `${r.book}|${r.chapter}|${r.startVerse}|${r.endVerse}`)
     .join(REFERENCE_SEPARATOR);
 }
 
-function parseReferencesKey(key: string): CardReference[] {
+function parseReferencesKey(key: string): VerseSpan[] {
   if (key === "") return [];
   return key.split(REFERENCE_SEPARATOR).map((entry) => {
     const [book, chapter, startVerse, endVerse] = entry.split("|");
@@ -73,7 +70,7 @@ function parseReferencesKey(key: string): CardReference[] {
 
 /** Unique `book|chapter` pairs, in first-reference order. */
 function uniqueChapters(
-  references: readonly CardReference[],
+  references: readonly VerseSpan[],
 ): Array<{ book: string; chapter: number }> {
   const seen = new Set<string>();
   const chapters: Array<{ book: string; chapter: number }> = [];
@@ -103,7 +100,7 @@ function chaptersByBook(
 
 function spanVerses(
   data: EsvChapterData,
-  reference: CardReference,
+  reference: VerseSpan,
 ): CompositePassageSegment["verses"] {
   return data.verses
     .filter(
@@ -121,7 +118,7 @@ function spanVerses(
  * load or a span has none.
  */
 export async function prefetchCompositePassage(
-  references: readonly CardReference[],
+  references: readonly VerseSpan[],
   fetchChaptersBatch: (args: {
     book: string;
     chapters: number[];
@@ -161,7 +158,7 @@ export async function prefetchCompositePassage(
  * order), which is also the order the learner recites.
  */
 export function useEsvCompositePassage(
-  references: readonly CardReference[],
+  references: readonly VerseSpan[],
   options?: { enabled?: boolean },
 ): CompositePassageState {
   const fetchChaptersBatch = useAction(api.esv.getChaptersBatch);

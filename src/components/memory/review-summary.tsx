@@ -22,7 +22,7 @@ import {
   useRefreshReturnFocus,
   useStartPassageRefresh,
   useStartVerseRefresh,
-} from "@/hooks/use-start-verse-refresh";
+} from "@/components/memory/use-start-verse-refresh";
 import { formatDueDay } from "@/lib/memorize-plan";
 import { MEMORY_HOME } from "@/lib/memory-exit";
 import { REFRESH_MENU_LABEL } from "@/lib/memory-copy";

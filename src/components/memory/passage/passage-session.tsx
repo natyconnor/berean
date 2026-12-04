@@ -65,7 +65,7 @@ import {
   PassageReviewSummary,
   type ReviewSessionAttempt,
 } from "@/components/memory/review-summary";
-import type { SessionSummarySnapshot } from "@/hooks/use-start-verse-refresh";
+import type { SessionSummarySnapshot } from "@/components/memory/use-start-verse-refresh";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { MEMORY_HOME } from "@/lib/memory-exit";
 import { PRACTICE_STAGES } from "@/components/memory/practice/practice-stages";
