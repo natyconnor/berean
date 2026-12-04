@@ -319,9 +319,53 @@ describe("F22 / F23 remote Done", () => {
           updatedAt: 20,
           synced: false,
         },
-        { body: "shared", tags: [], verseRef: john1 },
+        { body: "shared" },
       ),
     ).toBe(true);
+  });
+
+  it("does not treat a range-only unsynced copy as a local edit", () => {
+    expect(
+      draftHasLocalEdits(
+        {
+          clientKey: "new/John/1/new:1:1",
+          body: createPlainTextNoteBody("shared"),
+          tags: [],
+          verseRef: { ...john1, endVerse: 2 },
+          updatedAt: 20,
+          synced: false,
+        },
+        { body: "shared" },
+      ),
+    ).toBe(false);
+  });
+
+  it("closes on remote Done when the leftover draft is a range-only local copy", () => {
+    expect(
+      shouldCloseForRemoteDone({
+        draftStillPresent: true,
+        locallyEdited: false,
+        noteAppearedOnSpan: true,
+        local: {
+          clientKey: "new/John/1/new:1:1",
+          body: createPlainTextNoteBody("shared"),
+          tags: [],
+          verseRef: { ...john1, endVerse: 2 },
+          updatedAt: 20,
+          synced: false,
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps the editor when the draft is still on the server and this device has no local copy", () => {
+    expect(
+      shouldCloseForRemoteDone({
+        draftStillPresent: true,
+        locallyEdited: false,
+        noteAppearedOnSpan: true,
+      }),
+    ).toBe(false);
   });
 
   it("does not treat a synced copy, or matching unsynced copy, as a local edit", () => {
@@ -333,18 +377,9 @@ describe("F22 / F23 remote Done", () => {
       updatedAt: 10,
       synced: false,
     };
+    expect(draftHasLocalEdits(matching, { body: "shared" })).toBe(false);
     expect(
-      draftHasLocalEdits(matching, {
-        body: "shared",
-        tags: [],
-        verseRef: john1,
-      }),
-    ).toBe(false);
-    expect(
-      draftHasLocalEdits(
-        { ...matching, synced: true },
-        { body: "shared", tags: [], verseRef: john1 },
-      ),
+      draftHasLocalEdits({ ...matching, synced: true }, { body: "shared" }),
     ).toBe(false);
   });
 });

@@ -16,6 +16,7 @@ import {
   readLocalDraft,
   shouldCloseForRemoteDone,
   spanKeyForRef,
+  verseRefsOverlap,
   type PersistableDraft,
 } from "@/lib/note-draft";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
@@ -88,7 +89,7 @@ export function usePassageDraftSync({
   const seenNotesChapterRef = useRef<string | null>(null);
   const notesBaselineReadyRef = useRef(false);
   const seenNoteIdsForRemoteDoneRef = useRef<Set<string>>(new Set());
-  const remoteDoneSpansRef = useRef<Set<string>>(new Set());
+  const remoteDoneAppearedRefs = useRef<VerseRef[]>([]);
   const remoteDoneChapterRef = useRef<string | null>(null);
 
   // Reopen saved new-note drafts in compose mode.
@@ -197,7 +198,7 @@ export function usePassageDraftSync({
       remoteDoneChapterRef.current = chapterKey;
       notesBaselineReadyRef.current = false;
       seenNoteIdsForRemoteDoneRef.current = new Set();
-      remoteDoneSpansRef.current = new Set();
+      remoteDoneAppearedRefs.current = [];
     }
     const liveNotes = collectChapterNotes(
       singleVerseNotes,
@@ -214,7 +215,7 @@ export function usePassageDraftSync({
       if (seenNoteIdsForRemoteDoneRef.current.has(String(note.noteId))) {
         continue;
       }
-      remoteDoneSpansRef.current.add(spanKeyForRef(note.verseRef));
+      remoteDoneAppearedRefs.current.push(note.verseRef);
     }
     seenNoteIdsForRemoteDoneRef.current = liveIds;
 
@@ -231,22 +232,21 @@ export function usePassageDraftSync({
       const clientKey =
         slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey);
       const local = userId ? readLocalDraft(userId, clientKey) : null;
+      const opened = { body: slot.snapshot?.body };
+      const appeared = remoteDoneAppearedRefs.current.find((ref) =>
+        verseRefsOverlap(ref, slot.verseRef),
+      );
       if (
         !shouldCloseForRemoteDone({
           draftStillPresent: draftKeys.has(clientKey),
-          locallyEdited: draftHasLocalEdits(local, {
-            body: slot.snapshot?.body,
-            tags: slot.snapshot?.tags,
-            verseRef: slot.verseRef,
-          }),
-          noteAppearedOnSpan: remoteDoneSpansRef.current.has(
-            spanKeyForRef(slot.verseRef),
-          ),
+          locallyEdited: draftHasLocalEdits(local, opened),
+          noteAppearedOnSpan: appeared !== undefined,
+          local,
         })
       ) {
         continue;
       }
-      toClose.push({ key, verseRef: slot.verseRef, clientKey });
+      toClose.push({ key, verseRef: appeared ?? slot.verseRef, clientKey });
     }
     if (toClose.length === 0) return;
 

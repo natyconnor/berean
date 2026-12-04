@@ -530,43 +530,42 @@ export function newDraftsToOpen(args: {
 }
 
 /**
+ * Inclusive verse overlap on the same book, chapter, and scope. A range
+ * editor still matches the note the other device saved on the original span.
+ */
+export function verseRefsOverlap(a: VerseRef, b: VerseRef): boolean {
+  if (a.book !== b.book || a.chapter !== b.chapter) return false;
+  if ((a.scope ?? "verse") !== (b.scope ?? "verse")) return false;
+  return a.startVerse <= b.endVerse && b.startVerse <= a.endVerse;
+}
+
+/**
  * F22 / F23: close the auto-opened editor when another device clicks Done,
- * unless this device has typed something new into that editor.
+ * unless this device typed new text into that editor. A range-only local
+ * copy still in the merged draft list does not keep the editor open.
  */
 export function shouldCloseForRemoteDone(args: {
   draftStillPresent: boolean;
   locallyEdited: boolean;
   noteAppearedOnSpan: boolean;
+  local?: LocalNoteDraft | null;
 }): boolean {
-  return (
-    !args.draftStillPresent && !args.locallyEdited && args.noteAppearedOnSpan
-  );
+  if (args.locallyEdited || !args.noteAppearedOnSpan) return false;
+  if (!args.draftStillPresent) return true;
+  return args.local != null;
 }
 
 /**
- * Unsynced device copy whose text, tags, or range differ from the snapshot
- * the auto-opened editor loaded. A synced copy, or an unsynced copy that
- * still matches, is not "typed something new".
+ * Unsynced device copy whose text differs from the snapshot the auto-opened
+ * editor loaded. A range-only (or tag-only) change is not "typed something
+ * new". A synced copy, or an unsynced copy that still matches, is not either.
  */
 export function draftHasLocalEdits(
   local: LocalNoteDraft | null | undefined,
-  opened: {
-    body?: string;
-    tags?: readonly string[];
-    verseRef: VerseRef;
-  },
+  opened: { body?: string },
 ): boolean {
   if (!local || local.synced) return false;
-  if (noteBodyToPlainText(local.body) !== (opened.body ?? "")) return true;
-  const localTags = normalizeTags(local.tags);
-  const openedTags = normalizeTags([...(opened.tags ?? [])]);
-  if (
-    localTags.length !== openedTags.length ||
-    localTags.some((tag, index) => tag !== openedTags[index])
-  ) {
-    return true;
-  }
-  return !verseRefsEqual(local.verseRef, opened.verseRef);
+  return noteBodyToPlainText(local.body) !== (opened.body ?? "");
 }
 
 export type DraftRingKind = "verse" | "range";
