@@ -20,17 +20,22 @@ This file is the canonical, repository-wide instruction set for coding agents.
 
 Validation is required, not optional. A Cursor **stop hook** (`.cursor/hooks/agent-check-on-stop.sh`) also runs `pnpm run agent:check` automatically when source files changed and will loop the agent back with failures until checks pass.
 
-- Main post-change command: `pnpm run agent:check` (format → lint → typecheck → desktop check)
-- CI also runs: `format:check`, `test`, and `build` — run these when the change is broad or touches build/test paths
+- Main post-change command: `pnpm run agent:check` (format → lint → typecheck → desktop check → tests related to changed files)
+- CI also runs: `format:check`, the full `test` suite, and `build` — run these when the change is broad or touches build/test paths
 - Individual commands:
   - `pnpm run format` (Prettier, write)
   - `pnpm run format:check` (Prettier, CI parity)
   - `pnpm run lint`
   - `pnpm run typecheck`
   - `pnpm run desktop:check` (typecheck + lint of `electron/`; skipped unless `pnpm --dir electron install` has been run — see `electron/README.md`)
-  - `pnpm test`
+  - `pnpm run agent:test` (`vitest related` for changed and new files under `src/`, `shared/`, `convex/`)
+  - `pnpm test` (full suite)
 
-Run `pnpm test` when the change is risky, nearby tests already exist, or the user asks for them.
+Run the full `pnpm test` when the change is risky or broad, or the user asks for it.
+
+Tests live next to the code they cover as `*.test.ts(x)`; vitest picks them up under `src/` and `shared/`. Node 24 is the supported version (`.nvmrc`, same as CI). Node 25 also works: `vite.config.ts` passes `--no-webstorage` to test workers there.
+
+The `*.layout.test.tsx` suites measure real CSS in headless Chrome and skip when Chrome isn't found at a Linux path. CI runs them; set `CHROME_PATH` to run them locally. See `src/test/find-chrome.ts` for why macOS isn't auto-detected.
 
 ## Safety
 

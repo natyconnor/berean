@@ -1,7 +1,6 @@
 /**
  * @vitest-environment node
  */
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
@@ -15,6 +14,7 @@ import {
 } from "@/components/notes/view/note-card-primitives";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { StagedOnboardingContext } from "@/components/tutorial/staged-onboarding-context";
+import { findChromeExecutable } from "@/test/find-chrome";
 import { PassageViewHeader } from "./passage-view-header";
 import {
   COMPOSE_PASSAGE_COLUMNS_CLASS,
@@ -38,19 +38,6 @@ vi.mock("@/lib/tag-color-styles", () => ({
 
 const CHROME_SKIP_NOTE =
   "Chrome not found. Set CHROME_PATH to run the passage column layout test.";
-
-function findChromeExecutable(): string | undefined {
-  const candidates = [
-    process.env.CHROME_PATH,
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/google-chrome",
-    "/usr/local/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-  ].filter((candidate): candidate is string => Boolean(candidate));
-
-  return candidates.find((candidate) => existsSync(candidate));
-}
 
 const chromeExecutablePath = findChromeExecutable();
 

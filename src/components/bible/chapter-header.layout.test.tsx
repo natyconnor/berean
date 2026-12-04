@@ -1,7 +1,6 @@
 /**
  * @vitest-environment node
  */
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import tailwindcss from "@tailwindcss/vite";
@@ -10,6 +9,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ChapterMemorizeState } from "@/lib/chapter-memorize";
+import { findChromeExecutable } from "@/test/find-chrome";
 import { ChapterHeader, type ChapterMemorizeControl } from "./chapter-header";
 
 vi.mock("@/lib/use-tabs", () => ({
@@ -61,19 +61,6 @@ function overlaps(a: Rect, b: Rect): boolean {
 
 const CHROME_SKIP_NOTE =
   "Chrome not found. Set CHROME_PATH to run the chapter-header layout test.";
-
-function findChromeExecutable(): string | undefined {
-  const candidates = [
-    process.env.CHROME_PATH,
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/google-chrome",
-    "/usr/local/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-  ].filter((candidate): candidate is string => Boolean(candidate));
-
-  return candidates.find((candidate) => existsSync(candidate));
-}
 
 const chromeExecutablePath = findChromeExecutable();
 

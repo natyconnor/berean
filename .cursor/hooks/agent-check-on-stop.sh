@@ -59,29 +59,26 @@ print(":".join(part for part in path.split(":")
   fi
 }
 
+CHECKED_PATHS=(
+  src
+  convex
+  shared
+  electron
+  scripts
+  package.json
+  pnpm-lock.yaml
+  tsconfig.json
+  tsconfig.app.json
+  tsconfig.node.json
+  eslint.config.js
+  vite.config.ts
+)
+
 has_code_changes() {
-  git diff --quiet HEAD -- \
-    src \
-    convex \
-    shared \
-    package.json \
-    pnpm-lock.yaml \
-    tsconfig.json \
-    tsconfig.app.json \
-    tsconfig.node.json \
-    eslint.config.js \
-    vite.config.ts 2>/dev/null || return 0
-  git diff --cached --quiet -- \
-    src \
-    convex \
-    shared \
-    package.json \
-    pnpm-lock.yaml \
-    tsconfig.json \
-    tsconfig.app.json \
-    tsconfig.node.json \
-    eslint.config.js \
-    vite.config.ts 2>/dev/null || return 0
+  # `git diff HEAD` covers staged and unstaged edits to tracked files.
+  git diff --quiet HEAD -- "${CHECKED_PATHS[@]}" 2>/dev/null || return 0
+  # New files the agent created are untracked, so diff can't see them.
+  [[ -n "$(git ls-files --others --exclude-standard -- "${CHECKED_PATHS[@]}" 2>/dev/null)" ]] && return 0
   return 1
 }
 

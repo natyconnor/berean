@@ -49,6 +49,8 @@ coverage
 
 .tanstack
 
+*.tsbuildinfo
+
 docs/*
 !docs/proposals/
 !docs/proposals/**
