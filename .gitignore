@@ -52,6 +52,7 @@ coverage
 *.tsbuildinfo
 
 docs/*
+!docs/ARCHITECTURE.md
 !docs/proposals/
 !docs/proposals/**
 .vercel
