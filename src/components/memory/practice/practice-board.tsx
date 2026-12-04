@@ -10,6 +10,7 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -47,7 +48,6 @@ import {
   NEED_A_REFRESHER_TOOLTIP,
   NOW_TRY_WITHOUT_HINTS,
   PRACTICE_ONLY_CLOSING,
-  REFRESH_SAVE_ERROR,
   SESSION_COMPLETE_FOOTER,
   TRY_ANOTHER_REFRESHER_LABEL,
   learnAgainLine,
@@ -62,10 +62,8 @@ import {
   isDueForReview,
   isLearningLocked,
   isLearningPhase,
-  isLearningProgressAttempt,
   isReviewPhase,
   MAX_LEARN_STAGE,
-  requiredRepsFor,
   type MemorySchedule,
   type MemoryStatus,
 } from "@/lib/memory-scheduler";
@@ -95,7 +93,6 @@ import {
 import {
   averageReviewAccuracy,
   nextReviewLine,
-  nextReviewResultLine,
   type ReviewSessionAttempt,
 } from "@/lib/review-session-attempts";
 import { cn } from "@/lib/utils";
@@ -118,11 +115,7 @@ import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { verseRefKey } from "../../../../shared/verse-ref-key";
-import {
-  fromMemoryPromptLine,
-  isFromMemoryLearning,
-  requiresExactToAdvance,
-} from "../../study/from-memory-messages";
+import { requiresExactToAdvance } from "../../study/from-memory-messages";
 import {
   classifyVerseAttempt,
   verseAttemptAccuracy,
@@ -150,15 +143,21 @@ import {
   useVerseRefresher,
   type VerseRefresherPhase,
 } from "./use-verse-refresher";
+import { useHeldMiss, type HeldAttemptId } from "./use-held-miss";
+import {
+  initialPracticeCardState,
+  isPracticeMore,
+  journeyFillFrom,
+  practiceCardReducer,
+  practiceCardView,
+  previewPackMembers,
+  segmentWordCount,
+} from "./practice-card-model";
 import {
   LearningJourneyBar,
   type JourneyBarFill,
 } from "./learning-journey-bar";
-import {
-  currentStageStep,
-  PRACTICE_STAGES,
-  practiceChromeFor,
-} from "./practice-stages";
+import { PRACTICE_STAGES, practiceChromeFor } from "./practice-stages";
 import { PracticeVerseRail } from "./practice-verse-rail";
 import { ReviewSummary } from "../review-summary";
 import { PreviewFillExactAnswerButton } from "../preview-fill-exact-answer-button";
@@ -354,9 +353,6 @@ interface OrderedVerse {
 
 const NO_COMPOSITE_MEMBERS: CardReference[] = [];
 
-/** A held cold miss: a verse's, or a whole passage's on its Today card. */
-type HeldAttemptId = Id<"heldVerseAttempts"> | Id<"heldPassageAttempts">;
-
 /** A Memorized passage's saved schedule, in the shape a verse card adopts. */
 function scheduleFromPassageView(view: PassageView): MemorySchedule {
   return {
@@ -431,35 +427,6 @@ function reviewedOutcomeLine(
     return learnAgainLine(progress.learnStage);
   }
   return nextReviewLine(progress, now);
-}
-
-/**
- * A pack member's own word count, from the composite segment for that member
- * (segments follow the member order). Its bar then reads the same learned
- * percent as that verse's learn page.
- */
-function segmentWordCount(
-  segments: readonly CompositePassageSegment[] | undefined,
-  index: number,
-): number | undefined {
-  const segment = segments?.[index];
-  return segment ? countVerseWords(segment.text) : undefined;
-}
-
-function journeyFillFrom(schedule: {
-  learnStage: number;
-  stageReps?: number;
-  status?: MemoryStatus;
-  intervalDays?: number;
-  ease?: number;
-}): JourneyBarFill {
-  return {
-    learnStage: schedule.learnStage,
-    stageReps: schedule.stageReps,
-    status: schedule.status,
-    intervalDays: schedule.intervalDays,
-    ease: schedule.ease,
-  };
 }
 
 function sessionLabelFor(kind: MemorySessionKind): MemorySessionLabel {
@@ -1689,54 +1656,21 @@ function PracticeCard({
   onJourneyPreview,
 }: PracticeCardProps): JSX.Element {
   const reduceMotion = useReducedMotion();
-  // Practice more: a practice-only Learning card. Nothing counts, so it shows
-  // no today count or journey bar.
-  const practiceMore = practiceOnly && !isReviewPhase(status);
   const refresher = useVerseRefresher(
     onRefreshDone ? (practiceOnly ? "practice" : "pre-try") : undefined,
   );
-  const [typedAnswer, setTypedAnswer] = useState("");
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const countedSaveNowRef = useRef<number | null>(null);
-  // Whether the current answer has been checked (and thus recorded). Persists
-  // through the resulting band/rep change so the feedback stays visible until
-  // the learner continues.
-  const [checked, setChecked] = useState(false);
-  // Whether the checked try was practice only. Frozen at Check: a counted
-  // miss reschedules the verse, which would flip `practiceOnly` mid-result.
-  const [checkedPracticeOnly, setCheckedPracticeOnly] = useState(false);
-  // Whether the checked try counts as today's review. Frozen at Check for the
-  // same reason: a bad miss can drop the verse to Learning on save.
-  const [checkedCounted, setCheckedCounted] = useState(false);
-  // Whether the checked try was a due Practice try saved as the review. Frozen
-  // at Check for the same reason: the saved review makes the verse not due.
-  const [checkedPracticeReview, setCheckedPracticeReview] = useState(false);
-  // Snapshot of "First letters · N of M today" at Check so the step label stays
-  // on the step just finished while the journey bar adopts banked progress early.
-  const [heldGoalLabel, setHeldGoalLabel] = useState<string | null>(null);
-  const [nextSchedule, setNextSchedule] = useState<MemorySchedule | null>(null);
-  const [outcomeNow, setOutcomeNow] = useState(() => Date.now());
+  // What the learner did on this card. The rules for what it shows are in
+  // `practiceCardView` (practice-card-model.ts).
+  const [state, dispatch] = useReducer(practiceCardReducer, undefined, () =>
+    initialPracticeCardState(Date.now()),
+  );
+  const checked = state.checked !== null;
+  const practiceMore = isPracticeMore(practiceOnly, status);
   const answerInputRef = useRef<HTMLTextAreaElement>(null);
   /** A refresher step opened (or reached by Continue), label not yet revealed. */
   const revealPendingRef = useRef(false);
   const reviewActionRef = useRef<HTMLButtonElement>(null);
   const refresherOfferRef = useRef<HTMLButtonElement>(null);
-  const heldIdRef = useRef<HeldAttemptId | null>(null);
-  const heldAccuracyRef = useRef<number | null>(null);
-  const [heldMissPreview, setHeldMissPreview] = useState<MemorySchedule | null>(
-    null,
-  );
-  const [packMemberResults, setPackMemberResults] = useState<
-    Array<{
-      reference: CardReference;
-      from: JourneyBarFill;
-      next: MemorySchedule;
-      wordCount: number | undefined;
-    }>
-  >([]);
-  const [hasHeldTry, setHasHeldTry] = useState(false);
-  const countedTodayRef = useRef(false);
-  const checkedAccuracyRef = useRef(0);
   const idPrefix = useId();
   const headerId = `${idPrefix}-refresher-header`;
   const bannerId = `${idPrefix}-result-banner`;
@@ -1746,30 +1680,10 @@ function PracticeCard({
   // collapses same-tick double activations (double-tap, touch+mouse, Enter +
   // click) into a single recorded attempt, and `submitPending` shows a spinner
   // on the disabled control while it's in flight. One lock covers Read and
-  // check so those actions can't overlap.
+  // check so those actions can't overlap. `submitKind` is set in the same
+  // turn as the lock, so it batches with `submitPending`.
   const { submit, pending: submitPending } = useSubmitLock();
-  // Which submit owns the spinner. The result button mounts as soon as the
-  // answer is checked, while the save is still running — "Saving…" holds
-  // that label until the record settles so it doesn't offer Try again or
-  // Continue early. Set in the same turn as the lock, so it batches with
-  // `submitPending` and both clear on the render that ends the save.
-  const [submitKind, setSubmitKind] = useState<"grade" | "read" | null>(null);
-  const gradePending = submitPending && submitKind === "grade";
-  const practiceRound = refresher.kind === "practice";
-  const practiceFromMemory = practiceRound && refresher.phase === "step2";
-  // A verse, or a due Memorized passage with its hint ready: the cards that
-  // hold a cold miss and offer the refresher.
   const refresherCard = !composite || passageHint !== undefined;
-  const countedFromMemory =
-    showScheduleOutcome &&
-    isReviewPhase(status) &&
-    refresherCard &&
-    !refresher.firstLetters &&
-    !practiceRound;
-  // A try saved as the verse's review: a failed save shows the save error, and
-  // its retry resends the first try's time.
-  const savesReview =
-    countedFromMemory || (practiceReview && !refresher.firstLetters);
 
   useEffect(() => {
     onSavingChange?.(submitPending);
@@ -1790,16 +1704,6 @@ function PracticeCard({
       ? data.verses.map((v) => v.text).join(" ")
       : "";
 
-  // "Refresh it first" on a stale Memorized verse or passage, decided before
-  // the first keystroke and gone for good once a try or refresher starts.
-  const showRefresherLink =
-    offerRefresher &&
-    refresherCard &&
-    isReviewPhase(status) &&
-    !loading &&
-    !error &&
-    versePlainText !== "" &&
-    refresher.phase === "off";
   const liveNow = useLiveNow();
   const staleDetail = useQuery(
     api.verseMemory.verseDetail,
@@ -1811,24 +1715,17 @@ function PracticeCard({
       ? { verseRefId, now: liveNow }
       : "skip",
   );
-  const staleNow =
-    showRefresherLink &&
-    (passageHint
-      ? passageStale
-      : staleDetail != null &&
-        isStaleVerse({
-          status: staleDetail.status,
-          dueAt: staleDetail.dueAt,
-          intervalDays: staleDetail.intervalDays,
-          now: liveNow,
-          startedOverAt: staleDetail.startedOverAt,
-          lastReviews: staleDetail.attempts,
-        }));
-  const [staleCue, setStaleCue] = useState<"pending" | "shown" | "off">(
-    "pending",
-  );
-  const showStaleCue =
-    staleCue === "shown" || (staleCue === "pending" && staleNow);
+  const stale = passageHint
+    ? passageStale
+    : staleDetail != null &&
+      isStaleVerse({
+        status: staleDetail.status,
+        dueAt: staleDetail.dueAt,
+        intervalDays: staleDetail.intervalDays,
+        now: liveNow,
+        startedOverAt: staleDetail.startedOverAt,
+        lastReviews: staleDetail.attempts,
+      });
 
   const stageInfo = PRACTICE_STAGES[learnStage] ?? PRACTICE_STAGES[0];
   const stageColor = practiceChromeFor(learnStage, status);
@@ -1881,98 +1778,96 @@ function PracticeCard({
     refresher.everyWordVerses,
     passageHint,
   ]);
-  const applyHeldLatest = useEffectEvent(
-    (heldId: HeldAttemptId, accuracy: number) =>
-      onApplyHeld(heldId, accuracy, wordCount),
-  );
+  const held = useHeldMiss({
+    apply: (miss) => onApplyHeld(miss.id, miss.accuracy, wordCount),
+    onApplied: () => dispatch({ type: "heldApplied" }),
+    leaveRef: leaveHeldRef,
+  });
 
-  const requiredToday = requiredRepsFor(learnStage, wordCount);
-  const liveGoalLabel =
-    isReviewPhase(status) || practiceMore
-      ? null
-      : `${stageInfo.label} · ${currentStageStep(stageReps, requiredToday)} of ${requiredToday} today`;
-  const sessionGoalLabel = heldGoalLabel ?? liveGoalLabel;
-
-  // A session-ending clear locks the verse the instant its attempt is adopted.
-  // Hold the graded result until the learner continues so the feedback they
-  // just earned isn't swapped out from under them.
-  const reviewed = reviewedOutcome !== undefined;
-  const showReviewed = reviewed && !checked && !refresher.isOpen;
-  const showLocked = locked && !checked && !showReviewed && !refresher.isOpen;
-  const showDone = showLocked || showReviewed;
-
-  const isReadPrime = hintStage === "full";
-  const fromMemoryLearn = isFromMemoryLearning(learnStage, status);
-  const promptLine = showReviewed
-    ? "Done for today"
-    : showLocked
-      ? nextStep
-      : isReadPrime
-        ? "Read it through, then continue"
-        : fromMemoryLearn
-          ? fromMemoryPromptLine(stageReps)
-          : hintStage === "hidden"
-            ? composite
-              ? "Recite the whole passage from memory"
-              : "Type the verse from memory"
-            : "Type what you remember";
-
-  const canCheckAnswer =
-    !locked &&
-    !(reviewed && !refresher.isOpen) &&
-    !loading &&
-    !error &&
-    typedAnswer.trim().length > 0 &&
-    versePlainText !== "";
-  const canContinueRead =
-    !locked &&
-    !(reviewed && !refresher.isOpen) &&
-    !loading &&
-    !error &&
-    versePlainText !== "";
   const checkedDiffTokens = useMemo(
-    () => (checked ? diffWords(typedAnswer, versePlainText) : []),
-    [checked, typedAnswer, versePlainText],
+    () => (checked ? diffWords(state.answer, versePlainText) : []),
+    [checked, state.answer, versePlainText],
   );
   const checkedAccuracy = verseAttemptAccuracy(checkedDiffTokens);
-  useEffect(() => {
-    checkedAccuracyRef.current = checkedAccuracy;
-  }, [checkedAccuracy]);
   const checkedQuality = classifyVerseAttempt(checkedDiffTokens);
-  const madeLearningProgress =
-    checkedQuality !== null &&
-    isLearningProgressAttempt(
-      checkedQuality,
-      checkedAccuracy,
-      learnStage,
-      stageReps,
-      wordCount,
-    );
-  // Once graduated, another strong recall is just another practice pass — offer
-  // "Try again" instead of implying the learning journey still advances. Review
-  // spends every graded due try (`advancesOnContinue`), so this path is Learn
-  // steps, passage frontier, not-due Practice, and Practice more.
-  const offerPracticeAgain =
-    !advancesOnContinue &&
-    (isReviewPhase(status) || practiceMore || !madeLearningProgress);
+  const {
+    practiceRound,
+    practiceFromMemory,
+    afterMissStep2,
+    countedFromMemory,
+    savesReview,
+    showRefresherLink,
+    staleNow,
+    showStaleCue,
+    liveGoalLabel,
+    sessionGoalLabel,
+    showReviewed,
+    showLocked,
+    showDone,
+    isReadPrime,
+    promptLine,
+    canCheckAnswer,
+    canContinueRead,
+    showHeldOffer,
+    afterMissCountedResult,
+    showJourneyBar,
+    barSchedule,
+    dateOnlyClosing,
+    everyWordRetry,
+    showTryAnother,
+    gradePending,
+    resultAction,
+  } = practiceCardView({
+    state,
+    refresher,
+    status,
+    learnStage,
+    stageReps,
+    wordCount,
+    hintStage,
+    locked,
+    reviewed: reviewedOutcome !== undefined,
+    nextStep,
+    composite: composite !== null,
+    refresherCard,
+    showScheduleOutcome,
+    practiceOnly,
+    practiceReview,
+    advancesOnContinue,
+    offerRefresher,
+    textReady: !loading && !error && versePlainText !== "",
+    stale,
+    checkedQuality,
+    checkedAccuracy,
+    submitPending,
+  });
 
   function recordFlags(): RecordOptions {
     const hold = refresher.firstLetters;
-    const afterMissStep2 =
-      refresher.phase === "step2" && refresher.kind === "after-miss";
+    const heldMiss = afterMissStep2 ? held.peek() : null;
     return {
       hint: hold ? "first-letters" : undefined,
       holdSchedule: hold || undefined,
       refresherUsed: refresher.phase === "step2" || undefined,
-      replaceHeldId: afterMissStep2
-        ? (heldIdRef.current ?? undefined)
-        : undefined,
+      replaceHeldId: heldMiss?.id,
       skipSessionRow: practiceRound,
-      heldMissAccuracy:
-        afterMissStep2 && heldAccuracyRef.current !== null
-          ? heldAccuracyRef.current
-          : undefined,
+      heldMissAccuracy: heldMiss?.accuracy,
     };
+  }
+
+  /** A counted save settled; a failed one shows the save error if `showError`. */
+  function settleRecord(result: RecordVerseAttemptResult, showError: boolean) {
+    if (!result.ok) {
+      if (showError) dispatch({ type: "saveFailed" });
+      return;
+    }
+    // The after-miss refresher's try replaced the held miss as the review.
+    if (afterMissStep2) held.clear();
+    dispatch({
+      type: "saved",
+      schedule: result.schedule,
+      counted: afterMissStep2 || countedFromMemory,
+    });
   }
 
   function checkAnswer() {
@@ -1981,17 +1876,12 @@ function PracticeCard({
     // (driven by `checked`) mounts and replaces this button. The action stays
     // disabled, labeled Saving..., until the record settles. Grading is local
     // and already on screen; the wait is the Convex write.
-    setSubmitKind("grade");
+    dispatch({ type: "submitting", kind: "grade" });
     submit(async () => {
-      const now =
-        savesReview && countedSaveNowRef.current !== null
-          ? countedSaveNowRef.current
-          : Date.now();
-      if (savesReview) countedSaveNowRef.current = now;
-      const tokens = diffWords(typedAnswer, versePlainText);
+      const now = Date.now();
+      const tokens = diffWords(state.answer, versePlainText);
       const quality = classifyVerseAttempt(tokens);
       const accuracy = verseAttemptAccuracy(tokens);
-      checkedAccuracyRef.current = accuracy;
       if (refresher.phase === "step1") {
         // Under 85% on a verse (each verse of a passage on its own) adds an
         // every-word First letters step on just those verses.
@@ -2010,12 +1900,13 @@ function PracticeCard({
         accuracy,
         passAccuracy: LEARN_PROGRESS_ACCURACY,
         refresherOpen: refresher.isOpen,
-        countedToday: countedTodayRef.current,
+        countedToday: state.countedToday,
       });
       const waitForSave =
         holdingColdMiss || countedFromMemory || refresher.firstLetters;
-      const afterMissStep2 =
-        refresher.phase === "step2" && refresher.kind === "after-miss";
+      const heldMissAccuracy = afterMissStep2
+        ? held.peek()?.accuracy
+        : undefined;
       const preview =
         showScheduleOutcome &&
         quality &&
@@ -2025,24 +1916,39 @@ function PracticeCard({
               accuracy,
               mode: "review",
               now,
-              wordCount: wordCount ?? 0,
+              wordCount,
               tzOffsetMinutes: new Date(now).getTimezoneOffset(),
               timeZone: getViewerTimeZone(),
               item: reviewItem,
               refresherUsed: afterMissStep2,
-              heldMissAccuracy:
-                afterMissStep2 && heldAccuracyRef.current !== null
-                  ? heldAccuracyRef.current
-                  : undefined,
+              heldMissAccuracy,
             })
           : null;
-      setHeldGoalLabel(liveGoalLabel);
-      setChecked(true);
-      setCheckedPracticeOnly(practiceOnly);
-      setCheckedCounted(countedFromMemory);
-      setCheckedPracticeReview(practiceReview);
-      setOutcomeNow(now);
-      setNextSchedule(preview);
+      dispatch({
+        type: "checked",
+        checked: {
+          practiceOnly,
+          counted: countedFromMemory,
+          practiceReview,
+          goalLabel: liveGoalLabel,
+        },
+        now,
+        preview,
+        packMemberResults:
+          composite && packMemberSchedules && packMemberRefs && quality
+            ? previewPackMembers({
+                refs: packMemberRefs,
+                schedules: packMemberSchedules,
+                segments: composite.segments,
+                quality,
+                accuracy,
+                now,
+                wordCount,
+                timeZone: getViewerTimeZone(),
+              })
+            : null,
+        reviewSaveNow: savesReview ? now : null,
+      });
       if (preview && !practiceRound) {
         const savedFill = journeyFillFrom({
           learnStage,
@@ -2053,145 +1959,82 @@ function PracticeCard({
         });
         onJourneyPreview?.({
           from:
-            afterMissStep2 && heldMissPreview
-              ? journeyFillFrom(heldMissPreview)
+            afterMissStep2 && state.heldMissPreview
+              ? journeyFillFrom(state.heldMissPreview)
               : savedFill,
           to: journeyFillFrom(preview),
         });
       }
-      if (composite && packMemberSchedules && packMemberRefs && quality) {
-        setPackMemberResults(
-          packMemberRefs.flatMap((memberRef, index) => {
-            const snapshot = packMemberSchedules[index];
-            if (!snapshot) return [];
-            const next = previewNextSchedule(snapshot, {
-              quality,
-              accuracy,
-              mode: "review",
-              now,
-              wordCount: wordCount ?? 0,
-              tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-              timeZone: getViewerTimeZone(),
-              item: "verse",
-            });
-            if (!next) return [];
-            return [
-              {
-                reference: memberRef,
-                from: journeyFillFrom(snapshot),
-                next,
-                wordCount: segmentWordCount(composite?.segments, index),
-              },
-            ];
-          }),
-        );
-      }
       if (holdingColdMiss) {
-        const held = await onHold(tokens, wordCount ?? 0, typedAnswer, now);
-        if (!held.ok) {
-          setSaveError(REFRESH_SAVE_ERROR);
+        const result = await onHold(tokens, wordCount, state.answer, now);
+        if (!result.ok) {
+          dispatch({ type: "saveFailed" });
           return;
         }
-        heldIdRef.current = held.heldId;
-        heldAccuracyRef.current = accuracy;
-        setHeldMissPreview(preview);
-        setHasHeldTry(true);
-        setSaveError(null);
+        held.hold({ id: result.heldId, accuracy });
+        dispatch({ type: "held", preview });
         return;
       }
-      const result = await onRecord(tokens, wordCount ?? 0, {
+      const result = await onRecord(tokens, wordCount, {
         now,
         ...recordFlags(),
       });
       if (refresher.firstLetters) {
-        setSaveError(null);
+        dispatch({ type: "saved" });
         return;
       }
-      if (!result.ok) {
-        if (savesReview) setSaveError(REFRESH_SAVE_ERROR);
-        return;
-      }
-      setSaveError(null);
-      if (refresher.phase === "step2" && refresher.kind === "after-miss") {
-        heldIdRef.current = null;
-        setHasHeldTry(false);
-        countedTodayRef.current = true;
-      }
-      if (countedFromMemory) countedTodayRef.current = true;
-      if (result.schedule) setNextSchedule(result.schedule);
+      settleRecord(result, savesReview);
     });
   }
 
+  /** Continue on a failed save: send the checked try again. */
   function retryCountedSave() {
-    setSubmitKind("grade");
+    dispatch({ type: "submitting", kind: "grade" });
     submit(async () => {
-      const now = countedSaveNowRef.current ?? Date.now();
+      const now = state.reviewSaveNow ?? Date.now();
+      const tokens = diffWords(state.answer, versePlainText);
       if (!refresher.isOpen && showHeldOffer) {
-        if (!heldIdRef.current) {
-          const held = await onHold(
-            diffWords(typedAnswer, versePlainText),
-            wordCount ?? 0,
-            typedAnswer,
-            now,
-          );
-          if (!held.ok) return;
-          heldIdRef.current = held.heldId;
-          heldAccuracyRef.current = checkedAccuracyRef.current;
-          setHasHeldTry(true);
-          setSaveError(null);
+        if (held.peek()) {
+          await applyHeldAndContinue();
           return;
         }
-        const applied = await applyHeldIfNeeded();
-        if (!applied.ok) return;
-        setSaveError(null);
-        if (applied.schedule) setNextSchedule(applied.schedule);
-        refresher.close();
-        resetTyping();
-        onContinueAfterHeld?.();
+        const result = await onHold(tokens, wordCount, state.answer, now);
+        if (!result.ok) return;
+        held.hold({ id: result.heldId, accuracy: checkedAccuracy });
+        dispatch({ type: "held", preview: state.nextSchedule });
         return;
       }
-      const result = await onRecord(
-        diffWords(typedAnswer, versePlainText),
-        wordCount ?? 0,
-        { now, ...recordFlags() },
+      settleRecord(
+        await onRecord(tokens, wordCount, { now, ...recordFlags() }),
+        false,
       );
-      if (!result.ok) return;
-      setSaveError(null);
-      if (refresher.phase === "step2" && refresher.kind === "after-miss") {
-        heldIdRef.current = null;
-        setHasHeldTry(false);
-        countedTodayRef.current = true;
-      }
-      if (countedFromMemory) countedTodayRef.current = true;
-      if (result.schedule) setNextSchedule(result.schedule);
     });
   }
 
-  async function applyHeldIfNeeded() {
-    const heldId = heldIdRef.current;
-    if (!heldId) return { ok: true as const, schedule: null };
-    heldIdRef.current = null;
-    setHasHeldTry(false);
-    const result = await onApplyHeld(heldId, checkedAccuracy, wordCount);
-    if (result.ok) countedTodayRef.current = true;
-    else {
-      heldIdRef.current = heldId;
-      setHasHeldTry(true);
+  /** Continue on a held miss without a refresher: count it and move on. */
+  async function applyHeldAndContinue() {
+    const result = await held.applyHeld();
+    if (!result.ok) {
+      dispatch({ type: "saveFailed" });
+      return;
     }
-    return result;
+    refresher.close();
+    resetTyping();
+    onContinueAfterHeld?.();
   }
 
   function continueRead() {
     if (!canContinueRead) return;
-    setSubmitKind("read");
+    dispatch({ type: "submitting", kind: "read" });
     submit(async () => {
-      setOutcomeNow(Date.now());
-      setNextSchedule(null);
+      dispatch({ type: "readStarted", now: Date.now() });
       const result = await onRecord(
         diffWords(versePlainText, versePlainText),
-        wordCount ?? 0,
+        wordCount,
       );
-      if (result.ok && result.schedule) setNextSchedule(result.schedule);
+      if (result.ok && result.schedule) {
+        dispatch({ type: "saved", schedule: result.schedule });
+      }
     });
   }
 
@@ -2199,15 +2042,8 @@ function PracticeCard({
     keepJourneyPreview?: boolean;
     revealHeader?: boolean;
   }) {
-    setChecked(false);
-    setHeldGoalLabel(null);
-    setTypedAnswer("");
-    setSaveError(null);
-    setNextSchedule(null);
-    setPackMemberResults([]);
+    dispatch({ type: "reset" });
     if (!options?.keepJourneyPreview) onJourneyPreview?.(null);
-    countedSaveNowRef.current = null;
-    setStaleCue("off");
     if (options?.revealHeader) {
       revealStep();
       return;
@@ -2233,25 +2069,20 @@ function PracticeCard({
   function openRefresher(
     kind: "pre-try" | "after-miss" | "practice" = "pre-try",
   ) {
-    if (kind === "after-miss" && !heldIdRef.current) return;
-    setTypedAnswer("");
-    setChecked(false);
-    setSaveError(null);
-    setNextSchedule(null);
-    countedSaveNowRef.current = null;
+    if (kind === "after-miss" && !held.peek()) return;
+    dispatch({ type: "reset" });
     if (kind === "practice") onJourneyPreview?.(null);
-    setStaleCue("off");
     refresher.open(kind);
     revealStep();
   }
 
   function continueAttempt() {
-    if (saveError) {
+    if (state.saveError) {
       retryCountedSave();
       return;
     }
     if (refresher.firstLetters) {
-      const keepJourneyPreview = heldIdRef.current !== null;
+      const keepJourneyPreview = held.peek() !== null;
       if (everyWordRetry) {
         resetTyping({ keepJourneyPreview });
         return;
@@ -2264,20 +2095,9 @@ function PracticeCard({
       onRefreshDone();
       return;
     }
-    if (!refresher.isOpen && heldIdRef.current) {
-      setSubmitKind("grade");
-      submit(async () => {
-        const result = await applyHeldIfNeeded();
-        if (!result.ok) {
-          setSaveError(REFRESH_SAVE_ERROR);
-          return;
-        }
-        setSaveError(null);
-        if (result.schedule) setNextSchedule(result.schedule);
-        refresher.close();
-        resetTyping();
-        onContinueAfterHeld?.();
-      });
+    if (!refresher.isOpen && held.peek()) {
+      dispatch({ type: "submitting", kind: "grade" });
+      submit(applyHeldAndContinue);
       return;
     }
     refresher.close();
@@ -2285,49 +2105,8 @@ function PracticeCard({
     onContinueAfterResult?.();
   }
 
-  useEffect(() => {
-    function flushHeld() {
-      const heldId = heldIdRef.current;
-      if (!heldId) return;
-      heldIdRef.current = null;
-      void applyHeldLatest(heldId, checkedAccuracyRef.current).then(
-        (result) => {
-          if (!result.ok) heldIdRef.current = heldId;
-          else countedTodayRef.current = true;
-        },
-      );
-    }
-    if (leaveHeldRef) leaveHeldRef.current = flushHeld;
-    window.addEventListener("pagehide", flushHeld);
-    return () => {
-      if (leaveHeldRef) leaveHeldRef.current = undefined;
-      window.removeEventListener("pagehide", flushHeld);
-      flushHeld();
-    };
-  }, [leaveHeldRef]);
-
-  const showHeldOffer =
-    checked &&
-    !refresher.isOpen &&
-    isReviewPhase(status) &&
-    refresherCard &&
-    showScheduleOutcome &&
-    checkedAccuracy < LEARN_PROGRESS_ACCURACY;
-  const afterMissCountedResult =
-    refresher.kind === "after-miss" &&
-    refresher.phase === "step2" &&
-    checked &&
-    !practiceRound;
-  const showJourneyBar =
-    !practiceMore && (!refresher.isOpen || afterMissCountedResult);
-  const barSchedule =
-    checked && nextSchedule && (showHeldOffer || afterMissCountedResult)
-      ? nextSchedule
-      : null;
-  const dateOnlyClosing =
-    (showHeldOffer || afterMissCountedResult) && nextSchedule
-      ? nextReviewResultLine(nextSchedule, outcomeNow)
-      : null;
+  const saveError = state.saveError;
+  const hasHeldTry = held.hasHeldTry;
   const defaultFocusRef =
     showHeldOffer && !saveError ? refresherOfferRef : reviewActionRef;
 
@@ -2379,38 +2158,23 @@ function PracticeCard({
   const openPreTryRefresher = () =>
     openRefresher(practiceOnly ? "practice" : "pre-try");
 
-  const everyWordRetry =
-    refresher.phase === "every-word" &&
-    checkedAccuracy < LEARN_PROGRESS_ACCURACY;
-  const showTryAgain =
-    Boolean(saveError) ||
-    everyWordRetry ||
-    (offerPracticeAgain &&
-      !countedFromMemory &&
-      !practiceRound &&
-      !showHeldOffer &&
-      !refresher.firstLetters);
-  const showTryAnother =
-    checked &&
-    !saveError &&
-    refresher.phase === "step2" &&
-    checkedAccuracy < (practiceRound ? 100 : LEARN_PROGRESS_ACCURACY);
   const resultDescribedBy = [bannerId, saveError ? errorId : undefined]
     .filter(Boolean)
     .join(" ");
-  const settledResultAction = showTryAgain ? (
-    <>
-      <RotateCcw className="h-4 w-4" aria-hidden />
-      Try again
-    </>
-  ) : (
-    <>
-      <ArrowRight className="h-4 w-4" aria-hidden />
-      Continue
-    </>
-  );
   const resultActionLabel =
-    gradePending && !saveError ? "Saving…" : settledResultAction;
+    resultAction === "saving" ? (
+      "Saving…"
+    ) : resultAction === "try-again" ? (
+      <>
+        <RotateCcw className="h-4 w-4" aria-hidden />
+        Try again
+      </>
+    ) : (
+      <>
+        <ArrowRight className="h-4 w-4" aria-hidden />
+        Continue
+      </>
+    );
 
   return (
     <motion.div
@@ -2464,8 +2228,8 @@ function PracticeCard({
               }
               ease={barSchedule?.ease ?? scheduleSnapshot.ease}
               from={
-                afterMissCountedResult && heldMissPreview
-                  ? journeyFillFrom(heldMissPreview)
+                afterMissCountedResult && state.heldMissPreview
+                  ? journeyFillFrom(state.heldMissPreview)
                   : showHeldOffer
                     ? journeyFillFrom({
                         learnStage,
@@ -2478,9 +2242,9 @@ function PracticeCard({
               }
             />
           ) : null}
-          {packMemberResults.length > 0 ? (
+          {state.packMemberResults.length > 0 ? (
             <ul className="space-y-3">
-              {packMemberResults.map((row) => (
+              {state.packMemberResults.map((row) => (
                 <li key={formatVerseRefTitle(row.reference)}>
                   <p className="text-xs font-medium">
                     {formatVerseRefTitle(row.reference)}
@@ -2495,7 +2259,7 @@ function PracticeCard({
                     from={row.from}
                   />
                   <p className="text-xs text-muted-foreground">
-                    {nextReviewLine(row.next, outcomeNow)}
+                    {nextReviewLine(row.next, state.outcomeNow)}
                   </p>
                 </li>
               ))}
@@ -2591,13 +2355,14 @@ function PracticeCard({
                   {!isReadPrime && (
                     <Textarea
                       ref={answerInputRef}
-                      value={typedAnswer}
-                      onChange={(event) => {
-                        if (staleCue === "pending") {
-                          setStaleCue(staleNow ? "shown" : "off");
-                        }
-                        setTypedAnswer(event.target.value);
-                      }}
+                      value={state.answer}
+                      onChange={(event) =>
+                        dispatch({
+                          type: "typed",
+                          answer: event.target.value,
+                          staleNow,
+                        })
+                      }
                       onKeyDown={handleAnswerKeyDown}
                       placeholder={
                         composite
@@ -2630,14 +2395,14 @@ function PracticeCard({
                 </>
               )}
 
-              {checked && (
+              {state.checked && (
                 <div className="space-y-4">
                   <VerseAttemptResult
-                    typedAnswer={typedAnswer}
+                    typedAnswer={state.answer}
                     versePlainText={versePlainText}
                     diffTokens={checkedDiffTokens}
                     showScheduleOutcome={
-                      showScheduleOutcome || checkedPracticeReview
+                      showScheduleOutcome || state.checked.practiceReview
                     }
                     requireExactToAdvance={requiresExactToAdvance(
                       learnStage,
@@ -2645,10 +2410,10 @@ function PracticeCard({
                       stageReps,
                       wordCount,
                     )}
-                    nextSchedule={nextSchedule}
-                    now={outcomeNow}
+                    nextSchedule={state.nextSchedule}
+                    now={state.outcomeNow}
                     scheduleHeld={refresher.firstLetters || practiceRound}
-                    unscheduled={checkedPracticeOnly}
+                    unscheduled={state.checked.practiceOnly}
                     skipCelebrate={refresher.firstLetters}
                     saveError={saveError}
                     bannerId={bannerId}
@@ -2660,7 +2425,7 @@ function PracticeCard({
                     }
                     countedLine={
                       onRefreshDone &&
-                      checkedCounted &&
+                      state.checked.counted &&
                       refresher.phase === "step2" &&
                       !submitPending &&
                       !saveError
@@ -2717,7 +2482,7 @@ function PracticeCard({
             {!showDone && !checked && !isReadPrime ? (
               <PreviewFillExactAnswerButton
                 versePlainText={versePlainText}
-                onFill={setTypedAnswer}
+                onFill={(answer) => dispatch({ type: "filled", answer })}
                 disabled={loading || Boolean(error)}
               />
             ) : null}
