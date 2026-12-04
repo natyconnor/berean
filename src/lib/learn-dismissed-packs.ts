@@ -1,3 +1,8 @@
+import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
 import { localDayIndex } from "@/lib/passage-frontier";
 
 /**
@@ -62,37 +67,22 @@ export function clearLearnPackDismissal(
   return true;
 }
 
-function localStore(): Storage | null {
-  try {
-    if (typeof localStorage === "undefined") return null;
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function readRecord(): DismissedPacksRecord | null {
-  const store = localStore();
-  if (!store) return null;
+  const raw = readStorageItem("local", LEARN_DISMISSED_PACKS_KEY);
+  if (!raw) return null;
+  let parsed: unknown;
   try {
-    const raw = store.getItem(LEARN_DISMISSED_PACKS_KEY);
-    if (!raw) return null;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw) as unknown;
-    } catch {
-      clearRecord();
-      return null;
-    }
-    const record = toDismissedPacksRecord(parsed);
-    if (!record) {
-      clearRecord();
-      return null;
-    }
-    return record;
+    parsed = JSON.parse(raw) as unknown;
   } catch {
+    clearRecord();
     return null;
   }
+  const record = toDismissedPacksRecord(parsed);
+  if (!record) {
+    clearRecord();
+    return null;
+  }
+  return record;
 }
 
 function toDismissedPacksRecord(value: unknown): DismissedPacksRecord | null {
@@ -106,18 +96,11 @@ function toDismissedPacksRecord(value: unknown): DismissedPacksRecord | null {
   };
 }
 
+/** If storage is blocked or full, this visit still exits. */
 function writeRecord(record: DismissedPacksRecord): void {
-  try {
-    localStore()?.setItem(LEARN_DISMISSED_PACKS_KEY, JSON.stringify(record));
-  } catch {
-    // Ignore quota and private-mode failures. This visit still exits.
-  }
+  writeStorageItem("local", LEARN_DISMISSED_PACKS_KEY, JSON.stringify(record));
 }
 
 function clearRecord(): void {
-  try {
-    localStore()?.removeItem(LEARN_DISMISSED_PACKS_KEY);
-  } catch {
-    // localStorage unavailable
-  }
+  removeStorageItem("local", LEARN_DISMISSED_PACKS_KEY);
 }

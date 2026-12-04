@@ -10,6 +10,12 @@
  * does not run React unmount cleanup, so the marker stays for the next load.
  */
 
+import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
+
 export const PASSAGE_STEP_IN_PROGRESS_KEY = "berean:passage-step-in-progress";
 
 type Marker = {
@@ -18,37 +24,22 @@ type Marker = {
   path?: string;
 };
 
-function sessionStore(): Storage | null {
-  try {
-    if (typeof sessionStorage === "undefined") return null;
-    return sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
 function readMarker(): Marker | null {
-  const store = sessionStore();
-  if (!store) return null;
+  const raw = readStorageItem("session", PASSAGE_STEP_IN_PROGRESS_KEY);
+  if (!raw) return null;
+  let parsed: unknown;
   try {
-    const raw = store.getItem(PASSAGE_STEP_IN_PROGRESS_KEY);
-    if (!raw) return null;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw) as unknown;
-    } catch {
-      store.removeItem(PASSAGE_STEP_IN_PROGRESS_KEY);
-      return null;
-    }
-    const marker = toMarker(parsed);
-    if (!marker) {
-      store.removeItem(PASSAGE_STEP_IN_PROGRESS_KEY);
-      return null;
-    }
-    return marker;
+    parsed = JSON.parse(raw) as unknown;
   } catch {
+    removeStorageItem("session", PASSAGE_STEP_IN_PROGRESS_KEY);
     return null;
   }
+  const marker = toMarker(parsed);
+  if (!marker) {
+    removeStorageItem("session", PASSAGE_STEP_IN_PROGRESS_KEY);
+    return null;
+  }
+  return marker;
 }
 
 function toMarker(value: unknown): Marker | null {
@@ -70,15 +61,13 @@ function locationPath(): string | undefined {
   }
 }
 
+/** If storage is blocked or full, this visit still continues. */
 function writeMarker(marker: Marker): void {
-  try {
-    sessionStore()?.setItem(
-      PASSAGE_STEP_IN_PROGRESS_KEY,
-      JSON.stringify(marker),
-    );
-  } catch {
-    // Ignore quota and private-mode failures. This visit still continues.
-  }
+  writeStorageItem(
+    "session",
+    PASSAGE_STEP_IN_PROGRESS_KEY,
+    JSON.stringify(marker),
+  );
 }
 
 let pendingLeaveClear: ReturnType<typeof setTimeout> | undefined;
@@ -119,11 +108,7 @@ export function clearPassageStepInProgress(packId: string): void {
   cancelPendingLeaveClear();
   const existing = readMarker();
   if (existing?.packId !== packId) return;
-  try {
-    sessionStore()?.removeItem(PASSAGE_STEP_IN_PROGRESS_KEY);
-  } catch {
-    // sessionStorage unavailable
-  }
+  removeStorageItem("session", PASSAGE_STEP_IN_PROGRESS_KEY);
 }
 
 export function discardPassageStepMarkerIfLandedElsewhere(

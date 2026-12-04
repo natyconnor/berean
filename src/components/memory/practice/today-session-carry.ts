@@ -1,3 +1,8 @@
+import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
 import { NO_GROUP_DONE, type TodayGroupDone } from "@/lib/memory-today-session";
 import type { ReviewSessionAttempt } from "@/lib/review-session-attempts";
 
@@ -65,14 +70,12 @@ export function readTodayCarry(
   scope: string,
   dayKey: number,
 ): TodaySessionCarry {
-  const store = localStore();
-  if (!store) return EMPTY_TODAY_CARRY;
+  const raw = readStorageItem("local", KEY_PREFIX + scope);
+  if (!raw) return EMPTY_TODAY_CARRY;
   try {
-    const raw = store.getItem(KEY_PREFIX + scope);
-    if (!raw) return EMPTY_TODAY_CARRY;
     const record = toCarryRecord(JSON.parse(raw) as unknown);
     if (!record || record.day !== dayKey) {
-      store.removeItem(KEY_PREFIX + scope);
+      removeStorageItem("local", KEY_PREFIX + scope);
       return EMPTY_TODAY_CARRY;
     }
     return {
@@ -92,27 +95,13 @@ export function writeTodayCarry(
   dayKey: number,
   carry: TodaySessionCarry,
 ): void {
-  try {
-    const store = localStore();
-    if (!store) return;
-    if (!hasTodayCarry(carry)) {
-      store.removeItem(KEY_PREFIX + scope);
-      return;
-    }
-    const record: CarryRecord = { day: dayKey, ...carry };
-    store.setItem(KEY_PREFIX + scope, JSON.stringify(record));
-  } catch {
-    // Ignore quota and private-mode failures; this visit still counts.
+  if (!hasTodayCarry(carry)) {
+    removeStorageItem("local", KEY_PREFIX + scope);
+    return;
   }
-}
-
-function localStore(): Storage | null {
-  try {
-    if (typeof localStorage === "undefined") return null;
-    return localStorage;
-  } catch {
-    return null;
-  }
+  const record: CarryRecord = { day: dayKey, ...carry };
+  // If storage is blocked or full, this visit still counts.
+  writeStorageItem("local", KEY_PREFIX + scope, JSON.stringify(record));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -12,21 +12,14 @@
  *   localStorage.removeItem("berean:debugPassagePresence")
  */
 
+import { debugFlagEnabled } from "@/lib/browser-storage";
 import { devLog } from "@/lib/dev-log";
 
 const STORAGE_KEY = "berean:debugPassagePresence";
 
 export function passagePresenceDebugEnabled(): boolean {
-  if (!import.meta.env.DEV || typeof window === "undefined") return false;
-  try {
-    const q = new URLSearchParams(window.location.search);
-    if (q.get("debugPassagePresence") === "1") {
-      localStorage.setItem(STORAGE_KEY, "1");
-    }
-    return localStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
+  if (!import.meta.env.DEV) return false;
+  return debugFlagEnabled("debugPassagePresence", STORAGE_KEY);
 }
 
 export function logPassagePresence(details: Record<string, unknown>): void {

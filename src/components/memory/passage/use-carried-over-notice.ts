@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
 import { carriedOverSessionNotice } from "@/lib/carried-over-copy";
 import type { PassagePiece } from "@/lib/passage-pieces";
 
@@ -15,19 +16,12 @@ function seenKey(passageId: string): string {
 }
 
 function hasSeen(passageId: string): boolean {
-  try {
-    return localStorage.getItem(seenKey(passageId)) === "1";
-  } catch {
-    return false;
-  }
+  return readStorageItem("local", seenKey(passageId)) === "1";
 }
 
+/** If storage is blocked, the notice may show again next time. */
 function markSeen(passageId: string): void {
-  try {
-    localStorage.setItem(seenKey(passageId), "1");
-  } catch {
-    // Ignore quota and private-mode failures; it may show again next time.
-  }
+  writeStorageItem("local", seenKey(passageId), "1");
 }
 
 /**

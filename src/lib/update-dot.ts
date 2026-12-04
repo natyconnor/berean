@@ -3,6 +3,8 @@
  * update that is ready, in every window; something newer brings it back.
  */
 
+import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
+
 /** What is ready: a downloaded shell version, a new web build, or both. */
 export type ReadyUpdate = {
   shellVersion: string | null;
@@ -45,11 +47,7 @@ function parseDismissed(raw: string | null): ReadyUpdate | null {
 }
 
 export function readDotDismissed(): ReadyUpdate | null {
-  try {
-    return parseDismissed(window.localStorage.getItem(DISMISSED_STORAGE_KEY));
-  } catch {
-    return null;
-  }
+  return parseDismissed(readStorageItem("local", DISMISSED_STORAGE_KEY));
 }
 
 /**
@@ -57,14 +55,8 @@ export function readDotDismissed(): ReadyUpdate | null {
  * through `subscribeToDotDismissed`; this window updates its own state.
  */
 export function syncDotDismissedAcrossWindows(dismissed: ReadyUpdate): void {
-  try {
-    window.localStorage.setItem(
-      DISMISSED_STORAGE_KEY,
-      JSON.stringify(dismissed),
-    );
-  } catch {
-    // Storage blocked: the dot still drops in this window.
-  }
+  // Storage blocked: the dot still drops in this window.
+  writeStorageItem("local", DISMISSED_STORAGE_KEY, JSON.stringify(dismissed));
 }
 
 /** Calls `listener` when another window chooses "Not now". */

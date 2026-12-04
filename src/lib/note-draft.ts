@@ -1,3 +1,4 @@
+import { getStorage } from "@/lib/browser-storage";
 import {
   noteBodyHasSubstantiveContent,
   noteBodyToPlainText,
@@ -220,12 +221,7 @@ function storagePrefixForUser(userId: string): string {
 }
 
 function storage(): Storage | null {
-  try {
-    if (typeof localStorage === "undefined") return null;
-    return localStorage;
-  } catch {
-    return null;
-  }
+  return getStorage("local");
 }
 
 export function listLocalDraftsForChapter(
