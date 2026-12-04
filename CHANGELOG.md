@@ -30,6 +30,16 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.26.1](https://github.com/natyconnor/berean/compare/v1.26.0...v1.26.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* Count unified pack reviews in the activity heatmap ([#485](https://github.com/natyconnor/berean/issues/485)) ([3b58b6b](https://github.com/natyconnor/berean/commit/3b58b6bccf36b85740ebd4739b8899838da0da98))
+* **deps-dev:** bump the development-dependencies group across 1 directory with 3 updates ([#460](https://github.com/natyconnor/berean/issues/460)) ([554fcc1](https://github.com/natyconnor/berean/commit/554fcc1a05e68459b6c4077879d252748eb8fda6))
+* Show server error messages written for users in production ([#483](https://github.com/natyconnor/berean/issues/483)) ([e3ebe20](https://github.com/natyconnor/berean/commit/e3ebe208ee395525b9137556c6d0feb42d3463de))
+* Sort a note's verse refs in Bible order ([#482](https://github.com/natyconnor/berean/issues/482)) ([3f7a99e](https://github.com/natyconnor/berean/commit/3f7a99e0feab75482eacd72549c62a81a2917a7a))
+
 ## [1.26.0](https://github.com/natyconnor/berean/compare/v1.25.1...v1.26.0) (2026-12-03)
 
 
