@@ -11,7 +11,7 @@ interface UsePassageViewTourParams {
   setViewMode: (mode: PassageViewMode) => void;
   singleVerseNotes: Map<number, NoteWithRef[]>;
   openVerseKeys: Set<number>;
-  openEditors: Map<string, EditorSlot>;
+  openEditors: ReadonlyMap<string, EditorSlot>;
   handleClickAway: () => void;
   handleAddNote: (verse: number) => void;
   openVerseNotes: (verseNumber: number) => void;

@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -13,18 +14,10 @@ import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
-  draftHasLocalEdits,
   editDraftClientKey,
   editDraftHasChanges,
   isChapterDraft,
-  markDraftForDiscard,
-  newDraftClientKey,
-  newDraftsToOpen,
-  parseNewDraftClientKey,
-  readLocalDraft,
-  shouldCloseForRemoteDone,
   snapshotFromDraft,
-  spanKeyForRef,
   type PersistableDraft,
   type SavedNoteBaseline,
 } from "@/lib/note-draft";
@@ -32,7 +25,34 @@ import {
   openPassageAnchorsIntersectingRange,
   type NoteWithRef,
 } from "@/components/notes/model/note-model";
-import { isInPlaceGroupRetarget } from "@/components/passage/draft-retarget-presence";
+import {
+  allocateNewEditorKey,
+  editEditorKey,
+  editorViews,
+  findNewDraftKey,
+  focusEditors,
+  NO_NOTE_EDITORS,
+  passageNoteEditorsReducer,
+  targetMatchesEditorSlot,
+  verseRefsMatch,
+  type EditComposerAtAnchor,
+  type EditorSlot,
+  type FocusTarget,
+  type NewDraftAtAnchor,
+  type NewDraftSnapshot,
+  type SavedEditOverride,
+} from "./passage-note-editors";
+import { usePassageDraftSync } from "./use-passage-draft-sync";
+
+export {
+  editorKey,
+  type EditComposerAtAnchor,
+  type EditorSlot,
+  type FocusTarget,
+  type NewDraftAtAnchor,
+  type NewDraftSnapshot,
+  type SavedEditOverride,
+} from "./passage-note-editors";
 
 type PassageViewMode = "compose" | "read";
 
@@ -66,68 +86,11 @@ interface UsePassageNotesUiStateOptions {
   userId?: string | null;
 }
 
-export type NewDraftSnapshot = {
-  body: string;
-  tags: string[];
-  noteBody?: NoteBody;
-};
-
-export interface NewDraftAtAnchor {
-  editorKey: string;
-  verseRef: VerseRef;
-  snapshot?: NewDraftSnapshot;
-  draftClientKey?: string;
-  autoFocus?: boolean;
-}
-
-export type EditorSlot =
-  | {
-      kind: "new";
-      editorKey: string;
-      verseRef: VerseRef;
-      snapshot?: NewDraftSnapshot;
-      draftClientKey?: string;
-      autoFocus?: boolean;
-    }
-  | {
-      kind: "edit";
-      noteId: Id<"notes">;
-      verseRef: VerseRef;
-      originalVerseRef: VerseRef;
-      snapshot?: NewDraftSnapshot;
-      savedBaseline: SavedNoteBaseline;
-    };
-
-export interface EditComposerAtAnchor {
-  noteId: Id<"notes">;
-  editorKey: string;
-  verseRef: VerseRef;
-  originalVerseRef: VerseRef;
-  snapshot?: NewDraftSnapshot;
-  savedBaseline?: SavedNoteBaseline;
-}
-
-export interface SavedEditOverride {
-  verseRef: VerseRef;
-  snapshot?: NewDraftSnapshot;
-  rangeDirty: boolean;
-  savedBaseline?: SavedNoteBaseline;
-}
-
 export interface ExpandedPassageRange {
   anchorVerse: number;
   startVerse: number;
   endVerse: number;
 }
-
-export type FocusTarget =
-  | { kind: "verse"; verseNumber: number }
-  | {
-      kind: "passage";
-      anchorVerse: number;
-      startVerse: number;
-      endVerse: number;
-    };
 
 export interface PassageNotesUiState {
   selectedVerses: Set<number>;
@@ -140,7 +103,7 @@ export interface PassageNotesUiState {
   hoveredPassageBubble: number | null;
   openVerseKeys: Set<number>;
   openPassageKeys: Set<number>;
-  openEditors: Map<string, EditorSlot>;
+  openEditors: ReadonlyMap<string, EditorSlot>;
   currentFocusTarget: FocusTarget | null;
   editingNoteIds: Set<Id<"notes">>;
   newDraftsByAnchor: Map<number, NewDraftAtAnchor[]>;
@@ -205,53 +168,6 @@ export interface PassageNotesUiState {
   handleEditorFocus: (key: string) => void;
   normalizeForFocusMode: () => void;
   setViewModeWithNotesReset: (next: PassageViewMode) => void;
-}
-
-export function editorKey(slot: EditorSlot): string {
-  return slot.kind === "new" ? slot.editorKey : `edit:${slot.noteId}`;
-}
-
-function verseRefsMatch(a: VerseRef, b: VerseRef): boolean {
-  return (
-    a.book === b.book &&
-    a.chapter === b.chapter &&
-    a.startVerse === b.startVerse &&
-    a.endVerse === b.endVerse
-  );
-}
-
-function collectChapterNotes(
-  singleVerseNotes: Map<number, NoteWithRef[]>,
-  passageNotesByAnchor: Map<number, NoteWithRef[]>,
-): NoteWithRef[] {
-  const notes: NoteWithRef[] = [];
-  const seen = new Set<string>();
-  for (const list of [singleVerseNotes, passageNotesByAnchor]) {
-    for (const group of list.values()) {
-      for (const note of group) {
-        const id = String(note.noteId);
-        if (seen.has(id)) continue;
-        seen.add(id);
-        notes.push(note);
-      }
-    }
-  }
-  return notes;
-}
-
-/** No-op (null) when a new slot already points at this span. */
-function allocateNewEditorKey(
-  ref: VerseRef,
-  editors: Map<string, EditorSlot>,
-): string | null {
-  for (const slot of editors.values()) {
-    if (slot.kind === "new" && verseRefsMatch(slot.verseRef, ref)) return null;
-  }
-  const base = `new:${ref.startVerse}:${ref.endVerse}`;
-  if (!editors.has(base)) return base;
-  let suffix = 2;
-  while (editors.has(`${base}:${suffix}`)) suffix += 1;
-  return `${base}:${suffix}`;
 }
 
 function matchingNewDraft(
@@ -320,22 +236,6 @@ function matchingEditDraft(
   return drafts.find(
     (draft) => draft.noteId === noteId || draft.clientKey === key,
   );
-}
-
-function findNewDraftKey(
-  editors: Map<string, EditorSlot>,
-  verseRef: VerseRef,
-): string | null {
-  for (const [key, slot] of editors) {
-    if (slot.kind === "new" && verseRefsMatch(slot.verseRef, verseRef)) {
-      return key;
-    }
-  }
-  return null;
-}
-
-function editEditorKey(noteId: Id<"notes">): string {
-  return `edit:${noteId}`;
 }
 
 function getVerseRefLogDetails(verseRef: VerseRef): {
@@ -418,23 +318,6 @@ function getPassageVersesForAnchor(
   return Array.from(verses).sort((a, b) => a - b);
 }
 
-function targetMatchesEditorSlot(
-  target: FocusTarget,
-  slot: EditorSlot,
-): boolean {
-  if (target.kind === "verse") {
-    return (
-      slot.verseRef.startVerse === target.verseNumber &&
-      slot.verseRef.endVerse === target.verseNumber
-    );
-  }
-
-  return (
-    slot.verseRef.startVerse === target.anchorVerse &&
-    (slot.verseRef.endVerse > slot.verseRef.startVerse || slot.kind === "edit")
-  );
-}
-
 function getSelectedVersesForTarget(
   target: FocusTarget,
   passageNotesByAnchor: Map<number, NoteWithRef[]>,
@@ -493,16 +376,23 @@ export function usePassageNotesUiState({
   chapterNotesReady = true,
   userId,
 }: UsePassageNotesUiStateOptions): PassageNotesUiState {
-  const [openEditors, setOpenEditors] = useState<Map<string, EditorSlot>>(
-    new Map(),
+  // The open note editors. Every change to them is a reducer action in
+  // passage-note-editors.ts.
+  const [editorState, dispatchEditors] = useReducer(
+    passageNoteEditorsReducer,
+    NO_NOTE_EDITORS,
   );
-  const [retargetingEditorKey, setRetargetingEditorKey] = useState<
-    string | null
-  >(null);
-  const [inPlaceRetargetActive, setInPlaceRetargetActive] = useState(false);
-  const [editorHasChanges, setEditorHasChanges] = useState<Set<string>>(
-    new Set(),
-  );
+  const {
+    editors: openEditors,
+    retargetingKey: retargetingEditorKey,
+    inPlaceRetarget: inPlaceRetargetActive,
+  } = editorState;
+  // Callbacks read the editors from here so they don't change identity on
+  // every keystroke-level editor update.
+  const editorsRef = useRef(editorState);
+  useLayoutEffect(() => {
+    editorsRef.current = editorState;
+  }, [editorState]);
   const [viewSelectedVerses, setViewSelectedVerses] = useState<Set<number>>(
     new Set(),
   );
@@ -522,363 +412,54 @@ export function usePassageNotesUiState({
     useState<FocusTarget | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const suppressNextDocumentClickRef = useRef(false);
-  const editorHasChangesRef = useRef<Set<string>>(new Set());
   const activeEditorKeyRef = useRef<string | null>(null);
   const lastActiveTargetRef = useRef<FocusTarget | null>(null);
   /** Anchors the user collapsed in read mode; skip auto-reopen until chapter change. */
   const readPassageAutoOpenSuppressedRef = useRef<Set<number>>(new Set());
-  const hydratedChapterRef = useRef<string | null>(null);
-  const hydratedDraftKeysRef = useRef<Set<string>>(new Set());
-  const hydrateSettledRef = useRef(false);
-  const notesBaselineReadyRef = useRef(false);
-  const seenNoteIdsForRemoteDoneRef = useRef<Set<string>>(new Set());
-  const remoteDoneSpansRef = useRef<Set<string>>(new Set());
-  const remoteDoneChapterRef = useRef<string | null>(null);
-  const seenNoteIdsRef = useRef<Set<string>>(new Set());
-  const seenNotesChapterRef = useRef<string | null>(null);
   const chapterDraftsRef = useRef(chapterDrafts);
   useLayoutEffect(() => {
     chapterDraftsRef.current = chapterDrafts;
   }, [chapterDrafts]);
-  const openEditorsRef = useRef(openEditors);
-  useLayoutEffect(() => {
-    openEditorsRef.current = openEditors;
-  }, [openEditors]);
-  const retargetingEditorKeyRef = useRef(retargetingEditorKey);
-  useLayoutEffect(() => {
-    retargetingEditorKeyRef.current = retargetingEditorKey;
-  }, [retargetingEditorKey]);
 
-  const draftsQueryReady = chapterDraftsReady ?? chapterDrafts !== undefined;
+  // A draft saved as a note on another device: show its note group instead.
+  const reopenNoteGroups = useCallback((verseRefs: VerseRef[]) => {
+    const anchorsWhere = (isRange: boolean) =>
+      verseRefs
+        .filter((ref) => (ref.startVerse !== ref.endVerse) === isRange)
+        .map((ref) => ref.startVerse);
+    const addAnchors = (anchors: number[]) => (prev: Set<number>) =>
+      anchors.every((anchor) => prev.has(anchor))
+        ? prev
+        : new Set([...prev, ...anchors]);
+    setOpenVerseKeys(addAnchors(anchorsWhere(false)));
+    setOpenPassageKeys(addAnchors(anchorsWhere(true)));
+  }, []);
 
-  useLayoutEffect(() => {
-    if (viewMode !== "compose") {
-      hydratedChapterRef.current = null;
-      hydratedDraftKeysRef.current = new Set();
-      hydrateSettledRef.current = false;
-      return;
-    }
-    if (chapterDrafts === undefined) return;
-    const chapterKey = `${book}:${chapter}`;
-    const chapterChanged = hydratedChapterRef.current !== chapterKey;
-    if (chapterChanged) {
-      hydratedChapterRef.current = chapterKey;
-      hydratedDraftKeysRef.current = new Set();
-      hydrateSettledRef.current = false;
-    }
-
-    if (hydrateSettledRef.current) return;
-
-    const draftsForChapter = chapterDrafts.filter(
-      (draft) =>
-        draft.verseRef.book === book && draft.verseRef.chapter === chapter,
-    );
-    const sourceEditors = chapterChanged
-      ? new Map<string, EditorSlot>()
-      : openEditorsRef.current;
-    const openClientKeys = new Set<string>(hydratedDraftKeysRef.current);
-    const openSpans = new Set<string>();
-    for (const slot of sourceEditors.values()) {
-      if (slot.kind !== "new") continue;
-      openClientKeys.add(
-        slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey),
-      );
-      openSpans.add(spanKeyForRef(slot.verseRef));
-    }
-    const toOpen = newDraftsToOpen({
-      drafts: draftsForChapter,
-      openClientKeys,
-      openSpans,
-    });
-    for (const draft of draftsForChapter) {
-      if (!draft.noteId) hydratedDraftKeysRef.current.add(draft.clientKey);
-    }
-    if (draftsQueryReady) hydrateSettledRef.current = true;
-    if (!chapterChanged && toOpen.length === 0) return;
-
-    // Draft list is an external Convex/localStorage snapshot.
-    setOpenEditors((prev) => {
-      const next = new Map<string, EditorSlot>();
-      if (!chapterChanged) {
-        for (const [key, slot] of prev) next.set(key, slot);
-      }
-      for (const draft of toOpen) {
-        const parsed = parseNewDraftClientKey(draft.clientKey);
-        if (!parsed) continue;
-        const key =
-          allocateNewEditorKey(draft.verseRef, next) ?? parsed.editorKey;
-        if (next.has(key)) continue;
-        next.set(key, {
-          kind: "new",
-          editorKey: key,
-          verseRef: draft.verseRef,
-          snapshot: snapshotFromDraft(draft),
-          draftClientKey: draft.clientKey,
-          autoFocus: false,
-        });
-      }
-      return next;
-    });
-  }, [book, chapter, chapterDrafts, draftsQueryReady, viewMode]);
-
-  useEffect(() => {
-    const chapterKey = `${book}:${chapter}`;
-    if (seenNotesChapterRef.current !== chapterKey) {
-      seenNotesChapterRef.current = chapterKey;
-      seenNoteIdsRef.current = new Set();
-    }
-    const live = new Set<string>();
-    for (const notes of singleVerseNotes.values()) {
-      for (const note of notes) live.add(String(note.noteId));
-    }
-    for (const notes of passageNotesByAnchor.values()) {
-      for (const note of notes) live.add(String(note.noteId));
-    }
-    const gone: string[] = [];
-    for (const id of seenNoteIdsRef.current) {
-      if (!live.has(id)) gone.push(id);
-    }
-    seenNoteIdsRef.current = live;
-    if (gone.length === 0) return;
-    const toDrop: string[] = [];
-    for (const [key, slot] of openEditorsRef.current) {
-      if (slot.kind !== "edit") continue;
-      if (!gone.includes(String(slot.noteId))) continue;
-      markDraftForDiscard(editDraftClientKey(slot.noteId), userId);
-      toDrop.push(key);
-    }
-    if (toDrop.length === 0) return;
-    // Saved note vanished (deleted in another tab); drop the empty editor.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- close editors whose notes no longer exist
-    setOpenEditors((prev) => {
-      let changed = false;
-      const next = new Map(prev);
-      for (const key of toDrop) {
-        if (!next.has(key)) continue;
-        next.delete(key);
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-    setEditorHasChanges((prev) => {
-      let changed = false;
-      const next = new Set(prev);
-      for (const key of toDrop) {
-        if (!next.has(key)) continue;
-        next.delete(key);
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [book, chapter, passageNotesByAnchor, singleVerseNotes, userId]);
-
-  useEffect(() => {
-    const chapterKey = `${book}:${chapter}`;
-    if (remoteDoneChapterRef.current !== chapterKey) {
-      remoteDoneChapterRef.current = chapterKey;
-      notesBaselineReadyRef.current = false;
-      seenNoteIdsForRemoteDoneRef.current = new Set();
-      remoteDoneSpansRef.current = new Set();
-    }
-    const liveNotes = collectChapterNotes(
-      singleVerseNotes,
-      passageNotesByAnchor,
-    );
-    const liveIds = new Set(liveNotes.map((note) => String(note.noteId)));
-    if (!chapterNotesReady) return;
-    if (!notesBaselineReadyRef.current) {
-      notesBaselineReadyRef.current = true;
-      seenNoteIdsForRemoteDoneRef.current = liveIds;
-      return;
-    }
-    for (const note of liveNotes) {
-      if (seenNoteIdsForRemoteDoneRef.current.has(String(note.noteId))) {
-        continue;
-      }
-      remoteDoneSpansRef.current.add(spanKeyForRef(note.verseRef));
-    }
-    seenNoteIdsForRemoteDoneRef.current = liveIds;
-
-    const draftKeys = new Set(
-      (chapterDrafts ?? []).map((draft) => draft.clientKey),
-    );
-    const toClose: Array<{
-      key: string;
-      verseRef: VerseRef;
-      clientKey: string;
-    }> = [];
-    for (const [key, slot] of openEditorsRef.current) {
-      if (slot.kind !== "new" || slot.autoFocus !== false) continue;
-      const clientKey =
-        slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey);
-      const local = userId ? readLocalDraft(userId, clientKey) : null;
-      if (
-        !shouldCloseForRemoteDone({
-          draftStillPresent: draftKeys.has(clientKey),
-          locallyEdited: draftHasLocalEdits(local, {
-            body: slot.snapshot?.body,
-            tags: slot.snapshot?.tags,
-            verseRef: slot.verseRef,
-          }),
-          noteAppearedOnSpan: remoteDoneSpansRef.current.has(
-            spanKeyForRef(slot.verseRef),
-          ),
-        })
-      ) {
-        continue;
-      }
-      toClose.push({ key, verseRef: slot.verseRef, clientKey });
-    }
-    if (toClose.length === 0) return;
-
-    for (const item of toClose) {
-      markDraftForDiscard(item.clientKey, userId);
-    }
-    // Remote Done on another device; close the stale auto-opened editor.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- close editors whose drafts became saved notes
-    setOpenEditors((prev) => {
-      let changed = false;
-      const next = new Map(prev);
-      for (const item of toClose) {
-        if (!next.has(item.key)) continue;
-        next.delete(item.key);
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-    setEditorHasChanges((prev) => {
-      let changed = false;
-      const next = new Set(prev);
-      for (const item of toClose) {
-        if (!next.has(item.key)) continue;
-        next.delete(item.key);
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-    setOpenVerseKeys((prev) => {
-      const next = new Set(prev);
-      let changed = false;
-      for (const item of toClose) {
-        if (item.verseRef.startVerse !== item.verseRef.endVerse) continue;
-        if (next.has(item.verseRef.startVerse)) continue;
-        next.add(item.verseRef.startVerse);
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-    setOpenPassageKeys((prev) => {
-      const next = new Set(prev);
-      let changed = false;
-      for (const item of toClose) {
-        if (item.verseRef.startVerse === item.verseRef.endVerse) continue;
-        if (next.has(item.verseRef.startVerse)) continue;
-        next.add(item.verseRef.startVerse);
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [
+  usePassageDraftSync({
     book,
     chapter,
+    viewMode,
     chapterDrafts,
+    draftsQueryReady: chapterDraftsReady ?? chapterDrafts !== undefined,
     chapterNotesReady,
-    passageNotesByAnchor,
     singleVerseNotes,
+    passageNotesByAnchor,
     userId,
-  ]);
+    editorsRef,
+    dispatch: dispatchEditors,
+    onRemoteDone: reopenNoteGroups,
+  });
 
-  // --- Derived values from the unified openEditors map ---
+  const {
+    editingNoteIds,
+    newDraftsByAnchor,
+    editComposersByAnchor,
+    savedEditOverrides,
+    draftCoveredVerses,
+    passageDraftVerses,
+  } = useMemo(() => editorViews(openEditors), [openEditors]);
 
-  const editingNoteIds = useMemo(() => {
-    const s = new Set<Id<"notes">>();
-    for (const slot of openEditors.values()) {
-      if (slot.kind === "edit") s.add(slot.noteId);
-    }
-    return s;
-  }, [openEditors]);
-
-  const newDraftsByAnchor = useMemo(() => {
-    const m = new Map<number, NewDraftAtAnchor[]>();
-    for (const slot of openEditors.values()) {
-      if (slot.kind !== "new") continue;
-      const anchor = slot.verseRef.startVerse;
-      const entry: NewDraftAtAnchor = {
-        editorKey: slot.editorKey,
-        verseRef: slot.verseRef,
-        snapshot: slot.snapshot,
-        draftClientKey: slot.draftClientKey,
-        autoFocus: slot.autoFocus,
-      };
-      const arr = m.get(anchor);
-      if (arr) {
-        arr.push(entry);
-      } else {
-        m.set(anchor, [entry]);
-      }
-    }
-    return m;
-  }, [openEditors]);
-
-  const editComposersByAnchor = useMemo(() => {
-    const m = new Map<number, EditComposerAtAnchor[]>();
-    for (const slot of openEditors.values()) {
-      if (slot.kind !== "edit") continue;
-      const anchor = slot.verseRef.startVerse;
-      const entry: EditComposerAtAnchor = {
-        noteId: slot.noteId,
-        editorKey: editorKey(slot),
-        verseRef: slot.verseRef,
-        originalVerseRef: slot.originalVerseRef,
-        snapshot: slot.snapshot,
-        savedBaseline: slot.savedBaseline,
-      };
-      const arr = m.get(anchor);
-      if (arr) {
-        arr.push(entry);
-      } else {
-        m.set(anchor, [entry]);
-      }
-    }
-    return m;
-  }, [openEditors]);
-
-  const savedEditOverrides = useMemo(() => {
-    const m = new Map<Id<"notes">, SavedEditOverride>();
-    for (const slot of openEditors.values()) {
-      if (slot.kind !== "edit") continue;
-      m.set(slot.noteId, {
-        verseRef: slot.verseRef,
-        snapshot: slot.snapshot,
-        rangeDirty: !verseRefsMatch(slot.verseRef, slot.originalVerseRef),
-        savedBaseline: slot.savedBaseline,
-      });
-    }
-    return m;
-  }, [openEditors]);
-
-  const draftCoveredVerses = useMemo(() => {
-    const s = new Set<number>();
-    for (const slot of openEditors.values()) {
-      for (let v = slot.verseRef.startVerse; v <= slot.verseRef.endVerse; v++) {
-        s.add(v);
-      }
-    }
-    return s;
-  }, [openEditors]);
-
-  const passageDraftVerses = useMemo(() => {
-    const s = new Set<number>();
-    for (const slot of openEditors.values()) {
-      if (slot.verseRef.startVerse === slot.verseRef.endVerse) continue;
-      for (let v = slot.verseRef.startVerse; v <= slot.verseRef.endVerse; v++) {
-        s.add(v);
-      }
-    }
-    return s;
-  }, [openEditors]);
-
-  const hasDirtyEditors = editorHasChanges.size > 0;
+  const hasDirtyEditors = editorState.dirty.size > 0;
 
   const expandedPassageRanges = useMemo(() => {
     const ranges: ExpandedPassageRange[] = [];
@@ -917,10 +498,6 @@ export function usePassageNotesUiState({
 
     return ranges;
   }, [openPassageKeys, passageNotesByAnchor, openEditors, editingNoteIds]);
-
-  useEffect(() => {
-    editorHasChangesRef.current = editorHasChanges;
-  }, [editorHasChanges]);
 
   const markTargetActive = useCallback((target: FocusTarget) => {
     lastActiveTargetRef.current = target;
@@ -996,29 +573,7 @@ export function usePassageNotesUiState({
       }
       setViewSelectedVerses(new Set());
       setIsPassageSelection(false);
-
-      const dirtyKeys = editorHasChangesRef.current;
-      if (dirtyKeys.size === 0) {
-        setOpenEditors(new Map());
-        setEditorHasChanges(new Set());
-        setRetargetingEditorKey(null);
-        setInPlaceRetargetActive(false);
-      } else {
-        const keepRetarget =
-          retargetingEditorKeyRef.current !== null &&
-          dirtyKeys.has(retargetingEditorKeyRef.current);
-        if (!keepRetarget) {
-          setRetargetingEditorKey(null);
-          setInPlaceRetargetActive(false);
-        }
-        setOpenEditors((prev) => {
-          const next = new Map<string, EditorSlot>();
-          for (const [key, slot] of prev) {
-            if (dirtyKeys.has(key)) next.set(key, slot);
-          }
-          return next;
-        });
-      }
+      dispatchEditors({ type: "keepDirty" });
     }
 
     document.addEventListener("click", handleOutsideClick);
@@ -1078,7 +633,9 @@ export function usePassageNotesUiState({
 
   const addNewDraft = useCallback(
     (ref: VerseRef) => {
-      if (allocateNewEditorKey(ref, openEditorsRef.current) === null) return;
+      if (allocateNewEditorKey(ref, editorsRef.current.editors) === null) {
+        return;
+      }
       const persisted = matchingNewDraft(chapterDraftsRef.current, ref);
       const verseRef = persisted?.verseRef ?? ref;
       markTargetActive(targetFromVerseRef(verseRef));
@@ -1086,20 +643,12 @@ export function usePassageNotesUiState({
         mode: "create",
         ...getVerseRefLogDetails(verseRef),
       });
-      setOpenEditors((prev) => {
-        const key = allocateNewEditorKey(ref, prev);
-        if (!key) return prev;
-        const next = new Map(prev);
-        next.set(key, {
-          kind: "new",
-          editorKey: key,
-          verseRef,
-          snapshot: persisted ? snapshotFromDraft(persisted) : undefined,
-          draftClientKey:
-            persisted?.clientKey ??
-            newDraftClientKey(verseRef.book, verseRef.chapter, key),
-        });
-        return next;
+      dispatchEditors({
+        type: "openNew",
+        ref,
+        verseRef,
+        snapshot: persisted ? snapshotFromDraft(persisted) : undefined,
+        draftClientKey: persisted?.clientKey,
       });
     },
     [markTargetActive],
@@ -1107,7 +656,7 @@ export function usePassageNotesUiState({
 
   const retargetOpenEditor = useCallback(
     (key: string, nextRef: VerseRef, snapshot: NewDraftSnapshot) => {
-      const slot = openEditorsRef.current.get(key);
+      const slot = editorsRef.current.editors.get(key);
       if (!slot) return;
       if (verseRefsMatch(slot.verseRef, nextRef)) return;
 
@@ -1131,44 +680,7 @@ export function usePassageNotesUiState({
         }
         return next;
       });
-      setRetargetingEditorKey(key);
-      setInPlaceRetargetActive(
-        isInPlaceGroupRetarget(
-          {
-            startVerse: slot.verseRef.startVerse,
-            endVerse: slot.verseRef.endVerse,
-          },
-          {
-            startVerse: nextRef.startVerse,
-            endVerse: nextRef.endVerse,
-          },
-        ),
-      );
-      setOpenEditors((prev) => {
-        const current = prev.get(key);
-        if (!current) return prev;
-        if (verseRefsMatch(current.verseRef, nextRef)) return prev;
-        const next = new Map(prev);
-        if (current.kind === "new") {
-          next.set(key, {
-            kind: "new",
-            editorKey: current.editorKey,
-            verseRef: nextRef,
-            snapshot,
-            draftClientKey: current.draftClientKey,
-          });
-        } else {
-          next.set(key, {
-            kind: "edit",
-            noteId: current.noteId,
-            verseRef: nextRef,
-            originalVerseRef: current.originalVerseRef,
-            snapshot,
-            savedBaseline: current.savedBaseline,
-          });
-        }
-        return next;
-      });
+      dispatchEditors({ type: "retarget", key, nextRef, snapshot });
       if (slot.kind === "edit") {
         const oldStart = slot.verseRef.startVerse;
         const nextIsRange = nextRef.startVerse !== nextRef.endVerse;
@@ -1198,7 +710,7 @@ export function usePassageNotesUiState({
 
   const retargetNewDraft = useCallback(
     (key: string, nextRef: VerseRef, snapshot: NewDraftSnapshot) => {
-      const slot = openEditorsRef.current.get(key);
+      const slot = editorsRef.current.editors.get(key);
       if (!slot || slot.kind !== "new") return;
       retargetOpenEditor(key, nextRef, snapshot);
     },
@@ -1216,22 +728,7 @@ export function usePassageNotesUiState({
     if (activeEditorKeyRef.current === key) {
       activeEditorKeyRef.current = null;
     }
-    if (retargetingEditorKeyRef.current === key) {
-      setRetargetingEditorKey(null);
-      setInPlaceRetargetActive(false);
-    }
-    setOpenEditors((prev) => {
-      if (!prev.has(key)) return prev;
-      const next = new Map(prev);
-      next.delete(key);
-      return next;
-    });
-    setEditorHasChanges((prev) => {
-      if (!prev.has(key)) return prev;
-      const next = new Set(prev);
-      next.delete(key);
-      return next;
-    });
+    dispatchEditors({ type: "remove", keys: [key] });
   }, []);
 
   /**
@@ -1244,15 +741,11 @@ export function usePassageNotesUiState({
         action();
         return true;
       }
-      const currentEditors = openEditorsRef.current;
-      if (currentEditors.size === 0) {
+      if (editorsRef.current.editors.size === 0) {
         action();
         return true;
       }
-      setOpenEditors(new Map());
-      setEditorHasChanges(new Set());
-      setRetargetingEditorKey(null);
-      setInPlaceRetargetActive(false);
+      dispatchEditors({ type: "closeAll" });
       action();
       return true;
     },
@@ -1392,10 +885,7 @@ export function usePassageNotesUiState({
     setCurrentFocusTarget(null);
     setOpenVerseKeys(new Set());
     setOpenPassageKeys(new Set());
-    setOpenEditors(new Map());
-    setEditorHasChanges(new Set());
-    setRetargetingEditorKey(null);
-    setInPlaceRetargetActive(false);
+    dispatchEditors({ type: "closeAll" });
     setViewSelectedVerses(new Set());
     setIsPassageSelection(false);
     clearSelection();
@@ -1464,17 +954,7 @@ export function usePassageNotesUiState({
   );
 
   const notifyEditorDirty = useCallback((key: string, isDirty: boolean) => {
-    setEditorHasChanges((prev) => {
-      const alreadyTracked = prev.has(key);
-      if (isDirty === alreadyTracked) return prev;
-      const next = new Set(prev);
-      if (isDirty) {
-        next.add(key);
-      } else {
-        next.delete(key);
-      }
-      return next;
-    });
+    dispatchEditors({ type: "setDirty", key, dirty: isDirty });
   }, []);
 
   const focusModeAdvanceToVerse = useCallback(
@@ -1509,7 +989,7 @@ export function usePassageNotesUiState({
   const handleSaveNew = useCallback(
     async (verseRef: VerseRef, body: NoteBody, tags: string[]) => {
       await onSaveNewNote(verseRef, body, tags);
-      const slotKey = findNewDraftKey(openEditorsRef.current, verseRef);
+      const slotKey = findNewDraftKey(editorsRef.current.editors, verseRef);
       if (slotKey) removeEditor(slotKey);
       if (verseRef.startVerse !== verseRef.endVerse) {
         if (isFocusMode) {
@@ -1547,7 +1027,7 @@ export function usePassageNotesUiState({
 
   const handleSaveEdit = useCallback(
     async (noteId: Id<"notes">, body: NoteBody, tags: string[]) => {
-      const slot = openEditorsRef.current.get(editEditorKey(noteId));
+      const slot = editorsRef.current.editors.get(editEditorKey(noteId));
       const verseRef =
         slot?.kind === "edit" &&
         !verseRefsMatch(slot.verseRef, slot.originalVerseRef)
@@ -1618,10 +1098,7 @@ export function usePassageNotesUiState({
     if (viewMode !== "read") {
       setOpenPassageKeys(new Set());
     }
-    setOpenEditors(new Map());
-    setEditorHasChanges(new Set());
-    setRetargetingEditorKey(null);
-    setInPlaceRetargetActive(false);
+    dispatchEditors({ type: "closeAll" });
     setViewSelectedVerses(new Set());
     setIsPassageSelection(false);
     clearSelection();
@@ -1638,7 +1115,7 @@ export function usePassageNotesUiState({
 
   const cancelEditor = useCallback(
     (key: string) => {
-      const slot = openEditorsRef.current.get(key);
+      const slot = editorsRef.current.editors.get(key);
       if (slot) {
         logInteraction("notes", "editor-cancelled", {
           mode: slot.kind === "new" ? "create" : "edit",
@@ -1788,7 +1265,7 @@ export function usePassageNotesUiState({
     ) => {
       gateReadModeEditor(() => {
         const key = editEditorKey(noteId);
-        if (openEditorsRef.current.has(key)) return;
+        if (editorsRef.current.editors.has(key)) return;
         clearActiveEditorFocus();
         markTargetActive(
           isPassage
@@ -1810,37 +1287,27 @@ export function usePassageNotesUiState({
           findSavedNote(noteId, singleVerseNotes, passageNotesByAnchor),
           verseRef,
         );
-        setOpenEditors((prev) => {
-          if (prev.has(key)) return prev;
-          const next = new Map(prev);
-          next.set(key, {
+        dispatchEditors({
+          type: "openEdit",
+          slot: {
             kind: "edit",
             noteId,
             verseRef: persisted?.verseRef ?? verseRef,
             originalVerseRef: verseRef,
             snapshot: persisted ? snapshotFromDraft(persisted) : undefined,
             savedBaseline,
-          });
-          return next;
+          },
+          dirty:
+            persisted !== undefined &&
+            editDraftHasChanges(
+              {
+                body: persisted.body,
+                tags: persisted.tags,
+                verseRef: persisted.verseRef,
+              },
+              savedBaseline,
+            ),
         });
-        if (
-          persisted &&
-          editDraftHasChanges(
-            {
-              body: persisted.body,
-              tags: persisted.tags,
-              verseRef: persisted.verseRef,
-            },
-            savedBaseline,
-          )
-        ) {
-          setEditorHasChanges((prev) => {
-            if (prev.has(key)) return prev;
-            const next = new Set(prev);
-            next.add(key);
-            return next;
-          });
-        }
         if (isPassage) {
           setOpenPassageKeys((prev) => new Set(prev).add(verseNumber));
           const passageVerses = getSelectedVersesForPassageAnchor(verseNumber);
@@ -1894,7 +1361,7 @@ export function usePassageNotesUiState({
   const resolveCurrentFocusTarget = useCallback((): FocusTarget | null => {
     const activeEditorKey = activeEditorKeyRef.current;
     if (activeEditorKey) {
-      const slot = openEditorsRef.current.get(activeEditorKey);
+      const slot = editorsRef.current.editors.get(activeEditorKey);
       if (slot) {
         return targetFromVerseRef(slot.verseRef);
       }
@@ -1973,10 +1440,9 @@ export function usePassageNotesUiState({
 
   const handleEditorFocus = useCallback(
     (key: string) => {
-      if (!openEditorsRef.current.has(key)) return;
-      activeEditorKeyRef.current = key;
-      const slot = openEditorsRef.current.get(key);
+      const slot = editorsRef.current.editors.get(key);
       if (!slot) return;
+      activeEditorKeyRef.current = key;
       markTargetActive(targetFromVerseRef(slot.verseRef));
     },
     [markTargetActive],
@@ -1986,21 +1452,7 @@ export function usePassageNotesUiState({
     const target = resolveCurrentFocusTarget();
     if (!target) return;
 
-    const dirtyEditorKeys = editorHasChangesRef.current;
-    const nextEditors = new Map<string, EditorSlot>();
-    for (const [key, slot] of openEditorsRef.current) {
-      if (targetMatchesEditorSlot(target, slot) || dirtyEditorKeys.has(key)) {
-        nextEditors.set(key, slot);
-      }
-    }
-
-    const nextDirtyEditors = new Set<string>();
-    for (const key of dirtyEditorKeys) {
-      if (nextEditors.has(key)) {
-        nextDirtyEditors.add(key);
-      }
-    }
-
+    const { editors: nextEditors } = focusEditors(editorsRef.current, target);
     activeEditorKeyRef.current =
       activeEditorKeyRef.current && nextEditors.has(activeEditorKeyRef.current)
         ? activeEditorKeyRef.current
@@ -2009,9 +1461,7 @@ export function usePassageNotesUiState({
     setCurrentFocusTarget((prev) =>
       areFocusTargetsEqual(prev, target) ? prev : target,
     );
-
-    setOpenEditors(nextEditors);
-    setEditorHasChanges(nextDirtyEditors);
+    dispatchEditors({ type: "focusOn", target });
 
     if (target.kind === "verse") {
       setOpenVerseKeys(new Set([target.verseNumber]));
