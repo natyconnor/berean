@@ -9,7 +9,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { TodayModelResult } from "@/hooks/use-today-model";
-import { normalizeTimeZone } from "@/lib/dashboard-buckets";
+import { normalizeTimeZone } from "@/lib/day-time";
 import {
   EXTRA_PRACTICE_LABEL,
   EXTRA_PRACTICE_TOOLTIP,

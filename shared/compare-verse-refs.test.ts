@@ -24,6 +24,27 @@ describe("compareVerseRefs", () => {
     ).toBeLessThan(0);
   });
 
+  it("uses Bible order rather than alphabetical order for books", () => {
+    expect(
+      compareVerseRefs(
+        { book: "Genesis", chapter: 1, startVerse: 1, endVerse: 1 },
+        { book: "Acts", chapter: 1, startVerse: 1, endVerse: 1 },
+      ),
+    ).toBeLessThan(0);
+    const refs = [
+      { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 },
+      { book: "Acts", chapter: 2, startVerse: 38, endVerse: 38 },
+      { book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6 },
+      { book: "Genesis", chapter: 1, startVerse: 1, endVerse: 1 },
+    ];
+    expect([...refs].sort(compareVerseRefs).map((ref) => ref.book)).toEqual([
+      "Genesis",
+      "Psalms",
+      "Acts",
+      "Romans",
+    ]);
+  });
+
   it("sortByVerseRef returns a new array in Bible order", () => {
     const input = [
       { book: "John", chapter: 3, startVerse: 16, endVerse: 16, _id: "b" },

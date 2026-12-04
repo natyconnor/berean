@@ -1,4 +1,4 @@
-import type { VerseSpan } from "../src/lib/hearted-verse-coverage";
+import type { VerseSpan } from "./verse-ref";
 import {
   memorizeTargetSpans,
   resolveMemorizeTarget,

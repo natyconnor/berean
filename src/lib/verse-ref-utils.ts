@@ -5,19 +5,10 @@ import {
   getBookInfo,
 } from "@/lib/bible-books";
 import { getVerseRefBoundsErrorMessage } from "../../shared/verse-ref-validation";
+import type { VerseRef, VerseRefScope } from "../../shared/verse-ref";
 
 export { formatBookChapter };
-
-export type VerseRefScope = "chapter";
-
-export interface VerseRef {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  /** Present when the link targets an entire chapter (anchor verses are 1–1). */
-  scope?: VerseRefScope;
-}
+export type { VerseRef, VerseRefScope };
 
 export function isChapterScopeRef(
   ref: Pick<VerseRef, "scope"> | VerseRef,

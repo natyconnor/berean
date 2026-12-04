@@ -2,7 +2,7 @@ import {
   compareVerseRefs,
   sortByVerseRef,
 } from "../../shared/compare-verse-refs";
-import type { VerseRefKeyInput } from "../../shared/verse-ref-key";
+import type { VerseRef } from "../../shared/verse-ref";
 
 import { buildPracticeOrder, type PracticeOrder } from "./practice-order";
 
@@ -11,8 +11,8 @@ import { buildPracticeOrder, type PracticeOrder } from "./practice-order";
  * members should sit at the earliest verse in that passage.
  */
 export type SessionOrderItem = {
-  reference: VerseRefKeyInput;
-  composite?: { members: readonly VerseRefKeyInput[] };
+  reference: VerseRef;
+  composite?: { members: readonly VerseRef[] };
 };
 
 /**
@@ -20,7 +20,7 @@ export type SessionOrderItem = {
  * earliest member so the pack stays with that passage instead of the lead
  * row Convex happened to emit.
  */
-export function sessionOrderRef(item: SessionOrderItem): VerseRefKeyInput {
+export function sessionOrderRef(item: SessionOrderItem): VerseRef {
   if (item.composite && item.composite.members.length > 0) {
     const earliest = sortByVerseRef(item.composite.members)[0];
     if (earliest) return earliest;

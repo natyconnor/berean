@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { startOfZonedDay, zonedDateKey } from "./dashboard-buckets";
+import { startOfZonedDay, zonedDateKey } from "./day-time";
 import {
   DAY_MS,
   MIN_LEARNING_LOCK_MS,

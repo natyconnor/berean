@@ -1,4 +1,4 @@
-import { normalizeTimeZone } from "./dashboard-buckets";
+import { normalizeTimeZone } from "./day-time";
 import {
   buildGoalCards,
   localDayStart,

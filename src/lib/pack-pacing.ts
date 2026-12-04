@@ -1,5 +1,5 @@
 import { sortByVerseRef } from "../../shared/compare-verse-refs";
-import type { VerseRefKeyInput } from "../../shared/verse-ref-key";
+import type { VerseRef } from "../../shared/verse-ref";
 
 import {
   isDueForLearning,
@@ -58,7 +58,7 @@ export function packLearningToday<
 }
 
 /** A pack member as pacing sees it: its verse and its place on the ladder. */
-export type PacingMember = VerseRefKeyInput & {
+export type PacingMember = VerseRef & {
   verseRefId: string;
   status: MemoryStatus;
 };

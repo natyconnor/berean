@@ -151,7 +151,11 @@ export function verseRefsEqual(a: VerseRef, b: VerseRef): boolean {
   );
 }
 
-function verseSpanKey(ref: VerseRef): string {
+/**
+ * In-memory identity of a draft's span ("John:3:16:16:verse"), used to match
+ * drafts against open editors. Never persisted.
+ */
+export function spanKeyForRef(ref: VerseRef): string {
   return [
     ref.book,
     ref.chapter,
@@ -509,7 +513,7 @@ export function newDraftsToOpen(args: {
     if (!noteBodyHasSubstantiveContent(draft.body, draft.content)) continue;
     const parsed = parseNewDraftClientKey(draft.clientKey);
     if (!parsed) continue;
-    const span = verseSpanKey(draft.verseRef);
+    const span = spanKeyForRef(draft.verseRef);
     const existing = newestBySpan.get(span);
     if (!existing || draft.updatedAt > existing.updatedAt) {
       newestBySpan.set(span, draft);
@@ -519,14 +523,10 @@ export function newDraftsToOpen(args: {
   const toOpen: PersistableDraft[] = [];
   for (const draft of newestBySpan.values()) {
     if (args.openClientKeys.has(draft.clientKey)) continue;
-    if (args.openSpans.has(verseSpanKey(draft.verseRef))) continue;
+    if (args.openSpans.has(spanKeyForRef(draft.verseRef))) continue;
     toOpen.push(draft);
   }
   return toOpen;
-}
-
-export function spanKeyForRef(ref: VerseRef): string {
-  return verseSpanKey(ref);
 }
 
 /**
