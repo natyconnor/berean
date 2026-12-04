@@ -37,7 +37,7 @@ export interface PassageNotesInteraction {
   hoveredPassageBubble: number | null;
   openVerseKeys: Set<number>;
   openPassageKeys: Set<number>;
-  openEditors: Map<string, EditorSlot>;
+  openEditors: ReadonlyMap<string, EditorSlot>;
   currentFocusTarget: FocusTarget | null;
   editingNoteIds: Set<Id<"notes">>;
   newDraftsByAnchor: Map<number, NewDraftAtAnchor[]>;
