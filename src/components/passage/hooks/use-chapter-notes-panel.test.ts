@@ -351,6 +351,53 @@ describe("useChapterNotesPanel", () => {
     expect(takeDiscardOnUnmount(waiting.clientKey)).toBe(true);
   });
 
+  it("closes the editor on remote Done after a range-only change", () => {
+    const waiting = chapterDraft({ text: "shared" });
+    const rangedRef = { ...waiting.verseRef, endVerse: 3 };
+    writeLocalDraft(USER, {
+      clientKey: waiting.clientKey,
+      body: createPlainTextNoteBody("shared"),
+      tags: [],
+      verseRef: rangedRef,
+      updatedAt: 20,
+      synced: false,
+    });
+    const onSaveNew = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender } = renderHook(
+      (props: { drafts: PersistableDraft[]; notes: NoteWithRef[] }) =>
+        useChapterNotesPanel(
+          panelOptions({
+            chapterDrafts: props.drafts,
+            notes: props.notes,
+            onSaveNew,
+            chapterDraftsReady: true,
+            chapterNotesReady: true,
+          }),
+        ),
+      {
+        initialProps: {
+          drafts: [waiting],
+          notes: [] as NoteWithRef[],
+        },
+      },
+    );
+
+    expect(result.current.drafting).toBe(true);
+
+    rerender({
+      drafts: [{ ...waiting, verseRef: rangedRef }],
+      notes: [
+        makeNote({ noteId: "n-done-range" as Id<"notes">, content: "shared" }),
+      ],
+    });
+
+    expect(result.current.drafting).toBe(false);
+    expect(result.current.open).toBe(true);
+    expect(onSaveNew).not.toHaveBeenCalled();
+    expect(takeDiscardOnUnmount(waiting.clientKey)).toBe(true);
+    expect(readLocalDraft(USER, waiting.clientKey)).toBeNull();
+  });
+
   it("keeps the editor as a draft on remote Done when this device typed", () => {
     const waiting = chapterDraft({ text: "shared" });
     writeLocalDraft(USER, {

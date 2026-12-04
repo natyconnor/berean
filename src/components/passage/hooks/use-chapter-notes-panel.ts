@@ -142,10 +142,9 @@ export function useChapterNotesPanel({
         draftStillPresent,
         locallyEdited: draftHasLocalEdits(local, {
           body: slot.snapshot?.body,
-          tags: slot.snapshot?.tags,
-          verseRef: chapterRef,
         }),
         noteAppearedOnSpan: noteAppeared,
+        local,
       })
     ) {
       return;

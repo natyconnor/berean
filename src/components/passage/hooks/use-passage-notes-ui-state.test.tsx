@@ -2337,6 +2337,77 @@ describe("persisted draft reload", () => {
     expect(takeDiscardOnUnmount(draft.clientKey)).toBe(true);
   });
 
+  it("closes an auto-opened editor on remote Done after a range-only change (F22)", () => {
+    const draft = persistableDraft({
+      editorKey: "new:6:6",
+      startVerse: 6,
+      endVerse: 6,
+      text: "shared",
+    });
+    const rangedRef = { ...draft.verseRef, endVerse: 7 };
+    clearLocalDraft(USER, draft.clientKey);
+    writeLocalDraft(USER, {
+      clientKey: draft.clientKey,
+      body: createPlainTextNoteBody("shared"),
+      tags: [],
+      verseRef: rangedRef,
+      updatedAt: 20,
+      synced: false,
+    });
+    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender } = renderHook(
+      (props: {
+        chapterDrafts: PersistableDraft[];
+        singleVerseNotes: Map<number, NoteWithRef[]>;
+      }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          onSaveNewNote,
+          chapterDrafts: props.chapterDrafts,
+          singleVerseNotes: props.singleVerseNotes,
+          chapterDraftsReady: true,
+          chapterNotesReady: true,
+        }),
+      {
+        initialProps: {
+          chapterDrafts: [draft],
+          singleVerseNotes: new Map<number, NoteWithRef[]>(),
+        },
+      },
+    );
+
+    const opened = result.current.openEditors.get("new:6:6");
+    expect(opened?.kind).toBe("new");
+    if (opened?.kind !== "new") return;
+    expect(opened.autoFocus).toBe(false);
+
+    act(() => {
+      result.current.retargetNewDraft("new:6:6", rangedRef, {
+        body: "shared",
+        tags: [],
+      });
+    });
+
+    const saved: NoteWithRef = {
+      noteId: "note-done-6" as Id<"notes">,
+      content: "shared",
+      tags: [],
+      verseRef: draft.verseRef,
+      createdAt: 2,
+    };
+    rerender({
+      chapterDrafts: [{ ...draft, verseRef: rangedRef }],
+      singleVerseNotes: new Map([[6, [saved]]]),
+    });
+
+    expect(result.current.openEditors.has("new:6:6")).toBe(false);
+    expect(result.current.openVerseKeys.has(6)).toBe(true);
+    expect(result.current.openPassageKeys.has(6)).toBe(false);
+    expect(onSaveNewNote).not.toHaveBeenCalled();
+    expect(takeDiscardOnUnmount(draft.clientKey)).toBe(true);
+    expect(readLocalDraft(USER, draft.clientKey)).toBeNull();
+  });
+
   it("keeps an auto-opened editor as a draft when this device typed (F23)", () => {
     const draft = persistableDraft({
       editorKey: "new:22:22",
