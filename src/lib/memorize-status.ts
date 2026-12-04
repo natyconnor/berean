@@ -5,6 +5,7 @@ import {
 } from "./hearted-verse-coverage";
 import { hasLearningProgress, type LearningProgress } from "./memory-copy";
 import { isReviewPhase, type MemoryStatus } from "./memory-scheduler";
+import { verseRefKey } from "../../shared/verse-ref-key";
 
 /**
  * Pure helpers behind `verseMemory.memorizeStatus` and
@@ -99,9 +100,17 @@ export function isUnstartedProgress(
   return progress === "upNext" || progress === "notStarted";
 }
 
-/** Identity of an exact span ("John|14|27|27"). */
+/**
+ * Identity of an exact span ("John|14|27|27"): {@link verseRefKey} of the
+ * span alone, ignoring any `scope` a wider ref object carries.
+ */
 export function spanKey(span: VerseSpan): string {
-  return `${span.book}|${span.chapter}|${span.startVerse}|${span.endVerse}`;
+  return verseRefKey({
+    book: span.book,
+    chapter: span.chapter,
+    startVerse: span.startVerse,
+    endVerse: span.endVerse,
+  });
 }
 
 /** Spans in first-seen order with exact repeats dropped. */

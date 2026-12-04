@@ -1,4 +1,4 @@
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseSpan } from "../../shared/verse-ref";
 import { formatDueDay } from "@/lib/memorize-plan";
 import { learnAgainLine } from "@/lib/memory-copy";
 import {
@@ -12,7 +12,7 @@ import type { PassageStatus } from "@/lib/passage-heart-info";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 
 export interface ReviewSessionAttempt {
-  reference: CardReference;
+  reference: VerseSpan;
   accuracy: number;
   /** Overrides the reference label (a pack recited as one passage). */
   label?: string;
@@ -35,7 +35,7 @@ export interface ReviewSessionAttempt {
   /** Status the try saved when the row has no `schedule` (an applied held miss). */
   savedStatus?: MemoryStatus;
   /** A Memorized passage reviewed on its Today card, for its summary Refresh. */
-  passage?: { packId: string; references: CardReference[] };
+  passage?: { packId: string; references: VerseSpan[] };
   /**
    * Try another refresher's From memory: the row shows it as its latest
    * score, but it is practice, so the average and Refresh skip it.

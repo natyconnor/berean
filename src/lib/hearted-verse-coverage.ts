@@ -5,15 +5,12 @@
  * `heartedVerses` array. Different books or chapters never overlap.
  */
 
+import type { VerseSpan } from "../../shared/verse-ref";
+
 /** Max spans per `heartMany` call; the client must chunk larger batches. */
 export const HEART_MANY_CHUNK = 40;
 
-export type VerseSpan = {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-};
+export type { VerseSpan };
 
 function sameChapter(a: VerseSpan, b: Pick<VerseSpan, "book" | "chapter">) {
   return a.book === b.book && a.chapter === b.chapter;

@@ -88,13 +88,12 @@ import {
 } from "../src/lib/passage-due";
 import {
   bucketForecastCounts,
-  normalizeTimeZone,
   reviewActivityFromDayAggregates,
   reviewActivityFromLogs,
-  startOfZonedDay,
   zonedDayStarts,
   zonedUpcomingDayStarts,
 } from "../src/lib/dashboard-buckets";
+import { normalizeTimeZone, startOfZonedDay } from "../src/lib/day-time";
 
 /** Clamp a caller-supplied day count to a sane bounded window. */
 const DEFAULT_WINDOW_DAYS = 30;

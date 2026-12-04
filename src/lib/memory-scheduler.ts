@@ -1,4 +1,4 @@
-import { startOfZonedDay } from "./dashboard-buckets";
+import { DAY_MS, startOfZonedDay } from "./day-time";
 
 /**
  * Pure spaced-repetition scheduler for verse memory.
@@ -261,7 +261,8 @@ export function reviewGradeOutcome(
   return "close";
 }
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
+/** Re-exported so the many scheduler callers keep one import. */
+export { DAY_MS };
 
 /**
  * Clearing Guided (1) or Challenge (2) ends today's learning session: advance

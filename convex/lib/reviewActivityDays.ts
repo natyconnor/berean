@@ -5,12 +5,11 @@ import {
   countsTowardAccuracy,
   countsTowardActivity,
   mergeReviewDayAggregates,
-  normalizeTimeZone,
-  startOfZonedDay,
   zonedDayStarts,
   type ReviewDayAggregate,
   type ReviewLogRow,
 } from "../../src/lib/dashboard-buckets";
+import { normalizeTimeZone, startOfZonedDay } from "../../src/lib/day-time";
 
 /** Same cap as the historical `reviewActivity` log scan. */
 export const MAX_REVIEW_ACTIVITY_ROWS = 5000;

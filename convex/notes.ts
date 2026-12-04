@@ -21,6 +21,7 @@ import {
 import { recordNoteChange } from "./lib/onboarding";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
+import { compareVerseRefs } from "../shared/compare-verse-refs";
 import { deleteDraftsForNote } from "./noteDrafts";
 
 const DEFAULT_SEARCH_LIMIT = 50;
@@ -48,17 +49,6 @@ function resolveSearchLimit(limit: number | undefined): number {
   return Math.min(Math.max(Math.floor(limit), 1), MAX_SEARCH_LIMIT);
 }
 
-function compareVerseRefs(
-  a: { book: string; chapter: number; startVerse: number; endVerse: number },
-  b: { book: string; chapter: number; startVerse: number; endVerse: number },
-): number {
-  const byBook = a.book.localeCompare(b.book);
-  if (byBook !== 0) return byBook;
-  if (a.chapter !== b.chapter) return a.chapter - b.chapter;
-  if (a.startVerse !== b.startVerse) return a.startVerse - b.startVerse;
-  return a.endVerse - b.endVerse;
-}
-
 function isVerseRefForUser(
   ref: Doc<"verseRefs"> | null,
   userId: Id<"users">,
@@ -66,6 +56,10 @@ function isVerseRefForUser(
   return !!ref && ref.userId === userId;
 }
 
+/**
+ * Ref text for validation errors. Unlike `formatVerseRef` it always prints the
+ * chapter ("Jude 2", not "Jude"), so an out-of-range chapter stays visible.
+ */
 function formatInlineVerseRef(ref: {
   book: string;
   chapter: number;

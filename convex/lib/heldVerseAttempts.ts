@@ -2,10 +2,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { adjustUserMemoryStats } from "./verseMemory";
 import { noteVerseReviewForActivity } from "./reviewActivityDays";
-import {
-  startOfZonedDay,
-  normalizeTimeZone,
-} from "../../src/lib/dashboard-buckets";
+import { startOfZonedDay, normalizeTimeZone } from "../../src/lib/day-time";
 import {
   isDueForReview,
   isReviewPhase,

@@ -1,6 +1,7 @@
 import { devLog } from "@/lib/dev-log";
 import { studyTeachDebugEnabled } from "@/lib/debug-study-teach";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
+import type { VerseSpan } from "../../../shared/verse-ref";
 import { verseRefKey } from "../../../shared/verse-ref-key";
 
 /**
@@ -12,12 +13,8 @@ export type ActivityType = "teach";
 /** The kinds of cards a deck can render. */
 export type CardType = StudyCard["type"];
 
-export interface CardReference {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}
+/** A card's verse span; same shape as the shared {@link VerseSpan}. */
+export type CardReference = VerseSpan;
 
 export interface PassageNote {
   noteId: string;
