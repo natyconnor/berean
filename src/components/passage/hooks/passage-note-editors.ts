@@ -2,6 +2,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
+  isChapterDraft,
   newDraftClientKey,
   parseNewDraftClientKey,
   snapshotFromDraft,
@@ -121,6 +122,63 @@ export function findNewDraftKey(
   return null;
 }
 
+/**
+ * The saved new-note draft an Add on `ref` reopens: the newest on exactly
+ * that span, else the newest starting on the same verse (which can be wider).
+ */
+export function matchingNewDraft(
+  drafts: readonly PersistableDraft[] | undefined,
+  ref: VerseRef,
+): PersistableDraft | undefined {
+  if (!drafts || drafts.length === 0) return undefined;
+  const candidates = drafts.filter(
+    (draft) => !draft.noteId && !isChapterDraft(draft),
+  );
+  const exact = candidates.filter((draft) =>
+    verseRefsMatch(draft.verseRef, ref),
+  );
+  const pool =
+    exact.length > 0
+      ? exact
+      : candidates.filter(
+          (draft) =>
+            draft.verseRef.book === ref.book &&
+            draft.verseRef.chapter === ref.chapter &&
+            draft.verseRef.startVerse === ref.startVerse,
+        );
+  if (pool.length === 0) return undefined;
+  return pool.reduce((newest, draft) =>
+    draft.updatedAt >= newest.updatedAt ? draft : newest,
+  );
+}
+
+/**
+ * The key for a new-note editor asked for on `ref` that opens on `verseRef`
+ * (a saved draft's span, which can be wider than `ref`). Null when a new
+ * editor is already open on either span or on the same draft, so two
+ * composers never write one draft.
+ */
+export function newEditorKeyFor(
+  editors: ReadonlyMap<string, EditorSlot>,
+  ref: VerseRef,
+  verseRef: VerseRef,
+  draftClientKey: string | undefined,
+): string | null {
+  if (findNewDraftKey(editors, verseRef) !== null) return null;
+  if (draftClientKey !== undefined) {
+    for (const slot of editors.values()) {
+      if (slot.kind === "new" && slot.draftClientKey === draftClientKey) {
+        return null;
+      }
+    }
+  }
+  return allocateNewEditorKey(ref, editors);
+}
+
+function inChapter(slot: EditorSlot, book: string, chapter: number): boolean {
+  return slot.verseRef.book === book && slot.verseRef.chapter === chapter;
+}
+
 export function targetMatchesEditorSlot(
   target: FocusTarget,
   slot: EditorSlot,
@@ -173,10 +231,15 @@ export type PassageNoteEditorsAction =
       dirty: boolean;
     }
   /**
-   * Reopen saved new-note drafts. `replace` drops the open editors first (the
-   * chapter changed).
+   * Reopen the chapter's saved new-note drafts. Editors from another chapter
+   * close; editors already open on this one stay.
    */
-  | { type: "hydrate"; drafts: readonly PersistableDraft[]; replace: boolean }
+  | {
+      type: "hydrate";
+      book: string;
+      chapter: number;
+      drafts: readonly PersistableDraft[];
+    }
   | {
       type: "retarget";
       key: string;
@@ -210,7 +273,10 @@ export function focusEditors(
   for (const key of state.dirty) {
     if (editors.has(key)) dirty.add(key);
   }
-  return { ...state, editors, dirty };
+  const next = { ...state, editors, dirty };
+  return state.retargetingKey !== null && !editors.has(state.retargetingKey)
+    ? withoutRetarget(next)
+    : next;
 }
 
 export function passageNoteEditorsReducer(
@@ -219,9 +285,14 @@ export function passageNoteEditorsReducer(
 ): PassageNoteEditors {
   switch (action.type) {
     case "openNew": {
-      const key = allocateNewEditorKey(action.ref, state.editors);
-      if (!key) return state;
       const { verseRef } = action;
+      const key = newEditorKeyFor(
+        state.editors,
+        action.ref,
+        verseRef,
+        action.draftClientKey,
+      );
+      if (!key) return state;
       const editors = new Map(state.editors);
       editors.set(key, {
         kind: "new",
@@ -243,15 +314,23 @@ export function passageNoteEditorsReducer(
       return { ...state, editors, dirty: new Set(state.dirty).add(key) };
     }
     case "hydrate": {
-      const editors = new Map<string, EditorSlot>(
-        action.replace ? [] : state.editors,
-      );
+      const otherChapter = [...state.editors]
+        .filter(([, slot]) => !inChapter(slot, action.book, action.chapter))
+        .map(([key]) => key);
+      const kept = passageNoteEditorsReducer(state, {
+        type: "remove",
+        keys: otherChapter,
+      });
+      const editors = new Map(kept.editors);
       for (const draft of action.drafts) {
-        const parsed = parseNewDraftClientKey(draft.clientKey);
-        if (!parsed) continue;
-        const key =
-          allocateNewEditorKey(draft.verseRef, editors) ?? parsed.editorKey;
-        if (editors.has(key)) continue;
+        if (!parseNewDraftClientKey(draft.clientKey)) continue;
+        const key = newEditorKeyFor(
+          editors,
+          draft.verseRef,
+          draft.verseRef,
+          draft.clientKey,
+        );
+        if (!key) continue;
         editors.set(key, {
           kind: "new",
           editorKey: key,
@@ -261,7 +340,7 @@ export function passageNoteEditorsReducer(
           autoFocus: false,
         });
       }
-      return { ...state, editors };
+      return { ...kept, editors };
     }
     case "retarget": {
       const { key, nextRef, snapshot } = action;
@@ -277,6 +356,8 @@ export function passageNoteEditorsReducer(
               verseRef: nextRef,
               snapshot,
               draftClientKey: current.draftClientKey,
+              // A reopened draft stays one: another device's Done still closes it.
+              ...(current.autoFocus === false ? { autoFocus: false } : {}),
             }
           : {
               kind: "edit",
