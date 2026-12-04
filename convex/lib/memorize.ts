@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { getVerseRefBoundsErrorMessage } from "../../shared/verse-ref-validation";
@@ -153,7 +154,7 @@ export async function memorizeSpan(
 ): Promise<{ verseRefId: Id<"verseRefs">; result: MemorizeSpanResult }> {
   const boundsError = getVerseRefBoundsErrorMessage(span);
   if (boundsError) {
-    throw new Error(boundsError);
+    throw new ConvexError(boundsError);
   }
 
   const verseRefId = await findOrCreateVerseRefId(ctx, userId, span);

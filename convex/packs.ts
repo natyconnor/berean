@@ -1,5 +1,5 @@
 import { query, mutation, type MutationCtx } from "./_generated/server";
-import { v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
@@ -206,11 +206,11 @@ function packPassageRange(
     tagMatchMode: "any" as const,
   };
   if (!scopesEqual(scope, chapters) || rangeVerseCount(range) === null) {
-    throw new Error("That passage's verses don't match its chapters.");
+    throw new ConvexError("That passage's verses don't match its chapters.");
   }
   if (rangeCoversWholeChapters(range)) return undefined;
   if (!rangeAllowsPassageMode(range)) {
-    throw new Error(
+    throw new ConvexError(
       "A passage needs at least 4 verses and at most 20 chapters.",
     );
   }
@@ -383,7 +383,7 @@ export const get = query({
 function validPackName(raw: string): string {
   const name = raw.trim();
   if (name.length === 0 || name.length > MAX_PACK_NAME_LENGTH) {
-    throw new Error(
+    throw new ConvexError(
       `Pack names must be 1 to ${MAX_PACK_NAME_LENGTH} characters.`,
     );
   }
@@ -485,7 +485,7 @@ export const addVerse = mutation({
     const pack = await loadOwnedPack(ctx, args.id, userId);
     if (!pack) throw new Error("Pack not found");
     if (pack.kind !== "custom") {
-      throw new Error("Only custom packs take added verses.");
+      throw new ConvexError("Only custom packs take added verses.");
     }
 
     const now = Date.now();
@@ -563,7 +563,7 @@ export const createAndMemorize = mutation({
       args.spans.length === 0 ||
       args.spans.length > MEMORIZE_MAX_PACK_SPANS
     ) {
-      throw new Error(
+      throw new ConvexError(
         `A pack can start with 1 to ${MEMORIZE_MAX_PACK_SPANS} verses.`,
       );
     }

@@ -5,6 +5,7 @@ import {
   noteBodyHasSubstantiveContent,
   noteBodyToPlainText,
 } from "./note-inline-content";
+import { noteBodyToPlainText as serverNoteBodyToPlainText } from "../../convex/lib/noteContent";
 
 describe("normalizeNoteBody", () => {
   it("preserves internal consecutive line breaks", () => {
@@ -182,5 +183,25 @@ describe("noteBodyHasSubstantiveContent", () => {
         segments: [{ type: "text", text: "  hi  " }],
       }),
     ).toBe(true);
+  });
+});
+
+describe("server note content", () => {
+  it("flattens a legacy verse quote the same way the editor does", () => {
+    const ref = { book: "John", chapter: 3, startVerse: 16, endVerse: 16 };
+    const body = {
+      version: 1 as const,
+      segments: [
+        { type: "text" as const, text: "See " },
+        { type: "verseRef" as const, label: "John 3:16", ref },
+        { type: "lineBreak" as const },
+        { type: "verseQuote" as const, text: "For God so loved", ref },
+      ],
+    };
+
+    expect(serverNoteBodyToPlainText(body)).toBe(
+      "See John 3:16\n> For God so loved",
+    );
+    expect(serverNoteBodyToPlainText(body)).toBe(noteBodyToPlainText(body));
   });
 });

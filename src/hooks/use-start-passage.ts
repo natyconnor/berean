@@ -21,6 +21,7 @@ import {
   type PassagePieceBase,
 } from "@/lib/passage-pieces";
 import type { PassageRange } from "@/lib/passage-range";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { enumerateScopeChapters } from "@/lib/scope-chapter-count";
 import type { VerseScope } from "@/lib/verse-scope-match";
@@ -218,9 +219,10 @@ export function useStartPassage({
       );
     } catch (caught) {
       setError(
-        caught instanceof Error && caught.message.length > 0
-          ? caught.message
-          : "Couldn't start passage learning. Please try again.",
+        userFacingErrorMessage(
+          caught,
+          "Couldn't start passage learning. Please try again.",
+        ),
       );
       throw caught;
     } finally {

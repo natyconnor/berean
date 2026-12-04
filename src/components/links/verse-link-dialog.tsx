@@ -11,6 +11,7 @@ import { TooltipButton } from "@/components/ui/tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { logInteraction } from "@/lib/dev-log";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import { formatVerseRef, parseVerseRef } from "@/lib/verse-ref-utils";
 import { getVerseRefBoundsErrorMessage } from "../../../shared/verse-ref-validation";
@@ -71,7 +72,7 @@ export function VerseLinkDialog({
         message: err instanceof Error ? err.message : "unknown-error",
         source: formatVerseRef(sourceRef),
       });
-      setError(err instanceof Error ? err.message : "Couldn't create link");
+      setError(userFacingErrorMessage(err, "Couldn't create link"));
     }
   }, [targetInput, sourceRef, findOrCreateRef, createLink, onOpenChange]);
 

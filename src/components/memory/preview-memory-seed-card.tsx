@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 
@@ -84,11 +85,9 @@ export function PreviewMemorySeedCard({
         setSummary(result);
         onSeeded?.();
       } catch (caught) {
-        const message =
-          caught instanceof Error
-            ? caught.message
-            : "Couldn't load sample memory data.";
-        setError(message);
+        setError(
+          userFacingErrorMessage(caught, "Couldn't load sample memory data."),
+        );
       } finally {
         setBusy(false);
       }

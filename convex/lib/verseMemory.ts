@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { VerseSpan } from "../../src/lib/hearted-verse-coverage";
@@ -69,7 +70,7 @@ export async function requireInMemory(
 ): Promise<Doc<"verseMemory">> {
   const memory = await findVerseMemory(ctx, userId, verseRefId);
   if (!memory || !isInMemory(memory)) {
-    throw new Error("Start memorizing this verse first.");
+    throw new ConvexError("Start memorizing this verse first.");
   }
   return memory;
 }
