@@ -213,7 +213,13 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: "./src/test/setup.ts",
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    include: ["{src,shared}/**/*.{test,spec}.{ts,tsx}"],
+    // Node 25 ships a built-in `localStorage` global that shadows jsdom's and
+    // breaks storage-backed tests. CI runs Node 24, which lacks the flag.
+    execArgv:
+      Number(process.versions.node.split(".")[0]) >= 25
+        ? ["--no-webstorage"]
+        : [],
     exclude: ["**/.pnpm-store/**", "**/dist/**", "**/coverage/**"],
   },
 });
