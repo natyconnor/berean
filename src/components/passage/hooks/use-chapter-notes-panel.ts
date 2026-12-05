@@ -95,6 +95,7 @@ export function useChapterNotesPanel({
   const hydrateSettledRef = useRef(false);
   const notesBaselineReadyRef = useRef(false);
   const seenNoteIdsRef = useRef(new Set<string>());
+  const remoteDoneAppearedRef = useRef(false);
 
   const restoreWaitingNewDraft = useCallback((autoFocus: boolean) => {
     const waiting = newestChapterNewDraft(chapterDraftsRef.current);
@@ -122,17 +123,19 @@ export function useChapterNotesPanel({
       seenNoteIdsRef.current = liveIds;
       return;
     }
-    let noteAppeared = false;
     for (const note of notes) {
       if (!seenNoteIdsRef.current.has(String(note.noteId))) {
-        noteAppeared = true;
+        remoteDoneAppearedRef.current = true;
         break;
       }
     }
     seenNoteIdsRef.current = liveIds;
 
     const slot = newDraftSlotRef.current;
-    if (!slot) return;
+    if (!slot) {
+      remoteDoneAppearedRef.current = false;
+      return;
+    }
     const local = userId ? readLocalDraft(userId, slot.clientKey) : null;
     const draftStillPresent = chapterDrafts.some(
       (draft) => draft.clientKey === slot.clientKey,
@@ -142,14 +145,14 @@ export function useChapterNotesPanel({
         draftStillPresent,
         locallyEdited: draftHasLocalEdits(local, {
           body: slot.snapshot?.body,
-          tags: slot.snapshot?.tags,
-          verseRef: chapterRef,
         }),
-        noteAppearedOnSpan: noteAppeared,
+        noteAppearedOnSpan: remoteDoneAppearedRef.current,
+        local,
       })
     ) {
       return;
     }
+    remoteDoneAppearedRef.current = false;
     markDraftForDiscard(slot.clientKey, userId);
     setNewDraftSlot(null);
     setDirty(false);
