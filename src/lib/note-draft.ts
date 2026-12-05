@@ -556,15 +556,16 @@ export function shouldCloseForRemoteDone(args: {
 }
 
 /**
- * Unsynced device copy whose text differs from the snapshot the auto-opened
- * editor loaded. A range-only (or tag-only) change is not "typed something
- * new". A synced copy, or an unsynced copy that still matches, is not either.
+ * Device copy whose text differs from the snapshot the auto-opened editor
+ * loaded. Sync state does not matter: typing the server has already
+ * acknowledged is still "typed something new". A range-only (or tag-only)
+ * change is not, and a copy that still matches the snapshot is not either.
  */
 export function draftHasLocalEdits(
   local: LocalNoteDraft | null | undefined,
   opened: { body?: string },
 ): boolean {
-  if (!local || local.synced) return false;
+  if (!local) return false;
   return noteBodyToPlainText(local.body) !== (opened.body ?? "");
 }
 

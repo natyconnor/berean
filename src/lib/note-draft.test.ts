@@ -324,6 +324,22 @@ describe("F22 / F23 remote Done", () => {
     ).toBe(true);
   });
 
+  it("treats a synced copy with new text as a local edit", () => {
+    expect(
+      draftHasLocalEdits(
+        {
+          clientKey: "new/John/1/new:1:1",
+          body: createPlainTextNoteBody("Btyped"),
+          tags: [],
+          verseRef: john1,
+          updatedAt: 20,
+          synced: true,
+        },
+        { body: "shared" },
+      ),
+    ).toBe(true);
+  });
+
   it("does not treat a range-only unsynced copy as a local edit", () => {
     expect(
       draftHasLocalEdits(
@@ -368,7 +384,7 @@ describe("F22 / F23 remote Done", () => {
     ).toBe(false);
   });
 
-  it("does not treat a synced copy, or matching unsynced copy, as a local edit", () => {
+  it("does not treat a matching copy as a local edit, synced or not", () => {
     const matching = {
       clientKey: "new/John/1/new:1:1",
       body: createPlainTextNoteBody("shared"),
