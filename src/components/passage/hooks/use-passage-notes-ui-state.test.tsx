@@ -2466,6 +2466,74 @@ describe("persisted draft reload", () => {
     clearLocalDraft(USER, draft.clientKey);
   });
 
+  it("keeps an auto-opened editor when this device typed and the copy already synced (F23)", () => {
+    const draft = persistableDraft({
+      editorKey: "new:23:23",
+      startVerse: 23,
+      endVerse: 23,
+      text: "shared",
+    });
+    const typed = persistableDraft({
+      editorKey: "new:23:23",
+      startVerse: 23,
+      endVerse: 23,
+      text: "Btyped",
+      updatedAt: 20,
+    });
+    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
+    writeLocalDraft(USER, {
+      clientKey: draft.clientKey,
+      body: createPlainTextNoteBody("Btyped"),
+      tags: [],
+      verseRef: draft.verseRef,
+      updatedAt: 20,
+      synced: true,
+    });
+    const { result, rerender } = renderHook(
+      (props: {
+        chapterDrafts: PersistableDraft[];
+        singleVerseNotes: Map<number, NoteWithRef[]>;
+      }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          onSaveNewNote,
+          chapterDrafts: props.chapterDrafts,
+          singleVerseNotes: props.singleVerseNotes,
+          chapterDraftsReady: true,
+          chapterNotesReady: true,
+        }),
+      {
+        initialProps: {
+          chapterDrafts: [draft],
+          singleVerseNotes: new Map<number, NoteWithRef[]>(),
+        },
+      },
+    );
+
+    expect(result.current.openEditors.get("new:23:23")?.kind).toBe("new");
+
+    const saved: NoteWithRef = {
+      noteId: "note-done-23" as Id<"notes">,
+      content: "shared",
+      tags: [],
+      verseRef: draft.verseRef,
+      createdAt: 2,
+    };
+    rerender({
+      chapterDrafts: [typed],
+      singleVerseNotes: new Map([[23, [saved]]]),
+    });
+
+    expect(result.current.openEditors.get("new:23:23")?.kind).toBe("new");
+    expect(onSaveNewNote).not.toHaveBeenCalled();
+    expect(takeDiscardOnUnmount(draft.clientKey)).toBe(false);
+    expect(readLocalDraft(USER, draft.clientKey)?.synced).toBe(true);
+    expect(readLocalDraft(USER, draft.clientKey)?.body).toEqual(
+      createPlainTextNoteBody("Btyped"),
+    );
+    clearLocalDraft(USER, draft.clientKey);
+  });
+
   it("does not restore a range draft when tapping a covered interior verse", () => {
     const range = persistableDraft({
       book: "John",
