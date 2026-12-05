@@ -66,6 +66,7 @@ export function usePassageDraftSync({
   editorsRef,
   dispatch,
   onRemoteDone,
+  closeRemoteEditor,
 }: {
   book: string;
   chapter: number;
@@ -81,6 +82,8 @@ export function usePassageDraftSync({
   dispatch: Dispatch<PassageNoteEditorsAction>;
   /** Open the note groups for spans whose drafts were saved elsewhere. */
   onRemoteDone: (verseRefs: VerseRef[]) => void;
+  /** Same teardown as a local cancel: drop the editor and its range highlight. */
+  closeRemoteEditor: (key: string) => void;
 }): void {
   const hydratedChapterRef = useRef<string | null>(null);
   const hydratedDraftKeysRef = useRef<Set<string>>(new Set());
@@ -252,15 +255,15 @@ export function usePassageDraftSync({
 
     for (const item of toClose) {
       markDraftForDiscard(item.clientKey, userId);
+      closeRemoteEditor(item.key);
     }
-    dispatch({ type: "remove", keys: toClose.map((item) => item.key) });
     onRemoteDone(toClose.map((item) => item.verseRef));
   }, [
     book,
     chapter,
     chapterDrafts,
     chapterNotesReady,
-    dispatch,
+    closeRemoteEditor,
     editorsRef,
     onRemoteDone,
     passageNotesByAnchor,

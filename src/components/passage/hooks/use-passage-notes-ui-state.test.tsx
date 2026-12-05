@@ -2387,6 +2387,8 @@ describe("persisted draft reload", () => {
         tags: [],
       });
     });
+    expect(result.current.selectedVerses).toEqual(new Set([6, 7]));
+    expect(result.current.isPassageSelection).toBe(true);
 
     const saved: NoteWithRef = {
       noteId: "note-done-6" as Id<"notes">,
@@ -2403,6 +2405,8 @@ describe("persisted draft reload", () => {
     expect(result.current.openEditors.has("new:6:6")).toBe(false);
     expect(result.current.openVerseKeys.has(6)).toBe(true);
     expect(result.current.openPassageKeys.has(6)).toBe(false);
+    expect(result.current.selectedVerses).toEqual(new Set());
+    expect(result.current.isPassageSelection).toBe(false);
     expect(onSaveNewNote).not.toHaveBeenCalled();
     expect(takeDiscardOnUnmount(draft.clientKey)).toBe(true);
     expect(readLocalDraft(USER, draft.clientKey)).toBeNull();
