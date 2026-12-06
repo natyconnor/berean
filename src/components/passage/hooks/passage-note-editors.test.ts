@@ -181,27 +181,125 @@ describe("passageNoteEditorsReducer", () => {
     expect([...state.dirty]).toEqual(["new:2:2"]);
   });
 
-  it("reopens saved drafts, replacing the editors when the chapter changed", () => {
+  it("opens one editor when Add is clicked twice on a wider saved draft", () => {
+    // A draft on 3–5 matches an Add on verse 3, so the editor opens on 3–5.
+    const addOnThree: PassageNoteEditorsAction = {
+      type: "openNew",
+      ref: ref(3),
+      verseRef: ref(3, 5),
+      draftClientKey: newDraftClientKey("Psalms", 23, "new:3:5"),
+    };
+    const state = run(addOnThree, addOnThree);
+    expect([...state.editors.keys()]).toEqual(["new:3:3"]);
+  });
+
+  it("doesn't open a second editor on a draft another editor holds", () => {
+    const clientKey = newDraftClientKey("Psalms", 23, "new:3:3");
+    const state = run(
+      {
+        type: "openNew",
+        ref: ref(3),
+        verseRef: ref(3),
+        draftClientKey: clientKey,
+      },
+      {
+        type: "retarget",
+        key: "new:3:3",
+        nextRef: ref(3, 4),
+        snapshot: SNAPSHOT,
+      },
+      {
+        type: "openNew",
+        ref: ref(3),
+        verseRef: ref(3),
+        draftClientKey: clientKey,
+      },
+    );
+    expect(state.editors.size).toBe(1);
+  });
+
+  describe("reopening saved drafts (hydrate)", () => {
     const saved = draft(newDraftClientKey("Psalms", 23, "new:4:4"), ref(4));
-    const ignored = draft("not-a-new-draft-key", ref(6));
-    const merged = run(openNew(ref(1)), {
-      type: "hydrate",
-      drafts: [saved, ignored],
-      replace: false,
-    });
-    expect([...merged.editors.keys()]).toEqual(["new:1:1", "new:4:4"]);
-    expect(merged.editors.get("new:4:4")).toMatchObject({
-      autoFocus: false,
-      draftClientKey: saved.clientKey,
-      snapshot: { body: "Draft" },
+
+    it("opens the drafts beside this chapter's open editors", () => {
+      const ignored = draft("not-a-new-draft-key", ref(6));
+      const state = run(openNew(ref(1)), {
+        type: "hydrate",
+        book: "Psalms",
+        chapter: 23,
+        drafts: [saved, ignored],
+      });
+      expect([...state.editors.keys()]).toEqual(["new:1:1", "new:4:4"]);
+      expect(state.editors.get("new:4:4")).toMatchObject({
+        autoFocus: false,
+        draftClientKey: saved.clientKey,
+        snapshot: { body: "Draft" },
+      });
     });
 
-    const replaced = run(openNew(ref(1)), {
-      type: "hydrate",
-      drafts: [saved],
-      replace: true,
+    it("skips a draft whose span already has an editor", () => {
+      // Saved under a suffixed key, so the span's own key is free.
+      const sameSpan = draft(
+        newDraftClientKey("Psalms", 23, "new:4:4:2"),
+        ref(4),
+      );
+      const state = run(openNew(ref(4)), {
+        type: "hydrate",
+        book: "Psalms",
+        chapter: 23,
+        drafts: [sameSpan],
+      });
+      expect([...state.editors.keys()]).toEqual(["new:4:4"]);
     });
-    expect([...replaced.editors.keys()]).toEqual(["new:4:4"]);
+
+    it("closes another chapter's editors with their dirty flag and retarget", () => {
+      const state = run(
+        openNew(ref(1)),
+        { type: "setDirty", key: "new:1:1", dirty: true },
+        {
+          type: "retarget",
+          key: "new:1:1",
+          nextRef: ref(1, 2),
+          snapshot: SNAPSHOT,
+        },
+        { type: "hydrate", book: "Psalms", chapter: 24, drafts: [] },
+      );
+      expect(state).toEqual(NO_NOTE_EDITORS);
+    });
+  });
+
+  it("drops the retarget on an editor Focus mode closes", () => {
+    const state = run(
+      openNew(ref(1, 2)),
+      openNew(ref(4)),
+      {
+        type: "retarget",
+        key: "new:1:2",
+        nextRef: ref(1, 3),
+        snapshot: SNAPSHOT,
+      },
+      { type: "focusOn", target: { kind: "verse", verseNumber: 4 } },
+    );
+    expect([...state.editors.keys()]).toEqual(["new:4:4"]);
+    expect(state.retargetingKey).toBeNull();
+    expect(state.inPlaceRetarget).toBe(false);
+  });
+
+  it("keeps a reopened draft marked as reopened when it moves", () => {
+    const saved = draft(newDraftClientKey("Psalms", 23, "new:4:4"), ref(4));
+    const state = run(
+      { type: "hydrate", book: "Psalms", chapter: 23, drafts: [saved] },
+      {
+        type: "retarget",
+        key: "new:4:4",
+        nextRef: ref(4, 5),
+        snapshot: SNAPSHOT,
+      },
+    );
+    expect(state.editors.get("new:4:4")).toMatchObject({
+      verseRef: ref(4, 5),
+      autoFocus: false,
+    });
   });
 });
 

@@ -114,17 +114,19 @@ export function usePassageDraftSync({
       (draft) =>
         draft.verseRef.book === book && draft.verseRef.chapter === chapter,
     );
+    // Editors already open on this chapter stay, including any opened before
+    // the drafts loaded; editors from another chapter close on dispatch.
     const openClientKeys = new Set<string>(hydratedDraftKeysRef.current);
     const openSpans = new Set<string>();
-    if (!chapterChanged) {
-      for (const slot of editorsRef.current.editors.values()) {
-        if (slot.kind !== "new") continue;
-        openClientKeys.add(
-          slot.draftClientKey ??
-            newDraftClientKey(book, chapter, slot.editorKey),
-        );
-        openSpans.add(spanKeyForRef(slot.verseRef));
+    for (const slot of editorsRef.current.editors.values()) {
+      if (slot.kind !== "new") continue;
+      if (slot.verseRef.book !== book || slot.verseRef.chapter !== chapter) {
+        continue;
       }
+      openClientKeys.add(
+        slot.draftClientKey ?? newDraftClientKey(book, chapter, slot.editorKey),
+      );
+      openSpans.add(spanKeyForRef(slot.verseRef));
     }
     const toOpen = newDraftsToOpen({
       drafts: draftsForChapter,
@@ -138,7 +140,7 @@ export function usePassageDraftSync({
     if (!chapterChanged && toOpen.length === 0) return;
 
     // Draft list is an external Convex/localStorage snapshot.
-    dispatch({ type: "hydrate", drafts: toOpen, replace: chapterChanged });
+    dispatch({ type: "hydrate", book, chapter, drafts: toOpen });
   }, [
     book,
     chapter,

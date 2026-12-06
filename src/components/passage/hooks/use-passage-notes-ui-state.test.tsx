@@ -652,6 +652,28 @@ describe("usePassageNotesUiState read-mode single-editor gate", () => {
     expect(result.current.editingNoteIds.has(noteId)).toBe(true);
   });
 
+  it("keeps a note's editor open when Edit is clicked on it again", () => {
+    const noteId = "n1" as Id<"notes">;
+    const verseRef = {
+      book: "Genesis",
+      chapter: 1,
+      startVerse: 3,
+      endVerse: 3,
+    };
+    const { result } = renderHook(() =>
+      usePassageNotesUiState(readModeOptions()),
+    );
+
+    act(() => {
+      result.current.startEditingNote(noteId, verseRef, 3, false);
+    });
+    act(() => {
+      result.current.startEditingNote(noteId, verseRef, 3, false);
+    });
+    expect(result.current.editingNoteIds.has(noteId)).toBe(true);
+    expect(result.current.openEditors.size).toBe(1);
+  });
+
   it("does not gate in compose mode — multiple editors allowed", () => {
     const { result } = renderHook(() =>
       usePassageNotesUiState(defaultOptions()),

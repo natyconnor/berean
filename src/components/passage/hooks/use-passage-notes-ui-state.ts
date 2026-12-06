@@ -16,7 +16,6 @@ import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   editDraftClientKey,
   editDraftHasChanges,
-  isChapterDraft,
   snapshotFromDraft,
   type PersistableDraft,
   type SavedNoteBaseline,
@@ -26,11 +25,12 @@ import {
   type NoteWithRef,
 } from "@/components/notes/model/note-model";
 import {
-  allocateNewEditorKey,
   editEditorKey,
   editorViews,
   findNewDraftKey,
   focusEditors,
+  matchingNewDraft,
+  newEditorKeyFor,
   NO_NOTE_EDITORS,
   passageNoteEditorsReducer,
   targetMatchesEditorSlot,
@@ -168,32 +168,6 @@ export interface PassageNotesUiState {
   handleEditorFocus: (key: string) => void;
   normalizeForFocusMode: () => void;
   setViewModeWithNotesReset: (next: PassageViewMode) => void;
-}
-
-function matchingNewDraft(
-  drafts: PersistableDraft[] | undefined,
-  ref: VerseRef,
-): PersistableDraft | undefined {
-  if (!drafts || drafts.length === 0) return undefined;
-  const candidates = drafts.filter(
-    (draft) => !draft.noteId && !isChapterDraft(draft),
-  );
-  const exact = candidates.filter((draft) =>
-    verseRefsMatch(draft.verseRef, ref),
-  );
-  const pool =
-    exact.length > 0
-      ? exact
-      : candidates.filter(
-          (draft) =>
-            draft.verseRef.book === ref.book &&
-            draft.verseRef.chapter === ref.chapter &&
-            draft.verseRef.startVerse === ref.startVerse,
-        );
-  if (pool.length === 0) return undefined;
-  return pool.reduce((newest, draft) =>
-    draft.updatedAt >= newest.updatedAt ? draft : newest,
-  );
 }
 
 function findSavedNote(
@@ -633,11 +607,12 @@ export function usePassageNotesUiState({
 
   const addNewDraft = useCallback(
     (ref: VerseRef) => {
-      if (allocateNewEditorKey(ref, editorsRef.current.editors) === null) {
-        return;
-      }
       const persisted = matchingNewDraft(chapterDraftsRef.current, ref);
       const verseRef = persisted?.verseRef ?? ref;
+      const { editors } = editorsRef.current;
+      if (!newEditorKeyFor(editors, ref, verseRef, persisted?.clientKey)) {
+        return;
+      }
       markTargetActive(targetFromVerseRef(verseRef));
       logInteraction("notes", "editor-opened", {
         mode: "create",
@@ -1263,9 +1238,10 @@ export function usePassageNotesUiState({
       verseNumber: number,
       isPassage: boolean,
     ) => {
+      const key = editEditorKey(noteId);
+      // Checked before the read-mode gate, which would close this editor.
+      if (editorsRef.current.editors.has(key)) return;
       gateReadModeEditor(() => {
-        const key = editEditorKey(noteId);
-        if (editorsRef.current.editors.has(key)) return;
         clearActiveEditorFocus();
         markTargetActive(
           isPassage
