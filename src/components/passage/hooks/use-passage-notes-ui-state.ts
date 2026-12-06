@@ -42,6 +42,10 @@ import {
   type NewDraftSnapshot,
   type SavedEditOverride,
 } from "./passage-note-editors";
+import {
+  isInsideDismissExemptChrome,
+  isInsideInteractiveSurface,
+} from "./passage-outside-click";
 import { usePassageDraftSync } from "./use-passage-draft-sync";
 
 export {
@@ -394,35 +398,6 @@ export function usePassageNotesUiState({
   useLayoutEffect(() => {
     chapterDraftsRef.current = chapterDrafts;
   }, [chapterDrafts]);
-
-  // A draft saved as a note on another device: show its note group instead.
-  const reopenNoteGroups = useCallback((verseRefs: VerseRef[]) => {
-    const anchorsWhere = (isRange: boolean) =>
-      verseRefs
-        .filter((ref) => (ref.startVerse !== ref.endVerse) === isRange)
-        .map((ref) => ref.startVerse);
-    const addAnchors = (anchors: number[]) => (prev: Set<number>) =>
-      anchors.every((anchor) => prev.has(anchor))
-        ? prev
-        : new Set([...prev, ...anchors]);
-    setOpenVerseKeys(addAnchors(anchorsWhere(false)));
-    setOpenPassageKeys(addAnchors(anchorsWhere(true)));
-  }, []);
-
-  usePassageDraftSync({
-    book,
-    chapter,
-    viewMode,
-    chapterDrafts,
-    draftsQueryReady: chapterDraftsReady ?? chapterDrafts !== undefined,
-    chapterNotesReady,
-    singleVerseNotes,
-    passageNotesByAnchor,
-    userId,
-    editorsRef,
-    dispatch: dispatchEditors,
-    onRemoteDone: reopenNoteGroups,
-  });
 
   const {
     editingNoteIds,
@@ -1101,10 +1076,42 @@ export function usePassageNotesUiState({
       removeEditor(key);
       if (slot?.kind === "new") {
         clearCancelledDraftSelection(slot.verseRef);
+        setIsPassageSelection(false);
       }
     },
     [clearCancelledDraftSelection, removeEditor],
   );
+
+  // A draft saved as a note on another device: same teardown as cancel,
+  // then show its note group instead.
+  const reopenNoteGroups = useCallback((verseRefs: VerseRef[]) => {
+    const anchorsWhere = (isRange: boolean) =>
+      verseRefs
+        .filter((ref) => (ref.startVerse !== ref.endVerse) === isRange)
+        .map((ref) => ref.startVerse);
+    const addAnchors = (anchors: number[]) => (prev: Set<number>) =>
+      anchors.every((anchor) => prev.has(anchor))
+        ? prev
+        : new Set([...prev, ...anchors]);
+    setOpenVerseKeys(addAnchors(anchorsWhere(false)));
+    setOpenPassageKeys(addAnchors(anchorsWhere(true)));
+  }, []);
+
+  usePassageDraftSync({
+    book,
+    chapter,
+    viewMode,
+    chapterDrafts,
+    draftsQueryReady: chapterDraftsReady ?? chapterDrafts !== undefined,
+    chapterNotesReady,
+    singleVerseNotes,
+    passageNotesByAnchor,
+    userId,
+    editorsRef,
+    dispatch: dispatchEditors,
+    onRemoteDone: reopenNoteGroups,
+    closeRemoteEditor: cancelEditor,
+  });
 
   // --- Escape key ---
 
@@ -1506,31 +1513,4 @@ export function usePassageNotesUiState({
     normalizeForFocusMode,
     setViewModeWithNotesReset,
   };
-}
-
-const INTERACTIVE_SURFACE_SELECTORS = [
-  "[data-note-trigger]",
-  "[data-note-surface]",
-  "[data-verse-number]",
-  "[data-verse-nudge]",
-  "[data-highlight-popover]",
-  "[data-highlight-toolbar]",
-] as const;
-
-const DISMISS_EXEMPT_SELECTOR = "[data-passage-dismiss-exempt]";
-
-function isInsideInteractiveSurface(event: MouseEvent): boolean {
-  const path = event.composedPath();
-  return path.some(
-    (node) =>
-      node instanceof Element &&
-      INTERACTIVE_SURFACE_SELECTORS.some((sel) => node.matches(sel)),
-  );
-}
-
-function isInsideDismissExemptChrome(event: MouseEvent): boolean {
-  const path = event.composedPath();
-  return path.some(
-    (node) => node instanceof Element && node.matches(DISMISS_EXEMPT_SELECTOR),
-  );
 }

@@ -2337,6 +2337,81 @@ describe("persisted draft reload", () => {
     expect(takeDiscardOnUnmount(draft.clientKey)).toBe(true);
   });
 
+  it("closes an auto-opened editor on remote Done after a range-only change (F22)", () => {
+    const draft = persistableDraft({
+      editorKey: "new:6:6",
+      startVerse: 6,
+      endVerse: 6,
+      text: "shared",
+    });
+    const rangedRef = { ...draft.verseRef, endVerse: 7 };
+    clearLocalDraft(USER, draft.clientKey);
+    writeLocalDraft(USER, {
+      clientKey: draft.clientKey,
+      body: createPlainTextNoteBody("shared"),
+      tags: [],
+      verseRef: rangedRef,
+      updatedAt: 20,
+      synced: false,
+    });
+    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender } = renderHook(
+      (props: {
+        chapterDrafts: PersistableDraft[];
+        singleVerseNotes: Map<number, NoteWithRef[]>;
+      }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          onSaveNewNote,
+          chapterDrafts: props.chapterDrafts,
+          singleVerseNotes: props.singleVerseNotes,
+          chapterDraftsReady: true,
+          chapterNotesReady: true,
+        }),
+      {
+        initialProps: {
+          chapterDrafts: [draft],
+          singleVerseNotes: new Map<number, NoteWithRef[]>(),
+        },
+      },
+    );
+
+    const opened = result.current.openEditors.get("new:6:6");
+    expect(opened?.kind).toBe("new");
+    if (opened?.kind !== "new") return;
+    expect(opened.autoFocus).toBe(false);
+
+    act(() => {
+      result.current.retargetNewDraft("new:6:6", rangedRef, {
+        body: "shared",
+        tags: [],
+      });
+    });
+    expect(result.current.selectedVerses).toEqual(new Set([6, 7]));
+    expect(result.current.isPassageSelection).toBe(true);
+
+    const saved: NoteWithRef = {
+      noteId: "note-done-6" as Id<"notes">,
+      content: "shared",
+      tags: [],
+      verseRef: draft.verseRef,
+      createdAt: 2,
+    };
+    rerender({
+      chapterDrafts: [{ ...draft, verseRef: rangedRef }],
+      singleVerseNotes: new Map([[6, [saved]]]),
+    });
+
+    expect(result.current.openEditors.has("new:6:6")).toBe(false);
+    expect(result.current.openVerseKeys.has(6)).toBe(true);
+    expect(result.current.openPassageKeys.has(6)).toBe(false);
+    expect(result.current.selectedVerses).toEqual(new Set());
+    expect(result.current.isPassageSelection).toBe(false);
+    expect(onSaveNewNote).not.toHaveBeenCalled();
+    expect(takeDiscardOnUnmount(draft.clientKey)).toBe(true);
+    expect(readLocalDraft(USER, draft.clientKey)).toBeNull();
+  });
+
   it("keeps an auto-opened editor as a draft when this device typed (F23)", () => {
     const draft = persistableDraft({
       editorKey: "new:22:22",
@@ -2392,6 +2467,74 @@ describe("persisted draft reload", () => {
     expect(onSaveNewNote).not.toHaveBeenCalled();
     expect(takeDiscardOnUnmount(draft.clientKey)).toBe(false);
     expect(readLocalDraft(USER, draft.clientKey)?.synced).toBe(false);
+    clearLocalDraft(USER, draft.clientKey);
+  });
+
+  it("keeps an auto-opened editor when this device typed and the copy already synced (F23)", () => {
+    const draft = persistableDraft({
+      editorKey: "new:23:23",
+      startVerse: 23,
+      endVerse: 23,
+      text: "shared",
+    });
+    const typed = persistableDraft({
+      editorKey: "new:23:23",
+      startVerse: 23,
+      endVerse: 23,
+      text: "Btyped",
+      updatedAt: 20,
+    });
+    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
+    writeLocalDraft(USER, {
+      clientKey: draft.clientKey,
+      body: createPlainTextNoteBody("Btyped"),
+      tags: [],
+      verseRef: draft.verseRef,
+      updatedAt: 20,
+      synced: true,
+    });
+    const { result, rerender } = renderHook(
+      (props: {
+        chapterDrafts: PersistableDraft[];
+        singleVerseNotes: Map<number, NoteWithRef[]>;
+      }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          onSaveNewNote,
+          chapterDrafts: props.chapterDrafts,
+          singleVerseNotes: props.singleVerseNotes,
+          chapterDraftsReady: true,
+          chapterNotesReady: true,
+        }),
+      {
+        initialProps: {
+          chapterDrafts: [draft],
+          singleVerseNotes: new Map<number, NoteWithRef[]>(),
+        },
+      },
+    );
+
+    expect(result.current.openEditors.get("new:23:23")?.kind).toBe("new");
+
+    const saved: NoteWithRef = {
+      noteId: "note-done-23" as Id<"notes">,
+      content: "shared",
+      tags: [],
+      verseRef: draft.verseRef,
+      createdAt: 2,
+    };
+    rerender({
+      chapterDrafts: [typed],
+      singleVerseNotes: new Map([[23, [saved]]]),
+    });
+
+    expect(result.current.openEditors.get("new:23:23")?.kind).toBe("new");
+    expect(onSaveNewNote).not.toHaveBeenCalled();
+    expect(takeDiscardOnUnmount(draft.clientKey)).toBe(false);
+    expect(readLocalDraft(USER, draft.clientKey)?.synced).toBe(true);
+    expect(readLocalDraft(USER, draft.clientKey)?.body).toEqual(
+      createPlainTextNoteBody("Btyped"),
+    );
     clearLocalDraft(USER, draft.clientKey);
   });
 
