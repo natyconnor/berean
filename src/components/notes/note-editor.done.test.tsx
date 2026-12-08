@@ -281,7 +281,80 @@ describe("NoteEditor Done while saving", () => {
     expect(onSave).toHaveBeenCalledOnce();
   });
 
-  it("restores Done next to Couldn't save while the offline create is still queued", async () => {
+  it("offline Done shows Couldn't save and an enabled Done", async () => {
+    upsertMock.mockImplementation(() => new Promise(() => undefined));
+    connection.isWebSocketConnected = false;
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+    const done = await screen.findByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
+    expect(screen.getByLabelText("Note")).toHaveValue("hello");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("a second offline Done stays a draft with the same error", async () => {
+    upsertMock.mockImplementation(() => new Promise(() => undefined));
+    connection.isWebSocketConnected = false;
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    const note = screen.getByLabelText("Note");
+    await user.type(note, "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    const done = await screen.findByRole("button", { name: "Done" });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+
+    await user.click(done);
+    await user.type(note, "{Meta>}{Enter}{/Meta}");
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(note).toHaveValue("hello");
+  });
+
+  it("reconnect after a failed Done does not finish or close", async () => {
+    let resolveUpsert: ((id: string) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpsert = resolve;
+        }),
+    );
+    connection.isWebSocketConnected = false;
+    const { onSave } = deferredSave();
+    const user = userEvent.setup();
+    renderClosableEditor(onSave);
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+
+    resolveUpsert?.("draft_1");
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Note")).toHaveValue("hello");
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(screen.queryByText("Note saved")).toBeNull();
+  });
+
+  it("Done after reconnect finishes once and closes", async () => {
     let resolveUpsert: ((id: string) => void) | undefined;
     upsertMock.mockImplementation(
       () =>
@@ -292,27 +365,27 @@ describe("NoteEditor Done while saving", () => {
     connection.isWebSocketConnected = false;
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
-    renderEditor({ onSave });
+    renderClosableEditor(onSave);
 
-    const note = screen.getByLabelText("Note");
-    await user.type(note, "hello");
+    await user.type(screen.getByLabelText("Note"), "hello");
     await user.click(screen.getByRole("button", { name: "Done" }));
-
     expect(await screen.findByRole("status")).toHaveTextContent(
       NOTE_DRAFT_SAVE_ERROR,
     );
-    const done = await screen.findByRole("button", { name: "Done" });
-    expect(done).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
-    expect(note).toHaveValue("hello");
-    expect(onSave).not.toHaveBeenCalled();
-
-    await user.click(done);
-    await user.type(note, "{Meta>}{Enter}{/Meta}");
-    expect(onSave).not.toHaveBeenCalled();
 
     resolveUpsert?.("draft_1");
-    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+    expect(onSave).not.toHaveBeenCalled();
+
+    connection.isWebSocketConnected = true;
+    upsertMock.mockResolvedValue("draft_2");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByText("Note saved")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note")).toBeNull();
+    expect(onSave).toHaveBeenCalledOnce();
   });
 });
 

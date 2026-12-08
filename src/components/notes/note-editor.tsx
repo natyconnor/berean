@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { useQuery } from "convex-helpers/react/cache";
+import { useConvex } from "convex/react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
@@ -128,6 +129,7 @@ export function NoteEditor({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlightRef = useRef(false);
+  const convex = useConvex();
 
   const catalog = useQuery(api.tags.listCatalog);
   const resolveTagStyle = useStarterTagBadgeStyle();
@@ -231,6 +233,14 @@ export function NoteEditor({
       return;
     }
 
+    // Offline: persist the draft, but do not await flush into onSave.
+    // Convex queues the upsert until reconnect; finishing from that wait
+    // is what used to auto-create the note.
+    if (!convex.connectionState().isWebSocketConnected) {
+      void flush();
+      return;
+    }
+
     saveInFlightRef.current = true;
     setIsSaving(true);
     const endSave = () => {
@@ -259,7 +269,7 @@ export function NoteEditor({
       setSaveError(NOTE_DRAFT_SAVE_ERROR);
       endSave();
     }
-  }, [discardOnUnmount, flush, onSave]);
+  }, [convex, discardOnUnmount, flush, onSave]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
