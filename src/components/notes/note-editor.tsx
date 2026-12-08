@@ -173,10 +173,11 @@ export function NoteEditor({
     setTags((prev) => prev.filter((t) => t !== tag));
   }, []);
 
-  const onDraftSaveSuccess = useCallback(() => {
-    if (!canFinishNote(convex)) return;
+  function clearSaveErrorIfIdleAndOnline() {
+    if (!canFinishNote(convex) || hasUnsavedDraft()) return;
     setSaveError(null);
-  }, [convex]);
+  }
+
   const { saveFailed, hasUnsavedDraft, discardOnUnmount, flush } =
     useNoteDraftAutosave({
       enabled: Boolean(autosaveKey),
@@ -186,20 +187,16 @@ export function NoteEditor({
       tags,
       verseRef,
       savedNote,
-      onDraftSaveSuccess,
+      onDraftSaveSuccess: clearSaveErrorIfIdleAndOnline,
     });
 
   useEffect(() => {
-    const clearSaveErrorIfDraftIsSynced = () => {
-      if (!canFinishNote(convex) || hasUnsavedDraft()) return;
-      setSaveError(null);
-    };
-    window.addEventListener("online", clearSaveErrorIfDraftIsSynced);
+    window.addEventListener("online", clearSaveErrorIfIdleAndOnline);
     const unsubscribe = convex.subscribeToConnectionState(
-      clearSaveErrorIfDraftIsSynced,
+      clearSaveErrorIfIdleAndOnline,
     );
     return () => {
-      window.removeEventListener("online", clearSaveErrorIfDraftIsSynced);
+      window.removeEventListener("online", clearSaveErrorIfIdleAndOnline);
       unsubscribe();
     };
   }, [convex, hasUnsavedDraft]);
