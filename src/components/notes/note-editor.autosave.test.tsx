@@ -143,9 +143,7 @@ describe("NoteEditor autosave", () => {
       }),
       [],
     );
-    expect(screen.getByRole("button", { name: "Done" })).toHaveTextContent(
-      "Done",
-    );
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
   });
 
   it("Done on an edit draft flushes then updates that note", async () => {

@@ -248,8 +248,33 @@ describe("NoteEditor Done while saving", () => {
     expect(onSave).toHaveBeenCalledOnce();
 
     resolve();
-    const done = await screen.findByRole("button", { name: "Done" });
-    expect(done).toBeEnabled();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    });
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Saving… after onSave resolves while the editor is still open, and ignores a second finish", async () => {
+    const { onSave, resolve } = deferredSave();
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    const note = screen.getByLabelText("Note");
+    await user.type(note, "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(
+      await screen.findByRole("button", { name: "Saving…" }),
+    ).toBeDisabled();
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+
+    resolve();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    });
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Saving…" }));
+    await user.type(note, "{Meta>}{Enter}{/Meta}");
     expect(onSave).toHaveBeenCalledOnce();
   });
 });

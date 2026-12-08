@@ -127,6 +127,7 @@ export function NoteEditor({
   const [tags, setTags] = useState<string[]>(() => normalizeTags(initialTags));
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const saveInFlightRef = useRef(false);
 
   const catalog = useQuery(api.tags.listCatalog);
   const resolveTagStyle = useStarterTagBadgeStyle();
@@ -223,17 +224,31 @@ export function NoteEditor({
   ]);
 
   const handleSave = useCallback(async () => {
-    if (!noteBodyHasSubstantiveContent(bodyRef.current) || isSaving) {
+    if (
+      !noteBodyHasSubstantiveContent(bodyRef.current) ||
+      saveInFlightRef.current
+    ) {
       return;
     }
 
+    saveInFlightRef.current = true;
     setIsSaving(true);
+    const endSave = () => {
+      saveInFlightRef.current = false;
+      setIsSaving(false);
+    };
     try {
       const flushed = await flush();
-      if (!flushed) return;
+      if (!flushed) {
+        endSave();
+        return;
+      }
       const latestBody = bodyRef.current;
       const latestTags = tagsRef.current;
-      if (!noteBodyHasSubstantiveContent(latestBody)) return;
+      if (!noteBodyHasSubstantiveContent(latestBody)) {
+        endSave();
+        return;
+      }
       await onSave(latestBody, latestTags);
       const committedStillLatest =
         JSON.stringify(bodyRef.current) === JSON.stringify(latestBody) &&
@@ -242,10 +257,9 @@ export function NoteEditor({
       setSaveError(null);
     } catch {
       setSaveError(NOTE_DRAFT_SAVE_ERROR);
-    } finally {
-      setIsSaving(false);
+      endSave();
     }
-  }, [discardOnUnmount, flush, isSaving, onSave]);
+  }, [discardOnUnmount, flush, onSave]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
