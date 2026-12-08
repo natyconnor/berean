@@ -173,34 +173,25 @@ export function NoteEditor({
     setTags((prev) => prev.filter((t) => t !== tag));
   }, []);
 
-  const failedDoneAttemptRef = useRef<number | null>(null);
-  const onDraftSaveSuccess = useCallback((attempt: number) => {
-    if (failedDoneAttemptRef.current === null) return;
-    if (attempt <= failedDoneAttemptRef.current) return;
-    failedDoneAttemptRef.current = null;
+  const onDraftSaveSuccess = useCallback(() => {
+    if (!canFinishNote(convex)) return;
     setSaveError(null);
-  }, []);
-  const {
-    saveFailed,
-    getSaveAttempt,
-    hasUnsavedDraft,
-    discardOnUnmount,
-    flush,
-  } = useNoteDraftAutosave({
-    enabled: Boolean(autosaveKey),
-    clientKey: autosaveKey ?? "",
-    noteId: draftNoteId,
-    body,
-    tags,
-    verseRef,
-    savedNote,
-    onDraftSaveSuccess,
-  });
+  }, [convex]);
+  const { saveFailed, hasUnsavedDraft, discardOnUnmount, flush } =
+    useNoteDraftAutosave({
+      enabled: Boolean(autosaveKey),
+      clientKey: autosaveKey ?? "",
+      noteId: draftNoteId,
+      body,
+      tags,
+      verseRef,
+      savedNote,
+      onDraftSaveSuccess,
+    });
 
   useEffect(() => {
     const clearSaveErrorIfDraftIsSynced = () => {
       if (!canFinishNote(convex) || hasUnsavedDraft()) return;
-      failedDoneAttemptRef.current = null;
       setSaveError(null);
     };
     window.addEventListener("online", clearSaveErrorIfDraftIsSynced);
@@ -224,7 +215,6 @@ export function NoteEditor({
 
   const handleEditorChange = useCallback((nextBody: NoteBody) => {
     setBody(nextBody);
-    failedDoneAttemptRef.current = null;
     setSaveError(null);
   }, []);
 
@@ -271,14 +261,12 @@ export function NoteEditor({
     }
 
     if (!canFinishNote(convex)) {
-      failedDoneAttemptRef.current = getSaveAttempt();
       setSaveError(NOTE_DRAFT_SAVE_ERROR);
       void flush();
       return;
     }
 
     saveInFlightRef.current = true;
-    failedDoneAttemptRef.current = null;
     setSaveError(null);
     setIsSaving(true);
     const endSave = () => {
@@ -292,7 +280,6 @@ export function NoteEditor({
         return;
       }
       if (!canFinishNote(convex)) {
-        failedDoneAttemptRef.current = getSaveAttempt();
         setSaveError(NOTE_DRAFT_SAVE_ERROR);
         endSave();
         return;
@@ -308,14 +295,12 @@ export function NoteEditor({
         JSON.stringify(bodyRef.current) === JSON.stringify(latestBody) &&
         tagsRef.current.join("\0") === latestTags.join("\0");
       if (committedStillLatest) discardOnUnmount();
-      failedDoneAttemptRef.current = null;
       setSaveError(null);
     } catch {
-      failedDoneAttemptRef.current = getSaveAttempt();
       setSaveError(NOTE_DRAFT_SAVE_ERROR);
       endSave();
     }
-  }, [convex, discardOnUnmount, flush, getSaveAttempt, onSave]);
+  }, [convex, discardOnUnmount, flush, onSave]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

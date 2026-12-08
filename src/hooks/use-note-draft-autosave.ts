@@ -59,10 +59,9 @@ export function useNoteDraftAutosave(args: {
   tags: string[];
   verseRef: VerseRef;
   savedNote?: SavedNoteBaseline;
-  onDraftSaveSuccess?: (attempt: number) => void;
+  onDraftSaveSuccess?: () => void;
 }): {
   saveFailed: boolean;
-  getSaveAttempt: () => number;
   hasUnsavedDraft: () => boolean;
   discardOnUnmount: () => void;
   keepDraftOnUnmount: () => void;
@@ -94,9 +93,7 @@ export function useNoteDraftAutosave(args: {
   const hadPersistableRef = useRef(false);
   const lastSeenSignatureRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
-  const attemptRef = useRef(0);
 
-  const getSaveAttempt = useCallback(() => attemptRef.current, []);
   const hasUnsavedDraft = useCallback(
     () => dirtyRef.current || failedRef.current,
     [],
@@ -252,7 +249,6 @@ export function useNoteDraftAutosave(args: {
       };
       const sentSig = writeSignature(sent);
       const clientUpdatedAt = Date.now();
-      const attempt = ++attemptRef.current;
 
       beginAckWait();
       try {
@@ -295,7 +291,7 @@ export function useNoteDraftAutosave(args: {
         failedRef.current = false;
         setSaveFailed(false);
         retryDelayRef.current = RETRY_START_MS;
-        argsRef.current.onDraftSaveSuccess?.(attempt);
+        argsRef.current.onDraftSaveSuccess?.();
       } catch {
         clearAckWait();
         if (discardedRef.current) {
@@ -491,7 +487,6 @@ export function useNoteDraftAutosave(args: {
 
   return {
     saveFailed,
-    getSaveAttempt,
     hasUnsavedDraft,
     discardOnUnmount,
     keepDraftOnUnmount,

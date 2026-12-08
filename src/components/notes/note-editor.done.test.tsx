@@ -365,6 +365,9 @@ describe("NoteEditor Done while saving", () => {
 
   async function failOfflineDoneThenRecoverDraftSave(
     props: Partial<ComponentProps<typeof NoteEditor>> = {},
+    goOffline: () => void = () => {
+      connection.isWebSocketConnected = false;
+    },
   ) {
     let resolveUpsert: ((id: string) => void) | undefined;
     upsertMock.mockImplementation(
@@ -373,19 +376,21 @@ describe("NoteEditor Done while saving", () => {
           resolveUpsert = resolve;
         }),
     );
-    connection.isWebSocketConnected = false;
+    goOffline();
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
     renderEditor({ onSave, ...props });
 
     await user.type(screen.getByLabelText("Note"), "hello");
+    await waitFor(() => expect(upsertMock).toHaveBeenCalled(), {
+      timeout: NOTE_DRAFT_IDLE_MS + 2000,
+    });
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       NOTE_DRAFT_SAVE_ERROR,
     );
     expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
-    await waitFor(() => expect(upsertMock).toHaveBeenCalled());
     expect(onSave).not.toHaveBeenCalled();
 
     reconnect();
@@ -406,6 +411,12 @@ describe("NoteEditor Done while saving", () => {
     await failOfflineDoneThenRecoverDraftSave();
   });
 
+  it("clears Couldn't save after reconnect when a new-note draft save succeeds from browser offline", async () => {
+    await failOfflineDoneThenRecoverDraftSave({}, () => {
+      setNavigatorOnline(false);
+    });
+  });
+
   it("clears Couldn't save after reconnect when an edit draft save succeeds", async () => {
     await failOfflineDoneThenRecoverDraftSave({
       initialBody: createPlainTextNoteBody("saved"),
@@ -421,7 +432,7 @@ describe("NoteEditor Done while saving", () => {
     });
   });
 
-  it("does not clear Couldn't save when a draft save started before the failed Done succeeds", async () => {
+  it("does not clear Couldn't save while still offline when a draft save started before Done succeeds", async () => {
     let resolveUpsert: ((id: string) => void) | undefined;
     upsertMock.mockImplementation(
       () =>
