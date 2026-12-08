@@ -13,6 +13,7 @@ import { NOTE_DRAFT_SAVE_ERROR, newDraftClientKey } from "@/lib/note-draft";
 
 const upsertMock = vi.fn();
 const removeMock = vi.fn();
+const connection = { isWebSocketConnected: true };
 
 vi.mock("convex-helpers/react/cache", () => ({
   useQuery: (reference: unknown) => {
@@ -28,7 +29,7 @@ vi.mock("convex/react", () => ({
     return vi.fn();
   },
   useConvex: () => ({
-    connectionState: () => ({ isWebSocketConnected: true }),
+    connectionState: () => connection,
     subscribeToConnectionState: () => () => undefined,
   }),
 }));
@@ -97,6 +98,7 @@ describe("NoteEditor Done footer", () => {
     removeMock.mockReset();
     upsertMock.mockResolvedValue("draft_1");
     removeMock.mockResolvedValue(null);
+    connection.isWebSocketConnected = true;
   });
 
   afterEach(() => {
@@ -185,6 +187,7 @@ describe("NoteEditor Done while saving", () => {
     removeMock.mockReset();
     upsertMock.mockResolvedValue("draft_1");
     removeMock.mockResolvedValue(null);
+    connection.isWebSocketConnected = true;
   });
 
   afterEach(() => {
@@ -277,6 +280,40 @@ describe("NoteEditor Done while saving", () => {
     await user.type(note, "{Meta>}{Enter}{/Meta}");
     expect(onSave).toHaveBeenCalledOnce();
   });
+
+  it("restores Done next to Couldn't save while the offline create is still queued", async () => {
+    let resolveUpsert: ((id: string) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpsert = resolve;
+        }),
+    );
+    connection.isWebSocketConnected = false;
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    const note = screen.getByLabelText("Note");
+    await user.type(note, "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+    const done = await screen.findByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
+    expect(note).toHaveValue("hello");
+    expect(onSave).not.toHaveBeenCalled();
+
+    await user.click(done);
+    await user.type(note, "{Meta>}{Enter}{/Meta}");
+    expect(onSave).not.toHaveBeenCalled();
+
+    resolveUpsert?.("draft_1");
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+  });
 });
 
 describe("NoteEditor Cancel and X confirm", () => {
@@ -285,6 +322,7 @@ describe("NoteEditor Cancel and X confirm", () => {
     removeMock.mockReset();
     upsertMock.mockResolvedValue("draft_1");
     removeMock.mockResolvedValue(null);
+    connection.isWebSocketConnected = true;
   });
 
   afterEach(() => {

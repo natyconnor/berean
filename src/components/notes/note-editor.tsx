@@ -289,6 +289,7 @@ export function NoteEditor({
   const isPassage = variant === "passage";
   const isChapter = variant === "chapter";
   const canSave = noteBodyHasSubstantiveContent(body);
+  const showSaving = isSaving && !saveFailed && !saveError;
   const shouldConfirmClose = savedNote
     ? editDraftHasChanges({ body, tags, verseRef }, savedNote) || rangeDirty
     : noteBodyHasSubstantiveContent(body);
@@ -451,14 +452,14 @@ export function NoteEditor({
                   onClick={() => {
                     void handleSave();
                   }}
-                  disabled={isSaving}
+                  disabled={showSaving}
                   tooltip={
-                    isSaving
+                    showSaving
                       ? "Saving note…"
                       : `Done (${formatCommandOrControlShortcut("Enter")})`
                   }
                 >
-                  {isSaving ? "Saving…" : "Done"}
+                  {showSaving ? "Saving…" : "Done"}
                 </TooltipButton>
               ) : (
                 <Tooltip>
