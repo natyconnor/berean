@@ -63,6 +63,12 @@ import { api } from "../../../convex/_generated/api";
 const kbdShortcutChipClassName =
   "rounded border bg-muted px-1 py-0 text-[10px] font-medium leading-none text-muted-foreground";
 
+function canFinishNote(convex: {
+  connectionState: () => { isWebSocketConnected: boolean };
+}): boolean {
+  return convex.connectionState().isWebSocketConnected && navigator.onLine;
+}
+
 interface CurrentChapter {
   book: string;
   chapter: number;
@@ -233,15 +239,14 @@ export function NoteEditor({
       return;
     }
 
-    // Offline: persist the draft, but do not await flush into onSave.
-    // Convex queues the upsert until reconnect; finishing from that wait
-    // is what used to auto-create the note.
-    if (!convex.connectionState().isWebSocketConnected) {
+    if (!canFinishNote(convex)) {
+      setSaveError(NOTE_DRAFT_SAVE_ERROR);
       void flush();
       return;
     }
 
     saveInFlightRef.current = true;
+    setSaveError(null);
     setIsSaving(true);
     const endSave = () => {
       saveInFlightRef.current = false;
@@ -250,6 +255,11 @@ export function NoteEditor({
     try {
       const flushed = await flush();
       if (!flushed) {
+        endSave();
+        return;
+      }
+      if (!canFinishNote(convex)) {
+        setSaveError(NOTE_DRAFT_SAVE_ERROR);
         endSave();
         return;
       }
