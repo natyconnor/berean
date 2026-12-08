@@ -1,5 +1,5 @@
-import type { ComponentProps } from "react";
-import { render, screen } from "@testing-library/react";
+import { useState, type ComponentProps } from "react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -9,7 +9,7 @@ import {
   type NoteBody,
 } from "@/lib/note-inline-content";
 import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
-import { newDraftClientKey } from "@/lib/note-draft";
+import { NOTE_DRAFT_SAVE_ERROR, newDraftClientKey } from "@/lib/note-draft";
 
 const upsertMock = vi.fn();
 const removeMock = vi.fn();
@@ -103,13 +103,14 @@ describe("NoteEditor Done footer", () => {
     window.localStorage.clear();
   });
 
-  it("labels the main button Done and never Saving…", () => {
+  it("labels the idle button Done", () => {
     renderEditor();
     const done = screen.getByRole("button", { name: "Done" });
     expect(done).toHaveTextContent("Done");
     expect(done).toBeDisabled();
     expect(screen.getByText("to finish")).toBeInTheDocument();
     expect(screen.queryByText("to save")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
   });
 
   it("shows Type a note first when Done is disabled", async () => {
@@ -141,6 +142,115 @@ describe("NoteEditor Done footer", () => {
         name: `Done (${formatCommandOrControlShortcut("Enter")})`,
       }),
     ).toBeInTheDocument();
+  });
+});
+
+function deferredSave() {
+  let resolve!: () => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  const onSave = vi.fn(() => promise);
+  return { onSave, resolve, reject };
+}
+
+function renderClosableEditor(onSave: () => Promise<void>) {
+  function Host() {
+    const [open, setOpen] = useState(true);
+    if (!open) return <p>Note saved</p>;
+    return (
+      <NoteEditor
+        verseRef={verseRef}
+        onSave={async () => {
+          await onSave();
+          setOpen(false);
+        }}
+        onCancel={vi.fn()}
+        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+      />
+    );
+  }
+  return render(
+    <TooltipProvider delayDuration={0}>
+      <Host />
+    </TooltipProvider>,
+  );
+}
+
+describe("NoteEditor Done while saving", () => {
+  beforeEach(() => {
+    upsertMock.mockReset();
+    removeMock.mockReset();
+    upsertMock.mockResolvedValue("draft_1");
+    removeMock.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("disables Done as Saving… while the save is in flight, then closes on success", async () => {
+    const { onSave, resolve } = deferredSave();
+    const user = userEvent.setup();
+    renderClosableEditor(onSave);
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    const saving = await screen.findByRole("button", { name: "Saving…" });
+    expect(saving).toBeDisabled();
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+
+    resolve();
+    expect(await screen.findByText("Note saved")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note")).toBeNull();
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it("restores Done and shows the error when the save fails", async () => {
+    const { onSave, reject } = deferredSave();
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Saving…" }),
+    ).toBeDisabled();
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+
+    reject(new Error("offline"));
+    const done = await screen.findByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    expect(done).toHaveTextContent("Done");
+    expect(screen.getByLabelText("Note")).toHaveValue("hello");
+    expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
+  });
+
+  it("does not save twice when ⌘Enter is pressed while saving", async () => {
+    const { onSave, resolve } = deferredSave();
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    const note = screen.getByLabelText("Note");
+    await user.type(note, "hello");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(
+      await screen.findByRole("button", { name: "Saving…" }),
+    ).toBeDisabled();
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+
+    await user.type(note, "{Meta>}{Enter}{/Meta}");
+    expect(onSave).toHaveBeenCalledOnce();
+
+    resolve();
+    const done = await screen.findByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    expect(onSave).toHaveBeenCalledOnce();
   });
 });
 

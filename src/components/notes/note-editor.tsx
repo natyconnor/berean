@@ -437,9 +437,14 @@ export function NoteEditor({
                   onClick={() => {
                     void handleSave();
                   }}
-                  tooltip={`Done (${formatCommandOrControlShortcut("Enter")})`}
+                  disabled={isSaving}
+                  tooltip={
+                    isSaving
+                      ? "Saving note…"
+                      : `Done (${formatCommandOrControlShortcut("Enter")})`
+                  }
                 >
-                  Done
+                  {isSaving ? "Saving…" : "Done"}
                 </TooltipButton>
               ) : (
                 <Tooltip>
