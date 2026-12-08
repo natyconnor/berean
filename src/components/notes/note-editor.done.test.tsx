@@ -513,6 +513,42 @@ describe("NoteEditor Done while saving", () => {
     expect(onSave).toHaveBeenCalledOnce();
   });
 
+  it("clears Couldn't save on reconnect when the draft is already synced", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await waitFor(() => expect(upsertMock).toHaveBeenCalled(), {
+      timeout: NOTE_DRAFT_IDLE_MS + 2000,
+    });
+    const upsertsAfterSync = upsertMock.mock.calls.length;
+
+    connection.isWebSocketConnected = false;
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(upsertMock).toHaveBeenCalledTimes(upsertsAfterSync);
+
+    reconnect();
+
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    expect(done).toHaveTextContent("Done");
+    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
+    expect(screen.getByLabelText("Note")).toHaveValue("hello");
+    expect(onSave).not.toHaveBeenCalled();
+    expect(upsertMock).toHaveBeenCalledTimes(upsertsAfterSync);
+    expect(removeMock).not.toHaveBeenCalled();
+  });
+
   it("Done after a synced draft then a closed socket shows the error and does not finish", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();

@@ -180,17 +180,38 @@ export function NoteEditor({
     failedDoneAttemptRef.current = null;
     setSaveError(null);
   }, []);
-  const { saveFailed, getSaveAttempt, discardOnUnmount, flush } =
-    useNoteDraftAutosave({
-      enabled: Boolean(autosaveKey),
-      clientKey: autosaveKey ?? "",
-      noteId: draftNoteId,
-      body,
-      tags,
-      verseRef,
-      savedNote,
-      onDraftSaveSuccess,
-    });
+  const {
+    saveFailed,
+    getSaveAttempt,
+    hasUnsavedDraft,
+    discardOnUnmount,
+    flush,
+  } = useNoteDraftAutosave({
+    enabled: Boolean(autosaveKey),
+    clientKey: autosaveKey ?? "",
+    noteId: draftNoteId,
+    body,
+    tags,
+    verseRef,
+    savedNote,
+    onDraftSaveSuccess,
+  });
+
+  useEffect(() => {
+    const clearSaveErrorIfDraftIsSynced = () => {
+      if (!canFinishNote(convex) || hasUnsavedDraft()) return;
+      failedDoneAttemptRef.current = null;
+      setSaveError(null);
+    };
+    window.addEventListener("online", clearSaveErrorIfDraftIsSynced);
+    const unsubscribe = convex.subscribeToConnectionState(
+      clearSaveErrorIfDraftIsSynced,
+    );
+    return () => {
+      window.removeEventListener("online", clearSaveErrorIfDraftIsSynced);
+      unsubscribe();
+    };
+  }, [convex, hasUnsavedDraft]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const bodyRef = useRef(body);
   const tagsRef = useRef(tags);

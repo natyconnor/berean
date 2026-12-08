@@ -63,6 +63,7 @@ export function useNoteDraftAutosave(args: {
 }): {
   saveFailed: boolean;
   getSaveAttempt: () => number;
+  hasUnsavedDraft: () => boolean;
   discardOnUnmount: () => void;
   keepDraftOnUnmount: () => void;
   flush: () => Promise<boolean>;
@@ -96,6 +97,10 @@ export function useNoteDraftAutosave(args: {
   const attemptRef = useRef(0);
 
   const getSaveAttempt = useCallback(() => attemptRef.current, []);
+  const hasUnsavedDraft = useCallback(
+    () => dirtyRef.current || failedRef.current,
+    [],
+  );
 
   useLayoutEffect(() => {
     argsRef.current = args;
@@ -487,6 +492,7 @@ export function useNoteDraftAutosave(args: {
   return {
     saveFailed,
     getSaveAttempt,
+    hasUnsavedDraft,
     discardOnUnmount,
     keepDraftOnUnmount,
     flush,
