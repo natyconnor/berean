@@ -87,6 +87,7 @@ export function useNoteDraftAutosave(args: {
   const failedRef = useRef(false);
   const pendingAckRef = useRef(false);
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const flushFailWaitersRef = useRef(new Set<() => void>());
   const hadPersistableRef = useRef(false);
   const lastSeenSignatureRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
@@ -108,10 +109,23 @@ export function useNoteDraftAutosave(args: {
     unmountActionRef.current = "flush";
   };
 
-  const flush = useCallback(
-    (): Promise<boolean> => flushRef.current().then(() => !failedRef.current),
-    [],
-  );
+  const flush = useCallback((): Promise<boolean> => {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        flushFailWaitersRef.current.delete(onFail);
+        resolve(ok);
+      };
+      const onFail = () => finish(false);
+      flushFailWaitersRef.current.add(onFail);
+      flushRef.current().then(
+        () => finish(!failedRef.current),
+        () => finish(false),
+      );
+    });
+  }, []);
 
   useEffect(() => {
     function clearIdle() {
@@ -139,6 +153,9 @@ export function useNoteDraftAutosave(args: {
     function markUnackedFailed() {
       failedRef.current = true;
       setSaveFailed(true);
+      const waiters = [...flushFailWaitersRef.current];
+      flushFailWaitersRef.current.clear();
+      for (const waiter of waiters) waiter();
     }
 
     function beginAckWait() {

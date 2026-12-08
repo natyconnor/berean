@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { useQuery } from "convex-helpers/react/cache";
+import { useConvex } from "convex/react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
@@ -61,6 +62,12 @@ import { api } from "../../../convex/_generated/api";
 
 const kbdShortcutChipClassName =
   "rounded border bg-muted px-1 py-0 text-[10px] font-medium leading-none text-muted-foreground";
+
+function canFinishNote(convex: {
+  connectionState: () => { isWebSocketConnected: boolean };
+}): boolean {
+  return convex.connectionState().isWebSocketConnected && navigator.onLine;
+}
 
 interface CurrentChapter {
   book: string;
@@ -127,6 +134,8 @@ export function NoteEditor({
   const [tags, setTags] = useState<string[]>(() => normalizeTags(initialTags));
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const saveInFlightRef = useRef(false);
+  const convex = useConvex();
 
   const catalog = useQuery(api.tags.listCatalog);
   const resolveTagStyle = useStarterTagBadgeStyle();
@@ -223,17 +232,43 @@ export function NoteEditor({
   ]);
 
   const handleSave = useCallback(async () => {
-    if (!noteBodyHasSubstantiveContent(bodyRef.current) || isSaving) {
+    if (
+      !noteBodyHasSubstantiveContent(bodyRef.current) ||
+      saveInFlightRef.current
+    ) {
       return;
     }
 
+    if (!canFinishNote(convex)) {
+      setSaveError(NOTE_DRAFT_SAVE_ERROR);
+      void flush();
+      return;
+    }
+
+    saveInFlightRef.current = true;
+    setSaveError(null);
     setIsSaving(true);
+    const endSave = () => {
+      saveInFlightRef.current = false;
+      setIsSaving(false);
+    };
     try {
       const flushed = await flush();
-      if (!flushed) return;
+      if (!flushed) {
+        endSave();
+        return;
+      }
+      if (!canFinishNote(convex)) {
+        setSaveError(NOTE_DRAFT_SAVE_ERROR);
+        endSave();
+        return;
+      }
       const latestBody = bodyRef.current;
       const latestTags = tagsRef.current;
-      if (!noteBodyHasSubstantiveContent(latestBody)) return;
+      if (!noteBodyHasSubstantiveContent(latestBody)) {
+        endSave();
+        return;
+      }
       await onSave(latestBody, latestTags);
       const committedStillLatest =
         JSON.stringify(bodyRef.current) === JSON.stringify(latestBody) &&
@@ -242,10 +277,9 @@ export function NoteEditor({
       setSaveError(null);
     } catch {
       setSaveError(NOTE_DRAFT_SAVE_ERROR);
-    } finally {
-      setIsSaving(false);
+      endSave();
     }
-  }, [discardOnUnmount, flush, isSaving, onSave]);
+  }, [convex, discardOnUnmount, flush, onSave]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -275,6 +309,7 @@ export function NoteEditor({
   const isPassage = variant === "passage";
   const isChapter = variant === "chapter";
   const canSave = noteBodyHasSubstantiveContent(body);
+  const showSaving = isSaving && !saveFailed && !saveError;
   const shouldConfirmClose = savedNote
     ? editDraftHasChanges({ body, tags, verseRef }, savedNote) || rangeDirty
     : noteBodyHasSubstantiveContent(body);
@@ -437,9 +472,14 @@ export function NoteEditor({
                   onClick={() => {
                     void handleSave();
                   }}
-                  tooltip={`Done (${formatCommandOrControlShortcut("Enter")})`}
+                  disabled={showSaving}
+                  tooltip={
+                    showSaving
+                      ? "Saving note…"
+                      : `Done (${formatCommandOrControlShortcut("Enter")})`
+                  }
                 >
-                  Done
+                  {showSaving ? "Saving…" : "Done"}
                 </TooltipButton>
               ) : (
                 <Tooltip>

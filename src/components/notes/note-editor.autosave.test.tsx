@@ -15,6 +15,7 @@ import {
 
 const upsertMock = vi.fn();
 const removeMock = vi.fn();
+const connection = { isWebSocketConnected: true };
 
 vi.mock("convex-helpers/react/cache", () => ({
   useQuery: (reference: unknown) => {
@@ -30,7 +31,7 @@ vi.mock("convex/react", () => ({
     return vi.fn();
   },
   useConvex: () => ({
-    connectionState: () => ({ isWebSocketConnected: true }),
+    connectionState: () => connection,
     subscribeToConnectionState: () => () => undefined,
   }),
 }));
@@ -82,6 +83,7 @@ describe("NoteEditor autosave", () => {
     removeMock.mockReset();
     upsertMock.mockResolvedValue("draft_1");
     removeMock.mockResolvedValue(null);
+    connection.isWebSocketConnected = true;
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -143,9 +145,7 @@ describe("NoteEditor autosave", () => {
       }),
       [],
     );
-    expect(screen.getByRole("button", { name: "Done" })).toHaveTextContent(
-      "Done",
-    );
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
   });
 
   it("Done on an edit draft flushes then updates that note", async () => {
@@ -208,7 +208,7 @@ describe("NoteEditor autosave", () => {
     expect(onSave).toHaveBeenCalled();
   });
 
-  it("Done clicked offline finishes on reconnect with the latest text", async () => {
+  it("Done clicked offline stays a draft on reconnect", async () => {
     let resolveUpsert: ((id: string) => void) | undefined;
     upsertMock.mockImplementation(
       () =>
@@ -216,6 +216,7 @@ describe("NoteEditor autosave", () => {
           resolveUpsert = resolve;
         }),
     );
+    connection.isWebSocketConnected = false;
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(
@@ -230,12 +231,12 @@ describe("NoteEditor autosave", () => {
     );
 
     await user.type(screen.getByLabelText("Note"), "Offline base");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertMock).toHaveBeenCalledOnce();
-
     await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+
     await user.type(screen.getByLabelText("Note"), " AFTERDONE-LATER");
 
     upsertMock.mockResolvedValue("draft_2");
@@ -247,17 +248,11 @@ describe("NoteEditor autosave", () => {
       await Promise.resolve();
     });
 
-    expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        segments: [
-          expect.objectContaining({ text: "Offline base AFTERDONE-LATER" }),
-        ],
-      }),
-      [],
-    );
+    expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Note")).toHaveValue(
       "Offline base AFTERDONE-LATER",
     );
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
   });
 
   it("Done while saves are failing keeps the editor open with the same error line", async () => {
