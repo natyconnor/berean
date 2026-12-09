@@ -173,15 +173,33 @@ export function NoteEditor({
     setTags((prev) => prev.filter((t) => t !== tag));
   }, []);
 
-  const { saveFailed, discardOnUnmount, flush } = useNoteDraftAutosave({
-    enabled: Boolean(autosaveKey),
-    clientKey: autosaveKey ?? "",
-    noteId: draftNoteId,
-    body,
-    tags,
-    verseRef,
-    savedNote,
-  });
+  function clearSaveErrorIfIdleAndOnline() {
+    if (!canFinishNote(convex) || hasUnsavedDraft()) return;
+    setSaveError(null);
+  }
+
+  const { saveFailed, hasUnsavedDraft, discardOnUnmount, flush } =
+    useNoteDraftAutosave({
+      enabled: Boolean(autosaveKey),
+      clientKey: autosaveKey ?? "",
+      noteId: draftNoteId,
+      body,
+      tags,
+      verseRef,
+      savedNote,
+      onDraftSaveSuccess: clearSaveErrorIfIdleAndOnline,
+    });
+
+  useEffect(() => {
+    window.addEventListener("online", clearSaveErrorIfIdleAndOnline);
+    const unsubscribe = convex.subscribeToConnectionState(
+      clearSaveErrorIfIdleAndOnline,
+    );
+    return () => {
+      window.removeEventListener("online", clearSaveErrorIfIdleAndOnline);
+      unsubscribe();
+    };
+  }, [convex, hasUnsavedDraft]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const bodyRef = useRef(body);
   const tagsRef = useRef(tags);

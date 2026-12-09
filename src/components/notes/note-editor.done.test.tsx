@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +18,18 @@ import {
 const upsertMock = vi.fn();
 const removeMock = vi.fn();
 const connection = { isWebSocketConnected: true };
+const connectionListeners = new Set<
+  (state: { isWebSocketConnected: boolean }) => void
+>();
+
+function reconnect() {
+  connection.isWebSocketConnected = true;
+  setNavigatorOnline(true);
+  window.dispatchEvent(new Event("online"));
+  for (const callback of connectionListeners) {
+    callback({ isWebSocketConnected: true });
+  }
+}
 
 function setNavigatorOnline(value: boolean) {
   Object.defineProperty(navigator, "onLine", {
@@ -42,7 +54,14 @@ vi.mock("convex/react", () => ({
   },
   useConvex: () => ({
     connectionState: () => connection,
-    subscribeToConnectionState: () => () => undefined,
+    subscribeToConnectionState: (
+      callback: (state: { isWebSocketConnected: boolean }) => void,
+    ) => {
+      connectionListeners.add(callback);
+      return () => {
+        connectionListeners.delete(callback);
+      };
+    },
   }),
 }));
 
@@ -103,6 +122,10 @@ function renderEditor(props: Partial<ComponentProps<typeof NoteEditor>> = {}) {
   );
   return { ...view, onSave, onCancel };
 }
+
+beforeEach(() => {
+  connectionListeners.clear();
+});
 
 describe("NoteEditor Done footer", () => {
   beforeEach(() => {
@@ -340,6 +363,156 @@ describe("NoteEditor Done while saving", () => {
     expect(note).toHaveValue("hello");
   });
 
+  async function failOfflineDoneThenRecoverDraftSave(
+    props: Partial<ComponentProps<typeof NoteEditor>> = {},
+    goOffline: () => void = () => {
+      connection.isWebSocketConnected = false;
+    },
+  ) {
+    let resolveUpsert: ((id: string) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpsert = resolve;
+        }),
+    );
+    goOffline();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave, ...props });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await waitFor(() => expect(upsertMock).toHaveBeenCalled(), {
+      timeout: NOTE_DRAFT_IDLE_MS + 2000,
+    });
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(onSave).not.toHaveBeenCalled();
+
+    reconnect();
+    resolveUpsert?.("draft_1");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    expect(done).toHaveTextContent("Done");
+    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  }
+
+  it("clears Couldn't save after reconnect when a new-note draft save succeeds", async () => {
+    await failOfflineDoneThenRecoverDraftSave();
+  });
+
+  it("clears Couldn't save after reconnect when a new-note draft save succeeds from browser offline", async () => {
+    await failOfflineDoneThenRecoverDraftSave({}, () => {
+      setNavigatorOnline(false);
+    });
+  });
+
+  it("clears Couldn't save after reconnect when an edit draft save succeeds", async () => {
+    await failOfflineDoneThenRecoverDraftSave({
+      initialBody: createPlainTextNoteBody("saved"),
+      initialContent: "saved",
+      dirtyAsNewDraft: false,
+      savedNote: {
+        body: createPlainTextNoteBody("saved"),
+        content: "saved",
+        tags: [],
+        verseRef,
+      },
+      autosaveKey: "edit/note_1",
+    });
+  });
+
+  it("clears Couldn't save after reconnect when an edit draft save succeeds from browser offline", async () => {
+    await failOfflineDoneThenRecoverDraftSave(
+      {
+        initialBody: createPlainTextNoteBody("saved"),
+        initialContent: "saved",
+        dirtyAsNewDraft: false,
+        savedNote: {
+          body: createPlainTextNoteBody("saved"),
+          content: "saved",
+          tags: [],
+          verseRef,
+        },
+        autosaveKey: "edit/note_1",
+      },
+      () => {
+        setNavigatorOnline(false);
+      },
+    );
+  });
+
+  it("does not clear Couldn't save while still offline even if the draft is already saved", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await waitFor(() => expect(upsertMock).toHaveBeenCalled(), {
+      timeout: NOTE_DRAFT_IDLE_MS + 2000,
+    });
+
+    connection.isWebSocketConnected = false;
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(screen.getByLabelText("Note")).toHaveValue("hello");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("does not clear Couldn't save when the draft save fails after reconnect", async () => {
+    let rejectUpsert: ((reason?: unknown) => void) | undefined;
+    upsertMock.mockImplementation(
+      () =>
+        new Promise<string>((_resolve, reject) => {
+          rejectUpsert = reject;
+        }),
+    );
+    connection.isWebSocketConnected = false;
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await waitFor(() => expect(upsertMock).toHaveBeenCalled(), {
+      timeout: NOTE_DRAFT_IDLE_MS + 2000,
+    });
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+
+    reconnect();
+    rejectUpsert?.(new Error("offline"));
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(screen.getByLabelText("Note")).toHaveValue("hello");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("reconnect after a failed Done does not finish or close", async () => {
     let resolveUpsert: ((id: string) => void) | undefined;
     upsertMock.mockImplementation(
@@ -396,6 +569,42 @@ describe("NoteEditor Done while saving", () => {
     expect(await screen.findByText("Note saved")).toBeInTheDocument();
     expect(screen.queryByLabelText("Note")).toBeNull();
     expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it("clears Couldn't save on reconnect when the draft is already synced", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderEditor({ onSave });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await waitFor(() => expect(upsertMock).toHaveBeenCalled(), {
+      timeout: NOTE_DRAFT_IDLE_MS + 2000,
+    });
+    const upsertsAfterSync = upsertMock.mock.calls.length;
+
+    connection.isWebSocketConnected = false;
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(upsertMock).toHaveBeenCalledTimes(upsertsAfterSync);
+
+    reconnect();
+
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done).toBeEnabled();
+    expect(done).toHaveTextContent("Done");
+    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
+    expect(screen.getByLabelText("Note")).toHaveValue("hello");
+    expect(onSave).not.toHaveBeenCalled();
+    expect(upsertMock).toHaveBeenCalledTimes(upsertsAfterSync);
+    expect(removeMock).not.toHaveBeenCalled();
   });
 
   it("Done after a synced draft then a closed socket shows the error and does not finish", async () => {

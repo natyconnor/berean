@@ -59,8 +59,10 @@ export function useNoteDraftAutosave(args: {
   tags: string[];
   verseRef: VerseRef;
   savedNote?: SavedNoteBaseline;
+  onDraftSaveSuccess?: () => void;
 }): {
   saveFailed: boolean;
+  hasUnsavedDraft: () => boolean;
   discardOnUnmount: () => void;
   keepDraftOnUnmount: () => void;
   flush: () => Promise<boolean>;
@@ -91,6 +93,11 @@ export function useNoteDraftAutosave(args: {
   const hadPersistableRef = useRef(false);
   const lastSeenSignatureRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
+
+  const hasUnsavedDraft = useCallback(
+    () => dirtyRef.current || failedRef.current,
+    [],
+  );
 
   useLayoutEffect(() => {
     argsRef.current = args;
@@ -284,6 +291,7 @@ export function useNoteDraftAutosave(args: {
         failedRef.current = false;
         setSaveFailed(false);
         retryDelayRef.current = RETRY_START_MS;
+        argsRef.current.onDraftSaveSuccess?.();
       } catch {
         clearAckWait();
         if (discardedRef.current) {
@@ -477,5 +485,11 @@ export function useNoteDraftAutosave(args: {
     };
   }, [args.clientKey, args.enabled, persistSignature]);
 
-  return { saveFailed, discardOnUnmount, keepDraftOnUnmount, flush };
+  return {
+    saveFailed,
+    hasUnsavedDraft,
+    discardOnUnmount,
+    keepDraftOnUnmount,
+    flush,
+  };
 }
