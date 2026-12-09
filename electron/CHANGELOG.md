@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/natyconnor/berean/compare/desktop-v1.1.0...desktop-v1.1.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump electron from 45.5.0 to 45.6.1 in /electron in the desktop-dependencies group ([#491](https://github.com/natyconnor/berean/issues/491)) ([14c613e](https://github.com/natyconnor/berean/commit/14c613eb46a927ca98fbb000de76340f1bd57d6b))
+
 ## [1.1.0](https://github.com/natyconnor/berean/compare/desktop-v1.0.3...desktop-v1.1.0) (2026-12-03)
 
 
