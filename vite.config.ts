@@ -60,6 +60,36 @@ function appVersionMetadataPlugin(versionInfo: AppVersionInfo): PluginOption {
 
 const appVersionInfo = createAppVersionInfo();
 
+const testExclude = ["**/.pnpm-store/**", "**/dist/**", "**/coverage/**"];
+
+/** `.ts` tests that use the DOM, storage, or Testing Library. */
+const jsdomTsTests = [
+  "src/components/memory/practice/reveal-step-header.test.ts",
+  "src/components/memory/practice/today-session-carry.test.ts",
+  "src/components/memory/practice/use-verse-refresher.test.ts",
+  "src/components/passage/hooks/use-chapter-notes-data.test.ts",
+  "src/components/passage/hooks/use-chapter-notes-panel.test.ts",
+  "src/components/study/use-scope-form.test.ts",
+  "src/hooks/use-app-version-monitor.test.ts",
+  "src/hooks/use-live-now.test.ts",
+  "src/hooks/use-media-query.test.ts",
+  "src/hooks/use-memorize-start.test.ts",
+  "src/hooks/use-note-draft-autosave.test.ts",
+  "src/hooks/use-submit-lock.test.ts",
+  "src/hooks/use-verse-link-navigation.test.ts",
+  "src/lib/browser-storage.test.ts",
+  "src/lib/desktop-auth-page.test.ts",
+  "src/lib/desktop-platform.test.ts",
+  "src/lib/desktop-sign-in-attempt.test.ts",
+  "src/lib/highlight-utils.test.ts",
+  "src/lib/learn-dismissed-packs.test.ts",
+  "src/lib/mode-last-location.test.ts",
+  "src/lib/note-draft.test.ts",
+  "src/lib/passage-step-resume.test.ts",
+  "src/lib/tab-context-internal.test.ts",
+  "src/lib/update-dot.test.ts",
+];
+
 function isViteInternalPath(pathname: string): boolean {
   return (
     pathname.startsWith("/@") ||
@@ -210,16 +240,34 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
     globals: true,
-    setupFiles: "./src/test/setup.ts",
-    include: ["{src,shared}/**/*.{test,spec}.{ts,tsx}"],
+    exclude: testExclude,
     // Node 25 ships a built-in `localStorage` global that shadows jsdom's and
     // breaks storage-backed tests. CI runs Node 24, which lacks the flag.
     execArgv:
       Number(process.versions.node.split(".")[0]) >= 25
         ? ["--no-webstorage"]
         : [],
-    exclude: ["**/.pnpm-store/**", "**/dist/**", "**/coverage/**"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          setupFiles: ["./src/test/setup-timezone.ts"],
+          include: ["{src,shared}/**/*.{test,spec}.ts"],
+          exclude: jsdomTsTests,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          setupFiles: ["./src/test/setup.ts"],
+          include: ["{src,shared}/**/*.{test,spec}.tsx", ...jsdomTsTests],
+        },
+      },
+    ],
   },
 });
