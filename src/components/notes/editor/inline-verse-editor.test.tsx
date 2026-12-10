@@ -21,26 +21,30 @@ vi.mock("@/hooks/use-verse-link-navigation", () => ({
   useVerseLinkNavigation: () => vi.fn(),
 }));
 
-function placeCaretAtEnd(node: Text) {
+function placeCaretAt(node: Text, offset: number) {
   const selection = window.getSelection();
   if (!selection) {
     throw new Error("Selection API unavailable");
   }
 
   const range = document.createRange();
-  range.setStart(node, node.data.length);
+  range.setStart(node, offset);
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
 }
 
-function typeAtQuery(editor: HTMLElement, html: string) {
+function placeCaretAtEnd(node: Text) {
+  placeCaretAt(node, node.data.length);
+}
+
+function typeAtQuery(editor: HTMLElement, html: string, caretOffset?: number) {
   editor.innerHTML = html;
   const textNode = editor.firstChild;
   if (!(textNode instanceof Text)) {
     throw new Error("Expected text node");
   }
-  placeCaretAtEnd(textNode);
+  placeCaretAt(textNode, caretOffset ?? textNode.data.length);
   act(() => {
     fireEvent.input(editor);
   });
@@ -838,6 +842,175 @@ describe("InlineVerseEditor", () => {
 
     expect(noteBodyToPlainText(latestBody)).toBe("John 3:16 ");
     expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
+  });
+
+  it("opens passage suggestions after a space or at the start of the text", () => {
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        onChange={() => {}}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@John 3");
+    expect(
+      screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "See @John 3");
+    expect(
+      screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens passage suggestions after punctuation", () => {
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        onChange={() => {}}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    for (const prefix of ["(", "[", "{", '"', "'", "-", "/"]) {
+      typeAtQuery(editor, `${prefix}@John 3`);
+      expect(
+        screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("does not open passage suggestions after a letter or number", () => {
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        onChange={() => {}}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "name@");
+    expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+
+    typeAtQuery(editor, "name@John 3");
+    expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes suggestions when ) is typed and leaves the ) in the text", () => {
+    let latestBody: NoteBody = EMPTY_NOTE_BODY;
+
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        onChange={(body) => {
+          latestBody = body;
+        }}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@Jude");
+    expect(
+      screen.getByRole("button", { name: /Jude is ready to insert/i }),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "@Jude)");
+    expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+    expect(editor.textContent).toContain("Jude)");
+    expect(noteBodyToPlainText(latestBody)).toBe("@Jude)");
+  });
+
+  it("inserts a picked suggestion inside parentheses without a trailing space", () => {
+    let latestBody: NoteBody = EMPTY_NOTE_BODY;
+
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        onChange={(body) => {
+          latestBody = body;
+        }}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    const typed = "(@John 3:16)";
+    typeAtQuery(editor, typed, typed.indexOf(")"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
+    );
+
+    expect(noteBodyToPlainText(latestBody)).toBe("(John 3:16)");
+    expect(latestBody.segments).toEqual([
+      { type: "text", text: "(" },
+      {
+        type: "verseRef",
+        label: "John 3:16",
+        ref: {
+          book: "John",
+          chapter: 3,
+          startVerse: 16,
+          endVerse: 16,
+        },
+      },
+      { type: "text", text: ")" },
+    ]);
+  });
+
+  it("inserts a picked suggestion with a trailing space before whitespace or at the end", () => {
+    let latestBody: NoteBody = EMPTY_NOTE_BODY;
+
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        onChange={(body) => {
+          latestBody = body;
+        }}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@John 3:16");
+    fireEvent.click(
+      screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
+    );
+
+    expect(noteBodyToPlainText(latestBody)).toBe("John 3:16 ");
+    expect(latestBody.segments).toEqual([
+      {
+        type: "verseRef",
+        label: "John 3:16",
+        ref: {
+          book: "John",
+          chapter: 3,
+          startVerse: 16,
+          endVerse: 16,
+        },
+      },
+      { type: "text", text: " " },
+    ]);
+
+    typeAtQuery(editor, "@John 3:16 next", "@John 3:16".length);
+    fireEvent.click(
+      screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
+    );
+
+    expect(noteBodyToPlainText(latestBody)).toBe("John 3:16  next");
   });
 
   it("round-trips chapter pill scope through editor DOM", () => {
