@@ -215,36 +215,23 @@ function buildDraftStatus(draft: ReferenceDraft): QueryStatusState {
 function getDraftChapterErrorMessage(
   draft: ReferenceDraft | null,
 ): string | null {
-  if (!draft?.chapterText) {
-    return null;
-  }
-
+  if (!draft?.chapterText) return null;
   const chapter = Number.parseInt(draft.chapterText, 10);
-  if (Number.isNaN(chapter)) {
-    return null;
-  }
-
+  if (Number.isNaN(chapter)) return null;
   const bookInfo = getBookInfo(draft.book);
-  if (!bookInfo) {
-    return null;
-  }
+  if (!bookInfo) return null;
 
-  if (chapter < 1 || chapter > bookInfo.chapters) {
-    return `${draft.book} has ${bookInfo.chapters} chapter${
-      bookInfo.chapters === 1 ? "" : "s"
-    }.`;
-  }
-
-  return null;
+  if (chapter >= 1 && chapter <= bookInfo.chapters) return null;
+  return `${draft.book} has ${bookInfo.chapters} chapter${
+    bookInfo.chapters === 1 ? "" : "s"
+  }.`;
 }
 
 function buildPreviewSnippet(
   refValue: VerseRef,
   verses: Array<{ number: number; text: string }>,
 ): string | null {
-  if (verses.length === 0) {
-    return null;
-  }
+  if (verses.length === 0) return null;
 
   const previewVerses = isChapterScopeRef(refValue)
     ? verses.slice(0, 3)
@@ -580,7 +567,7 @@ function replaceQueryWithPill(match: ActiveQueryMatch, refValue: VerseRef) {
   const before = match.node.data.slice(0, match.startOffset);
   const after = match.node.data.slice(match.endOffset);
   const afterNode = documentRef.createTextNode(
-    `${after === "" || /^\s/.test(after) ? " " : ""}${after}`,
+    `${after === "" ? " " : ""}${after}`,
   );
   const pill = createPillElement(documentRef, label, refValue);
 
@@ -713,6 +700,10 @@ export function InlineVerseEditor({
     null,
   );
   const activeQueryMatchRef = useRef<ActiveQueryMatch | null>(null);
+  const dismissedQueryRef = useRef<{
+    startOffset: number;
+    query: string;
+  } | null>(null);
   /** Monotonic id for devLog correlation (note newline debugging). */
   const noteInlineDebugSeqRef = useRef(0);
   const showTutorialText = !!tutorialPreviewText;
@@ -938,20 +929,28 @@ export function InlineVerseEditor({
     validation.status,
   ]);
 
-  const refreshQueryState = useCallback(() => {
-    if (!editorRef.current) return;
-    const nextMatch = readActiveQueryMatch(editorRef.current);
-    const nextQuery = nextMatch?.query ?? "";
-    const nextIsQueryActive =
-      nextMatch !== null && isPotentialVerseQuery(nextQuery, parserDefaults);
-    const resolvedQuery = nextIsQueryActive ? nextQuery : "";
-    setHighlightedIndex((current) =>
-      resolvedQuery === activeQuery ? current : 0,
-    );
-    activeQueryMatchRef.current = nextIsQueryActive ? nextMatch : null;
-    setIsQueryActive(nextIsQueryActive);
-    setActiveQuery(resolvedQuery);
-  }, [activeQuery, parserDefaults]);
+  const refreshQueryState = useCallback(
+    (edited = false) => {
+      if (!editorRef.current) return;
+      const nextMatch = readActiveQueryMatch(editorRef.current);
+      const nextQuery = nextMatch?.query ?? "";
+      const dismissed = dismissedQueryRef.current;
+      let nextIsQueryActive =
+        nextMatch !== null && isPotentialVerseQuery(nextQuery, parserDefaults);
+      if (dismissed && nextMatch?.startOffset === dismissed.startOffset) {
+        if (!edited || !nextIsQueryActive) nextIsQueryActive = false;
+        else dismissedQueryRef.current = null;
+      }
+      const resolvedQuery = nextIsQueryActive ? nextQuery : "";
+      setHighlightedIndex((current) =>
+        resolvedQuery === activeQuery ? current : 0,
+      );
+      activeQueryMatchRef.current = nextIsQueryActive ? nextMatch : null;
+      setIsQueryActive(nextIsQueryActive);
+      setActiveQuery(resolvedQuery);
+    },
+    [activeQuery, parserDefaults],
+  );
 
   const clearHoverPreview = useCallback(() => {
     setHoverPreview(null);
@@ -1003,7 +1002,7 @@ export function InlineVerseEditor({
       logNoteInlineEditorParse(seq, source, editorRef.current, nextBody);
       setIsEmpty(nextBody.segments.length === 0);
       onChange(nextBody);
-      refreshQueryState();
+      refreshQueryState(true);
     },
     [onChange, refreshQueryState],
   );
@@ -1248,6 +1247,12 @@ export function InlineVerseEditor({
           if (event.key === "Escape" && isQueryActive) {
             event.preventDefault();
             event.stopPropagation();
+            const match = activeQueryMatchRef.current;
+            if (match)
+              dismissedQueryRef.current = {
+                startOffset: match.startOffset,
+                query: match.query,
+              };
             setIsQueryActive(false);
             setActiveQuery("");
             setHighlightedIndex(0);
@@ -1257,26 +1262,14 @@ export function InlineVerseEditor({
 
           if (
             isQueryActive &&
-            event.key === "ArrowDown" &&
+            (event.key === "ArrowDown" || event.key === "ArrowUp") &&
             actionableSuggestions.length > 0
           ) {
             event.preventDefault();
+            const count = actionableSuggestions.length;
+            const delta = event.key === "ArrowDown" ? 1 : -1;
             setHighlightedIndex(
-              (activeHighlightedIndex + 1) % actionableSuggestions.length,
-            );
-            return;
-          }
-
-          if (
-            isQueryActive &&
-            event.key === "ArrowUp" &&
-            actionableSuggestions.length > 0
-          ) {
-            event.preventDefault();
-            setHighlightedIndex(
-              activeHighlightedIndex === 0
-                ? actionableSuggestions.length - 1
-                : activeHighlightedIndex - 1,
+              (activeHighlightedIndex + delta + count) % count,
             );
             return;
           }
