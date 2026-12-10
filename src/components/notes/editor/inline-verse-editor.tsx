@@ -548,10 +548,8 @@ function readActiveQueryMatch(root: HTMLElement): ActiveQueryMatch | null {
   }
 
   const prefix = node.data.slice(0, offset);
-  const match = prefix.match(/(^|[\s])@([^\n@]*)$/);
-  if (!match) {
-    return null;
-  }
+  const match = prefix.match(/(^|[^\p{L}\p{N}])@([^\n@)]*)$/u);
+  if (!match) return null;
 
   return {
     node,
@@ -581,7 +579,9 @@ function replaceQueryWithPill(match: ActiveQueryMatch, refValue: VerseRef) {
   const label = formatVerseRef(refValue);
   const before = match.node.data.slice(0, match.startOffset);
   const after = match.node.data.slice(match.endOffset);
-  const afterNode = documentRef.createTextNode(` ${after}`);
+  const afterNode = documentRef.createTextNode(
+    `${after === "" || /^\s/.test(after) ? " " : ""}${after}`,
+  );
   const pill = createPillElement(documentRef, label, refValue);
 
   match.node.data = before;
