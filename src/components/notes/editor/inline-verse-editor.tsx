@@ -929,30 +929,28 @@ export function InlineVerseEditor({
     validation.status,
   ]);
 
-  const refreshQueryState = useCallback(() => {
-    if (!editorRef.current) return;
-    const nextMatch = readActiveQueryMatch(editorRef.current);
-    const nextQuery = nextMatch?.query ?? "";
-    const dismissed = dismissedQueryRef.current;
-    let nextIsQueryActive =
-      nextMatch !== null && isPotentialVerseQuery(nextQuery, parserDefaults);
-    if (
-      dismissed &&
-      nextMatch &&
-      nextMatch.startOffset === dismissed.startOffset
-    ) {
-      if (nextMatch.query === dismissed.query || !nextIsQueryActive) {
-        nextIsQueryActive = false;
-      } else dismissedQueryRef.current = null;
-    }
-    const resolvedQuery = nextIsQueryActive ? nextQuery : "";
-    setHighlightedIndex((current) =>
-      resolvedQuery === activeQuery ? current : 0,
-    );
-    activeQueryMatchRef.current = nextIsQueryActive ? nextMatch : null;
-    setIsQueryActive(nextIsQueryActive);
-    setActiveQuery(resolvedQuery);
-  }, [activeQuery, parserDefaults]);
+  const refreshQueryState = useCallback(
+    (edited = false) => {
+      if (!editorRef.current) return;
+      const nextMatch = readActiveQueryMatch(editorRef.current);
+      const nextQuery = nextMatch?.query ?? "";
+      const dismissed = dismissedQueryRef.current;
+      let nextIsQueryActive =
+        nextMatch !== null && isPotentialVerseQuery(nextQuery, parserDefaults);
+      if (dismissed && nextMatch?.startOffset === dismissed.startOffset) {
+        if (!edited || !nextIsQueryActive) nextIsQueryActive = false;
+        else dismissedQueryRef.current = null;
+      }
+      const resolvedQuery = nextIsQueryActive ? nextQuery : "";
+      setHighlightedIndex((current) =>
+        resolvedQuery === activeQuery ? current : 0,
+      );
+      activeQueryMatchRef.current = nextIsQueryActive ? nextMatch : null;
+      setIsQueryActive(nextIsQueryActive);
+      setActiveQuery(resolvedQuery);
+    },
+    [activeQuery, parserDefaults],
+  );
 
   const clearHoverPreview = useCallback(() => {
     setHoverPreview(null);
@@ -1004,7 +1002,7 @@ export function InlineVerseEditor({
       logNoteInlineEditorParse(seq, source, editorRef.current, nextBody);
       setIsEmpty(nextBody.segments.length === 0);
       onChange(nextBody);
-      refreshQueryState();
+      refreshQueryState(true);
     },
     [onChange, refreshQueryState],
   );

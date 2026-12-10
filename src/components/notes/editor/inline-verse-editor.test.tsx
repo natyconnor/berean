@@ -57,6 +57,14 @@ function dismissSuggestions(editor: HTMLElement) {
   });
 }
 
+function moveCaret(editor: HTMLElement, offset: number) {
+  const textNode = editor.firstChild;
+  if (!(textNode instanceof Text)) {
+    throw new Error("Expected text node");
+  }
+  placeCaretAt(textNode, offset);
+}
+
 const JOHN_3_16 = {
   book: "John",
   chapter: 3,
@@ -1287,5 +1295,97 @@ describe("InlineVerseEditor", () => {
       screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
     );
     expect(noteBodyToPlainText(latestBody)).toBe("(John 3:16)");
+  });
+
+  it("keeps suggestions closed after Escape when ArrowLeft or ArrowRight move the caret", () => {
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={JOHN_3_16}
+        onChange={() => {}}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+
+    act(() => {
+      fireEvent.keyDown(editor, { key: "ArrowLeft" });
+    });
+    moveCaret(editor, "@John ".length);
+    act(() => {
+      fireEvent.keyUp(editor, { key: "ArrowLeft" });
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      fireEvent.keyDown(editor, { key: "ArrowRight" });
+    });
+    moveCaret(editor, "@John 3".length);
+    act(() => {
+      fireEvent.keyUp(editor, { key: "ArrowRight" });
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reopens suggestions after Escape, ArrowLeft, and typing a valid reference", () => {
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={JOHN_3_16}
+        onChange={() => {}}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+    act(() => {
+      fireEvent.keyDown(editor, { key: "ArrowLeft" });
+    });
+    moveCaret(editor, "@John ".length);
+    act(() => {
+      fireEvent.keyUp(editor, { key: "ArrowLeft" });
+    });
+    typeAtQuery(editor, "@John 13");
+
+    expect(
+      screen.getByRole("button", { name: /John 13 is ready to insert/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps suggestions closed after Escape when clicking away and back", () => {
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={JOHN_3_16}
+        onChange={() => {}}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "Hello @John 3");
+    dismissSuggestions(editor);
+
+    moveCaret(editor, 0);
+    act(() => {
+      fireEvent.mouseUp(editor);
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+
+    moveCaret(editor, "Hello @John 3".length);
+    act(() => {
+      fireEvent.mouseUp(editor);
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
   });
 });
