@@ -30,6 +30,13 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.26.2](https://github.com/natyconnor/berean/compare/v1.26.1...v1.26.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* open @ passage suggestions after punctuation ([#497](https://github.com/natyconnor/berean/issues/497)) ([95dc113](https://github.com/natyconnor/berean/commit/95dc113c95e3cf2183b07f530111ba0c4e18ea5d))
+
 ## [1.26.1](https://github.com/natyconnor/berean/compare/v1.26.0...v1.26.1) (2026-12-06)
 
 
