@@ -43,6 +43,10 @@ function learning(overrides: Partial<MemorySchedule> = {}): MemorySchedule {
   };
 }
 
+function upNext(overrides: Partial<MemorySchedule> = {}): MemorySchedule {
+  return learning({ status: "new", learnStage: 0, ...overrides });
+}
+
 function reviewing(overrides: Partial<MemorySchedule> = {}): MemorySchedule {
   return {
     status: "reviewing",
@@ -155,7 +159,7 @@ describe("noteDueBadgeItem", () => {
     expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 
-  it("sets +1 when an item starts counting after the held snapshot", () => {
+  it("F9: the primitive still records +1 for a member verse", () => {
     noteDueBadgeItem({
       key: "verse:v1",
       countedBefore: false,
@@ -176,6 +180,25 @@ describe("noteDueBadgeItem", () => {
       countsAfter: false,
     });
     expect(getDueBadgeSessionDelta()).toBe(0);
+  });
+
+  it("F6/F7: a later no-op does not undo a release", () => {
+    noteDueBadgeItem({
+      key: "passage:p1",
+      countedBefore: true,
+      countsAfter: false,
+    });
+    noteDueBadgeItem({
+      key: "passage:p1",
+      countedBefore: true,
+      countsAfter: true,
+    });
+    noteDueBadgeItem({
+      key: "passage:p1",
+      countedBefore: false,
+      countsAfter: false,
+    });
+    expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 
   it("resetDueBadgeSession clears the set", () => {
@@ -208,6 +231,22 @@ describe("noteVerseDueBadgeAfterSave", () => {
       NOW,
     );
     expect(getDueBadgeSessionDelta()).toBe(0);
+  });
+
+  it("F1: a new Up-next verse's first Read save does not raise the badge", () => {
+    noteVerseDueBadgeAfterSave("john-3-16", upNext(), learning(), NOW);
+    expect(getDueBadgeSessionDelta()).toBe(0);
+  });
+
+  it("F1 then F2: finishing today's learning after Read is −1 once", () => {
+    noteVerseDueBadgeAfterSave("john-3-16", upNext(), learning(), NOW);
+    noteVerseDueBadgeAfterSave(
+      "john-3-16",
+      learning(),
+      learning({ dueAt: NOW + MIN_LEARNING_LOCK_MS }),
+      NOW,
+    );
+    expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 });
 
@@ -271,6 +310,33 @@ describe("notePassageDueBadgeAfterSave / dismiss", () => {
   it("F8: notes a counted dismiss and ignores one that did not count", () => {
     notePassageDismissedDueBadge("p1", true);
     notePassageDismissedDueBadge("p2", false);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
+  });
+
+  it("F7: 3 John budget-used fill-in −1, later rope keeps it", () => {
+    const before = building({
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(NOW / DAY_MS),
+      pieces: [
+        piece(0, "solid", { learnStage: 3 }),
+        piece(1, "attached", { learnStage: 2 }),
+        piece(2, "learning", { learnStage: 2, dueAt: NOW + DAY_MS }),
+        piece(3, "unreached"),
+      ],
+    });
+    const after = building({
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(NOW / DAY_MS),
+      pieces: [
+        piece(0, "solid", { learnStage: 3 }),
+        piece(1, "attached", { learnStage: 2, dueAt: NOW + DAY_MS }),
+        piece(2, "learning", { learnStage: 2, dueAt: NOW + DAY_MS }),
+        piece(3, "unreached"),
+      ],
+    });
+    notePassageDueBadgeAfterSave("3john", before, after, NOW, TZ);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
+    notePassageDueBadgeAfterSave("3john", after, after, NOW, TZ);
     expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 });
@@ -381,6 +447,49 @@ describe("notePracticeBoardDueBadge", () => {
       after: reviewing({ dueAt: NOW + DAY_MS }),
       now: NOW,
     });
+    expect(getDueBadgeSessionDelta()).toBe(-2);
+  });
+
+  it("does not raise the badge when a new verse starts learning", () => {
+    notePracticeBoardDueBadge({
+      verseRefId: "john-3-16",
+      before: upNext(),
+      after: learning(),
+      now: NOW,
+    });
+    expect(getDueBadgeSessionDelta()).toBe(0);
+  });
+});
+
+describe("John 3:16 plus 3 John in one session", () => {
+  it("ends at the real count after Up-next Read, lock, passage lock, and rope", () => {
+    const passageBefore = building({
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(NOW / DAY_MS),
+      pieces: [
+        piece(0, "attached", { learnStage: 2 }),
+        piece(1, "learning", { learnStage: 2, dueAt: NOW + DAY_MS }),
+        piece(2, "unreached"),
+      ],
+    });
+    const passageAfter = building({
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(NOW / DAY_MS),
+      pieces: [
+        piece(0, "attached", { learnStage: 2, dueAt: NOW + DAY_MS }),
+        piece(1, "learning", { learnStage: 2, dueAt: NOW + DAY_MS }),
+        piece(2, "unreached"),
+      ],
+    });
+    noteVerseDueBadgeAfterSave("john-3-16", upNext(), learning(), NOW);
+    noteVerseDueBadgeAfterSave(
+      "john-3-16",
+      learning(),
+      learning({ dueAt: NOW + MIN_LEARNING_LOCK_MS }),
+      NOW,
+    );
+    notePassageDueBadgeAfterSave("3john", passageBefore, passageAfter, NOW, TZ);
+    notePassageDueBadgeAfterSave("3john", passageAfter, passageAfter, NOW, TZ);
     expect(getDueBadgeSessionDelta()).toBe(-2);
   });
 });

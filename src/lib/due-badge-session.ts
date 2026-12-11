@@ -71,13 +71,14 @@ export function passageCountsInDueBadge(
 /**
  * Net badge change vs the held count: −1 when an item leaves today's due
  * set, +1 when a unified miss splits a verse back into the count.
+ * A later no-op (delta 0) leaves the existing contribution; F6/F7 same-day
+ * work must not undo a release.
  */
 export function noteDueBadgeItem(signal: DueBadgeItemSignal): void {
   const delta = (signal.countsAfter ? 1 : 0) - (signal.countedBefore ? 1 : 0);
+  if (delta === 0) return;
   if (contributions.get(signal.key) === delta) return;
-  if (delta === 0 && !contributions.has(signal.key)) return;
-  if (delta === 0) contributions.delete(signal.key);
-  else contributions.set(signal.key, delta);
+  contributions.set(signal.key, delta);
   notify();
 }
 
@@ -106,9 +107,13 @@ export function noteVerseDueBadgeAfterSave(
   after: MemorySchedule,
   now: number,
 ): void {
+  const countedBefore = verseCountsInDueBadge(before, now);
+  // Pack Up-next `new` verses are already in the held count. Do not +1
+  // when they start learning; only F9 member verses may increment.
+  if (!countedBefore) return;
   noteDueBadgeItem({
     key: dueBadgeVerseKey(verseRefId),
-    countedBefore: verseCountsInDueBadge(before, now),
+    countedBefore,
     countsAfter: verseCountsInDueBadgeAfterSave(after, now),
   });
 }
@@ -120,9 +125,11 @@ export function notePassageDueBadgeAfterSave(
   now: number,
   tzOffsetMinutes: number,
 ): void {
+  const countedBefore = passageCountsInDueBadge(before, now, tzOffsetMinutes);
+  if (!countedBefore) return;
   noteDueBadgeItem({
     key: dueBadgePassageKey(packId),
-    countedBefore: passageCountsInDueBadge(before, now, tzOffsetMinutes),
+    countedBefore,
     countsAfter: passageCountsInDueBadge(after, now, tzOffsetMinutes),
   });
 }
@@ -201,9 +208,11 @@ export function notePracticeBoardDueBadge(args: {
     return;
   }
   if (args.passagePackId) {
+    const countedBefore = isDueForReview(args.before, args.now);
+    if (!countedBefore) return;
     noteDueBadgeItem({
       key: dueBadgePassageKey(args.passagePackId),
-      countedBefore: isDueForReview(args.before, args.now),
+      countedBefore,
       countsAfter: isDueForReview(args.after, args.now),
     });
     return;

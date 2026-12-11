@@ -7,6 +7,8 @@ import { resetApplyLeftoverHeldAttemptsForTests } from "@/hooks/use-apply-leftov
 import { resetEnsureInMemoryBackfillForTests } from "@/hooks/use-ensure-in-memory-backfill";
 import {
   noteDueBadgeItem,
+  notePassageDueBadgeAfterSave,
+  noteVerseDueBadgeAfterSave,
   resetDueBadgeSession,
 } from "@/lib/due-badge-session";
 import {
@@ -14,7 +16,14 @@ import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
+import {
+  DAY_MS,
+  EASE_START,
+  MIN_LEARNING_LOCK_MS,
+  type MemorySchedule,
+} from "@/lib/memory-scheduler";
 import { clearModeLastLocations } from "@/lib/mode-last-location";
+import { PASSAGE_MAX_ADDS_PER_DAY } from "@/lib/passage-frontier";
 import { ModeDock } from "./mode-dock";
 
 const mocks = vi.hoisted(() => ({
@@ -36,7 +45,7 @@ const mocks = vi.hoisted(() => ({
     pathname: "/passage/John-1",
     href: "/passage/John-1",
   })),
-  useQuery: vi.fn((_query: unknown, args?: unknown) => {
+  useQuery: vi.fn((_query: unknown, args?: unknown): number | undefined => {
     if (args === "skip") return undefined;
     if (args && typeof args === "object" && "now" in args) return 3;
     return undefined;
@@ -378,6 +387,13 @@ describe("ModeDock dueCount subscription", () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
     mocks.useQuery.mockClear();
+    mocks.useQuery.mockImplementation(
+      (_query: unknown, args?: unknown): number | undefined => {
+        if (args === "skip") return undefined;
+        if (args && typeof args === "object" && "now" in args) return 3;
+        return undefined;
+      },
+    );
     clearModeLastLocations();
     resetDueBadgeSession();
   });
@@ -541,6 +557,89 @@ describe("ModeDock dueCount subscription", () => {
         countedBefore: true,
         countsAfter: false,
       });
+    });
+    expect(screen.queryByLabelText(/due today/)).not.toBeInTheDocument();
+  });
+
+  it("hides after a John 3:16 plus 3 John session that reaches the real count", () => {
+    mocks.useQuery.mockImplementation((_query, args) => {
+      if (args === "skip") return undefined;
+      if (args && typeof args === "object" && "now" in args) return 2;
+      return undefined;
+    });
+    const now = 1_700_000_000_000;
+    const learning: MemorySchedule = {
+      status: "learning",
+      learnStage: 1,
+      stageReps: 0,
+      ease: EASE_START,
+      intervalDays: 0,
+      dueAt: now,
+      consecutiveCorrect: 0,
+      lapses: 0,
+      earlyReviewApplied: false,
+    };
+    const piece = (
+      index: number,
+      attachment: "attached" | "learning" | "unreached",
+      extra?: { dueAt?: number; learnStage?: number },
+    ) => ({
+      index,
+      book: "John",
+      chapter: 1,
+      startVerse: index + 1,
+      endVerse: index + 1,
+      sectionIndex: 0,
+      attachment,
+      learnStage: extra?.learnStage ?? 2,
+      stageReps: 0,
+      ...extra,
+    });
+    const passage = (locked: boolean) => ({
+      status: "building" as const,
+      dueAt: now,
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(now / DAY_MS),
+      pieces: [
+        piece(0, "attached", {
+          learnStage: 2,
+          ...(locked ? { dueAt: now + DAY_MS } : {}),
+        }),
+        piece(1, "learning", { learnStage: 2, dueAt: now + DAY_MS }),
+        piece(2, "unreached", { learnStage: 0 }),
+      ],
+    });
+
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    const { rerender } = render(<ModeDock />);
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory/today",
+      href: "/memory/today",
+    });
+    rerender(<ModeDock />);
+
+    act(() => {
+      noteVerseDueBadgeAfterSave(
+        "john-3-16",
+        { status: "new", dueAt: now },
+        learning,
+        now,
+      );
+      noteVerseDueBadgeAfterSave(
+        "john-3-16",
+        learning,
+        { ...learning, dueAt: now + MIN_LEARNING_LOCK_MS },
+        now,
+      );
+      const before = passage(false);
+      const after = passage(true);
+      notePassageDueBadgeAfterSave("3john", before, after, now, 0);
+      notePassageDueBadgeAfterSave("3john", after, after, now, 0);
     });
     expect(screen.queryByLabelText(/due today/)).not.toBeInTheDocument();
   });
