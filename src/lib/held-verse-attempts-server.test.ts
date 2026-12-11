@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import {
+  applyAllLeftoverHeldAttempts,
   applyHeldById,
   applyHeldRow,
   applyLeftoverHeldForUser,
@@ -289,8 +290,36 @@ describe("held verse attempt lifecycle", () => {
       mode: "review",
     });
 
-    const appliedCount = await applyLeftoverHeldForUser(fake.ctx, USER);
-    expect(appliedCount).toBe(0);
+    const applied = await applyLeftoverHeldForUser(fake.ctx, USER);
+    expect(applied).toEqual([]);
     expect(fake.rows("heldVerseAttempts")).toHaveLength(0);
+  });
+
+  it("returns the verseRefId and saved schedule for each leftover it applied", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await seedDueReviewMemory(fake);
+    await holdMiss(fake, memory);
+
+    const applied = await applyLeftoverHeldForUser(fake.ctx, USER);
+
+    expect(applied).toHaveLength(1);
+    expect(applied[0]?.verseRefId).toBe(VERSE_REF);
+    expect(applied[0]?.schedule.status).toBe("reviewing");
+    expect(applied[0]?.schedule.lapses).toBe(1);
+    expect(typeof applied[0]?.schedule.dueAt).toBe("number");
+  });
+
+  it("applyAllLeftoverHeldAttempts returns applied verses and passages", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await seedDueReviewMemory(fake);
+    await holdMiss(fake, memory);
+
+    const result = await applyAllLeftoverHeldAttempts(fake.ctx, USER);
+
+    expect(result.applied).toBe(1);
+    expect(result.verses).toHaveLength(1);
+    expect(result.verses[0]?.verseRefId).toBe(VERSE_REF);
+    expect(result.verses[0]?.schedule.status).toBe("reviewing");
+    expect(result.passages).toEqual([]);
   });
 });

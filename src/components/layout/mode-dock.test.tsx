@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetApplyLeftoverHeldAttemptsForTests } from "@/hooks/use-apply-leftover-held-attempts";
 import { resetEnsureInMemoryBackfillForTests } from "@/hooks/use-ensure-in-memory-backfill";
 import {
+  noteDueBadgeItem,
+  resetDueBadgeSession,
+} from "@/lib/due-badge-session";
+import {
   clearLearnPackDismissal,
   dismissLearnPackForToday,
   learnDismissDayKey,
@@ -18,8 +22,14 @@ const mocks = vi.hoisted(() => ({
     .fn<(args?: { now?: number }) => Promise<null>>()
     .mockResolvedValue(null),
   applyLeftoverHeldAttempts: vi
-    .fn<(args?: { now?: number }) => Promise<{ applied: number }>>()
-    .mockResolvedValue({ applied: 0 }),
+    .fn<
+      (args?: { now?: number }) => Promise<{
+        applied: number;
+        verses: unknown[];
+        passages: unknown[];
+      }>
+    >()
+    .mockResolvedValue({ applied: 0, verses: [], passages: [] }),
   isAuthenticated: true,
   navigate: vi.fn(),
   useLocation: vi.fn(() => ({
@@ -369,11 +379,13 @@ describe("ModeDock dueCount subscription", () => {
     mocks.navigate.mockReset();
     mocks.useQuery.mockClear();
     clearModeLastLocations();
+    resetDueBadgeSession();
   });
 
   afterEach(() => {
     clearModeLastLocations();
     localStorage.clear();
+    resetDueBadgeSession();
   });
 
   it("skips live dueCount on Learn, Practice, Review, and pack sessions", () => {
@@ -456,6 +468,157 @@ describe("ModeDock dueCount subscription", () => {
       dismissedPackIds?: string[];
     };
     expect(args.dismissedPackIds).toBeUndefined();
+  });
+
+  it("counts down the held badge once per item while the query is skipped", () => {
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    const { rerender } = render(<ModeDock />);
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory/review",
+      href: "/memory/review",
+    });
+    rerender(<ModeDock />);
+    expect(mocks.useQuery).toHaveBeenCalledWith(expect.anything(), "skip");
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v2",
+        countedBefore: true,
+        countsAfter: true,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+  });
+
+  it("hides the badge when the held count reaches 0", () => {
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    const { rerender } = render(<ModeDock />);
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory/review",
+      href: "/memory/review",
+    });
+    rerender(<ModeDock />);
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+      noteDueBadgeItem({
+        key: "verse:v2",
+        countedBefore: true,
+        countsAfter: false,
+      });
+      noteDueBadgeItem({
+        key: "verse:v3",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.queryByLabelText(/due today/)).not.toBeInTheDocument();
+  });
+
+  it("does not invent a badge on a direct-link session, then shows the live count", () => {
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory/review",
+      href: "/memory/review",
+    });
+    const { rerender } = render(<ModeDock />);
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.queryByLabelText(/due today/)).not.toBeInTheDocument();
+
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    rerender(<ModeDock />);
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+  });
+
+  it("restores the live due count after leaving a session", () => {
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    const { rerender } = render(<ModeDock />);
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory/review",
+      href: "/memory/review",
+    });
+    rerender(<ModeDock />);
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    rerender(<ModeDock />);
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+  });
+
+  it("counts down That's enough for today from a passage signal, not from dismiss storage alone", () => {
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    const { rerender } = render(<ModeDock />);
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory/learn",
+      href: "/memory/learn",
+    });
+    rerender(<ModeDock />);
+    const dayKey = learnDismissDayKey(Date.now());
+    act(() => dismissLearnPackForToday("psalm16", dayKey));
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "passage:psalm16",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
   });
 });
 
