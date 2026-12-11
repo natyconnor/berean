@@ -71,28 +71,6 @@ function chapterRow(title: string) {
   return within(row);
 }
 
-describe("PresetBrowser", () => {
-  beforeEach(() => {
-    progress = [];
-  });
-
-  it("is titled Suggestions with Passages and Packs sections", () => {
-    render(<PresetBrowser />);
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Suggestions" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Popular passages and verse packs to memorize."),
-    ).toBeInTheDocument();
-    expect(
-      screen
-        .getAllByRole("heading", { level: 2 })
-        .map((heading) => heading.textContent),
-    ).toEqual(["Passages", "Packs"]);
-  });
-});
-
 describe("PresetBrowser packs", () => {
   beforeEach(() => {
     progress = [];

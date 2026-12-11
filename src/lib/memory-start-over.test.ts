@@ -6,6 +6,11 @@ import {
   computeStreak,
   overallAccuracy,
 } from "./dashboard-buckets";
+import {
+  canStartOver,
+  canStartOverPassage,
+  hasLearningProgress,
+} from "./memory-copy";
 import { EASE_START, initialSchedule } from "./memory-scheduler";
 import type { PassagePiece } from "./passage-pieces";
 import {
@@ -172,5 +177,72 @@ describe("Start over leaves Progress-page stats whole", () => {
     expect(overallAccuracy(trendAfter)).toBe(accuracyBefore);
     expect(streakBefore.days).toBeGreaterThan(0);
     expect(accuracyBefore).toBe(85);
+  });
+});
+
+describe("canStartOver and canStartOverPassage", () => {
+  it.each([
+    ["a new verse", { status: "new" as const, learnStage: 0 }, false],
+    [
+      "Read with nothing done",
+      { status: "learning" as const, learnStage: 0, stageReps: 0 },
+      false,
+    ],
+    ["a finished step", { status: "learning" as const, learnStage: 1 }, true],
+    [
+      "a banked rep",
+      { status: "learning" as const, learnStage: 0, stageReps: 1 },
+      true,
+    ],
+    [
+      "a logged try",
+      { status: "learning" as const, learnStage: 0, lastReviewedAt: 1 },
+      true,
+    ],
+    [
+      "a Memorized verse",
+      { status: "reviewing" as const, learnStage: 3 },
+      true,
+    ],
+    ["a Mastered verse", { status: "mastered" as const, learnStage: 3 }, true],
+  ])("gates verse Start over for %s", (_label, progress, expected) => {
+    expect(hasLearningProgress(progress)).toBe(expected);
+    expect(canStartOver(progress)).toBe(expected);
+  });
+
+  it("hides verse Start over again right after a reset", () => {
+    const reset = startOverVersePatch(NOW);
+    expect(hasLearningProgress(reset)).toBe(false);
+    expect(canStartOver(reset)).toBe(false);
+  });
+
+  const unreached = {
+    attachment: "unreached" as const,
+    learnStage: 0,
+    stageReps: 0,
+  };
+
+  it.each([
+    ["only unreached pieces", unreached, false],
+    [
+      "a learning piece with nothing done",
+      { attachment: "learning" as const, learnStage: 0, stageReps: 0 },
+      false,
+    ],
+    [
+      "an attached piece",
+      { ...unreached, attachment: "attached" as const },
+      true,
+    ],
+    ["a solid piece", { ...unreached, attachment: "solid" as const }, true],
+    ["a piece past Read", { ...unreached, learnStage: 1 }, true],
+    ["a piece with a banked rep", { ...unreached, stageReps: 1 }, true],
+  ])("gates passage Start over for %s", (_label, piece, expected) => {
+    expect(canStartOverPassage([piece])).toBe(expected);
+  });
+
+  it("hides passage Start over again right after a reset", () => {
+    const reset = startOverPassagePatch([piece(0, "solid")], NOW);
+    expect(canStartOverPassage(reset.pieces)).toBe(false);
   });
 });

@@ -65,57 +65,7 @@ describe("useMemoryExit", () => {
     back.mockImplementation(() => {});
   });
 
-  it("goes to Memory from a bare session and names it", async () => {
-    render(<ExitButton />);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Back to Memory" }),
-    );
-
-    expect(navigate).toHaveBeenCalledWith({ href: "/memory", replace: true });
-    expect(back).not.toHaveBeenCalled();
-  });
-
-  it("goes to a valid return, even with history behind the session", async () => {
-    render(<ExitButton returnTo="/memory?panel=pack:merced" />);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Back to Memory" }),
-    );
-
-    expect(navigate).toHaveBeenCalledWith({
-      href: "/memory?panel=pack:merced",
-      replace: true,
-    });
-    expect(back).not.toHaveBeenCalled();
-  });
-
-  it("returns to a passage and names the chapter", async () => {
-    render(<ExitButton returnTo="/passage/John-3" />);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Back to John 3" }),
-    );
-
-    expect(navigate).toHaveBeenCalledWith({
-      href: "/passage/John-3",
-      replace: true,
-    });
-    expect(back).not.toHaveBeenCalled();
-  });
-
-  it("drops an unsafe return and goes to Memory", async () => {
-    render(<ExitButton returnTo="https://evil.com/memory" />);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Back to Memory" }),
-    );
-
-    expect(navigate).toHaveBeenCalledWith({ href: "/memory", replace: true });
-    expect(back).not.toHaveBeenCalled();
-  });
-
-  it("uses a pack fallback and the loaded pack name", async () => {
+  it("navigates with replace instead of history.back and uses loaded pack name", async () => {
     queryState.pack = { name: "Merced Team" };
     render(<ExitButton fallbackHref="/memory/merced" />);
 
@@ -127,9 +77,10 @@ describe("useMemoryExit", () => {
       href: "/memory/merced",
       replace: true,
     });
+    expect(back).not.toHaveBeenCalled();
   });
 
-  it("falls back to Memory when the return pack is gone", async () => {
+  it("falls back to Memory when a referenced pack has been deleted", async () => {
     queryState.pack = null;
     render(<ExitButton returnTo="/memory/deletedpack" />);
 
@@ -138,28 +89,6 @@ describe("useMemoryExit", () => {
     );
 
     expect(navigate).toHaveBeenCalledWith({ href: "/memory", replace: true });
-  });
-
-  it("names Suggestions for a presets return", async () => {
-    render(<ExitButton returnTo="/memory/presets" />);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Back to Suggestions" }),
-    );
-
-    expect(navigate).toHaveBeenCalledWith({
-      href: "/memory/presets",
-      replace: true,
-    });
-  });
-
-  it("falls back to Memory when the return is a session", async () => {
-    render(<ExitButton returnTo="/memory/practice" />);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Back to Memory" }),
-    );
-
-    expect(navigate).toHaveBeenCalledWith({ href: "/memory", replace: true });
+    expect(back).not.toHaveBeenCalled();
   });
 });

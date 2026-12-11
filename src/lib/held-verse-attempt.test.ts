@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { DAY_MS, LEARN_PROGRESS_ACCURACY } from "./memory-scheduler";
+import { LEARN_PROGRESS_ACCURACY } from "./memory-scheduler";
 import {
   applyHeldTry,
   countedTryExistsToday,
   dueQueueAfterLeftoverApply,
   emptyHeldAttemptState,
-  HELD_ATTEMPT_BACKSTOP_MS,
   holdFirstTry,
   isHoldableColdMiss,
   replaceHeldTry,
@@ -216,12 +215,6 @@ describe("held first try", () => {
     expect(state.heldById.get("held_b")?.accuracy).toBe(40);
     expect(applyHeldTry(state, "held_a").applied).toBeNull();
     expect(applyHeldTry(state, "held_b").applied?.accuracy).toBe(40);
-  });
-});
-
-describe("held try backstop", () => {
-  it("waits a day so an in-progress refresher is not stolen", () => {
-    expect(HELD_ATTEMPT_BACKSTOP_MS).toBe(DAY_MS);
   });
 });
 

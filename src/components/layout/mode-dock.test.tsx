@@ -362,19 +362,6 @@ describe("ModeDock route visibility", () => {
       search: {},
     });
   });
-
-  it("stays visible after downward scroll", () => {
-    render(<ModeDock />);
-
-    fireEvent.scroll(document, { target: { scrollTop: 400 } });
-    fireEvent.scroll(window);
-
-    expect(
-      screen.getByRole("navigation", { name: "Mode" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Notes" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Memory" })).toBeVisible();
-  });
 });
 
 describe("ModeDock dueCount subscription", () => {

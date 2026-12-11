@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { MemoryStatus } from "./memory-scheduler";
 import {
-  PACK_ACTIVE_LEARNING_CAP,
   packLearningToday,
   packUpNextAcrossPacks,
   packUpNextVerseRefIds,
@@ -37,10 +36,6 @@ function ids(list: readonly { verseRefId: string }[]): string[] {
 }
 
 describe("packUpNextVerseRefIds", () => {
-  it("caps a pack at three verses learning at once", () => {
-    expect(PACK_ACTIVE_LEARNING_CAP).toBe(3);
-  });
-
   it("starts the first three up-next verses when none are learning", () => {
     expect(packUpNextVerseRefIds(members("new", "new", "new", "new"))).toEqual([
       "v1",

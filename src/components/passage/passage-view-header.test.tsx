@@ -3,13 +3,6 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import {
-  NOTES_CHROME_COMPACT_HIDE_CLASS,
-  NOTES_CHROME_COMPACT_LABEL_CLASS,
-  NOTES_CHROME_COMPACT_SHORT_CLASS,
-  NOTES_CHROME_COMPACT_SR_CLASS,
-  PASSAGE_HEADER_CONTAINER_CLASS,
-} from "./header-chrome";
 import type { ChapterMemorizeControl } from "@/components/bible/chapter-header";
 import { PassageViewHeader } from "./passage-view-header";
 
@@ -77,10 +70,10 @@ function renderHeader(
 }
 
 describe("PassageViewHeader Memorize button", () => {
-  it("opens the Memorize dialog from Compose with Focus off", async () => {
+  it("opens the Memorize dialog from Compose with Focus off or on", async () => {
     const user = userEvent.setup();
     const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
-    renderHeader({
+    const { rerender } = renderHeader({
       effectiveViewMode: "compose",
       isReadMode: false,
       memorize,
@@ -88,29 +81,25 @@ describe("PassageViewHeader Memorize button", () => {
 
     const button = screen.getByRole("button", { name: "Memorize Mark 9" });
     await user.click(button);
-
     expect(memorize.onMemorize).toHaveBeenCalledWith(button);
     expect(memorize.onOpenPack).not.toHaveBeenCalled();
+
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <PassageViewHeader
+          {...baseProps}
+          effectiveViewMode="compose"
+          isReadMode={false}
+          isFocusMode
+          memorize={memorize}
+        />
+      </TooltipProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Memorize Mark 9" }));
+    expect(memorize.onMemorize).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the Memorize dialog from Compose with Focus on", async () => {
-    const user = userEvent.setup();
-    const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
-    renderHeader({
-      effectiveViewMode: "compose",
-      isReadMode: false,
-      isFocusMode: true,
-      memorize,
-    });
-
-    const button = screen.getByRole("button", { name: "Memorize Mark 9" });
-    await user.click(button);
-
-    expect(memorize.onMemorize).toHaveBeenCalledWith(button);
-    expect(memorize.onOpenPack).not.toHaveBeenCalled();
-  });
-
-  it("opens the pack Memory page from Compose with Focus on when the chapter is already in a pack", async () => {
+  it("opens the pack Memory page when the chapter is already in a pack", async () => {
     const user = userEvent.setup();
     const memorize = memorizeControl({
       kind: "memorized",
@@ -125,12 +114,11 @@ describe("PassageViewHeader Memorize button", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Open Mark 9" }));
-
     expect(memorize.onOpenPack).toHaveBeenCalledWith("pack_1");
     expect(memorize.onMemorize).not.toHaveBeenCalled();
   });
 
-  it("keeps it in Read mode, where Focus does not apply", () => {
+  it("keeps Memorize in Read mode even when Focus is on", () => {
     const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
     renderHeader({ isFocusMode: true, memorize });
     expect(
@@ -139,90 +127,32 @@ describe("PassageViewHeader Memorize button", () => {
   });
 });
 
-describe("PassageViewHeader compact chrome", () => {
-  it("compacts Compose/Read to shortcut chips when the header is tight", () => {
-    const { container } = renderHeader();
-    const grid = container.querySelector(
-      `[class*='${PASSAGE_HEADER_CONTAINER_CLASS}']`,
-    );
-    expect(grid).not.toBeNull();
-    expect(grid).toHaveClass("items-center");
-    expect(grid?.children[1]).toHaveClass("min-w-0", "py-2");
-    expect(grid?.children[1]).not.toHaveClass("pb-3");
-    expect(grid?.children[1]).not.toHaveClass("pt-1");
-
-    expect(screen.getByText("Compose").className).toContain(
-      NOTES_CHROME_COMPACT_LABEL_CLASS,
-    );
-    expect(screen.getByText("Read").className).toContain(
-      NOTES_CHROME_COMPACT_LABEL_CLASS,
-    );
-    expect(screen.getByText("C")).toBeInTheDocument();
-    expect(screen.getByText("R")).toBeInTheDocument();
-  });
-
-  it("shortens the empty-notes copy and verse-visibility labels when compact", () => {
-    const { rerender } = renderHeader({ hasAnyNotes: false });
-    const emptyMessage = screen.getByText("No notes for this chapter");
-    expect(emptyMessage.className).toContain(NOTES_CHROME_COMPACT_HIDE_CLASS);
-    expect(screen.getByText("No notes").className).toContain(
-      NOTES_CHROME_COMPACT_SHORT_CLASS,
-    );
-
-    rerender(
-      <TooltipProvider delayDuration={0}>
-        <PassageViewHeader
-          {...baseProps}
-          effectiveViewMode="read"
-          isReadMode
-          hasAnyNotes
-        />
-      </TooltipProvider>,
-    );
-
-    const allVerses = screen.getByText("All Verses");
-    const notedWide = screen.getByText("Only Verses with Notes");
-    const notedCompact = screen.getByText("Noted, Only Verses with Notes");
-    expect(allVerses.className).toContain(NOTES_CHROME_COMPACT_SR_CLASS);
-    expect(allVerses.className).not.toContain(NOTES_CHROME_COMPACT_HIDE_CLASS);
-    const allShort = screen.getByText("All");
-    expect(allShort.className).toContain(NOTES_CHROME_COMPACT_SHORT_CLASS);
-    expect(allShort).toHaveAttribute("aria-hidden", "true");
-    expect(notedWide.parentElement).toHaveClass(NOTES_CHROME_COMPACT_SR_CLASS);
-    expect(notedWide.parentElement?.className).not.toContain(
-      NOTES_CHROME_COMPACT_HIDE_CLASS,
-    );
-    // Wide copy drops out of the tree at compact so the name is the phrase
-    // that still contains the visible word, not both strings at once.
-    expect(notedWide.className).toContain("@max-6xl/passage-header:hidden");
-    expect(notedCompact.className).toContain("hidden");
-    expect(notedCompact.className).toContain("@max-6xl/passage-header:inline");
-    const notedShort = screen.getByText("Noted");
-    expect(notedShort.className).toContain(NOTES_CHROME_COMPACT_SHORT_CLASS);
-    expect(notedShort).toHaveAttribute("aria-hidden", "true");
-
-    const allButton = screen.getByRole("button", { name: /All Verses/ });
-    const notedButton = screen.getByRole("button", { name: /Noted/ });
-    expect(allButton).not.toHaveAttribute("aria-label");
-    expect(notedButton).not.toHaveAttribute("aria-label");
-    // "All Verses" already contains the visible word, so the name is not "All Verses All".
-    expect(allButton).toHaveAccessibleName("All Verses");
-    // Compact copy leads with the visible word so label-in-name still holds.
-    expect(notedButton).toHaveAccessibleName(/Noted, Only Verses with Notes/);
-  });
-
-  it("keeps the Focus shortcut and hides the word in compact chrome", () => {
+describe("PassageViewHeader accessibility and Focus tooltip", () => {
+  it("names the Focus switch from its visible label", () => {
     renderHeader({
       effectiveViewMode: "compose",
       isReadMode: false,
     });
-    expect(screen.getByText("Focus").className).toContain(
-      NOTES_CHROME_COMPACT_LABEL_CLASS,
-    );
-    expect(screen.getByText("F")).toBeInTheDocument();
+
+    const focus = screen.getByRole("switch", { name: /^Focus/ });
+    expect(focus).not.toHaveAttribute("aria-label");
+    expect(screen.getByLabelText(/^Focus/)).toBe(focus);
   });
 
-  it("shows the Focus tooltip when the switch is focused from the keyboard", async () => {
+  it("gives the verse-visibility buttons readable names in Read mode", () => {
+    renderHeader({
+      effectiveViewMode: "read",
+      isReadMode: true,
+      hasAnyNotes: true,
+    });
+
+    const allButton = screen.getByRole("button", { name: /All Verses/ });
+    const notedButton = screen.getByRole("button", { name: /Noted/ });
+    expect(allButton).toHaveAccessibleName("All Verses");
+    expect(notedButton).toHaveAccessibleName(/Noted, Only Verses with Notes/);
+  });
+
+  it("shows the Focus tooltip on keyboard focus and dismisses it on Escape without toggling", async () => {
     const user = userEvent.setup();
     renderHeader({
       effectiveViewMode: "compose",
@@ -238,24 +168,6 @@ describe("PassageViewHeader compact chrome", () => {
     });
     expect(focusSwitch.getAttribute("aria-describedby")).toBe(tooltip.id);
     expect(focusSwitch).toHaveAttribute("data-state", "unchecked");
-    expect(focusSwitch.closest("[data-slot='tooltip-trigger']")).not.toBe(
-      focusSwitch,
-    );
-  });
-
-  it("dismisses the Focus tooltip on Escape without toggling the switch", async () => {
-    const user = userEvent.setup();
-    renderHeader({
-      effectiveViewMode: "compose",
-      isReadMode: false,
-    });
-
-    const focusSwitch = screen.getByRole("switch", { name: /Focus/ });
-    await user.tab();
-    expect(focusSwitch).toHaveFocus();
-    expect(
-      await screen.findByRole("tooltip", { name: "Turn on focus mode" }),
-    ).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
 

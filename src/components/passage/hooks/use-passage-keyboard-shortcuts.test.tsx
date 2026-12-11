@@ -9,7 +9,10 @@ function dispatchKey(init: KeyboardEventInit) {
 }
 
 describe("usePassageKeyboardShortcuts", () => {
-  it("toggles section headers on H via event.code", () => {
+  it.each([
+    ["event.code", { code: "KeyH", key: "Unidentified" }],
+    ["event.key", { code: "", key: "h" }],
+  ])("toggles section headers on H via %s", (_label, keyInit) => {
     const onToggleSectionHeaders = vi.fn();
 
     renderHook(() =>
@@ -23,27 +26,7 @@ describe("usePassageKeyboardShortcuts", () => {
     );
 
     act(() => {
-      dispatchKey({ code: "KeyH", key: "Unidentified" });
-    });
-
-    expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);
-  });
-
-  it("toggles section headers on H via event.key", () => {
-    const onToggleSectionHeaders = vi.fn();
-
-    renderHook(() =>
-      usePassageKeyboardShortcuts({
-        previous: null,
-        next: null,
-        navigateActiveTab: vi.fn(),
-        setViewMode: vi.fn(),
-        onToggleSectionHeaders,
-      }),
-    );
-
-    act(() => {
-      dispatchKey({ code: "", key: "h" });
+      dispatchKey(keyInit);
     });
 
     expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);

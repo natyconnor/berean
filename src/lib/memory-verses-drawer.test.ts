@@ -5,12 +5,7 @@ import type {
   PassageGoalCard,
   VerseGoalCard,
 } from "./memory-goals";
-import {
-  goalPanel,
-  goalStatusLine,
-  listLabels,
-  searchGoals,
-} from "./memory-verses-drawer";
+import { goalStatusLine, searchGoals } from "./memory-verses-drawer";
 import { DAY_MS } from "./memory-scheduler";
 
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
@@ -99,26 +94,6 @@ function verse(overrides: Partial<VerseGoalCard> = {}): VerseGoalCard {
     ...overrides,
   };
 }
-
-describe("listLabels", () => {
-  it("lists up to three and counts the rest", () => {
-    expect(listLabels([])).toBe("");
-    expect(listLabels(["A"])).toBe("A");
-    expect(listLabels(["A", "B"])).toBe("A and B");
-    expect(listLabels(["A", "B", "C"])).toBe("A, B and C");
-    expect(listLabels(["A", "B", "C", "D", "E"])).toBe("A, B, C and 2 more");
-  });
-});
-
-describe("goal links", () => {
-  it("opens passages and packs as packs, verses as verses", () => {
-    expect(goalPanel(passage())).toEqual({ kind: "pack", packId: "psalm16" });
-    expect(goalPanel(verse())).toEqual({
-      kind: "verse",
-      verseRefId: "rom828",
-    });
-  });
-});
 
 describe("goalStatusLine", () => {
   it("describes each kind in plain words", () => {

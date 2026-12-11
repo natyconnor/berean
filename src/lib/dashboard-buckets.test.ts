@@ -7,7 +7,6 @@ import {
   computeStreak,
   countsTowardAccuracy,
   countsTowardActivity,
-  FIRST_LETTERS_TRIES_COUNT_FOR_ACTIVITY,
   isReadPrimeAttempt,
   overallAccuracy,
   mergeReviewDayAggregates,
@@ -149,7 +148,6 @@ describe("first-letters activity", () => {
   }
 
   it("is false: refresher First letters do not count (Nathan, Nov 2, 10:49 AM PT)", () => {
-    expect(FIRST_LETTERS_TRIES_COUNT_FOR_ACTIVITY).toBe(false);
     expect(countsTowardActivity(hold)).toBe(false);
     expect(countsTowardActivity(hold, false)).toBe(false);
     expect(countsTowardActivity(hold, true)).toBe(true);

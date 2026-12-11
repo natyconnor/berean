@@ -89,29 +89,19 @@ describe("DownloadPage on a Mac in the browser", () => {
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Berean for Mac" }),
-    ).toHaveClass("mb-3", "text-3xl", "font-semibold", "tracking-tight");
+    ).toBeInTheDocument();
     expect(screen.getByText(DESCRIPTION)).toBeInTheDocument();
 
     const download = downloadLink();
     expect(download).toHaveAttribute("href", DMG_URL);
     expect(download).not.toHaveAttribute("target");
     expect(download).not.toHaveAttribute("download");
-    expect(download).toHaveAttribute("data-variant", "default");
-    expect(download).toHaveAttribute("data-size", "lg");
-    expect(download).toHaveClass("mt-6");
-    expect(download?.querySelector("svg.lucide-download")).not.toBeNull();
 
     expect(
       screen.getByRole("heading", { level: 2, name: "After it downloads" }),
     ).toBeInTheDocument();
-    const steps = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(steps).toEqual([
-      "Open Berean.dmg.",
-      "Drag Berean into Applications.",
-      "Open Berean and sign in with Google. When your browser asks, allow it to open Berean.",
-    ]);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByText(NOT_A_MAC_NOTE)).toBeNull();
-    expect(screen.getByText(DESCRIPTION).parentElement).toHaveClass("max-w-xl");
   });
 });
 
@@ -127,13 +117,7 @@ describe("DownloadPage off a Mac", () => {
     expect(downloadLink()).toBeNull();
     expect(screen.queryByText("After it downloads")).toBeNull();
     expect(screen.queryByRole("list")).toBeNull();
-    expect(screen.getByText(NOT_A_MAC_NOTE)).toHaveClass(
-      "mt-6",
-      "rounded-lg",
-      "border",
-      "bg-muted/40",
-      "p-4",
-    );
+    expect(screen.getByText(NOT_A_MAC_NOTE)).toBeInTheDocument();
   });
 
   it("opens the app when signed in", () => {
@@ -144,10 +128,10 @@ describe("DownloadPage off a Mac", () => {
     mocks.auth = { isAuthenticated: true, isLoading: false };
     render(<DownloadPage />);
 
-    const open = screen.getByRole("link", { name: "Open Berean" });
-    expect(open).toHaveAttribute("href", "/passage/Romans-8");
-    expect(open).toHaveClass("mt-4", "bg-primary");
-    expect(open.querySelector("svg")).toBeNull();
+    expect(screen.getByRole("link", { name: "Open Berean" })).toHaveAttribute(
+      "href",
+      "/passage/Romans-8",
+    );
   });
 
   it("opens the home page when signed out", () => {

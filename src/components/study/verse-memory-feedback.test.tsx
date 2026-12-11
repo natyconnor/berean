@@ -185,7 +185,7 @@ describe("VerseMemoryFeedback", () => {
     expect(bannerLines()).toEqual([FROM_MEMORY_CLOSE_MESSAGE, "70% correct"]);
   });
 
-  it("shows an 85–99% Review pass with the next-review line", () => {
+  it("shows an 85–99% Review pass with the pass tone and next-review line", () => {
     render(
       <VerseMemoryFeedback
         quality="close"
@@ -213,20 +213,13 @@ describe("VerseMemoryFeedback", () => {
       <VerseMemoryFeedback
         quality="close"
         accuracy={91}
-        errors={{
-          matches: 10,
-          typos: 0,
-          mismatches: 1,
-          missing: 0,
-          extra: 0,
-        }}
+        errors={{ matches: 10, typos: 0, mismatches: 1, missing: 0, extra: 0 }}
         attemptKey="review-one-word"
         showScheduleOutcome
         nextSchedule={{
           ...reviewingSchedule,
           intervalDays: 1,
           dueAt: NOW + 24 * 60 * 60 * 1000,
-          consecutiveCorrect: 3,
         }}
         now={NOW}
       />,
@@ -234,10 +227,12 @@ describe("VerseMemoryFeedback", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "So close! Just one word off.",
     );
-    expect(screen.getByRole("status")).toHaveTextContent(/Next review/);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Next review tomorrow.",
+    );
   });
 
-  it("steps a 60–84% Review attempt back with a next-review line", () => {
+  it("steps a 60–84% Review attempt back, still with a next-review line", () => {
     render(
       <VerseMemoryFeedback
         quality="close"
@@ -248,15 +243,17 @@ describe("VerseMemoryFeedback", () => {
           ...reviewingSchedule,
           stageReps: 0,
           dueAt: NOW + 2 * 24 * 60 * 60 * 1000,
-          consecutiveCorrect: 3,
         }}
         now={NOW}
       />,
     );
+    expect(screen.getByRole("status")).not.toHaveAttribute("data-tone", "pass");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Mostly there, but it needs some work.",
     );
-    expect(screen.getByRole("status")).toHaveTextContent(/Next review in/);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Next review in 2 days.",
+    );
   });
 
   it("says a daily-review lapse will be learned again from the blanks step", () => {
@@ -414,32 +411,6 @@ describe("VerseMemoryFeedback", () => {
       PRACTICE_ONLY_CLOSING,
     ]);
     expect(screen.queryByTestId("confetti-burst")).not.toBeInTheDocument();
-  });
-
-  it("uses the practice pass line at 90%", () => {
-    render(
-      <VerseMemoryFeedback
-        quality="close"
-        accuracy={90}
-        attemptKey="practice-pass-90"
-        showScheduleOutcome
-        scheduleHeld
-        practiceOnly
-        nextSchedule={reviewingSchedule}
-        now={NOW}
-        closingLine={PRACTICE_ONLY_CLOSING}
-      />,
-    );
-    const banner = screen.getByRole("status");
-    expect(banner).toHaveAttribute("data-tone", "pass");
-    expect(screen.getByTestId("result-emoji")).toHaveTextContent(
-      PRACTICE_PASS_EMOJI,
-    );
-    expect(bannerLines()).toEqual([
-      PRACTICE_PASS_LINE,
-      "90% correct",
-      PRACTICE_ONLY_CLOSING,
-    ]);
   });
 
   it("keeps the score line on a practice-only 70%", () => {

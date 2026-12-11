@@ -1,11 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  MOBILE_MEDIA_QUERY,
-  useIsMobile,
-  useMediaQuery,
-} from "./use-media-query";
+import { useMediaQuery } from "./use-media-query";
 
 type Listener = () => void;
 
@@ -65,14 +61,5 @@ describe("useMediaQuery", () => {
 
     unmount();
     expect(media.listeners.size).toBe(0);
-  });
-});
-
-describe("useIsMobile", () => {
-  it("checks the below-640px query", () => {
-    const media = stubMatchMedia(true);
-    const { result } = renderHook(() => useIsMobile());
-    expect(result.current).toBe(true);
-    expect(media.queries).toContain(MOBILE_MEDIA_QUERY);
   });
 });

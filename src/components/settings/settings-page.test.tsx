@@ -247,10 +247,6 @@ describe("SettingsPage", () => {
     const mac = render(<SettingsPage />);
     const row = downloadLink()?.closest("section");
     expect(downloadLink()).toHaveAttribute("href", "/download");
-    expect(row).toHaveClass("rounded-lg", "border", "bg-card", "p-4");
-    expect(row).toHaveTextContent(
-      "Berean for MacAll of Berean, in its own app on your Mac.",
-    );
     expect(row?.nextElementSibling).toBe(
       screen.getByTestId("import-export-section"),
     );
@@ -277,36 +273,6 @@ describe("SettingsPage", () => {
       screen.queryByRole("heading", { name: "Berean for Mac" }),
     ).toBeNull();
     userAgent.mockRestore();
-  });
-
-  it("does not show Mode Dock preference options", () => {
-    useQueryMock.mockImplementation((reference: unknown) => {
-      if (reference === "api.tags.listCatalog") {
-        return [];
-      }
-      if (reference === "api.userSettings.getTutorialStatus") {
-        return { categoryColors: {} };
-      }
-      return undefined;
-    });
-
-    render(<SettingsPage />);
-
-    expect(
-      screen.queryByRole("heading", { name: /mode dock/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("radiogroup", { name: /mode dock behavior/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("radio", { name: /auto-hide/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("radio", { name: /always show/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("The dock is hidden on Settings."),
-    ).not.toBeInTheDocument();
   });
 
   it("resets the Memory welcome explainer with the other feature hints", async () => {

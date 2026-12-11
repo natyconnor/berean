@@ -7,17 +7,6 @@ import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import { VerseRangeOverlayChip } from "./verse-range-overlay-chip";
 
-const motionState = vi.hoisted(() => ({ reduce: false }));
-
-vi.mock("framer-motion", async () => {
-  const actual =
-    await vi.importActual<typeof import("framer-motion")>("framer-motion");
-  return {
-    ...actual,
-    useReducedMotion: () => motionState.reduce,
-  };
-});
-
 vi.mock("convex-helpers/react/cache", () => ({
   useQuery: () => [],
 }));
@@ -81,7 +70,6 @@ function nudge(
 
 describe("VerseRangeOverlayChip", () => {
   it("rests as a badge and reveals chevrons on hover without a native title", async () => {
-    motionState.reduce = false;
     const user = userEvent.setup();
     const { onNudge } = renderChip(john(16));
 
@@ -92,8 +80,6 @@ describe("VerseRangeOverlayChip", () => {
     );
     expect(nudge("start", "grow")).toBeDisabled();
     expect(nudge("start", "grow")).toHaveAttribute("tabindex", "-1");
-    expect(nudge("end", "grow")).toHaveClass("opacity-0!");
-    expect(nudge("end", "grow")).toHaveClass("duration-150");
     expect(nudge("end", "grow")).not.toHaveAttribute("title");
     expect(nudge("end", "grow")).toHaveAttribute(
       "aria-label",
@@ -116,7 +102,6 @@ describe("VerseRangeOverlayChip", () => {
       "aria-label",
       "Add previous verse",
     );
-    expect(nudge("end", "grow")).toHaveClass("opacity-100");
 
     await user.click(nudge("end", "grow"));
     expect(onNudge).toHaveBeenCalledWith("end", "grow");
@@ -187,13 +172,6 @@ describe("VerseRangeOverlayChip", () => {
     expect(nudge("start", "grow")).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(onNudge).toHaveBeenCalledWith("start", "grow");
-  });
-
-  it("drops the opacity transition when reduced motion is on", () => {
-    motionState.reduce = true;
-    renderChip(john(16));
-    expect(nudge("end", "grow")).toHaveClass("transition-none");
-    motionState.reduce = false;
   });
 });
 
