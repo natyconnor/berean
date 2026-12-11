@@ -12,7 +12,8 @@ export type SampleProfile = (typeof SAMPLE_PROFILES)[number];
 
 export type YearInReviewSearch = {
   year?: number;
-  sample?: "1";
+  /** A number, so the router writes `?sample=1` (a string would be quoted). */
+  sample?: 1;
   profile?: SampleProfile;
   card?: string;
 };
@@ -24,7 +25,7 @@ export function parseYearInReviewSearch(
   const year = Number(search.year);
   if (Number.isInteger(year) && year >= 2000 && year <= 2100) out.year = year;
   if (search.sample === "1" || search.sample === 1 || search.sample === true) {
-    out.sample = "1";
+    out.sample = 1;
   }
   if (
     typeof search.profile === "string" &&
@@ -44,5 +45,7 @@ export function isYearInReviewSampleLocation(
   searchStr: string,
 ): boolean {
   if (pathname.replace(/\/+$/, "") !== "/year-in-review") return false;
-  return new URLSearchParams(searchStr).get("sample") === "1";
+  const sample = new URLSearchParams(searchStr).get("sample");
+  // Also accept the JSON-quoted form a string value would get.
+  return sample === "1" || sample === '"1"';
 }

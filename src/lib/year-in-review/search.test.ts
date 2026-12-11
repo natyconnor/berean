@@ -13,7 +13,7 @@ describe("parseYearInReviewSearch", () => {
         profile: "reduced",
         card: "web",
       }),
-    ).toEqual({ year: 2026, sample: "1", profile: "reduced", card: "web" });
+    ).toEqual({ year: 2026, sample: 1, profile: "reduced", card: "web" });
   });
 
   it("drops values it doesn't recognize", () => {
