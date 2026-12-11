@@ -16,6 +16,8 @@ import { useAppVersionMonitor } from "@/hooks/use-app-version-monitor";
 import { usePreviewAutoSignIn } from "@/hooks/use-preview-auto-sign-in";
 import { devLog, logInteraction } from "@/lib/dev-log";
 import { isBereanDesktop } from "@/lib/desktop-platform";
+import { isFeatureEnabled } from "@/lib/feature-flags";
+import { isYearInReviewSampleLocation } from "@/lib/year-in-review/search";
 import {
   heroBackgroundLayerStyle,
   heroGradientOverlayLayerStyle,
@@ -73,8 +75,15 @@ function RootRouteShell() {
   const matches = useMatches();
   const presentedPathname =
     matches[matches.length - 1]?.pathname ?? location.pathname;
-  const isPublicLegalPath = PUBLIC_LEGAL_PATH_SET.has(location.pathname);
-  const isPublicLegalMatch = PUBLIC_LEGAL_PATH_SET.has(presentedPathname);
+  // The Year in review sample renders fixture data, so it skips sign-in like
+  // the legal pages (only while its feature flag is on).
+  const isYearInReviewSample =
+    isFeatureEnabled("yearInReview") &&
+    isYearInReviewSampleLocation(location.pathname, location.searchStr);
+  const isPublicLegalPath =
+    PUBLIC_LEGAL_PATH_SET.has(location.pathname) || isYearInReviewSample;
+  const isPublicLegalMatch =
+    PUBLIC_LEGAL_PATH_SET.has(presentedPathname) || isYearInReviewSample;
   const isHomeMatch = presentedPathname === "/";
   // Read once per page load: a return from website sign-in goes into the app.
   const [isSignInReturn, setIsSignInReturn] = useState(isWebSignInReturn);

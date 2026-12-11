@@ -24,6 +24,7 @@ import { TutorialActionsSection } from "@/components/settings/tutorial-actions-s
 import { DeleteCustomTagDialog } from "@/components/settings/delete-custom-tag-dialog";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { DesktopUpdatesSection } from "@/components/settings/desktop-updates-section";
+import { YearInReviewEntry } from "@/components/settings/year-in-review-entry";
 import { logInteraction } from "@/lib/dev-log";
 
 interface SeedResultSummary {
@@ -347,6 +348,8 @@ export function SettingsPage() {
             </div>
           </section>
         ) : null}
+
+        <YearInReviewEntry />
 
         <ImportExportSection />
 

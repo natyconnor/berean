@@ -57,6 +57,7 @@ export const APP_ROUTE_PATTERNS = [
   "/settings/tags",
   "/study",
   "/study/new",
+  "/year-in-review",
   "/memory/$packId",
   "/memory/$packId/learn",
   "/memory/$packId/practice",
