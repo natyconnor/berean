@@ -234,22 +234,19 @@ export function buildYearInReview(input: YirInput): YirModel {
       ).map((l) => ({ ...l, meta: lineMeta(l, notes, clock) }))
     : [];
 
-  const activeDays: number[] = [];
+  const writingDays: number[] = [];
   const addDay = (ts: number) => {
     const d = clock.day(ts);
-    if (d >= 0 && d < clock.days) activeDays.push(d);
+    if (d >= 0 && d < clock.days) writingDays.push(d);
   };
   notes.forEach((n) => addDay(n.createdAt));
   highlights.forEach((h) => addDay(h.createdAt));
   links.forEach((l) => addDay(l.createdAt));
   const memoryDayList: number[] = [];
   memory.dayCounts.forEach((n, d) => {
-    if (n > 0) {
-      memoryDayList.push(d);
-      activeDays.push(d);
-    }
+    if (n > 0) memoryDayList.push(d);
   });
-  const compass = buildCompass(notes, clock, memoryDayList, activeDays);
+  const compass = buildCompass(notes, clock, memoryDayList, writingDays);
 
   const recite = buildRecite(verse, memory);
 

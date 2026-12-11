@@ -118,6 +118,7 @@ describe("buildCompass", () => {
       depth: 1,
     });
     expect(compass[1]?.depth).toBeCloseTo(0.5);
-    expect(compass[0]?.memoryShare).toBeCloseTo(3 / 4);
+    // 3 Memory days against 4 writing days.
+    expect(compass[0]?.memoryShare).toBeCloseTo(3 / 7);
   });
 });

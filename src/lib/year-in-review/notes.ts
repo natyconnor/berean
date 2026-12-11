@@ -211,29 +211,34 @@ export type CompassMonth = {
   /** 0 = wide, 1 = deep: share of the month's notes in its 3 busiest chapters. */
   depth: number;
   memoryDays: number;
-  activeDays: number;
-  /** 0 = all writing, 1 = all Memory: share of active days spent in Memory. */
+  /** Days with a note, highlight or link. */
+  writingDays: number;
+  /**
+   * 0 = all writing, 1 = all Memory: Memory days over Memory days plus
+   * writing days. (Not over all active days: a daily memorizer would sit
+   * near 1 every month.)
+   */
   memoryShare: number;
 };
 
 /**
- * One point per month with notes. `memoryDays` and `activeDays` are sets of
- * day-of-year indexes for each month.
+ * One point per month with notes. `memoryDayList` and `writingDayList` are
+ * day-of-year indexes (repeats are fine).
  */
 export function buildCompass(
   notes: readonly YirNote[],
   clock: YirClock,
   memoryDayList: readonly number[],
-  activeDayList: readonly number[],
+  writingDayList: readonly number[],
 ): CompassMonth[] {
   const byMonth: YirNote[][] = Array.from({ length: 12 }, () => []);
   for (const n of notes) byMonth[clock.month(n.createdAt)]?.push(n);
   const monthOfDay = (d: number) =>
     new Date(Date.UTC(clock.year, 0, 1 + d)).getUTCMonth();
   const memDays = new Array<number>(12).fill(0);
-  const actDays = new Array<number>(12).fill(0);
+  const writeDays = new Array<number>(12).fill(0);
   for (const d of new Set(memoryDayList)) memDays[monthOfDay(d)]++;
-  for (const d of new Set(activeDayList)) actDays[monthOfDay(d)]++;
+  for (const d of new Set(writingDayList)) writeDays[monthOfDay(d)]++;
   const out: CompassMonth[] = [];
   byMonth.forEach((list, month) => {
     if (list.length === 0) return;
@@ -250,15 +255,16 @@ export function buildCompass(
     const raw = anchored ? top3 / anchored : 0;
     const spread = per.size <= 3 ? Math.min(1, anchored / 6) : 1;
     const depth = per.size <= 3 ? 0.5 + (raw - 0.5) * spread : raw;
-    const active = Math.max(actDays[month] ?? 0, 1);
+    const mem = memDays[month] ?? 0;
+    const write = writeDays[month] ?? 0;
     out.push({
       month,
       notes: list.length,
       chapters: per.size,
       depth: clamp01(depth),
-      memoryDays: memDays[month] ?? 0,
-      activeDays: actDays[month] ?? 0,
-      memoryShare: clamp01((memDays[month] ?? 0) / active),
+      memoryDays: mem,
+      writingDays: write,
+      memoryShare: mem + write > 0 ? mem / (mem + write) : 0,
     });
   });
   return out;
