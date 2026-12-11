@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -247,5 +247,141 @@ describe("PassageRecallCard step label and focus", () => {
     expect(
       screen.queryByRole("button", { name: "Saving…" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("PassageRecallCard result fresh press", () => {
+  const VERSE = "Preserve me, O God, for in you I take refuge.";
+
+  function keyEnter(target: Element, repeat = false) {
+    fireEvent.keyDown(target, { key: "Enter", repeat });
+  }
+
+  function keyEnterUp(target: Element) {
+    fireEvent.keyUp(target, { key: "Enter" });
+  }
+
+  function renderTypingCard(
+    args: {
+      onSubmit?: () => Promise<boolean>;
+      onContinueAfterResult?: () => void | Promise<boolean>;
+    } = {},
+  ) {
+    return render(
+      <PassageRecallCard
+        mode="frontier"
+        phaseLabel="First letters"
+        title="Psalm 16:1"
+        promptLine="Type what you remember"
+        versePlainText={VERSE}
+        loading={false}
+        error={null}
+        retry={() => undefined}
+        hint={{
+          type: "tokens",
+          tokens: [{ text: "P", word: true, masked: false }],
+        }}
+        learnStage={1}
+        stageReps={0}
+        status="learning"
+        onSubmit={args.onSubmit ?? (() => Promise.resolve(true))}
+        onContinueAfterResult={args.onContinueAfterResult}
+      />,
+    );
+  }
+
+  async function typeVerse(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByLabelText("Your verse"));
+    await user.paste(VERSE);
+  }
+
+  it("keeps the result when Enter is held through Check, then advances after release", async () => {
+    const user = userEvent.setup();
+    const onContinueAfterResult = vi.fn();
+    renderTypingCard({ onContinueAfterResult });
+    await typeVerse(user);
+    const answer = screen.getByLabelText("Your verse");
+    keyEnter(answer);
+
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    keyEnter(continueButton, true);
+    expect(onContinueAfterResult).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toBeVisible();
+
+    keyEnterUp(continueButton);
+    keyEnter(continueButton);
+    await waitFor(() => {
+      expect(onContinueAfterResult).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("checks then advances on two separate Enter presses", async () => {
+    const user = userEvent.setup();
+    const onContinueAfterResult = vi.fn();
+    renderTypingCard({ onContinueAfterResult });
+    await typeVerse(user);
+    const answer = screen.getByLabelText("Your verse");
+    keyEnter(answer);
+    keyEnterUp(answer);
+
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    keyEnter(continueButton);
+    keyEnterUp(continueButton);
+    await waitFor(() => {
+      expect(onContinueAfterResult).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("ignores a double-click on Check answer, then a later click continues", async () => {
+    const user = userEvent.setup();
+    const onContinueAfterResult = vi.fn();
+    renderTypingCard({ onContinueAfterResult });
+    await typeVerse(user);
+    await user.click(screen.getByRole("button", { name: /Check answer/ }));
+
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    fireEvent.click(continueButton, { detail: 2 });
+    expect(onContinueAfterResult).not.toHaveBeenCalled();
+
+    await user.click(continueButton);
+    await waitFor(() => {
+      expect(onContinueAfterResult).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("keeps a counted result when Enter is held through Check after the save", async () => {
+    const user = userEvent.setup();
+    const onContinueAfterResult = vi.fn();
+    let resolveSubmit!: (value: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => {
+      resolveSubmit = resolve;
+    });
+    renderTypingCard({
+      onSubmit: () => pending,
+      onContinueAfterResult,
+    });
+    await typeVerse(user);
+    keyEnter(screen.getByLabelText("Your verse"));
+
+    expect(
+      await screen.findByRole("button", { name: "Saving…" }),
+    ).toBeVisible();
+    resolveSubmit(true);
+
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    await waitFor(() => {
+      expect(continueButton).toBeEnabled();
+    });
+    keyEnter(continueButton, true);
+    expect(onContinueAfterResult).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Your verse")).not.toBeInTheDocument();
   });
 });
