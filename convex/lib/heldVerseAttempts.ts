@@ -1,6 +1,10 @@
+import { v } from "convex/values";
+
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { adjustUserMemoryStats } from "./verseMemory";
+import { applyLeftoverHeldPassagesForUser } from "./heldPassageAttempts";
+import { passageViewValidator } from "./passageValues";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
 import { startOfZonedDay, normalizeTimeZone } from "../../src/lib/day-time";
 import {
@@ -252,17 +256,70 @@ export async function applyHeldById(
 export async function applyLeftoverHeldForUser(
   ctx: MutationCtx,
   userId: Id<"users">,
-): Promise<number> {
+): Promise<Array<{ verseRefId: Id<"verseRefs">; schedule: MemorySchedule }>> {
   const rows = await ctx.db
     .query("heldVerseAttempts")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .take(LEFTOVER_HELD_CAP);
-  let applied = 0;
+  const applied: Array<{
+    verseRefId: Id<"verseRefs">;
+    schedule: MemorySchedule;
+  }> = [];
   for (const held of rows) {
     const result = await applyHeldRow(ctx, held);
-    if (result.applied) applied += 1;
+    if (result.applied && result.schedule) {
+      applied.push({
+        verseRefId: held.verseRefId,
+        schedule: result.schedule,
+      });
+    }
   }
   return applied;
+}
+
+const leftoverScheduleValidator = v.object({
+  status: v.union(
+    v.literal("new"),
+    v.literal("learning"),
+    v.literal("reviewing"),
+    v.literal("mastered"),
+  ),
+  learnStage: v.number(),
+  stageReps: v.number(),
+  ease: v.number(),
+  intervalDays: v.number(),
+  dueAt: v.number(),
+  consecutiveCorrect: v.number(),
+  lapses: v.number(),
+  earlyReviewApplied: v.boolean(),
+});
+
+export const leftoverHeldAttemptsResultValidator = v.object({
+  applied: v.number(),
+  verses: v.array(
+    v.object({
+      verseRefId: v.id("verseRefs"),
+      schedule: leftoverScheduleValidator,
+    }),
+  ),
+  passages: v.array(passageViewValidator),
+});
+
+export async function applyAllLeftoverHeldAttempts(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+): Promise<{
+  applied: number;
+  verses: Array<{ verseRefId: Id<"verseRefs">; schedule: MemorySchedule }>;
+  passages: Awaited<ReturnType<typeof applyLeftoverHeldPassagesForUser>>;
+}> {
+  const verses = await applyLeftoverHeldForUser(ctx, userId);
+  const passages = await applyLeftoverHeldPassagesForUser(ctx, userId);
+  return {
+    applied: verses.length + passages.length,
+    verses,
+    passages,
+  };
 }
 
 export { commitCountedReview };

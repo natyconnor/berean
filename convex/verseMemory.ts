@@ -65,17 +65,17 @@ import {
   type MemorySchedule,
 } from "../src/lib/memory-scheduler";
 import {
+  applyAllLeftoverHeldAttempts,
   applyHeldById,
-  applyLeftoverHeldForUser,
   canHoldColdMiss,
   commitCountedReview,
   deleteHeldIfOwned,
   hasCountedReviewToday,
   HELD_ATTEMPT_BACKSTOP_MS,
+  leftoverHeldAttemptsResultValidator,
   replaceHeldForVerse,
   scheduleFromMemory,
 } from "./lib/heldVerseAttempts";
-import { applyLeftoverHeldPassagesForUser } from "./lib/heldPassageAttempts";
 import {
   attemptsSinceStartOver,
   startOverVersePatch,
@@ -724,12 +724,10 @@ export const applyHeldAttempt = mutation({
  */
 export const applyLeftoverHeldAttempts = mutation({
   args: {},
-  returns: v.object({ applied: v.number() }),
+  returns: leftoverHeldAttemptsResultValidator,
   handler: async (ctx) => {
     const userId = await getCurrentUserId(ctx);
-    const applied = await applyLeftoverHeldForUser(ctx, userId);
-    await applyLeftoverHeldPassagesForUser(ctx, userId);
-    return { applied };
+    return await applyAllLeftoverHeldAttempts(ctx, userId);
   },
 });
 

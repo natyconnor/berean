@@ -50,23 +50,23 @@ import {
   PRACTICE_ONLY_CLOSING,
   SESSION_COMPLETE_FOOTER,
   TRY_ANOTHER_REFRESHER_LABEL,
-  learnAgainLine,
   refresherHeader,
 } from "@/lib/memory-copy";
 import { isHoldableColdMiss } from "@/lib/held-verse-attempt";
 import { isStaleVerse } from "@/lib/memory-stale";
 import { nextStepCopy } from "@/lib/memorize-plan";
 import { withReturn } from "@/lib/memory-return";
+import { notePracticeBoardDueBadge } from "@/lib/due-badge-session";
 import {
   LEARN_PROGRESS_ACCURACY,
   isDueForReview,
   isLearningLocked,
   isLearningPhase,
   isReviewPhase,
-  MAX_LEARN_STAGE,
   type MemorySchedule,
   type MemoryStatus,
 } from "@/lib/memory-scheduler";
+import { scheduleFromPassageView } from "@/lib/passage-view-schedule";
 import {
   previewNextSchedule,
   type MemoryScheduleSnapshot,
@@ -130,7 +130,13 @@ import {
 } from "../memory-refresher-controls";
 import { useFirstMasteredToast } from "../celebrate/use-milestone-hint";
 import { revealStepHeader } from "./reveal-step-header";
-import type { PassageView } from "../passage/passage-session-types";
+import {
+  recordModeFor,
+  reviewedOutcomeLine,
+  scheduleFieldsFrom,
+  scheduleSnapshotFrom,
+  sessionLabelFor,
+} from "./practice-board-helpers";
 import { verseScores } from "../passage/passage-session-model";
 import {
   firstLettersHintText,
@@ -352,96 +358,6 @@ interface OrderedVerse {
 }
 
 const NO_COMPOSITE_MEMBERS: CardReference[] = [];
-
-/** A Memorized passage's saved schedule, in the shape a verse card adopts. */
-function scheduleFromPassageView(view: PassageView): MemorySchedule {
-  return {
-    status: view.status === "mastered" ? "mastered" : "reviewing",
-    learnStage: MAX_LEARN_STAGE,
-    stageReps: view.stageReps,
-    ease: view.ease,
-    intervalDays: view.intervalDays,
-    dueAt: view.dueAt,
-    consecutiveCorrect: view.consecutiveCorrect,
-    lapses: view.lapses,
-    earlyReviewApplied: view.earlyReviewApplied ?? false,
-  };
-}
-
-function scheduleSnapshotFrom(
-  progress: Pick<
-    VerseProgress,
-    | "status"
-    | "learnStage"
-    | "stageReps"
-    | "dueAt"
-    | "ease"
-    | "intervalDays"
-    | "consecutiveCorrect"
-    | "lapses"
-    | "earlyReviewApplied"
-  >,
-): MemoryScheduleSnapshot {
-  return {
-    status: progress.status,
-    learnStage: progress.learnStage,
-    stageReps: progress.stageReps,
-    dueAt: progress.dueAt,
-    ease: progress.ease,
-    intervalDays: progress.intervalDays,
-    consecutiveCorrect: progress.consecutiveCorrect,
-    lapses: progress.lapses,
-    earlyReviewApplied: progress.earlyReviewApplied,
-  };
-}
-
-function scheduleFieldsFrom(verse: {
-  ease?: number;
-  intervalDays?: number;
-  consecutiveCorrect?: number;
-  lapses?: number;
-  earlyReviewApplied?: boolean;
-}): Pick<
-  VerseProgress,
-  | "ease"
-  | "intervalDays"
-  | "consecutiveCorrect"
-  | "lapses"
-  | "earlyReviewApplied"
-> {
-  return {
-    ease: verse.ease,
-    intervalDays: verse.intervalDays,
-    consecutiveCorrect: verse.consecutiveCorrect,
-    lapses: verse.lapses,
-    earlyReviewApplied: verse.earlyReviewApplied,
-  };
-}
-
-/** Where a review spent this session left the card: "Next review Thu". */
-function reviewedOutcomeLine(
-  progress: Pick<VerseProgress, "status" | "learnStage" | "dueAt">,
-  now: number,
-): string {
-  if (!isReviewPhase(progress.status)) {
-    return learnAgainLine(progress.learnStage);
-  }
-  return nextReviewLine(progress, now);
-}
-
-function sessionLabelFor(kind: MemorySessionKind): MemorySessionLabel {
-  if (kind === "learning") return "Learning";
-  if (kind === "review") return "Review";
-  return "Practice";
-}
-
-function recordModeFor(
-  kind: MemorySessionKind,
-): "learn" | "practice" | "review" {
-  if (kind === "learning") return "learn";
-  if (kind === "review") return "review";
-  return "practice";
-}
 
 /** Skip the library-wide id map only when every verse card can record without it. */
 function sessionVersesCanSkipLibraryIds(
@@ -1229,6 +1145,17 @@ export function PracticeBoard({
                       });
                   if (result.schedule) {
                     adoptVerseSchedule(verseId, result.schedule);
+                    notePracticeBoardDueBadge({
+                      unifiedPackId:
+                        composite && !reviewPassage
+                          ? composite.packId
+                          : undefined,
+                      passagePackId: reviewPassage?.packId,
+                      verseRefId: currentVerse.verseRefId,
+                      before: currentProgress,
+                      after: result.schedule,
+                      now,
+                    });
                   }
                   if (isReview && result.applied) {
                     setGradedIds((prev) =>
@@ -1302,6 +1229,19 @@ export function PracticeBoard({
                           },
                         );
                 if (hold || !counted.ok) return counted;
+                if (counted.schedule) {
+                  notePracticeBoardDueBadge({
+                    unifiedPackId:
+                      composite && !reviewPassage
+                        ? composite.packId
+                        : undefined,
+                    passagePackId: reviewPassage?.packId,
+                    verseRefId: currentVerse.verseRefId,
+                    before: currentProgress,
+                    after: counted.schedule,
+                    now,
+                  });
+                }
                 if (opts?.skipSessionRow) {
                   // Try another's From memory: the row shows it last, but it
                   // stays practice (no schedule, average, or Refresh).

@@ -11,9 +11,11 @@ import { useQuery } from "convex/react";
 
 import { api } from "../../../convex/_generated/api";
 import { useApplyLeftoverHeldAttempts } from "@/hooks/use-apply-leftover-held-attempts";
+import { useDueBadgeSessionReleasedCount } from "@/hooks/use-due-badge-session";
 import { useEnsureInMemoryBackfill } from "@/hooks/use-ensure-in-memory-backfill";
 import { useLearnPacksDismissedToday } from "@/hooks/use-learn-packs-dismissed-today";
 import { useLiveNow } from "@/hooks/use-live-now";
+import { resetDueBadgeSession } from "@/lib/due-badge-session";
 import { cn } from "@/lib/utils";
 import { logInteraction } from "@/lib/dev-log";
 import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
@@ -68,6 +70,7 @@ export function ModeDock() {
   useEnsureInMemoryBackfill(now);
   useApplyLeftoverHeldAttempts();
   const dismissedPackIds = useLearnPacksDismissedToday(now);
+  const releasedCount = useDueBadgeSessionReleasedCount();
   const skipDueCount = isMemorySessionPath(location.pathname);
   const dueCountResult = useQuery(
     api.verseMemory.dueCount,
@@ -85,6 +88,15 @@ export function ModeDock() {
   if (typeof dueCountResult === "number" && dueCountResult !== dueCount) {
     setDueCount(dueCountResult);
   }
+  if (!skipDueCount && typeof dueCountResult === "number") {
+    resetDueBadgeSession();
+  }
+  const shownDueCount =
+    typeof dueCount === "number"
+      ? skipDueCount
+        ? Math.max(0, dueCount - releasedCount)
+        : dueCount
+      : undefined;
 
   const isNotesRoute = location.pathname.startsWith("/passage");
   const isMemoryRoute = location.pathname.startsWith("/memory");
@@ -188,9 +200,9 @@ export function ModeDock() {
   }
 
   const toggleShortcutLabel = formatCommandOrControlShortcut("J");
-  const showBadge = typeof dueCount === "number" && dueCount > 0;
+  const showBadge = typeof shownDueCount === "number" && shownDueCount > 0;
   const badgeLabel = showBadge
-    ? `${dueCount} ${dueCount === 1 ? "verse" : "verses"} due today`
+    ? `${shownDueCount} ${shownDueCount === 1 ? "verse" : "verses"} due today`
     : undefined;
 
   return (
@@ -238,7 +250,7 @@ export function ModeDock() {
                   : "bg-primary text-primary-foreground",
               )}
             >
-              {dueCount}
+              {shownDueCount}
             </span>
           ) : null}
         </a>
