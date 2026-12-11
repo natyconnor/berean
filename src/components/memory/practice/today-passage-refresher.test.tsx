@@ -1177,7 +1177,10 @@ describe("Regressions", () => {
   });
 
   it("keeps a whole pack recited together on unified review", async () => {
-    mutationMock("packs.recordUnifiedReview").mockResolvedValue(verseSaved);
+    mutationMock("packs.recordUnifiedReview").mockResolvedValue({
+      schedule: verseSaved,
+      members: [],
+    });
     render(
       <TooltipProvider delayDuration={0}>
         <PracticeBoard

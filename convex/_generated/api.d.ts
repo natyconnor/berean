@@ -37,6 +37,7 @@ import type * as lib_savedVerses from "../lib/savedVerses.js";
 import type * as lib_seed_devSeedSupport from "../lib/seed/devSeedSupport.js";
 import type * as lib_tags from "../lib/tags.js";
 import type * as lib_tutorial from "../lib/tutorial.js";
+import type * as lib_unifiedReview from "../lib/unifiedReview.js";
 import type * as lib_verseMemory from "../lib/verseMemory.js";
 import type * as lib_verseRefs from "../lib/verseRefs.js";
 import type * as memoryHome from "../memoryHome.js";
@@ -95,6 +96,7 @@ declare const fullApi: ApiFromModules<{
   "lib/seed/devSeedSupport": typeof lib_seed_devSeedSupport;
   "lib/tags": typeof lib_tags;
   "lib/tutorial": typeof lib_tutorial;
+  "lib/unifiedReview": typeof lib_unifiedReview;
   "lib/verseMemory": typeof lib_verseMemory;
   "lib/verseRefs": typeof lib_verseRefs;
   memoryHome: typeof memoryHome;

@@ -1,7 +1,7 @@
 import { query, mutation, type MutationCtx } from "./_generated/server";
 import { ConvexError, v, type Infer } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { findVerseRefId } from "./lib/verseRefs";
 import {
@@ -25,6 +25,7 @@ import {
   reorderPackVerses,
   type PackMember,
 } from "./lib/packs";
+import { commitUnifiedReview, patchMemberSchedule } from "./lib/unifiedReview";
 import {
   deletePassageAndReviews,
   findPassageByPackId,
@@ -33,7 +34,6 @@ import {
   passageRangeValidator,
   passageStatusValidator,
 } from "./lib/passageValues";
-import { insertVerseMemoryReview } from "./lib/reviewActivityDays";
 import { passageGoal } from "../src/lib/memory-goals";
 import {
   packListSummary,
@@ -42,15 +42,10 @@ import {
 } from "../src/lib/pack-list-summary";
 import {
   isDueForReview,
-  isLearningPhase,
   isReviewPhase,
   type MemorySchedule,
 } from "../src/lib/memory-scheduler";
-import {
-  applyUnifiedGrade,
-  applyUnifiedMemberGrades,
-  canonicalUnifiedSchedule,
-} from "../src/lib/unified-review-schedule";
+import { canonicalUnifiedSchedule } from "../src/lib/unified-review-schedule";
 import {
   MAX_PACK_NAME_LENGTH,
   MEMORIZE_MAX_PACK_SPANS,
@@ -785,34 +780,28 @@ function toSchedule(member: PackMember): MemorySchedule {
   };
 }
 
-async function patchMemberSchedule(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  verseRefId: PackMember["verseRefId"],
-  next: MemorySchedule,
-  now: number,
-  lastReviewedAt?: number,
-): Promise<void> {
-  const memory = await findVerseMemory(ctx, userId, verseRefId);
-  if (!memory) return;
+const memoryScheduleWithReviewedAtValidator = v.object({
+  status: statusValidator,
+  learnStage: v.number(),
+  stageReps: v.number(),
+  ease: v.number(),
+  intervalDays: v.number(),
+  dueAt: v.number(),
+  consecutiveCorrect: v.number(),
+  lapses: v.number(),
+  earlyReviewApplied: v.boolean(),
+  lastReviewedAt: v.number(),
+});
 
-  if (memory.status !== next.status && isInMemory(memory)) {
-    await adjustUserMemoryStats(ctx, userId, now, memory.status, next.status);
-  }
-
-  await ctx.db.patch(memory._id, {
-    status: next.status,
-    learnStage: next.learnStage,
-    stageReps: next.stageReps,
-    ease: next.ease,
-    intervalDays: next.intervalDays,
-    dueAt: next.dueAt,
-    consecutiveCorrect: next.consecutiveCorrect,
-    lapses: next.lapses,
-    earlyReviewApplied: next.earlyReviewApplied,
-    ...(lastReviewedAt !== undefined ? { lastReviewedAt } : {}),
-  });
-}
+const unifiedReviewResultValidator = v.object({
+  schedule: memoryScheduleValidator,
+  members: v.array(
+    v.object({
+      verseRefId: v.id("verseRefs"),
+      schedule: memoryScheduleWithReviewedAtValidator,
+    }),
+  ),
+});
 
 /**
  * Turn unified recitation on or off for a scope pack. Enabling snapshots every
@@ -894,81 +883,10 @@ export const recordUnifiedReview = mutation({
     timeZone: v.optional(v.string()),
     durationMs: v.optional(v.number()),
   },
-  returns: memoryScheduleValidator,
+  returns: unifiedReviewResultValidator,
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
-    if (!pack.unifiedReviewEnabled) {
-      throw new Error("Unified review is not enabled for this pack");
-    }
-    if (pack.kind !== "scope") {
-      throw new Error("Unified review is only available for scope packs");
-    }
-
-    const members = await loadPackMembers(ctx, userId, pack);
-    if (members.length === 0) {
-      throw new Error("Cannot record a unified review on an empty pack");
-    }
-    if (members.some((member) => isLearningPhase(member.status))) {
-      throw new Error(
-        "Cannot record a unified review while any member is still learning",
-      );
-    }
-
-    const memories: Array<{
-      member: PackMember;
-      memory: Doc<"verseMemory">;
-    }> = [];
-    for (const member of members) {
-      const memory = await findVerseMemory(ctx, userId, member.verseRefId);
-      if (!memory) {
-        throw new Error("Unified review is missing a verse memory row");
-      }
-      memories.push({ member, memory });
-    }
-
-    const gradeInput = {
-      quality: args.quality,
-      accuracy: args.accuracy,
-      mode: "review" as const,
-      now: args.now,
-      wordCount: args.wordCount,
-      tzOffsetMinutes: args.tzOffsetMinutes,
-      timeZone: args.timeZone,
-    };
-    const memberSchedules = members.map(toSchedule);
-    const nextByMember = applyUnifiedMemberGrades(memberSchedules, gradeInput);
-    const next = applyUnifiedGrade(
-      canonicalUnifiedSchedule(memberSchedules, args.now),
-      gradeInput,
-    );
-
-    for (const [index, { member, memory }] of memories.entries()) {
-      const memberNext = nextByMember[index] ?? next;
-      await insertVerseMemoryReview(ctx, args.timeZone, {
-        userId,
-        verseRefId: member.verseRefId,
-        verseMemoryId: memory._id,
-        quality: args.quality,
-        accuracy: args.accuracy,
-        stage: memory.learnStage,
-        mode: "review",
-        durationMs: args.durationMs,
-        createdAt: args.now,
-      });
-
-      await patchMemberSchedule(
-        ctx,
-        userId,
-        member.verseRefId,
-        memberNext,
-        args.now,
-        args.now,
-      );
-    }
-
-    return next;
+    return await commitUnifiedReview(ctx, userId, args);
   },
 });
 

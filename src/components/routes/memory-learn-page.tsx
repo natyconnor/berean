@@ -11,6 +11,7 @@ import { MemoryAllSessionPage } from "@/components/routes/memory-practice-page";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
+import { notePassageDismissedDueBadge } from "@/lib/due-badge-session";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
@@ -126,6 +127,7 @@ function GlobalLearnSession({
   );
   if (passage) {
     const dismissAndLeave = () => {
+      notePassageDismissedDueBadge(passage.packId, true);
       dismissLearnPackForToday(passage.packId, dayKey);
       onExitHome();
     };
