@@ -1,0 +1,269 @@
+import { BOOK_STATS, bookIndex } from "./books";
+import type { YirClock } from "./context";
+import type { YirNote, YirRef } from "./types";
+
+/** The note's own writing: quoted verse lines ("> …") are left out. */
+export function ownNoteText(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith(">"))
+    .join("\n");
+}
+
+export function countWords(text: string): number {
+  const m = text.match(/[A-Za-z0-9À-ɏ'’-]+/g);
+  return m ? m.filter((w) => /[A-Za-z0-9À-ɏ]/.test(w)).length : 0;
+}
+
+export function noteWordCount(note: YirNote): number {
+  return countWords(ownNoteText(note.text));
+}
+
+export function chapterKey(book: string, chapter: number): string {
+  return `${book}|${chapter}`;
+}
+
+export function parseChapterKey(key: string): {
+  book: string;
+  chapter: number;
+} {
+  const [book = "", chapter = "0"] = key.split("|");
+  return { book, chapter: Number(chapter) };
+}
+
+/** Distinct books a note is anchored in. */
+function noteBooks(note: YirNote): Set<string> {
+  return new Set(note.refs.map((r) => r.book).filter((b) => bookIndex(b) >= 0));
+}
+
+/** Distinct chapters a note is anchored in. */
+export function noteChapters(note: YirNote): Set<string> {
+  return new Set(
+    note.refs
+      .filter((r) => bookIndex(r.book) >= 0)
+      .map((r) => chapterKey(r.book, r.chapter)),
+  );
+}
+
+/** Notes per book (a note counts once per book it's anchored in). */
+export function notesPerBook(notes: readonly YirNote[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const note of notes) {
+    for (const book of noteBooks(note)) out.set(book, (out.get(book) ?? 0) + 1);
+  }
+  return out;
+}
+
+export type ShelfModel = {
+  unit: "notes" | "verses";
+  counts: Map<string, number>;
+  max: number;
+  /** Up to three books with the highest counts, highest first. */
+  top: string[];
+  booksUsed: number;
+};
+
+export function buildShelf(
+  counts: Map<string, number>,
+  unit: "notes" | "verses",
+): ShelfModel {
+  const entries = [...counts.entries()].filter(([, n]) => n > 0);
+  entries.sort((a, b) => b[1] - a[1] || bookIndex(a[0]) - bookIndex(b[0]));
+  return {
+    unit,
+    counts: new Map(entries),
+    max: entries[0]?.[1] ?? 0,
+    top: entries.slice(0, 3).map(([book]) => book),
+    booksUsed: entries.length,
+  };
+}
+
+/**
+ * Spine height as a share of the shelf: books with nothing are short uniform
+ * stubs; the rest rise with the square root of count ÷ max to the full height.
+ */
+export function spineHeightShare(count: number, max: number): number {
+  const STUB = 0.16;
+  if (count <= 0 || max <= 0) return STUB;
+  return 0.3 + 0.7 * Math.sqrt(count / max);
+}
+
+export type HomeChapter = {
+  book: string;
+  chapter: number;
+  noteCount: number;
+  /** Distinct months (0–11) the chapter's notes were written in. */
+  months: number[];
+};
+
+/** The chapter with the most notes, if it has at least `min` of them. */
+export function findHomeChapter(
+  notes: readonly YirNote[],
+  clock: YirClock,
+  min = 3,
+): HomeChapter | null {
+  const byChapter = new Map<string, YirNote[]>();
+  for (const note of notes) {
+    for (const key of noteChapters(note)) {
+      const list = byChapter.get(key) ?? [];
+      list.push(note);
+      byChapter.set(key, list);
+    }
+  }
+  let best: [string, YirNote[]] | null = null;
+  for (const entry of byChapter) {
+    if (
+      !best ||
+      entry[1].length > best[1].length ||
+      (entry[1].length === best[1].length &&
+        compareChapterKeys(entry[0], best[0]) < 0)
+    ) {
+      best = entry;
+    }
+  }
+  if (!best || best[1].length < min) return null;
+  const { book, chapter } = parseChapterKey(best[0]);
+  const months = [
+    ...new Set(best[1].map((n) => clock.month(n.createdAt))),
+  ].sort((a, b) => a - b);
+  return { book, chapter, noteCount: best[1].length, months };
+}
+
+function compareChapterKeys(a: string, b: string): number {
+  const x = parseChapterKey(a);
+  const y = parseChapterKey(b);
+  return bookIndex(x.book) - bookIndex(y.book) || x.chapter - y.chapter;
+}
+
+export function refTouchesChapter(
+  ref: YirRef,
+  book: string,
+  chapter: number,
+): boolean {
+  return ref.book === book && ref.chapter === chapter;
+}
+
+export type WordsColumn = { name: string; words: number; you?: boolean };
+
+/**
+ * Columns for the Words written waffle: Romans for scale, the book just
+ * shorter than the total, "Your notes", then the next two longer books.
+ */
+export function wordsColumns(total: number): {
+  columns: WordsColumn[];
+  below: WordsColumn | null;
+  next: WordsColumn | null;
+} {
+  const sorted = [...BOOK_STATS].sort((a, b) => a.words - b.words);
+  const belowBook = [...sorted].reverse().find((b) => b.words < total) ?? null;
+  const above = sorted.filter((b) => b.words > total).slice(0, 2);
+  const romans = BOOK_STATS[bookIndex("Romans")];
+  const below = belowBook
+    ? { name: belowBook.name, words: belowBook.words }
+    : null;
+  const columns: WordsColumn[] = [];
+  const add = (c: WordsColumn | null) => {
+    if (c && !columns.some((x) => x.name === c.name)) columns.push(c);
+  };
+  if (romans) add({ name: romans.name, words: romans.words });
+  add(below);
+  columns.push({ name: "Your notes", words: total, you: true });
+  for (const b of above) add({ name: b.name, words: b.words });
+  // Keep Romans first, then everything else by length.
+  const [first, ...rest] = columns;
+  const ordered = first
+    ? [first, ...rest.sort((a, b) => a.words - b.words)]
+    : [];
+  return {
+    columns: ordered,
+    below,
+    next: above[0] ? { name: above[0].name, words: above[0].words } : null,
+  };
+}
+
+/**
+ * Squares per row for a waffle so the tallest column fills the height:
+ * try 4–12 per row and keep the one with the biggest cell.
+ */
+export function waffleLayout(
+  maxCells: number,
+  columnWidth: number,
+  height: number,
+  gap = 2,
+): { perRow: number; cell: number } {
+  let perRow = 10;
+  let cell = 0;
+  for (let k = 4; k <= 14; k++) {
+    const rows = Math.ceil(maxCells / k);
+    const z = Math.min((columnWidth - (k - 1) * gap) / k, height / rows - gap);
+    if (z > cell) {
+      cell = z;
+      perRow = k;
+    }
+  }
+  return { perRow, cell: Math.max(1, cell) };
+}
+
+export type CompassMonth = {
+  month: number;
+  notes: number;
+  chapters: number;
+  /** 0 = wide, 1 = deep: share of the month's notes in its 3 busiest chapters. */
+  depth: number;
+  memoryDays: number;
+  activeDays: number;
+  /** 0 = all writing, 1 = all Memory: share of active days spent in Memory. */
+  memoryShare: number;
+};
+
+/**
+ * One point per month with notes. `memoryDays` and `activeDays` are sets of
+ * day-of-year indexes for each month.
+ */
+export function buildCompass(
+  notes: readonly YirNote[],
+  clock: YirClock,
+  memoryDayList: readonly number[],
+  activeDayList: readonly number[],
+): CompassMonth[] {
+  const byMonth: YirNote[][] = Array.from({ length: 12 }, () => []);
+  for (const n of notes) byMonth[clock.month(n.createdAt)]?.push(n);
+  const monthOfDay = (d: number) =>
+    new Date(Date.UTC(clock.year, 0, 1 + d)).getUTCMonth();
+  const memDays = new Array<number>(12).fill(0);
+  const actDays = new Array<number>(12).fill(0);
+  for (const d of new Set(memoryDayList)) memDays[monthOfDay(d)]++;
+  for (const d of new Set(activeDayList)) actDays[monthOfDay(d)]++;
+  const out: CompassMonth[] = [];
+  byMonth.forEach((list, month) => {
+    if (list.length === 0) return;
+    const per = new Map<string, number>();
+    for (const n of list) {
+      const first = [...noteChapters(n)][0];
+      if (first) per.set(first, (per.get(first) ?? 0) + 1);
+    }
+    const counts = [...per.values()].sort((a, b) => b - a);
+    const top3 = counts.slice(0, 3).reduce((s, x) => s + x, 0);
+    const anchored = counts.reduce((s, x) => s + x, 0);
+    // A month with three or fewer chapters is deep only if it had enough notes
+    // to tell; scale by how many notes there were.
+    const raw = anchored ? top3 / anchored : 0;
+    const spread = per.size <= 3 ? Math.min(1, anchored / 6) : 1;
+    const depth = per.size <= 3 ? 0.5 + (raw - 0.5) * spread : raw;
+    const active = Math.max(actDays[month] ?? 0, 1);
+    out.push({
+      month,
+      notes: list.length,
+      chapters: per.size,
+      depth: clamp01(depth),
+      memoryDays: memDays[month] ?? 0,
+      activeDays: actDays[month] ?? 0,
+      memoryShare: clamp01((memDays[month] ?? 0) / active),
+    });
+  });
+  return out;
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
