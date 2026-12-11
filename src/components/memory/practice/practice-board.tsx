@@ -136,6 +136,8 @@ import {
   scheduleFieldsFrom,
   scheduleSnapshotFrom,
   sessionLabelFor,
+  sessionVersesCanSkipLibraryIds,
+  toRecordedComposite,
 } from "./practice-board-helpers";
 import { verseScores } from "../passage/passage-session-model";
 import {
@@ -358,15 +360,6 @@ interface OrderedVerse {
 }
 
 const NO_COMPOSITE_MEMBERS: CardReference[] = [];
-
-/** Skip the library-wide id map only when every verse card can record without it. */
-function sessionVersesCanSkipLibraryIds(
-  verses: readonly PracticeVerse[],
-): boolean {
-  return verses.every(
-    (verse) => verse.composite !== undefined || verse.verseRefId !== undefined,
-  );
-}
 
 const SHUFFLE_DURATION_MS = 750;
 const DEAL_COUNT = 6;
@@ -774,7 +767,13 @@ export function PracticeBoard({
       tokens: ReadonlyArray<DiffToken>,
       wordCount: number,
       passageStatus: PracticeCompositeSet["passageStatus"],
-    ): Promise<MemorySchedule | null> => {
+    ): Promise<{
+      schedule: MemorySchedule;
+      members?: Extract<
+        RecordVerseAttemptResult,
+        { ok: true }
+      >["unifiedMembers"];
+    } | null> => {
       const quality = classifyVerseAttempt(tokens);
       if (!quality) return null;
       const attemptedAt = Date.now();
@@ -792,7 +791,7 @@ export function PracticeBoard({
             tzOffsetMinutes,
             timeZone,
           });
-          return scheduleFromPassageView(view);
+          return { schedule: scheduleFromPassageView(view) };
         }
         return await recordUnifiedReview({
           id: packId,
@@ -1200,11 +1199,7 @@ export function PracticeBoard({
                         tokens,
                         wordCount,
                         composite.passageStatus,
-                      ).then((next) =>
-                        next
-                          ? { ok: true as const, schedule: next }
-                          : { ok: false as const },
-                      )
+                      ).then(toRecordedComposite)
                     : opts?.skipSessionRow
                       ? // Try another on a verse is practice: neither step saves.
                         { ok: true as const, schedule: null }
@@ -1240,6 +1235,7 @@ export function PracticeBoard({
                     before: currentProgress,
                     after: counted.schedule,
                     now,
+                    members: counted.unifiedMembers,
                   });
                 }
                 if (opts?.skipSessionRow) {

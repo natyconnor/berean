@@ -1,15 +1,15 @@
 import { useSyncExternalStore } from "react";
 
 import {
-  getDueBadgeReleasedCount,
+  getDueBadgeSessionDelta,
   subscribeDueBadgeSession,
 } from "@/lib/due-badge-session";
 
-/** How many unique items have left the badge this paused session. */
-export function useDueBadgeSessionReleasedCount(): number {
+/** Net badge change vs the held dueCount this paused session. */
+export function useDueBadgeSessionDelta(): number {
   return useSyncExternalStore(
     subscribeDueBadgeSession,
-    getDueBadgeReleasedCount,
-    getDueBadgeReleasedCount,
+    getDueBadgeSessionDelta,
+    getDueBadgeSessionDelta,
   );
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  getDueBadgeReleasedCount,
+  getDueBadgeSessionDelta,
   noteDueBadgeItem,
   noteLeftoverHeldDueBadge,
   notePassageDismissedDueBadge,
@@ -152,7 +152,16 @@ describe("noteDueBadgeItem", () => {
       countedBefore: true,
       countsAfter: false,
     });
-    expect(getDueBadgeReleasedCount()).toBe(1);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
+  });
+
+  it("sets +1 when an item starts counting after the held snapshot", () => {
+    noteDueBadgeItem({
+      key: "verse:v1",
+      countedBefore: false,
+      countsAfter: true,
+    });
+    expect(getDueBadgeSessionDelta()).toBe(1);
   });
 
   it("ignores true→true and false→false", () => {
@@ -166,7 +175,7 @@ describe("noteDueBadgeItem", () => {
       countedBefore: false,
       countsAfter: false,
     });
-    expect(getDueBadgeReleasedCount()).toBe(0);
+    expect(getDueBadgeSessionDelta()).toBe(0);
   });
 
   it("resetDueBadgeSession clears the set", () => {
@@ -176,7 +185,7 @@ describe("noteDueBadgeItem", () => {
       countsAfter: false,
     });
     resetDueBadgeSession();
-    expect(getDueBadgeReleasedCount()).toBe(0);
+    expect(getDueBadgeSessionDelta()).toBe(0);
   });
 });
 
@@ -188,7 +197,7 @@ describe("noteVerseDueBadgeAfterSave", () => {
       learning({ dueAt: NOW + MIN_LEARNING_LOCK_MS }),
       NOW,
     );
-    expect(getDueBadgeReleasedCount()).toBe(1);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 
   it("F1: does not note an in-progress learning rep", () => {
@@ -198,7 +207,7 @@ describe("noteVerseDueBadgeAfterSave", () => {
       learning({ stageReps: 1 }),
       NOW,
     );
-    expect(getDueBadgeReleasedCount()).toBe(0);
+    expect(getDueBadgeSessionDelta()).toBe(0);
   });
 });
 
@@ -256,35 +265,103 @@ describe("notePassageDueBadgeAfterSave / dismiss", () => {
       NOW,
       TZ,
     );
-    expect(getDueBadgeReleasedCount()).toBe(1);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 
   it("F8: notes a counted dismiss and ignores one that did not count", () => {
     notePassageDismissedDueBadge("p1", true);
     notePassageDismissedDueBadge("p2", false);
-    expect(getDueBadgeReleasedCount()).toBe(1);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 });
 
+function dueLearningMember(verseRefId: string) {
+  return {
+    verseRefId,
+    schedule: { ...learning({ dueAt: NOW }), lastReviewedAt: NOW },
+  };
+}
+
 describe("noteUnifiedReviewDueBadgeItem", () => {
-  it("F9 success: notes when the pack is no longer review-due without a lapse", () => {
+  it("F9 success: −1 when the pack is no longer review-due", () => {
     noteUnifiedReviewDueBadgeItem(
       "pack1",
       reviewing(),
       reviewing({ dueAt: NOW + DAY_MS, intervalDays: 1 }),
       NOW,
+      [
+        {
+          verseRefId: "v1",
+          schedule: {
+            ...reviewing({ dueAt: NOW + DAY_MS, intervalDays: 1 }),
+            lastReviewedAt: NOW,
+          },
+        },
+        {
+          verseRefId: "v2",
+          schedule: {
+            ...reviewing({ dueAt: NOW + DAY_MS, intervalDays: 1 }),
+            lastReviewedAt: NOW,
+          },
+        },
+      ],
     );
-    expect(getDueBadgeReleasedCount()).toBe(1);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 
-  it("F9 pending: sends no signal when the canonical schedule lapses to learning", () => {
-    noteUnifiedReviewDueBadgeItem("pack1", reviewing(), learning(), NOW);
-    expect(getDueBadgeReleasedCount()).toBe(0);
+  it("F9 miss: −1 for the pack and +1 for each due learning member", () => {
+    const members = [
+      dueLearningMember("v1"),
+      dueLearningMember("v2"),
+      dueLearningMember("v3"),
+    ];
+    noteUnifiedReviewDueBadgeItem(
+      "pack1",
+      reviewing(),
+      learning(),
+      NOW,
+      members,
+    );
+    expect(getDueBadgeSessionDelta()).toBe(2);
+  });
+
+  it("F9 miss: repeating the same save does not double count", () => {
+    const members = [dueLearningMember("v1"), dueLearningMember("v2")];
+    noteUnifiedReviewDueBadgeItem(
+      "pack1",
+      reviewing(),
+      learning(),
+      NOW,
+      members,
+    );
+    noteUnifiedReviewDueBadgeItem(
+      "pack1",
+      reviewing(),
+      learning(),
+      NOW,
+      members,
+    );
+    expect(getDueBadgeSessionDelta()).toBe(1);
+  });
+
+  it("F12 reset clears unified miss increments", () => {
+    noteUnifiedReviewDueBadgeItem("pack1", reviewing(), learning(), NOW, [
+      dueLearningMember("v1"),
+      dueLearningMember("v2"),
+    ]);
+    expect(getDueBadgeSessionDelta()).toBe(1);
+    resetDueBadgeSession();
+    expect(getDueBadgeSessionDelta()).toBe(0);
   });
 
   it("does not note a pack that stays review-due", () => {
-    noteUnifiedReviewDueBadgeItem("pack1", reviewing(), reviewing(), NOW);
-    expect(getDueBadgeReleasedCount()).toBe(0);
+    noteUnifiedReviewDueBadgeItem("pack1", reviewing(), reviewing(), NOW, [
+      {
+        verseRefId: "v1",
+        schedule: { ...reviewing(), lastReviewedAt: NOW },
+      },
+    ]);
+    expect(getDueBadgeSessionDelta()).toBe(0);
   });
 });
 
@@ -297,14 +374,14 @@ describe("notePracticeBoardDueBadge", () => {
       after: reviewing({ dueAt: NOW + DAY_MS }),
       now: NOW,
     });
-    expect(getDueBadgeReleasedCount()).toBe(1);
+    expect(getDueBadgeSessionDelta()).toBe(-1);
     notePracticeBoardDueBadge({
       verseRefId: "v1",
       before: reviewing(),
       after: reviewing({ dueAt: NOW + DAY_MS }),
       now: NOW,
     });
-    expect(getDueBadgeReleasedCount()).toBe(2);
+    expect(getDueBadgeSessionDelta()).toBe(-2);
   });
 });
 
@@ -331,7 +408,7 @@ describe("noteLeftoverHeldDueBadge", () => {
       NOW,
       TZ,
     );
-    expect(getDueBadgeReleasedCount()).toBe(2);
+    expect(getDueBadgeSessionDelta()).toBe(-2);
   });
 
   it("does not note a leftover lapse that still counts as learning", () => {
@@ -348,6 +425,6 @@ describe("noteLeftoverHeldDueBadge", () => {
       NOW,
       TZ,
     );
-    expect(getDueBadgeReleasedCount()).toBe(0);
+    expect(getDueBadgeSessionDelta()).toBe(0);
   });
 });

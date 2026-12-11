@@ -204,15 +204,18 @@ describe("PracticeBoard composite recitation", () => {
     getPassageMock.mockReset();
     getPassageMock.mockResolvedValue(psalm23);
     mutationMock("packs.recordUnifiedReview").mockResolvedValue({
-      status: "reviewing",
-      learnStage: 3,
-      stageReps: 0,
-      ease: 2.35,
-      intervalDays: 2.3,
-      dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
-      consecutiveCorrect: 2,
-      lapses: 0,
-      earlyReviewApplied: false,
+      schedule: {
+        status: "reviewing",
+        learnStage: 3,
+        stageReps: 0,
+        ease: 2.35,
+        intervalDays: 2.3,
+        dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
+        consecutiveCorrect: 2,
+        lapses: 0,
+        earlyReviewApplied: false,
+      },
+      members: [],
     });
   });
 

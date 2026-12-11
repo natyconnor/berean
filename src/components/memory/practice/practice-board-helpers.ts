@@ -1,6 +1,11 @@
+import type { RecordVerseAttemptResult } from "../../study/use-record-verse-attempt";
 import { learnAgainLine } from "@/lib/memory-copy";
 import type { MemoryScheduleSnapshot } from "@/lib/memory-schedule-preview";
-import { isReviewPhase, type MemoryStatus } from "@/lib/memory-scheduler";
+import {
+  isReviewPhase,
+  type MemorySchedule,
+  type MemoryStatus,
+} from "@/lib/memory-scheduler";
 import type {
   MemorySessionKind,
   MemorySessionLabel,
@@ -81,4 +86,27 @@ export function recordModeFor(
   if (kind === "learning") return "learn";
   if (kind === "review") return "review";
   return "practice";
+}
+
+/** Skip the library-wide id map only when every verse card can record without it. */
+export function sessionVersesCanSkipLibraryIds(
+  verses: readonly { composite?: unknown; verseRefId?: unknown }[],
+): boolean {
+  return verses.every(
+    (verse) => verse.composite !== undefined || verse.verseRefId !== undefined,
+  );
+}
+
+export function toRecordedComposite(
+  next: {
+    schedule: MemorySchedule;
+    members?: Extract<RecordVerseAttemptResult, { ok: true }>["unifiedMembers"];
+  } | null,
+): RecordVerseAttemptResult {
+  if (!next) return { ok: false };
+  return {
+    ok: true,
+    schedule: next.schedule,
+    unifiedMembers: next.members,
+  };
 }

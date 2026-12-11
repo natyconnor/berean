@@ -11,7 +11,7 @@ import { useQuery } from "convex/react";
 
 import { api } from "../../../convex/_generated/api";
 import { useApplyLeftoverHeldAttempts } from "@/hooks/use-apply-leftover-held-attempts";
-import { useDueBadgeSessionReleasedCount } from "@/hooks/use-due-badge-session";
+import { useDueBadgeSessionDelta } from "@/hooks/use-due-badge-session";
 import { useEnsureInMemoryBackfill } from "@/hooks/use-ensure-in-memory-backfill";
 import { useLearnPacksDismissedToday } from "@/hooks/use-learn-packs-dismissed-today";
 import { useLiveNow } from "@/hooks/use-live-now";
@@ -70,7 +70,7 @@ export function ModeDock() {
   useEnsureInMemoryBackfill(now);
   useApplyLeftoverHeldAttempts();
   const dismissedPackIds = useLearnPacksDismissedToday(now);
-  const releasedCount = useDueBadgeSessionReleasedCount();
+  const sessionDelta = useDueBadgeSessionDelta();
   const skipDueCount = isMemorySessionPath(location.pathname);
   const dueCountResult = useQuery(
     api.verseMemory.dueCount,
@@ -94,7 +94,7 @@ export function ModeDock() {
   const shownDueCount =
     typeof dueCount === "number"
       ? skipDueCount
-        ? Math.max(0, dueCount - releasedCount)
+        ? Math.max(0, dueCount + sessionDelta)
         : dueCount
       : undefined;
 

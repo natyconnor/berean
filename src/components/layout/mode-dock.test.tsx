@@ -620,6 +620,57 @@ describe("ModeDock dueCount subscription", () => {
     });
     expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
   });
+
+  it("raises the held badge when a unified miss splits into due verses", () => {
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory",
+      href: "/memory",
+    });
+    const { rerender } = render(<ModeDock />);
+    mocks.useLocation.mockReturnValue({
+      pathname: "/memory/review",
+      href: "/memory/review",
+    });
+    rerender(<ModeDock />);
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "unified:pack1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: false,
+        countsAfter: true,
+      });
+      noteDueBadgeItem({
+        key: "verse:v2",
+        countedBefore: false,
+        countsAfter: true,
+      });
+      noteDueBadgeItem({
+        key: "verse:v3",
+        countedBefore: false,
+        countsAfter: true,
+      });
+    });
+    expect(screen.getByLabelText("5 verses due today")).toBeInTheDocument();
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "unified:pack1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: false,
+        countsAfter: true,
+      });
+    });
+    expect(screen.getByLabelText("5 verses due today")).toBeInTheDocument();
+  });
 });
 
 describe("ModeDock inMemory backfill", () => {

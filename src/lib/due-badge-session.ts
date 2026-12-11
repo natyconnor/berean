@@ -1,7 +1,7 @@
 import {
   isDueForLearning,
   isDueForReview,
-  isLearningPhase,
+  isReviewPhase,
   type MemoryAvailability,
   type MemorySchedule,
 } from "./memory-scheduler";
@@ -17,7 +17,13 @@ export type DueBadgeItemSignal = {
   countsAfter: boolean;
 };
 
-const releasedKeys = new Set<string>();
+export type UnifiedDueBadgeMember = {
+  verseRefId: string;
+  schedule: MemoryAvailability;
+};
+
+/** Per-key contribution vs the held dueCount (set, not add). */
+const contributions = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -62,10 +68,16 @@ export function passageCountsInDueBadge(
   );
 }
 
+/**
+ * Net badge change vs the held count: −1 when an item leaves today's due
+ * set, +1 when a unified miss splits a verse back into the count.
+ */
 export function noteDueBadgeItem(signal: DueBadgeItemSignal): void {
-  if (!(signal.countedBefore && !signal.countsAfter)) return;
-  if (releasedKeys.has(signal.key)) return;
-  releasedKeys.add(signal.key);
+  const delta = (signal.countsAfter ? 1 : 0) - (signal.countedBefore ? 1 : 0);
+  if (contributions.get(signal.key) === delta) return;
+  if (delta === 0 && !contributions.has(signal.key)) return;
+  if (delta === 0) contributions.delete(signal.key);
+  else contributions.set(signal.key, delta);
   notify();
 }
 
@@ -76,13 +88,15 @@ export function subscribeDueBadgeSession(listener: () => void): () => void {
   };
 }
 
-export function getDueBadgeReleasedCount(): number {
-  return releasedKeys.size;
+export function getDueBadgeSessionDelta(): number {
+  let sum = 0;
+  for (const delta of contributions.values()) sum += delta;
+  return sum;
 }
 
 export function resetDueBadgeSession(): void {
-  if (releasedKeys.size === 0) return;
-  releasedKeys.clear();
+  if (contributions.size === 0) return;
+  contributions.clear();
   notify();
 }
 
@@ -124,25 +138,49 @@ export function notePassageDismissedDueBadge(
   });
 }
 
+function unifiedPackCountsInDueBadge(
+  members: readonly MemoryAvailability[],
+  now: number,
+): boolean {
+  return (
+    members.length > 0 &&
+    members.every((member) => isReviewPhase(member.status)) &&
+    members.some((member) => isDueForReview(member, now))
+  );
+}
+
 /**
- * #506 F9: a unified recitation that lapses members into learning is on hold
- * pending a product decision. Send no badge signal for that miss.
+ * #506 F9: a unified pack is 1 in the held count. After a save, −1 when it
+ * no longer counts as a unified review pack. Members that lapse into
+ * learning are +1 each when they count as due (`isDueForLearning` /
+ * `isDueForReview`); review-phase members stay hidden in the pack.
  */
 export function noteUnifiedReviewDueBadgeItem(
   packId: string,
   before: MemoryAvailability,
   after: MemorySchedule,
   now: number,
+  members: readonly UnifiedDueBadgeMember[] = [],
 ): void {
-  if (isLearningPhase(after.status)) return;
+  const memberSchedules = members.map((member) => member.schedule);
   noteDueBadgeItem({
     key: dueBadgeUnifiedKey(packId),
     countedBefore: isDueForReview(before, now),
-    countsAfter: isDueForReview(after, now),
+    countsAfter:
+      memberSchedules.length > 0
+        ? unifiedPackCountsInDueBadge(memberSchedules, now)
+        : isDueForReview(after, now),
   });
+  for (const member of members) {
+    noteDueBadgeItem({
+      key: dueBadgeVerseKey(member.verseRefId),
+      countedBefore: false,
+      countsAfter: isDueForLearning(member.schedule, now),
+    });
+  }
 }
 
-/** Practice / Review board: one card, one key. */
+/** Practice / Review board: one card, one key (plus member keys on a lapse). */
 export function notePracticeBoardDueBadge(args: {
   unifiedPackId?: string;
   passagePackId?: string;
@@ -150,6 +188,7 @@ export function notePracticeBoardDueBadge(args: {
   before: MemoryAvailability;
   after: MemorySchedule;
   now: number;
+  members?: readonly UnifiedDueBadgeMember[];
 }): void {
   if (args.unifiedPackId) {
     noteUnifiedReviewDueBadgeItem(
@@ -157,6 +196,7 @@ export function notePracticeBoardDueBadge(args: {
       args.before,
       args.after,
       args.now,
+      args.members,
     );
     return;
   }

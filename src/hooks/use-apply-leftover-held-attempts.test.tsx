@@ -2,7 +2,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  getDueBadgeReleasedCount,
+  getDueBadgeSessionDelta,
   resetDueBadgeSession,
 } from "@/lib/due-badge-session";
 import { DAY_MS, EASE_START, MAX_LEARN_STAGE } from "@/lib/memory-scheduler";
@@ -100,7 +100,7 @@ describe("useLeftoverHeldAttemptsReady", () => {
 
     renderHook(() => useLeftoverHeldAttemptsReady());
     await waitFor(() => {
-      expect(getDueBadgeReleasedCount()).toBe(1);
+      expect(getDueBadgeSessionDelta()).toBe(-1);
     });
   });
 });
