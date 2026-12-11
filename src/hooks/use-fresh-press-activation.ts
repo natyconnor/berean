@@ -29,6 +29,9 @@ export function useFreshPressActivation(active: boolean): {
       if (gate.shouldSwallowKey(event)) event.preventDefault();
     }
     function onKeyUp(event: KeyboardEvent) {
+      // Swallow leftover Space before onKeyUp drops it from blockedKeys, so
+      // Chromium/Safari do not native-click the focused result button.
+      if (gate.shouldSwallowKey(event)) event.preventDefault();
       gate.onKeyUp(event);
     }
     function onPointerDown(event: PointerEvent) {

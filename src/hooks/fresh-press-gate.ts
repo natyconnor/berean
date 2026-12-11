@@ -27,6 +27,10 @@ export function createFreshPressGate() {
   const blockedKeys = new Set<string>();
   const heldPointers = new Set<number>();
   const blockedPointers = new Set<number>();
+  // Space activates on keyup, after this gate has already dropped the key.
+  // A leftover Space (held when the result appeared) still owes one refused
+  // detail-0 click; a fresh Space does not.
+  let leftoverSpaceClick = false;
 
   return {
     isActive(): boolean {
@@ -39,18 +43,24 @@ export function createFreshPressGate() {
         for (const key of heldKeys) blockedKeys.add(key);
         blockedPointers.clear();
         for (const id of heldPointers) blockedPointers.add(id);
+        leftoverSpaceClick = false;
       } else if (!next && active) {
         blockedKeys.clear();
         blockedPointers.clear();
+        leftoverSpaceClick = false;
       }
       active = next;
     },
 
     onKeyDown(event: FreshPressKeyEvent) {
+      leftoverSpaceClick = false;
       heldKeys.add(event.key);
     },
 
     onKeyUp(event: Pick<FreshPressKeyEvent, "key">) {
+      if (active && event.key === " " && blockedKeys.has(" ")) {
+        leftoverSpaceClick = true;
+      }
       heldKeys.delete(event.key);
       blockedKeys.delete(event.key);
     },
@@ -61,6 +71,7 @@ export function createFreshPressGate() {
     },
 
     onPointerDown(event: FreshPressPointerEvent) {
+      leftoverSpaceClick = false;
       heldPointers.add(event.pointerId);
       if (!active) return;
       if (event.detail > 1) blockedPointers.add(event.pointerId);
@@ -75,11 +86,17 @@ export function createFreshPressGate() {
       if (!active) return true;
       if (event.detail > 1) return false;
       if (event.detail === 0) {
-        return (
-          (heldKeys.has("Enter") && !blockedKeys.has("Enter")) ||
-          (heldKeys.has(" ") && !blockedKeys.has(" "))
-        );
+        // Leftover Enter/Space still down (native Enter click, hook click).
+        if (blockedKeys.has("Enter") || blockedKeys.has(" ")) return false;
+        // Leftover Space click, which fires after keyup cleared blockedKeys.
+        if (leftoverSpaceClick) {
+          leftoverSpaceClick = false;
+          return false;
+        }
+        // Fresh Space (click after keyup), HTMLElement.click(), assistive tech.
+        return true;
       }
+      leftoverSpaceClick = false;
       if (event.pointerId !== undefined) {
         return !blockedPointers.has(event.pointerId);
       }

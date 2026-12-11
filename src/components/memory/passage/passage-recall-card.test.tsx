@@ -336,6 +336,61 @@ describe("PassageRecallCard result fresh press", () => {
     });
   });
 
+  it("advances from the result on a fresh Space", async () => {
+    const user = userEvent.setup();
+    const onContinueAfterResult = vi.fn();
+    renderTypingCard({ onContinueAfterResult });
+    await typeVerse(user);
+    const answer = screen.getByLabelText("Your verse");
+    keyEnter(answer);
+    keyEnterUp(answer);
+
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    fireEvent.keyDown(continueButton, { key: " " });
+    fireEvent.keyUp(continueButton, { key: " " });
+    fireEvent.click(continueButton, { detail: 0 });
+    await waitFor(() => {
+      expect(onContinueAfterResult).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("advances from the result on a programmatic click", async () => {
+    const user = userEvent.setup();
+    const onContinueAfterResult = vi.fn();
+    renderTypingCard({ onContinueAfterResult });
+    await typeVerse(user);
+    await user.click(screen.getByRole("button", { name: /Check answer/ }));
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    continueButton.click();
+    await waitFor(() => {
+      expect(onContinueAfterResult).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("keeps the result when Space is held through Check", async () => {
+    const user = userEvent.setup();
+    const onContinueAfterResult = vi.fn();
+    renderTypingCard({ onContinueAfterResult });
+    await typeVerse(user);
+    const check = screen.getByRole("button", { name: /Check answer/ });
+    fireEvent.keyDown(check, { key: " " });
+    await user.click(check);
+
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    fireEvent.click(continueButton, { detail: 0 });
+    expect(onContinueAfterResult).not.toHaveBeenCalled();
+
+    fireEvent.keyUp(continueButton, { key: " " });
+    fireEvent.click(continueButton, { detail: 0 });
+    expect(onContinueAfterResult).not.toHaveBeenCalled();
+  });
+
   it("ignores a double-click on Check answer, then a later click continues", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
