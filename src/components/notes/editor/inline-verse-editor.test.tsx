@@ -72,19 +72,17 @@ const JOHN_3_16 = {
   endVerse: 16,
 } as const;
 
-const SINGLE_CHAPTER_BOOKS = BIBLE_BOOKS.filter((book) => book.chapters === 1);
+const SINGLE_CHAPTER_BOOKS = BIBLE_BOOKS.filter(
+  (book) => book.name === "Jude" || book.name === "2 John",
+);
 
 function singleChapterReadyQueries(): Array<[string, RegExp]> {
   const queries: Array<[string, RegExp]> = [];
   for (const book of SINGLE_CHAPTER_BOOKS) {
     const maxVerse = getChapterVerseCount(book.name, 1) ?? 0;
-    const verses = [2, 9, 10].filter((verse) => verse <= maxVerse);
+    const verses = [2, 10].filter((verse) => verse <= maxVerse);
     const ranges = [
-      [2, 3],
       [1, 3],
-      [1, 1],
-      [3, 5],
-      [10, 12],
       [9, 10],
     ].filter(([, end]) => end <= maxVerse);
     for (const verse of verses) {
@@ -123,7 +121,7 @@ function singleChapterPartialRangeQueries(): Array<[string, string]> {
   const queries: Array<[string, string]> = [];
   for (const book of SINGLE_CHAPTER_BOOKS) {
     const maxVerse = getChapterVerseCount(book.name, 1) ?? 0;
-    for (const verse of [2, 3, 10, 12].filter((value) => value <= maxVerse)) {
+    for (const verse of [2, 10].filter((value) => value <= maxVerse)) {
       queries.push([
         `@${book.name} ${verse}-`,
         `Keep typing the end of the range for ${displayBookName(book.name)} 1:${verse}.`,

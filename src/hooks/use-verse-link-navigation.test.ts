@@ -72,4 +72,58 @@ describe("useVerseLinkNavigation", () => {
 
     expect(openTab).toHaveBeenCalledWith("Jude-1", "Jude", {});
   });
+
+  it("navigates active tab with verse focus params for a verse link in the same chapter", () => {
+    const { result } = renderHook(() =>
+      useVerseLinkNavigation({ book: "John", chapter: 3 }),
+    );
+
+    act(() => {
+      result.current({
+        book: "John",
+        chapter: 3,
+        startVerse: 16,
+        endVerse: 18,
+      });
+    });
+
+    expect(navigateActiveTab).toHaveBeenCalledWith("John-3", "John 3", {
+      startVerse: 16,
+      endVerse: 18,
+    });
+    expect(openTab).not.toHaveBeenCalled();
+  });
+
+  it("opens a new tab with verse focus params for another chapter or when currentChapter is omitted", () => {
+    const { result: fromOther } = renderHook(() =>
+      useVerseLinkNavigation({ book: "John", chapter: 2 }),
+    );
+    act(() => {
+      fromOther.current({
+        book: "Romans",
+        chapter: 8,
+        startVerse: 28,
+        endVerse: 28,
+      });
+    });
+    expect(openTab).toHaveBeenLastCalledWith("Romans-8", "Romans 8", {
+      startVerse: 28,
+      endVerse: 28,
+    });
+
+    const { result: noCurrent } = renderHook(() => useVerseLinkNavigation());
+    act(() => {
+      noCurrent.current({
+        book: "John",
+        chapter: 3,
+        startVerse: 16,
+        endVerse: 16,
+      });
+    });
+    expect(openTab).toHaveBeenLastCalledWith("John-3", "John 3", {
+      startVerse: 16,
+      endVerse: 16,
+    });
+    expect(navigateActiveTab).not.toHaveBeenCalled();
+  });
 });

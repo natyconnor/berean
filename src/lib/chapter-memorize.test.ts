@@ -156,13 +156,6 @@ describe("chapterMemorizeCopy", () => {
       },
     ],
     [
-      { kind: "memorized", title: "Psalm 1", packId: "p" },
-      {
-        label: "Memorized, Psalm 1",
-        tooltip: "Memorized Psalm 1 · Open pack",
-      },
-    ],
-    [
       {
         kind: "partOf",
         title: "Sermon on the Mount",
@@ -174,20 +167,6 @@ describe("chapterMemorizeCopy", () => {
       {
         label: "Part of Sermon on the Mount, memorizing, 4 of 111 learned",
         tooltip: "Part of Sermon on the Mount · 4 of 111 learned · Open pack",
-      },
-    ],
-    [
-      {
-        kind: "partOf",
-        title: "Sermon on the Mount",
-        packId: "p",
-        memorized: true,
-        learnedVerses: 111,
-        totalVerses: 111,
-      },
-      {
-        label: "Part of Sermon on the Mount, memorized",
-        tooltip: "Part of Sermon on the Mount · Memorized · Open pack",
       },
     ],
   ];

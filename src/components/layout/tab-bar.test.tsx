@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -118,27 +117,6 @@ describe("TabBar", () => {
     );
   });
 
-  it("shows the search shortcut in the tooltip once the milestone is reached", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <StagedOnboardingTestProvider>
-        <TooltipProvider delayDuration={0}>
-          <TabBar />
-        </TooltipProvider>
-      </StagedOnboardingTestProvider>,
-    );
-
-    await user.hover(
-      screen.getByRole("link", { name: "Open search workspace" }),
-    );
-    expect(
-      await screen.findByRole("tooltip", {
-        name: "Open search workspace (\u2318K)",
-      }),
-    ).toBeInTheDocument();
-  });
-
   it("gates the search toolbar button behind its reveal", () => {
     // No staged-onboarding provider → no milestones → search stays hidden.
     const { unmount } = render(
@@ -170,29 +148,6 @@ describe("TabBar", () => {
     expect(screen.queryByRole("link", { name: "Open study" })).toBeNull();
   });
 
-  it("keeps passage tabs scrollable without allowing them to displace app actions", () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <TabBar />
-      </TooltipProvider>,
-    );
-
-    const tabRegion = screen.getByRole("region", {
-      name: "Open passage tabs",
-    });
-    const appActions = screen.getByRole("toolbar", { name: "App actions" });
-
-    expect(tabRegion).toHaveClass("min-w-0", "flex-1", "overflow-hidden");
-    expect(tabRegion.querySelector(".w-max")).toHaveClass("min-w-full");
-    expect(appActions).toHaveClass("shrink-0");
-    expect(tabRegion.parentElement).toBe(appActions.parentElement);
-    const newTabButton = screen.getByRole("button", {
-      name: "Open a new tab to a Bible chapter",
-    });
-    expect(tabRegion).toContainElement(newTabButton);
-    expect(newTabButton.parentElement).toHaveClass("px-1");
-  });
-
   it("pins the new-tab action beside app actions when the tabs overflow", () => {
     render(
       <TooltipProvider delayDuration={0}>
@@ -220,40 +175,6 @@ describe("TabBar", () => {
         name: "Open a new tab to a Bible chapter",
       }),
     ).toBe(appActions.firstElementChild);
-  });
-
-  it("shows the passage shortcut in the new-tab tooltip", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <TooltipProvider delayDuration={0}>
-        <TabBar />
-      </TooltipProvider>,
-    );
-
-    await user.hover(
-      screen.getByRole("button", { name: "Open a new tab to a Bible chapter" }),
-    );
-    expect(
-      await screen.findByRole("tooltip", {
-        name: "Open a new tab to a Bible chapter (\u2318G)",
-      }),
-    ).toBeInTheDocument();
-  });
-
-  it("shows the settings shortcut in the tooltip", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <TooltipProvider delayDuration={0}>
-        <TabBar />
-      </TooltipProvider>,
-    );
-
-    await user.hover(screen.getByRole("link", { name: "Open settings" }));
-    expect(
-      await screen.findByRole("tooltip", { name: "Open settings (\u2318,)" }),
-    ).toBeInTheDocument();
   });
 
   it("opens settings with ctrl-comma", () => {

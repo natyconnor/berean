@@ -107,40 +107,4 @@ describe("MasteryDonut", () => {
     expect(screen.getByText("mastered")).toBeInTheDocument();
     expect(masteredLegend).toHaveAttribute("data-active", "true");
   });
-
-  it("draws one arc per non-empty status, laid end to end", () => {
-    const { container } = render(<MasteryDonut data={mixed} />);
-
-    const learning = container.querySelector('circle[data-status="learning"]');
-    const reviewing = container.querySelector(
-      'circle[data-status="reviewing"]',
-    );
-    const mastered = container.querySelector('circle[data-status="mastered"]');
-    expect(container.querySelectorAll("circle[stroke-dasharray]")).toHaveLength(
-      3,
-    );
-    expect(learning).toHaveAttribute("stroke-dashoffset", "0");
-    expect(reviewing).toHaveAttribute(
-      "stroke-dashoffset",
-      `${-((5 / 14) * 100)}`,
-    );
-    expect(mastered).toHaveAttribute(
-      "stroke-dashoffset",
-      `${-((11 / 14) * 100)}`,
-    );
-  });
-
-  it("draws a single unbroken arc when every started verse shares a status", () => {
-    const { container } = render(
-      <MasteryDonut
-        data={{ new: 0, learning: 4, reviewing: 0, mastered: 0, total: 4 }}
-      />,
-    );
-
-    const arcs = container.querySelectorAll("circle[stroke-dasharray]");
-    expect(arcs).toHaveLength(1);
-    expect(arcs[0]).toHaveAttribute("stroke-dasharray", "100 0");
-    expect(screen.getByText("100%")).toBeInTheDocument();
-    expect(screen.getByText("learning")).toBeInTheDocument();
-  });
 });

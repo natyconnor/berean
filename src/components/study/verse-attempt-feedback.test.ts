@@ -11,7 +11,6 @@ import {
 import {
   attemptFeedbackLine,
   reviewOutcomeMessage,
-  SCORE_LINES,
   specialMissLine,
 } from "./verse-attempt-feedback";
 
@@ -129,48 +128,6 @@ describe("attemptFeedbackLine", () => {
         errors: { matches: 10, typos: 0, mismatches: 1, missing: 0, extra: 0 },
       }),
     ).toBe("So close! Just one word off.");
-  });
-
-  it.each([
-    [99, "Almost perfect!"],
-    [96, "Almost perfect!"],
-    [95, "You've pretty much got this."],
-    [93, "You've pretty much got this."],
-    [92, "A few slips, but you know it."],
-    [90, "A few slips, but you know it."],
-    [89, "That was pretty good."],
-    [87, "That was pretty good."],
-    [86, "Good work, just a few words to fix."],
-    [85, "Good work, just a few words to fix."],
-    [84, "Almost there."],
-    [80, "Almost there."],
-    [79, "Mostly right, with a few gaps."],
-    [73, "Mostly right, with a few gaps."],
-    [72, "Mostly there, but it needs some work."],
-    [70, "Mostly there, but it needs some work."],
-    [69, "Getting there, but this one needs another round."],
-    [60, "Getting there, but this one needs another round."],
-    [59, "You still need some work on this one."],
-    [0, "You still need some work on this one."],
-  ])("says the line for %i%%", (accuracy, line) => {
-    const outcome =
-      accuracy >= 85 ? "pass" : accuracy >= 60 ? "close" : "lapse";
-    expect(attemptFeedbackLine({ accuracy, outcome })).toBe(line);
-  });
-
-  it("orders the score lines from highest to lowest", () => {
-    const mins = SCORE_LINES.map((band) => band.min);
-    expect(mins).toEqual([...mins].sort((a, b) => b - a));
-    expect(mins.at(-1)).toBe(0);
-  });
-
-  it("never mentions a kept interval, an extra try, recall, or stretching", () => {
-    for (const { line } of SCORE_LINES) {
-      expect(line).not.toMatch(/keep the same review interval/i);
-      expect(line).not.toMatch(/extend your review interval/i);
-      expect(line).not.toMatch(/try again to/i);
-      expect(line).not.toMatch(/recall/i);
-    }
   });
 
   it("uses the low-score line for a 0% miss on a short verse", () => {

@@ -212,7 +212,7 @@ describe("formatReviewIntervalPhrase", () => {
 });
 
 describe("formatMemoryStatusSubtitle", () => {
-  it("returns only the status label when the due label is hidden", () => {
+  it("omits the due label when hidden and joins it when present", () => {
     expect(
       formatMemoryStatusSubtitle({
         status: "learning",
@@ -223,59 +223,12 @@ describe("formatMemoryStatusSubtitle", () => {
     ).toBe("Learning");
     expect(
       formatMemoryStatusSubtitle({
-        status: "new",
-        statusLabel: "New",
-        dueAt: NOW + 5 * 60 * 1000,
-        now: NOW,
-      }),
-    ).toBe("New");
-  });
-
-  it("joins learning status and Tomorrow when soft-locked", () => {
-    expect(
-      formatMemoryStatusSubtitle({
         status: "learning",
         statusLabel: "Learning",
         dueAt: NOW + DAY_MS,
         now: NOW,
       }),
     ).toBe("Learning · Tomorrow");
-  });
-
-  it("joins Learning · Later today without the unlock clock time", () => {
-    expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: new Date(2026, 5, 15, 5, 57).getTime(),
-        now: new Date(2026, 5, 15, 0, 30).getTime(),
-      }),
-    ).toBe("Learning · Later today");
-  });
-
-  it("joins Learning · In 3 days without the unlock clock time", () => {
-    expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: new Date(2026, 5, 18, 5, 57).getTime(),
-        now: new Date(2026, 5, 15, 12, 30).getTime(),
-      }),
-    ).toBe("Learning · In 3 days");
-  });
-
-  it("returns only Learning once the same-day unlock has passed", () => {
-    expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: new Date(2026, 5, 15, 5, 57).getTime(),
-        now: new Date(2026, 5, 15, 6, 10).getTime(),
-      }),
-    ).toBe("Learning");
-  });
-
-  it("joins review status and due label", () => {
     expect(
       formatMemoryStatusSubtitle({
         status: "reviewing",

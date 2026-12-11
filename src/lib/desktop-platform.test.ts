@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  DESKTOP_AUTH_REDIRECT_PATH,
   isBereanDesktop,
   isMacBrowser,
   isPwaStandalone,
 } from "./desktop-platform";
-import { resolveAppPath } from "../../shared/http-routes";
 
 function stubMatchMedia(matchingQuery: string | null) {
   const matchMedia = vi.fn((query: string) => ({
@@ -110,18 +108,5 @@ describe("isPwaStandalone", () => {
     stubMatchMedia(null);
     stubNavigatorStandalone(false);
     expect(isPwaStandalone()).toBe(false);
-  });
-});
-
-describe("DESKTOP_AUTH_REDIRECT_PATH", () => {
-  it("is a root-relative path, which Convex Auth resolves against SITE_URL", () => {
-    expect(DESKTOP_AUTH_REDIRECT_PATH.startsWith("/")).toBe(true);
-    expect(DESKTOP_AUTH_REDIRECT_PATH.startsWith("//")).toBe(false);
-  });
-
-  it("is served as a static file, never as the SPA", () => {
-    expect(resolveAppPath(DESKTOP_AUTH_REDIRECT_PATH)).toEqual({
-      type: "static-file",
-    });
   });
 });

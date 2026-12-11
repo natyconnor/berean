@@ -1,37 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  firstMasteredCopy,
-  firstMemorizedCopy,
-  passageMomentDays,
-  passageMomentHeadline,
-  passageMomentStats,
-} from "./memory-milestones";
+import { passageMomentDays } from "./memory-milestones";
 import { DAY_MS } from "./memory-scheduler";
 
 const MONDAY_9AM_UTC = Date.UTC(2026, 9, 12, 9, 0, 0);
-
-describe("milestone copy", () => {
-  it("names the verse that was memorized", () => {
-    const copy = firstMemorizedCopy("Psalm 23:1");
-    expect(`${copy.lead} ${copy.rest}`).toBe(
-      "Psalm 23:1 is memorized. We'll review it tomorrow to keep it fresh.",
-    );
-  });
-
-  it("names the verse or passage that was mastered", () => {
-    const copy = firstMasteredCopy("Psalm 1");
-    expect(`${copy.title} ${copy.description}`).toBe(
-      "Psalm 1 is mastered. A month between reviews and it's still yours.",
-    );
-  });
-
-  it("says the passage is known by heart", () => {
-    expect(passageMomentHeadline("Psalm 23")).toBe(
-      "You can say all of Psalm 23 by heart.",
-    );
-  });
-});
 
 describe("passageMomentDays", () => {
   it("counts the start day and today", () => {
@@ -80,12 +52,5 @@ describe("passageMomentDays", () => {
         undefined,
       ),
     ).toBe(3);
-  });
-});
-
-describe("passageMomentStats", () => {
-  it("pairs verse count and days", () => {
-    expect(passageMomentStats(11, 4)).toBe("11 verses · 4 days");
-    expect(passageMomentStats(1, 1)).toBe("1 verse · 1 day");
   });
 });

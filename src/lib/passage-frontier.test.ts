@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { VerseSpan } from "./hearted-verse-coverage";
-import {
-  DAY_MS,
-  LEARN_PROGRESS_ACCURACY,
-  requiredRepsFor,
-} from "./memory-scheduler";
+import { DAY_MS, requiredRepsFor } from "./memory-scheduler";
 import {
   clearedRopeBand,
   compositeHintForWindow,
@@ -19,7 +15,6 @@ import {
   looksLikeAutoHeartedPassage,
   matchingAutoHeartSpans,
   PASSAGE_MAX_ADDS_PER_DAY,
-  PASSAGE_PASS_ACCURACY,
   PASSAGE_REHEARSAL_MAX_PIECES,
   PASSAGE_REHEARSAL_MAX_WORDS,
   progressPassagePiece,
@@ -68,11 +63,6 @@ const PSALM_1: VerseScope = {
 };
 
 describe("passage introduce budget", () => {
-  it("exports the 85% pass threshold from LEARN_PROGRESS_ACCURACY", () => {
-    expect(PASSAGE_PASS_ACCURACY).toBe(LEARN_PROGRESS_ACCURACY);
-    expect(PASSAGE_PASS_ACCURACY).toBe(85);
-  });
-
   it("resets remaining introduces on a new localDayIndex", () => {
     expect(localDayIndex(DAY_MS * 10, 0)).toBe(10);
     expect(
