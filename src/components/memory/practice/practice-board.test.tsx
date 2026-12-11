@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
@@ -78,6 +84,14 @@ function mutationMock(name: string) {
   const created = vi.fn().mockResolvedValue(undefined);
   mutationMocks.set(name, created);
   return created;
+}
+
+function keyEnter(target: Element, repeat = false) {
+  fireEvent.keyDown(target, { key: "Enter", repeat });
+}
+
+function keyEnterUp(target: Element) {
+  fireEvent.keyUp(target, { key: "Enter" });
 }
 
 vi.mock("convex/react", () => ({
@@ -1173,6 +1187,53 @@ describe("PracticeBoard recall submit loading", () => {
     expect(
       screen.queryByRole("button", { name: "Saving…" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps a counted result when Enter is held through Check after Saving…", async () => {
+    let resolveRecord!: (value: unknown) => void;
+    const pendingRecord = new Promise((resolve) => {
+      resolveRecord = resolve;
+    });
+    mutationMock("verseMemory.recordAttempt").mockReturnValue(pendingRecord);
+
+    render(
+      <TooltipProvider delayDuration={0}>
+        <PracticeBoard
+          kind="learning"
+          verses={[guidedVerse]}
+          scopeLabel="Memory"
+          onExit={() => {}}
+        />
+      </TooltipProvider>,
+    );
+
+    const answer = await screen.findByLabelText("Your verse");
+    await userEvent.click(answer);
+    await userEvent.paste(PASSAGE_ONE);
+    keyEnter(answer);
+
+    expect(await screen.findByText("Perfect!")).toBeVisible();
+    resolveRecord({
+      status: "learning",
+      learnStage: 1,
+      stageReps: 1,
+      ease: 2.3,
+      intervalDays: 0,
+      dueAt: getSessionNow() + 1000,
+      consecutiveCorrect: 1,
+      lapses: 0,
+      earlyReviewApplied: false,
+    });
+
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    await waitFor(() => {
+      expect(continueButton).toBeEnabled();
+    });
+    keyEnter(continueButton, true);
+    expect(screen.getByText("Perfect!")).toBeVisible();
+    expect(screen.queryByLabelText("Your verse")).not.toBeInTheDocument();
   });
 
   it("shows Saving… instead of Try again while a miss is saving", async () => {
@@ -4151,6 +4212,125 @@ describe("PracticeBoard not-due Practice", () => {
       expect(calls[0]?.[0]?.now).toEqual(expect.any(Number));
     },
   );
+
+  it("keeps the result when Enter is held through Check, then advances after release", async () => {
+    renderPractice();
+    await findVisibleRefresherLink();
+    const answer = await screen.findByLabelText("Your verse");
+    await userEvent.click(answer);
+    await userEvent.paste(PASSAGE_ONE);
+    keyEnter(answer);
+
+    expect(await screen.findByText("Perfect!")).toBeVisible();
+    const resultButton = screen.getByRole("button", {
+      name: /Try again|Continue/,
+    });
+    keyEnter(resultButton, true);
+    expect(screen.getByText("Perfect!")).toBeVisible();
+    expect(screen.queryByLabelText("Your verse")).not.toBeInTheDocument();
+
+    keyEnterUp(resultButton);
+    keyEnter(resultButton);
+    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
+    expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
+  });
+
+  it("checks then advances on two separate Enter presses", async () => {
+    renderPractice();
+    await findVisibleRefresherLink();
+    const answer = await screen.findByLabelText("Your verse");
+    await userEvent.click(answer);
+    await userEvent.paste(PASSAGE_ONE);
+    keyEnter(answer);
+
+    expect(await screen.findByText("Perfect!")).toBeVisible();
+    const resultButton = screen.getByRole("button", {
+      name: /Try again|Continue/,
+    });
+    keyEnterUp(resultButton);
+    keyEnter(resultButton);
+    keyEnterUp(resultButton);
+    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
+    expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
+  });
+
+  it("advances from the result on a fresh Space", async () => {
+    renderPractice();
+    await findVisibleRefresherLink();
+    const answer = await screen.findByLabelText("Your verse");
+    await userEvent.click(answer);
+    await userEvent.paste(PASSAGE_ONE);
+    keyEnter(answer);
+
+    expect(await screen.findByText("Perfect!")).toBeVisible();
+    const resultButton = screen.getByRole("button", {
+      name: /Try again|Continue/,
+    });
+    keyEnterUp(resultButton);
+    fireEvent.keyDown(resultButton, { key: " " });
+    fireEvent.keyUp(resultButton, { key: " " });
+    fireEvent.click(resultButton, { detail: 0 });
+    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
+    expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
+  });
+
+  it("advances from the result on a programmatic click", async () => {
+    renderPractice();
+    await findVisibleRefresherLink();
+    const answer = await screen.findByLabelText("Your verse");
+    await userEvent.click(answer);
+    await userEvent.paste(PASSAGE_ONE);
+    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    const resultButton = await screen.findByRole("button", {
+      name: /Try again|Continue/,
+    });
+    resultButton.click();
+    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
+    expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
+  });
+
+  it("keeps the result when Space is held through Check", async () => {
+    renderPractice();
+    await findVisibleRefresherLink();
+    const answer = await screen.findByLabelText("Your verse");
+    await userEvent.click(answer);
+    await userEvent.paste(PASSAGE_ONE);
+    const check = screen.getByRole("button", { name: /Check answer/ });
+    fireEvent.keyDown(check, { key: " " });
+    await userEvent.click(check);
+
+    expect(await screen.findByText("Perfect!")).toBeVisible();
+    const resultButton = screen.getByRole("button", {
+      name: /Try again|Continue/,
+    });
+    fireEvent.click(resultButton, { detail: 0 });
+    expect(screen.getByText("Perfect!")).toBeVisible();
+
+    fireEvent.keyUp(resultButton, { key: " " });
+    fireEvent.click(resultButton, { detail: 0 });
+    expect(screen.getByText("Perfect!")).toBeVisible();
+    expect(screen.queryByLabelText("Your verse")).not.toBeInTheDocument();
+  });
+
+  it("ignores a double-click on Check answer, then a later click continues", async () => {
+    renderPractice();
+    await findVisibleRefresherLink();
+    const answer = await screen.findByLabelText("Your verse");
+    await userEvent.click(answer);
+    await userEvent.paste(PASSAGE_ONE);
+    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+
+    const resultButton = await screen.findByRole("button", {
+      name: /Try again|Continue/,
+    });
+    fireEvent.click(resultButton, { detail: 2 });
+    expect(screen.getByText("Perfect!")).toBeVisible();
+    expect(screen.queryByLabelText("Your verse")).not.toBeInTheDocument();
+
+    await userEvent.click(resultButton);
+    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
+    expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
+  });
 
   it("a not-due Practice result shows neither Next review nor a save error", async () => {
     mutationMock("verseMemory.recordAttempt").mockRejectedValue(
