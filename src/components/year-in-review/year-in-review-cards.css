@@ -33,6 +33,46 @@
   height: 1.2em;
 }
 
+/* Shelf: testament totals in the text column, level with each shelf. */
+.yir .txt:has(> .tstat.pin) {
+  position: relative;
+}
+.yir .tstat {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 10px;
+}
+.yir .tstat.pin {
+  margin: 0;
+}
+.yir .tstat.pin > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transform: translateY(-100%);
+}
+.yir .tstat > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 3px solid var(--a);
+}
+.yir .tstat b {
+  font: 500 clamp(40px, 4.6cqw, 60px) / 1 var(--serif);
+  color: var(--a);
+  letter-spacing: -0.02em;
+}
+.yir .tstat span {
+  font-size: 16px;
+  color: var(--i);
+}
+.yir .tstat small {
+  font-size: 13px;
+  color: var(--m);
+}
+
 /* Home chapter: timeline plus rankings, or rankings alone. */
 .yir .homevis {
   flex: 1;

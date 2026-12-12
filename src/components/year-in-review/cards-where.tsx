@@ -63,6 +63,8 @@ export function OpeningCard({ model }: CardProps) {
 }
 
 const LABEL_BAND = 58;
+/** Space under each shelf's baseline for its testament label. */
+const SHELF_FOOT = 26;
 const CHAR_W = 7.1;
 
 type Label = { x: number; top: number; text: string; count: string; w: number };
@@ -102,15 +104,17 @@ export function ShelfCard({ model }: CardProps) {
   const topBook = shelf.top[0];
   const topCount = topBook ? (shelf.counts.get(topBook) ?? 0) : 0;
   const rh = H / 2;
+  // Short stages stack the totals under the heading instead.
+  const pinTotals = H >= 520;
   const spines: React.ReactNode[] = [];
   const decor: React.ReactNode[] = [];
   const labels: React.ReactNode[] = [];
   let k = 0;
   if (W > 0 && H > 0) {
-    rows.forEach(([b0, b1, name, total], ri) => {
+    rows.forEach(([b0, b1, name], ri) => {
       const rowTop = ri * rh;
-      const base = rowTop + rh - 26;
-      const sh = rh - 26 - LABEL_BAND;
+      const base = rowTop + rh - SHELF_FOOT;
+      const sh = rh - SHELF_FOOT - LABEL_BAND;
       const ws = BOOK_STATS.slice(b0, b1).map((b) => Math.sqrt(b.verses));
       const gap = 2;
       const sc = (W - gap * (ws.length - 1)) / ws.reduce((a, b) => a + b, 0);
@@ -195,12 +199,6 @@ export function ShelfCard({ model }: CardProps) {
           <text x={0} y={base + 20} fill="var(--m)">
             {name}
           </text>
-          <text x={W} y={base + 20} textAnchor="end" fill="var(--m)">
-            <tspan fill="var(--i)" fontWeight={600}>
-              {plural(total.count, isNotes ? "note" : "verse")}
-            </tspan>
-            {` · ${total.books} of ${b1 - b0} books`}
-          </text>
         </g>,
       );
       for (const l of placeLabels(rowLabels, W)) {
@@ -245,6 +243,27 @@ export function ShelfCard({ model }: CardProps) {
               {plural(topCount, isNotes ? "note" : "verse")}.
             </p>
           ) : null}
+          {/* Totals sit level with their shelf when there's room. Text and
+              graphic columns share a top edge, so shelf y works here too. */}
+          <div className={`tstat${pinTotals ? " pin" : ""}`}>
+            {rows.map(([b0, b1, name, total], ri) => (
+              <div
+                key={name}
+                style={
+                  pinTotals ? { top: (ri + 1) * rh - SHELF_FOOT } : undefined
+                }
+              >
+                <b>{fmt(total.count)}</b>
+                <span>
+                  {total.count === 1 ? unit.replace(/s$/, "") : unit} in the{" "}
+                  {name}
+                </span>
+                <small>
+                  {total.books} of {b1 - b0} books
+                </small>
+              </div>
+            ))}
+          </div>
           <Foot />
         </>
       }
