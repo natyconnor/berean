@@ -7,6 +7,7 @@ import {
   findHomeChapter,
   homeIsSpread,
   notesPerBook,
+  notesPerTestament,
   ownNoteText,
   spineHeightShare,
   waffleLayout,
@@ -55,6 +56,24 @@ describe("shelf", () => {
     expect(shelf.top).toEqual(["Romans", "Genesis", "Psalms"]);
     expect(shelf.max).toBe(2);
     expect(shelf.booksUsed).toBe(4);
+    expect(shelf.testaments).toEqual({
+      ot: { count: 2, books: 2 },
+      nt: { count: 3, books: 2 },
+    });
+  });
+
+  it("counts a note once per testament for the totals", () => {
+    const notes = [
+      note("1", 0, [r("Romans", 8), r("John", 1)]),
+      note("2", 0, [r("Genesis", 1), r("John", 1)]),
+    ];
+    expect(notesPerTestament(notes)).toEqual({ ot: 1, nt: 2 });
+    const shelf = buildShelf(
+      notesPerBook(notes),
+      "notes",
+      notesPerTestament(notes),
+    );
+    expect(shelf.testaments.nt).toEqual({ count: 2, books: 2 });
   });
 
   it("makes empty books uniform stubs and the busiest book full height", () => {

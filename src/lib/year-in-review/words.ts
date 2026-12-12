@@ -1,4 +1,4 @@
-import { countWords, ownNoteText } from "./notes";
+import { ownNoteText } from "./notes";
 
 /**
  * Word of the year and "A line you wrote". Each note, highlight or memorized
@@ -155,16 +155,6 @@ export function containsWord(text: string, word: string): boolean {
   return wordSet(text, known).has(word);
 }
 
-export type LineCandidate = {
-  noteId: string;
-  sentence: string;
-  words: number;
-  onFocus: boolean;
-  revisited: boolean;
-  createdAt: number;
-  updatedAt: number;
-};
-
 /** Sentences of a note's own writing. */
 export function sentences(text: string): string[] {
   return ownNoteText(text)
@@ -172,57 +162,4 @@ export function sentences(text: string): string[] {
     .split(/(?<=[.!?”"])\s+(?=[A-Z“"'])|\n/)
     .map((s) => s.trim())
     .filter(Boolean);
-}
-
-/**
- * Up to `max` sentences (8–40 words) containing the word, at most one per
- * note. Ranked: on the verse of the year or home chapter first, then notes
- * edited on a later day, then longer sentences.
- */
-export function pickLines(
-  notes: readonly {
-    id: string;
-    text: string;
-    createdAt: number;
-    updatedAt: number;
-    onFocus: boolean;
-    revisited: boolean;
-  }[],
-  word: string,
-  max = 3,
-): LineCandidate[] {
-  const out: LineCandidate[] = [];
-  const seen = new Set<string>();
-  for (const note of notes) {
-    let best: LineCandidate | null = null;
-    for (const s of sentences(note.text)) {
-      const words = countWords(s);
-      if (words < 8 || words > 40 || seen.has(s) || !containsWord(s, word)) {
-        continue;
-      }
-      if (!best || words > best.words) {
-        best = {
-          noteId: note.id,
-          sentence: s,
-          words,
-          onFocus: note.onFocus,
-          revisited: note.revisited,
-          createdAt: note.createdAt,
-          updatedAt: note.updatedAt,
-        };
-      }
-    }
-    if (best) {
-      seen.add(best.sentence);
-      out.push(best);
-    }
-  }
-  out.sort(
-    (a, b) =>
-      Number(b.onFocus) - Number(a.onFocus) ||
-      Number(b.revisited) - Number(a.revisited) ||
-      b.words - a.words ||
-      a.createdAt - b.createdAt,
-  );
-  return out.slice(0, max);
 }

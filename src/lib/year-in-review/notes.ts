@@ -1,4 +1,4 @@
-import { BOOK_STATS, bookIndex } from "./books";
+import { BOOK_STATS, NT_START, bookIndex } from "./books";
 import type { YirClock } from "./context";
 import type { YirNote, YirRef } from "./types";
 
@@ -61,21 +61,54 @@ export type ShelfModel = {
   /** Up to three books with the highest counts, highest first. */
   top: string[];
   booksUsed: number;
+  /** Per testament: items (each counted once) and books used. */
+  testaments: { ot: TestamentTotal; nt: TestamentTotal };
 };
+
+export type TestamentTotal = { count: number; books: number };
 
 export function buildShelf(
   counts: Map<string, number>,
   unit: "notes" | "verses",
+  /** Items per testament, each counted once; defaults to summing books. */
+  itemTotals?: { ot: number; nt: number },
 ): ShelfModel {
   const entries = [...counts.entries()].filter(([, n]) => n > 0);
   entries.sort((a, b) => b[1] - a[1] || bookIndex(a[0]) - bookIndex(b[0]));
+  const ot = { count: 0, books: 0 };
+  const nt = { count: 0, books: 0 };
+  for (const [book, n] of entries) {
+    const side = bookIndex(book) >= NT_START ? nt : ot;
+    side.count += n;
+    side.books += 1;
+  }
+  if (itemTotals) {
+    ot.count = itemTotals.ot;
+    nt.count = itemTotals.nt;
+  }
   return {
     unit,
     counts: new Map(entries),
     max: entries[0]?.[1] ?? 0,
     top: entries.slice(0, 3).map(([book]) => book),
     booksUsed: entries.length,
+    testaments: { ot, nt },
   };
+}
+
+/** Notes with any anchor in each testament (a note can count in both). */
+export function notesPerTestament(notes: readonly YirNote[]): {
+  ot: number;
+  nt: number;
+} {
+  let ot = 0;
+  let nt = 0;
+  for (const note of notes) {
+    const idx = [...noteBooks(note)].map(bookIndex);
+    if (idx.some((i) => i < NT_START)) ot++;
+    if (idx.some((i) => i >= NT_START)) nt++;
+  }
+  return { ot, nt };
 }
 
 /**

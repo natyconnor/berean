@@ -39,6 +39,7 @@ import {
   homeIsSpread,
   noteChapters,
   notesPerBook,
+  notesPerTestament,
   noteWordCount,
   chapterKey,
   wordsColumns,
@@ -47,15 +48,14 @@ import {
   type ShelfModel,
   type WordsColumn,
 } from "./notes";
+import {
+  MIN_NOTE_WORDS,
+  pickNotesOfYear,
+  type NoteOfYear,
+} from "./note-of-year";
 import type { YirInput } from "./types";
 import { findVerseOfYear, type VerseOfYear } from "./verse-of-year";
-import {
-  findWordOfYear,
-  pickLines,
-  type LineCandidate,
-  type WordItem,
-  type WordOfYear,
-} from "./words";
+import { findWordOfYear, type WordItem, type WordOfYear } from "./words";
 import { zonedYearRange } from "./year-range";
 
 export type HomeLane = {
@@ -112,7 +112,8 @@ export type YirModel = {
         >;
       })
     | null;
-  lines: (LineCandidate & { meta: string })[];
+  /** Note of the year candidates, best first. */
+  noteOfYear: (NoteOfYear & { meta: string })[];
   compass: CompassMonth[];
   usesMemory: boolean;
   verse: (VerseOfYear & { text: string | null }) | null;
@@ -150,7 +151,7 @@ export function buildYearInReview(input: YirInput): YirModel {
     memoBooks.set(m.book, (memoBooks.get(m.book) ?? 0) + 1);
   const shelf =
     notes.length > 0
-      ? buildShelf(perBook, "notes")
+      ? buildShelf(perBook, "notes", notesPerTestament(notes))
       : buildShelf(memoBooks, "verses");
 
   const homeBase = findHomeChapter(notes, clock);
@@ -217,23 +218,33 @@ export function buildYearInReview(input: YirInput): YirModel {
       }
     : null;
 
-  const focusChapters = new Set<string>();
-  if (verse) focusChapters.add(chapterKey(verse.book, verse.chapter));
-  if (home) focusChapters.add(chapterKey(home.book, home.chapter));
-  const lines = word
-    ? pickLines(
-        notes.map((n) => ({
-          id: n.id,
-          text: n.text,
-          createdAt: n.createdAt,
-          updatedAt: n.updatedAt,
-          onFocus: [...noteChapters(n)].some((k) => focusChapters.has(k)),
-          revisited:
-            clock.parts(n.updatedAt).key !== clock.parts(n.createdAt).key,
-        })),
-        word.word,
-      ).map((l) => ({ ...l, meta: lineMeta(l, notes, clock) }))
-    : [];
+  const homeKey = home ? chapterKey(home.book, home.chapter) : null;
+  const noteOfYear = pickNotesOfYear(
+    notes.map((n) => {
+      const chapters = [...noteChapters(n)];
+      return {
+        id: n.id,
+        text: n.text,
+        createdAt: n.createdAt,
+        updatedAt: n.updatedAt,
+        chapters,
+        onVerse:
+          !!verse &&
+          n.refs.some(
+            (r) =>
+              r.book === verse.book &&
+              r.chapter === verse.chapter &&
+              r.scope !== "chapter" &&
+              r.startVerse <= verse.verse &&
+              r.endVerse >= verse.verse,
+          ),
+        onHome: homeKey !== null && chapters.includes(homeKey),
+        revisited:
+          clock.parts(n.updatedAt).key !== clock.parts(n.createdAt).key,
+      };
+    }),
+    word?.word ?? null,
+  ).map((l) => ({ ...l, meta: noteMeta(l, notes, clock) }));
 
   const writingDays: number[] = [];
   const addDay = (ts: number) => {
@@ -283,7 +294,7 @@ export function buildYearInReview(input: YirInput): YirModel {
     hardest,
     ladder,
     word,
-    lines,
+    noteOfYear,
     compass,
     usesMemory,
     verse,
@@ -405,11 +416,13 @@ function wordExamples(
   };
 }
 
-function lineMeta(
-  l: LineCandidate,
+function noteMeta(
+  l: NoteOfYear,
   notes: YirInput["notes"],
   clock: YirClock,
 ): string {
+  const revisited =
+    clock.parts(l.updatedAt).key !== clock.parts(l.createdAt).key;
   const note = notes.find((n) => n.id === l.noteId);
   const r = note?.refs[0];
   const where = r
@@ -419,7 +432,7 @@ function lineMeta(
     const p = clock.parts(ts);
     return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
   };
-  return `Your note on ${where} · written ${d(l.createdAt)}${l.revisited ? `, revisited ${d(l.updatedAt)}` : ""}`;
+  return `Your note on ${where} · written ${d(l.createdAt)}${revisited ? `, revisited ${d(l.updatedAt)}` : ""}`;
 }
 
 function buildRecite(
@@ -647,11 +660,12 @@ function cardStatuses(m: Partial): {
         : [],
     }),
     line: () => ({
-      ok: m.lines.length > 0,
-      reason: m.word
-        ? `No 8–40 word sentence with “${m.word.word}”.`
-        : "No word of the year.",
-      numbers: [["Candidates", m.lines.length]],
+      ok: m.noteOfYear.length > 0,
+      reason: `No note with ${MIN_NOTE_WORDS}+ words of your own.`,
+      numbers: m.noteOfYear.map((c, i) => [
+        `#${i + 1} (${c.score})`,
+        c.reasons.join("; "),
+      ]),
     }),
     compass: () => ({
       ok: noteMonths >= 4,

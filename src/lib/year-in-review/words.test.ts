@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findWordOfYear, pickLines, sentences } from "./words";
+import { findWordOfYear, sentences } from "./words";
 
 describe("findWordOfYear", () => {
   it("counts a word once per item and needs two sources", () => {
@@ -42,50 +42,7 @@ describe("findWordOfYear", () => {
   });
 });
 
-describe("pickLines", () => {
-  const long =
-    "Grace isn’t the reward at the end of the road, it’s the road itself.";
-  const notes = [
-    {
-      id: "a",
-      text: `Short grace line. ${long}`,
-      createdAt: 1,
-      updatedAt: 1,
-      onFocus: false,
-      revisited: false,
-    },
-    {
-      id: "b",
-      text: "This sentence about grace is long enough to count here.",
-      createdAt: 2,
-      updatedAt: 9,
-      onFocus: false,
-      revisited: true,
-    },
-    {
-      id: "c",
-      text: "On the verse of the year, grace was the whole point of it.",
-      createdAt: 3,
-      updatedAt: 3,
-      onFocus: true,
-      revisited: false,
-    },
-    {
-      id: "d",
-      text: "No mention of the word at all in this sentence here today.",
-      createdAt: 4,
-      updatedAt: 4,
-      onFocus: true,
-      revisited: true,
-    },
-  ];
-
-  it("keeps 8–40 word sentences with the word, ranked focus, then revisited, then length", () => {
-    const lines = pickLines(notes, "grace");
-    expect(lines.map((l) => l.noteId)).toEqual(["c", "b", "a"]);
-    expect(lines[2]?.sentence).toBe(long);
-  });
-
+describe("sentences", () => {
   it("splits sentences on punctuation and line breaks", () => {
     expect(sentences("One here. Two there!\nThree")).toEqual([
       "One here.",

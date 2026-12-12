@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { displayBookName } from "@/lib/bible-books";
 import { BOOK_STATS, NT_START } from "@/lib/year-in-review/books";
-import { homeIsSpread, spineHeightShare } from "@/lib/year-in-review/notes";
+import {
+  homeIsSpread,
+  spineHeightShare,
+  type TestamentTotal,
+} from "@/lib/year-in-review/notes";
 import { monthStarts } from "@/lib/year-in-review/year-range";
 import {
   MONTHS,
@@ -91,31 +95,19 @@ export function ShelfCard({ model }: CardProps) {
   const [hover, setHover] = useState(-1);
   const unit = shelf.unit;
   const isNotes = unit === "notes";
-  const rows: [number, number, string][] = [
-    [0, NT_START, "Old Testament"],
-    [NT_START, 66, "New Testament"],
+  const rows: [number, number, string, TestamentTotal][] = [
+    [0, NT_START, "Old Testament", shelf.testaments.ot],
+    [NT_START, 66, "New Testament", shelf.testaments.nt],
   ];
   const topBook = shelf.top[0];
   const topCount = topBook ? (shelf.counts.get(topBook) ?? 0) : 0;
-  let ot = 0;
-  let nt = 0;
-  for (const [book, n] of shelf.counts) {
-    if (BOOK_STATS.findIndex((b) => b.name === book) >= NT_START) nt += n;
-    else ot += n;
-  }
-  const testaments =
-    nt > ot * 1.5
-      ? "Most were in the New Testament."
-      : ot > nt * 1.5
-        ? "Most were in the Old Testament."
-        : `Your ${unit} split fairly evenly between the Old and New Testaments.`;
   const rh = H / 2;
   const spines: React.ReactNode[] = [];
   const decor: React.ReactNode[] = [];
   const labels: React.ReactNode[] = [];
   let k = 0;
   if (W > 0 && H > 0) {
-    rows.forEach(([b0, b1, name], ri) => {
+    rows.forEach(([b0, b1, name, total], ri) => {
       const rowTop = ri * rh;
       const base = rowTop + rh - 26;
       const sh = rh - 26 - LABEL_BAND;
@@ -204,7 +196,10 @@ export function ShelfCard({ model }: CardProps) {
             {name}
           </text>
           <text x={W} y={base + 20} textAnchor="end" fill="var(--m)">
-            {b1 - b0} books
+            <tspan fill="var(--i)" fontWeight={600}>
+              {plural(total.count, isNotes ? "note" : "verse")}
+            </tspan>
+            {` · ${total.books} of ${b1 - b0} books`}
           </text>
         </g>,
       );
@@ -247,7 +242,7 @@ export function ShelfCard({ model }: CardProps) {
           {topBook ? (
             <p className="sub">
               {topBook} had the most, with{" "}
-              {plural(topCount, isNotes ? "note" : "verse")}. {testaments}
+              {plural(topCount, isNotes ? "note" : "verse")}.
             </p>
           ) : null}
           <Foot />

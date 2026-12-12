@@ -69,20 +69,28 @@ export function WordCard({ model }: CardProps) {
   );
 }
 
+/** The excerpt, with an ellipsis where a sentence was cut short. */
+function excerptText(x: { excerpt: string; cutAfter: boolean }) {
+  return x.cutAfter && !/[.!?”"]$/.test(x.excerpt)
+    ? `${x.excerpt}…`
+    : x.excerpt;
+}
+
 /**
- * Act 4: a line from their notes. One candidate is simply shown; with two
- * or three they pick one (or skip).
+ * Act 4: note of the year. One candidate is simply shown; with two or
+ * three they pick one (or skip).
  */
 export function LineCard({ model }: CardProps) {
   const { next } = useStage();
-  const only = model.lines.length === 1;
+  const notes = model.noteOfYear;
+  const only = notes.length === 1;
   const [chosen, setChosen] = useState<number | null>(only ? 0 : null);
-  const pick = chosen === null ? null : model.lines[chosen];
+  const pick = chosen === null ? null : notes[chosen];
   if (pick)
     return (
       <Solo>
-        <p className="eyebrow">A line you wrote</p>
-        <p className="quote">“{pick.sentence}”</p>
+        <p className="eyebrow">Your note of the year</p>
+        <p className="quote">“{excerptText(pick)}”</p>
         <p className="meta">{pick.meta}</p>
         <div className="acts">
           {only ? null : (
@@ -105,9 +113,10 @@ export function LineCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>Pick a line you wrote</h2>
+          <h2>Pick your note of the year</h2>
           <p className="sub">
-            From notes where you wrote about “{model.word?.word}”.
+            {notes.length === 2 ? "These two" : "These three"} stood out from
+            everything you wrote.
           </p>
           <div className="acts">
             <button
@@ -126,7 +135,7 @@ export function LineCard({ model }: CardProps) {
       }
       vis={
         <div className="opts">
-          {model.lines.map((x, i) => (
+          {notes.map((x, i) => (
             <button
               type="button"
               className="opt"
@@ -136,7 +145,7 @@ export function LineCard({ model }: CardProps) {
                 setChosen(i);
               }}
             >
-              <q>{x.sentence}</q>
+              <q>{excerptText(x)}</q>
               <small>{x.meta}</small>
             </button>
           ))}
@@ -459,13 +468,13 @@ export function LetterCard({ model }: CardProps) {
   const [status, setStatus] = useState("");
   return (
     <Solo>
-      <h2>A note for next December</h2>
+      <h2>Your {model.clock.year}, in your words</h2>
       <p className="sub">
-        What did God teach you this year? Write it down, and read it again at
-        the end of {model.clock.year + 1}.
+        What has God been teaching you through His Word this year? Write a few
+        lines to remember it by.
       </p>
       <textarea
-        aria-label="Letter to next year"
+        aria-label={`Your ${model.clock.year}, in your words`}
         placeholder="This year I learned…"
         value={text}
         onChange={(e) => {

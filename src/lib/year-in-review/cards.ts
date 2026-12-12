@@ -193,11 +193,11 @@ export const CARD_DEFS: readonly CardDef[] = [
   {
     id: "line",
     act: 4,
-    title: "A line you wrote",
+    title: "Note of the year",
     theme: "parch",
     share: true,
-    rule: "A note sentence of 8–40 words with the word of the year. One candidate: shown as is; 2–3: pick one.",
-    data: "Ranked: on the verse of the year or home chapter, edited on a later day, then length.",
+    rule: "A note with 20+ words of your own. One candidate: shown as is; 2–3: pick one.",
+    data: "Score: length (log), edited on a later day, on the verse of the year or most-noted chapter, first-person and reflective words; minus outlines, lists and mostly-question notes. Excerpt: best 1–3 sentences, 12–60 words. One per chapter while others are left.",
   },
   {
     id: "compass",
@@ -228,7 +228,7 @@ export const CARD_DEFS: readonly CardDef[] = [
   {
     id: "letter",
     act: 5,
-    title: "Letter to next year",
+    title: "Your year, in your words",
     theme: "candle",
     rule: "Always.",
     data: "Kept in this browser only for now.",
