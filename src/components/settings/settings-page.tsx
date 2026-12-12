@@ -23,6 +23,7 @@ import { DevSeedSection } from "@/components/settings/dev-seed-section";
 import { TutorialActionsSection } from "@/components/settings/tutorial-actions-section";
 import { DeleteCustomTagDialog } from "@/components/settings/delete-custom-tag-dialog";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
+import { LabsSection } from "@/components/settings/labs-section";
 import { DesktopUpdatesSection } from "@/components/settings/desktop-updates-section";
 import { YearInReviewEntry } from "@/components/settings/year-in-review-entry";
 import { logInteraction } from "@/lib/dev-log";
@@ -408,6 +409,8 @@ export function SettingsPage() {
             startTour("search");
           }}
         />
+
+        <LabsSection />
 
         <DeleteAccountSection />
 

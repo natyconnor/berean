@@ -16,7 +16,7 @@ import { useAppVersionMonitor } from "@/hooks/use-app-version-monitor";
 import { usePreviewAutoSignIn } from "@/hooks/use-preview-auto-sign-in";
 import { devLog, logInteraction } from "@/lib/dev-log";
 import { isBereanDesktop } from "@/lib/desktop-platform";
-import { isFeatureEnabled } from "@/lib/feature-flags";
+import { useFeatureFlag } from "@/lib/feature-flags";
 import { isYearInReviewSampleLocation } from "@/lib/year-in-review/search";
 import {
   heroBackgroundLayerStyle,
@@ -77,8 +77,9 @@ function RootRouteShell() {
     matches[matches.length - 1]?.pathname ?? location.pathname;
   // The Year in review sample renders fixture data, so it skips sign-in like
   // the legal pages (only while its feature flag is on).
+  const yearInReviewOn = useFeatureFlag("yearInReview");
   const isYearInReviewSample =
-    isFeatureEnabled("yearInReview") &&
+    yearInReviewOn &&
     isYearInReviewSampleLocation(location.pathname, location.searchStr);
   const isPublicLegalPath =
     PUBLIC_LEGAL_PATH_SET.has(location.pathname) || isYearInReviewSample;

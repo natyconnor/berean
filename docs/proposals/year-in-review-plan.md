@@ -28,6 +28,7 @@ Goal: build the Wrapped-style "Your 2026 in the Word" recap inside the Berean ap
 ## Flag, route, entry point
 
 - Add a `yearInReview` flag in `src/lib/feature-flags.ts`, turned on by `VITE_FEATURE_YEAR_IN_REVIEW=true` or `1`. Follow the existing `study` flag pattern.
+  - Update: it can also be switched on per browser from Settings → Labs. Labs stays hidden until the app is opened once with `?labs=1`.
 - **Route:** `/year-in-review`. Search params:
   - `year`: defaults to the current year;
   - `sample=1`: loads the fixture data instead of real data.
