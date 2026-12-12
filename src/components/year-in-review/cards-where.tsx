@@ -95,6 +95,20 @@ export function ShelfCard({ model }: CardProps) {
     [0, NT_START, "Old Testament"],
     [NT_START, 66, "New Testament"],
   ];
+  const topBook = shelf.top[0];
+  const topCount = topBook ? (shelf.counts.get(topBook) ?? 0) : 0;
+  let ot = 0;
+  let nt = 0;
+  for (const [book, n] of shelf.counts) {
+    if (BOOK_STATS.findIndex((b) => b.name === book) >= NT_START) nt += n;
+    else ot += n;
+  }
+  const testaments =
+    nt > ot * 1.5
+      ? "Most were in the New Testament."
+      : ot > nt * 1.5
+        ? "Most were in the Old Testament."
+        : `Your ${unit} split fairly evenly between the Old and New Testaments.`;
   const rh = H / 2;
   const spines: React.ReactNode[] = [];
   const decor: React.ReactNode[] = [];
@@ -230,13 +244,13 @@ export function ShelfCard({ model }: CardProps) {
             {isNotes ? "You wrote notes in" : "You memorized verses from"}{" "}
             {shelf.booksUsed} of the 66 books
           </h2>
-          <p className="sub">
-            Each spine is a book of the Bible. Longer books get wider spines,
-            and the taller the spine, the more{" "}
-            {isNotes ? "notes you wrote there" : "verses you memorized from it"}
-            .
-          </p>
-          <Foot>Hover a spine for the count.</Foot>
+          {topBook ? (
+            <p className="sub">
+              {topBook} had the most, with{" "}
+              {plural(topCount, isNotes ? "note" : "verse")}. {testaments}
+            </p>
+          ) : null}
+          <Foot />
         </>
       }
       vis={
@@ -346,7 +360,7 @@ export function HomeCard({ model }: CardProps) {
       <p className="sub">
         {plural(home.noteCount, "note")}
         {spread
-          ? ` over ${plural(home.months.length, "month")}. Each dot is something you did here. Hover one for the date.`
+          ? ` over ${plural(home.months.length, "month")}.`
           : home.days === 1
             ? `, all written on ${dayText}.`
             : `, written over ${plural(home.days, "day")}.`}

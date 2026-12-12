@@ -49,7 +49,7 @@ export function WordsCard({ model }: CardProps) {
               ? `${below ? `That’s more than all of ${below.name}. ` : ""}Another ${fmt(next.words - total)} and you’d pass ${next.name}.`
               : "That’s more words than any single book of the Bible."}
           </p>
-          <Foot>Each square is 100 words. Romans is there for scale.</Foot>
+          <Foot />
         </>
       }
       vis={
@@ -239,9 +239,8 @@ export function PoemCard({ model }: CardProps) {
         <>
           <h2>Everything you highlighted this year</h2>
           <p className="sub">
-            All {plural(model.totals.highlights, "highlight")}, back to back
-            {grouped ? ", grouped by color" : ", Genesis to Revelation"}. Hover
-            one to see where it’s from.
+            All {plural(model.totals.highlights, "highlight")},{" "}
+            {grouped ? "grouped by color" : "Genesis to Revelation"}.
           </p>
           <div className="acts">
             <button
@@ -256,7 +255,7 @@ export function PoemCard({ model }: CardProps) {
               {grouped ? "Bible order" : "Group by color"}
             </button>
           </div>
-          <Foot>It stops scrolling while your mouse is over it.</Foot>
+          <Foot />
         </>
       }
       vis={
@@ -340,10 +339,9 @@ export function PageCard({ model }: CardProps) {
           <h2>You highlighted {title} more than any other chapter</h2>
           <p className="sub">
             {plural(page.count, "highlight")} across{" "}
-            {plural(page.verses, "verse")}. Everything you didn’t mark is faded
-            out.
+            {plural(page.verses, "verse")}.
           </p>
-          <Foot>Hover a highlight to see when you made it.</Foot>
+          <Foot />
         </>
       }
       vis={
@@ -468,10 +466,7 @@ export function ColorCard({ model }: CardProps) {
               </button>
             ))}
           </div>
-          <Foot>
-            Each tile is a highlight, in the order you made them. Click a color
-            to show only that one.
-          </Foot>
+          <Foot />
         </>
       }
       vis={

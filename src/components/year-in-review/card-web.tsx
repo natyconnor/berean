@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BIBLE_SECTIONS, BOOK_STATS } from "@/lib/year-in-review/books";
+import {
+  BIBLE_SECTIONS,
+  BOOK_STATS,
+  NT_START,
+} from "@/lib/year-in-review/books";
 import { topPartners } from "@/lib/year-in-review/links";
-import { plural, stop, useStage, type CardProps } from "./stage-api";
+import { fmt, plural, stop, useStage, type CardProps } from "./stage-api";
 import { Foot, Two } from "./stage";
 
 /**
@@ -373,6 +377,9 @@ export function WebCard({ model }: CardProps) {
     };
   }, [graph, reducedMotion]);
 
+  const crossing = graph.links.filter(
+    (k) => k.a < NT_START !== k.b < NT_START,
+  ).length;
   let caption: ReactNode;
   if (focus >= 0) {
     const count = graph.bookCounts[focus] ?? 0;
@@ -399,11 +406,14 @@ export function WebCard({ model }: CardProps) {
       txt={
         <>
           <h2>You made {plural(graph.links.length, "link")} between verses</h2>
-          <p className="sub">
-            Each arc is one link, colored by the parts of the Bible it joins.
-            Drag to turn the ring, scroll to zoom, and hover or click a book to
-            see its links.
-          </p>
+          {crossing > 0 ? (
+            <p className="sub">
+              {crossing === graph.links.length
+                ? "Every one of them"
+                : `${fmt(crossing)} of them`}{" "}
+              {crossing === 1 ? "ties" : "tie"} the Old Testament to the New.
+            </p>
+          ) : null}
           <p className="webcap">{caption}</p>
           <div className="cats">
             {BIBLE_SECTIONS.map((s, i) => (

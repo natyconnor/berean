@@ -74,7 +74,6 @@ export function HeartCard({ model }: CardProps) {
   const passages = mem.passages.length;
   const words =
     mem.memorizedWords + mem.passages.reduce((s, p) => s + p.words, 0);
-  const order = byDate ? "In the order you learned them." : "In Bible order.";
   return (
     <Two
       txt={
@@ -112,7 +111,6 @@ export function HeartCard({ model }: CardProps) {
                 Passage
               </span>
             ) : null}
-            <span>Longer verses get wider bricks.</span>
           </div>
           <div className="acts">
             <button
@@ -127,7 +125,7 @@ export function HeartCard({ model }: CardProps) {
               {byDate ? "Bible order" : "Order learned"}
             </button>
           </div>
-          <Foot>{order} Hover a brick to see the verse.</Foot>
+          <Foot />
         </>
       }
       vis={
@@ -285,10 +283,8 @@ export function StrengthCard({ model }: CardProps) {
           </h2>
           <p className="sub">
             {start && start.topBand >= 0 && firstMonth < lastMonth
-              ? `Back in ${MONTHS_LONG[firstMonth]}, most needed a review ${HOLD_THEN[start.topBand]}. `
+              ? `Back in ${MONTHS_LONG[firstMonth]}, most needed a review ${HOLD_THEN[start.topBand]}.`
               : ""}
-            Each dot is a verse, placed by how long it can go before its next
-            review. Press Play to watch them move right through the year.
           </p>
           <div className="legend">
             <span>
@@ -506,6 +502,13 @@ export function ClimbCard({ model }: CardProps) {
   const sorted = [...mem.memorized].sort(
     (a, b2) => a.memorizedAt - b2.memorizedAt,
   );
+  const perMonth = new Array<number>(12).fill(0);
+  for (const m of sorted) {
+    const mo = model.clock.month(m.memorizedAt);
+    perMonth[mo] = (perMonth[mo] ?? 0) + 1;
+  }
+  const bestCount = Math.max(...perMonth);
+  const bestMonth = perMonth.indexOf(bestCount);
 
   const stepPath = (key: "memorized" | "mastered") => {
     let d = `M${X(0).toFixed(1)} ${Y(series[0]?.[key] ?? 0).toFixed(1)}`;
@@ -589,8 +592,8 @@ export function ClimbCard({ model }: CardProps) {
         <>
           <h2>How your {plural(mem.memorized.length, "verse")} added up</h2>
           <p className="sub">
-            Each step up is a verse reaching Memorized. The green underneath is
-            how many were Mastered at that point.
+            {MONTHS_LONG[bestMonth]} was your biggest month, with{" "}
+            {plural(bestCount, "new verse")}.
           </p>
           <div className="legend">
             <span>
@@ -602,14 +605,7 @@ export function ClimbCard({ model }: CardProps) {
               Mastered
             </span>
           </div>
-          {mem.passages.length ? (
-            <p className="sub">
-              {steps
-                ? "Passages are labeled in bold."
-                : "The labeled points are passages."}
-            </p>
-          ) : null}
-          <Foot>Hover the chart to move through the year.</Foot>
+          <Foot />
         </>
       }
       vis={

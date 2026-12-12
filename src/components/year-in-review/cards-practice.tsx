@@ -103,7 +103,7 @@ export function ClockCard({ model }: CardProps) {
               </div>
             ))}
           </div>
-          <Foot>Hover the clock to see each hour.</Foot>
+          <Foot />
         </>
       }
       vis={
@@ -243,7 +243,7 @@ export function HardCard({ model }: CardProps) {
               Latest
             </span>
           </div>
-          <Foot>Hover a dot for that try.</Foot>
+          <Foot />
         </>
       }
       vis={

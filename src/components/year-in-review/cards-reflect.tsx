@@ -42,10 +42,7 @@ export function WordCard({ model }: CardProps) {
             It came up in {joinAnd(counted)}. No other word showed up in as many
             places.
           </p>
-          <Foot>
-            A note, highlight or verse counts once, however often it uses the
-            word.
-          </Foot>
+          <Foot />
         </>
       }
       vis={
@@ -102,7 +99,6 @@ export function LineCard({ model }: CardProps) {
           )}
           <ShareButton />
         </div>
-        <p className="sub">Your notes stay private unless you share this.</p>
       </Solo>
     );
   return (
@@ -111,8 +107,7 @@ export function LineCard({ model }: CardProps) {
         <>
           <h2>Pick a line you wrote</h2>
           <p className="sub">
-            These are from notes where you wrote about “{model.word?.word}”.
-            Choose the one you’d want to remember, or skip.
+            From notes where you wrote about “{model.word?.word}”.
           </p>
           <div className="acts">
             <button
@@ -220,15 +215,8 @@ export function CompassCard({ model }: CardProps) {
       txt={
         <>
           <h2>{head}</h2>
-          <p className="sub">
-            Each dot is a month. Further right means that month’s notes stayed
-            in fewer chapters.
-            {m
-              ? " Higher means you spent more of that month on Memory than you usually did."
-              : ""}
-          </p>
           {story ? <p className="sub">{story}</p> : null}
-          <Foot>Hover a month to see its numbers.</Foot>
+          <Foot />
         </>
       }
       vis={
@@ -412,9 +400,7 @@ export function ReciteCard({ model }: CardProps) {
   return (
     <Solo>
       <h2>Can you still say {rc.label}?</h2>
-      <p className="sub">
-        Type it from memory. This is just for you and won’t count as a review.
-      </p>
+      <p className="sub">Type it from memory.</p>
       <textarea
         aria-label={`Type ${rc.label} from memory`}
         placeholder={`${opener}…`}
@@ -506,10 +492,7 @@ export function LetterCard({ model }: CardProps) {
           Save
         </button>
       </div>
-      <p className="sub">
-        {status ? `${status} ` : ""}In this preview it’s only saved in this
-        browser.
-      </p>
+      {status ? <p className="sub">{status}</p> : null}
     </Solo>
   );
 }
