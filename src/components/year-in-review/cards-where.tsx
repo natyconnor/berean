@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { displayBookName } from "@/lib/bible-books";
 import { BOOK_STATS, NT_START } from "@/lib/year-in-review/books";
-import { spineHeightShare } from "@/lib/year-in-review/notes";
+import { homeIsSpread, spineHeightShare } from "@/lib/year-in-review/notes";
 import { monthStarts } from "@/lib/year-in-review/year-range";
 import {
   MONTHS,
+  dateLabel,
   fmt,
   plural,
   useEntered,
@@ -28,7 +29,7 @@ export function OpeningCard({ model }: CardProps) {
   if (t.highlights)
     stats.push([t.highlights, t.highlights === 1 ? "highlight" : "highlights"]);
   if (t.links)
-    stats.push([t.links, t.links === 1 ? "connection" : "connections"]);
+    stats.push([t.links, t.links === 1 ? "verse link" : "verse links"]);
   return (
     <Solo>
       <div className="yr" style={{ textAlign: "center" }}>
@@ -51,7 +52,7 @@ export function OpeningCard({ model }: CardProps) {
         ))}
       </div>
       <p className="sub" style={{ marginTop: 18, textAlign: "center" }}>
-        Click or press → to begin.
+        Click or press → to start.
       </p>
     </Solo>
   );
@@ -227,15 +228,15 @@ export function ShelfCard({ model }: CardProps) {
         <>
           <h2>
             {isNotes ? "You wrote notes in" : "You memorized verses from"}{" "}
-            {shelf.booksUsed} of 66 books.
+            {shelf.booksUsed} of the 66 books
           </h2>
           <p className="sub">
-            Each spine is a book, as wide as the book is long. The taller and
-            deeper the gold, the more {unit} you{" "}
-            {isNotes ? "wrote there" : "learned from it"}. Hover a spine to see
-            it.
+            Each spine is a book of the Bible. Longer books get wider spines,
+            and the taller the spine, the more{" "}
+            {isNotes ? "notes you wrote there" : "verses you memorized from it"}
+            .
           </p>
-          <Foot />
+          <Foot>Hover a spine for the count.</Foot>
         </>
       }
       vis={
@@ -258,14 +259,113 @@ export function ShelfCard({ model }: CardProps) {
   );
 }
 
-/** Act 1: the chapter they kept coming back to, as lanes across the year. */
+type RankRow = { key: string; label: string; count: number };
+
+/**
+ * Ranked bars. Chapter bars are split into one segment per note while
+ * they're still wide enough to read; book bars are solid.
+ */
+function Ranking({
+  title,
+  rows,
+  segmented,
+}: {
+  title: string;
+  rows: RankRow[];
+  segmented?: boolean;
+}) {
+  const { reducedMotion } = useStage();
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  const split = segmented && max <= 60;
+  return (
+    <div className="rank">
+      <h3>{title}</h3>
+      <div className={`rows${reducedMotion ? "" : " anim"}`}>
+        {rows.map((r, i) => (
+          <div key={r.key} className={i === 0 ? "first" : undefined}>
+            <span>{r.label}</span>
+            <i
+              className={split ? "seg" : undefined}
+              style={
+                {
+                  width: `${((r.count / max) * 100).toFixed(1)}%`,
+                  "--n": r.count,
+                  animationDelay: `${0.2 + i * 0.1}s`,
+                } as React.CSSProperties
+              }
+            />
+            <b>{fmt(r.count)}</b>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Act 1: the chapter with the most notes. When those notes are spread over
+ * the year it's a timeline, with the top chapters and books underneath.
+ * When they were written in a sitting or two, a timeline is one dot, so the
+ * rankings fill the space instead.
+ */
 export function HomeCard({ model }: CardProps) {
   const home = model.home;
   const { tip, hideTip, reducedMotion } = useStage();
   const [ref, { w: W, h: H }] = useSize<HTMLDivElement>();
   if (!home) return null;
   const title = `${displayBookName(home.book)} ${home.chapter}`;
-  const months = home.months.length;
+  const spread = homeIsSpread(home);
+  const chapterRows = (n: number): RankRow[] =>
+    home.topChapters.slice(0, n).map((c) => ({
+      key: `${c.book}|${c.chapter}`,
+      label: `${displayBookName(c.book)} ${c.chapter}`,
+      count: c.count,
+    }));
+  const bookRows = (n: number): RankRow[] =>
+    home.topBooks
+      .slice(0, n)
+      .map((b) => ({ key: b.book, label: b.book, count: b.count }));
+  const firstDay = home.lanes[0]?.events[0]?.day ?? 0;
+  const dayText = dateLabel(
+    model,
+    model.yearStart + firstDay * 86_400_000 + 43_200_000,
+  );
+  const txt = (
+    <>
+      <div
+        className="big"
+        style={{ whiteSpace: "nowrap", fontSize: "clamp(48px,6cqw,80px)" }}
+      >
+        {title}
+      </div>
+      <h2 style={{ fontSize: "clamp(24px,2.6cqw,32px)" }}>
+        {spread
+          ? "The chapter you kept coming back to"
+          : "The chapter you wrote the most about"}
+      </h2>
+      <p className="sub">
+        {plural(home.noteCount, "note")}
+        {spread
+          ? ` over ${plural(home.months.length, "month")}. Each dot is something you did here. Hover one for the date.`
+          : home.days === 1
+            ? `, all written on ${dayText}.`
+            : `, written over ${plural(home.days, "day")}.`}
+      </p>
+      <Foot />
+    </>
+  );
+  if (!spread)
+    return (
+      <Two
+        txt={txt}
+        vis={
+          <div className="ranks">
+            <Ranking title="Top chapters" rows={chapterRows(5)} segmented />
+            <Ranking title="Top books" rows={bookRows(5)} />
+          </div>
+        }
+      />
+    );
   const days = model.clock.days;
   const starts = monthStarts(model.clock.year);
   const lw = 104;
@@ -274,94 +374,86 @@ export function HomeCard({ model }: CardProps) {
   const X = (d: number) => lw + (Math.max(0, d) / days) * (W - lw - 10);
   return (
     <Two
-      txt={
-        <>
-          <div
-            className="big"
-            style={{ whiteSpace: "nowrap", fontSize: "clamp(48px,6cqw,80px)" }}
-          >
-            {title}
-          </div>
-          <h2 style={{ fontSize: "clamp(24px,2.6cqw,32px)" }}>
-            {plural(home.noteCount, "note")}, written across{" "}
-            {plural(months, "month")}. More than any other chapter.
-          </h2>
-          <p className="sub">
-            Every mark is something you did in this chapter. Hover one to see
-            it.
-          </p>
-          <Foot />
-        </>
-      }
+      txt={txt}
       vis={
-        <div className="fig" ref={ref}>
-          {W > 0 ? (
-            <svg
-              role="img"
-              aria-label={`Timeline of activity in ${title}`}
-              onMouseLeave={hideTip}
-            >
-              {starts.slice(0, 12).map((m, i) => (
-                <g key={i}>
-                  <line
-                    x1={X(m)}
-                    x2={X(m)}
-                    y1={0}
-                    y2={rh * L.length}
-                    stroke="color-mix(in srgb,var(--i) 8%,transparent)"
-                  />
-                  <text x={X(m) + 4} y={rh * L.length + 20} fill="var(--m)">
-                    {MONTHS[i]}
-                  </text>
-                </g>
-              ))}
-              {L.map((lane, li) => {
-                const y = li * rh + rh / 2;
-                return (
-                  <g key={lane.name}>
-                    <text x={0} y={y + 5} fill="var(--i)">
-                      {lane.name}
-                    </text>
-                    <text x={0} y={y + 22} fill="var(--m)" fontSize={12}>
-                      {lane.events.length}
-                    </text>
+        <div className="homevis">
+          <div
+            className="fig"
+            ref={ref}
+            style={{ maxHeight: L.length * 110 + 40 }}
+          >
+            {W > 0 ? (
+              <svg
+                role="img"
+                aria-label={`Timeline of activity in ${title}`}
+                onMouseLeave={hideTip}
+              >
+                {starts.slice(0, 12).map((m, i) => (
+                  <g key={i}>
                     <line
-                      x1={lw}
-                      x2={W - 10}
-                      y1={y}
-                      y2={y}
-                      stroke="color-mix(in srgb,var(--i) 20%,transparent)"
+                      x1={X(m)}
+                      x2={X(m)}
+                      y1={0}
+                      y2={rh * L.length}
+                      stroke="color-mix(in srgb,var(--i) 8%,transparent)"
                     />
-                    {lane.events.map((ev, ei) => (
-                      <circle
-                        key={ei}
-                        cx={X(ev.day).toFixed(1)}
-                        cy={y}
-                        r={li === 0 ? 8 : 6}
-                        fill="var(--a)"
-                        fillOpacity={li === 0 ? 1 : 0.7}
-                        stroke="var(--g)"
-                        strokeWidth={2}
-                        opacity={reducedMotion ? 1 : 0}
-                        onMouseMove={(e) => tip(e, ev.label)}
-                        onMouseLeave={hideTip}
-                      >
-                        {reducedMotion ? null : (
-                          <animate
-                            attributeName="opacity"
-                            to="1"
-                            begin={`${((ev.day / days) * 1.4).toFixed(2)}s`}
-                            dur=".3s"
-                            fill="freeze"
-                          />
-                        )}
-                      </circle>
-                    ))}
+                    <text x={X(m) + 4} y={rh * L.length + 20} fill="var(--m)">
+                      {MONTHS[i]}
+                    </text>
                   </g>
-                );
-              })}
-            </svg>
-          ) : null}
+                ))}
+                {L.map((lane, li) => {
+                  const y = li * rh + rh / 2;
+                  return (
+                    <g key={lane.name}>
+                      <text x={0} y={y + 5} fill="var(--i)">
+                        {lane.name}
+                      </text>
+                      <text x={0} y={y + 22} fill="var(--m)" fontSize={12}>
+                        {lane.events.length}
+                      </text>
+                      <line
+                        x1={lw}
+                        x2={W - 10}
+                        y1={y}
+                        y2={y}
+                        stroke="color-mix(in srgb,var(--i) 20%,transparent)"
+                      />
+                      {lane.events.map((ev, ei) => (
+                        <circle
+                          key={ei}
+                          cx={X(ev.day).toFixed(1)}
+                          cy={y}
+                          r={li === 0 ? 8 : 6}
+                          fill="var(--a)"
+                          fillOpacity={li === 0 ? 1 : 0.7}
+                          stroke="var(--g)"
+                          strokeWidth={2}
+                          opacity={reducedMotion ? 1 : 0}
+                          onMouseMove={(e) => tip(e, ev.label)}
+                          onMouseLeave={hideTip}
+                        >
+                          {reducedMotion ? null : (
+                            <animate
+                              attributeName="opacity"
+                              to="1"
+                              begin={`${((ev.day / days) * 1.4).toFixed(2)}s`}
+                              dur=".3s"
+                              fill="freeze"
+                            />
+                          )}
+                        </circle>
+                      ))}
+                    </g>
+                  );
+                })}
+              </svg>
+            ) : null}
+          </div>
+          <div className="ranks row">
+            <Ranking title="Top chapters" rows={chapterRows(3)} segmented />
+            <Ranking title="Top books" rows={bookRows(3)} />
+          </div>
         </div>
       }
     />

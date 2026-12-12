@@ -145,7 +145,7 @@ function LiveView({ year, card }: { year: number; card?: string }) {
       ) : (
         <main>
           <div className="frame">
-            <div className="loading">Gathering your year…</div>
+            <div className="loading">Loading your year…</div>
           </div>
         </main>
       )}

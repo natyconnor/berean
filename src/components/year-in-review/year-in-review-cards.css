@@ -33,6 +33,97 @@
   height: 1.2em;
 }
 
+/* Home chapter: timeline plus rankings, or rankings alone. */
+.yir .homevis {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+}
+.yir .homevis .fig {
+  min-height: 150px;
+}
+.yir .ranks {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 40px;
+}
+.yir .ranks.row {
+  flex: 0 0 auto;
+  flex-direction: row;
+  gap: 40px;
+}
+.yir .ranks.row .rank {
+  flex: 1;
+  min-width: 0;
+}
+.yir .rank h3 {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m);
+}
+.yir .rank .rows {
+  display: grid;
+  gap: 12px;
+}
+.yir .rank .rows > div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) 2.6em;
+  gap: 14px;
+  align-items: center;
+  font-size: 15px;
+}
+.yir .ranks.row .rank .rows > div {
+  grid-template-columns: 7.5em minmax(0, 1fr) 2.4em;
+  font-size: 14px;
+}
+.yir .rank .rows span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yir .rank .rows .first span {
+  font: 500 19px/1.1 var(--serif);
+}
+.yir .rank .rows i {
+  height: 20px;
+  border-radius: 3px;
+  background: var(--a2);
+}
+.yir .rank .rows .first i {
+  background: var(--a);
+}
+/* One segment per note: the gaps are cut out of the bar's own width. */
+.yir .rank .rows i.seg {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--a2) 0 calc(100% / var(--n) - 2px),
+    transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))
+  );
+}
+.yir .rank .rows .first i.seg {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--a) 0 calc(100% / var(--n) - 2px),
+    transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))
+  );
+}
+.yir .rank .rows b {
+  font-weight: 500;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.yir .rank .rows.anim i {
+  animation: yir-grow 0.8s both;
+}
+
 /* The page you marked most. */
 .yir .page {
   flex: 1;
@@ -493,6 +584,14 @@
   font-size: 13px;
   margin-top: 8px;
 }
+.yir .eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m);
+}
 .yir .quote {
   font: 400 clamp(30px, 3.6cqw, 46px) / 1.22 var(--serif);
   margin: 0;
@@ -655,7 +754,8 @@
   .yir .reveal span,
   .yir .months.anim .stack i,
   .yir .sheet.anim mark,
-  .yir .lad.anim i {
+  .yir .lad.anim i,
+  .yir .rank .rows.anim i {
     animation: none;
     opacity: 1;
   }

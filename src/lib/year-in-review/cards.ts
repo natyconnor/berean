@@ -68,8 +68,8 @@ export const CARD_DEFS: readonly CardDef[] = [
     act: 1,
     title: "Home chapter",
     theme: "parch",
-    rule: "A chapter with 3+ notes.",
-    data: "Notes, highlights, verses memorized and links in that chapter, each on its day.",
+    rule: "A chapter with 3+ notes. Timeline only when they span 3+ days in 2+ months; otherwise top chapters and books.",
+    data: "Notes, highlights, verses memorized and links in that chapter, each on its day. Rankings count a note once per chapter or book.",
   },
   {
     id: "words",
@@ -196,7 +196,7 @@ export const CARD_DEFS: readonly CardDef[] = [
     title: "A line you wrote",
     theme: "parch",
     share: true,
-    rule: "A note sentence of 8–40 words with the word of the year.",
+    rule: "A note sentence of 8–40 words with the word of the year. One candidate: shown as is; 2–3: pick one.",
     data: "Ranked: on the verse of the year or home chapter, edited on a later day, then length.",
   },
   {

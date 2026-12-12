@@ -45,15 +45,11 @@ export function WordsCard({ model }: CardProps) {
             {plural(model.totals.notes, "note")}
           </h2>
           <p className="sub">
-            {below ? `That’s longer than the book of ${below.name}. ` : ""}
             {next
-              ? `${next.name} is next, just ${fmt(next.words - total)} words away.`
-              : "Longer than any book of the Bible."}
+              ? `${below ? `That’s more than all of ${below.name}. ` : ""}Another ${fmt(next.words - total)} and you’d pass ${next.name}.`
+              : "That’s more words than any single book of the Bible."}
           </p>
-          <p className="sub">
-            Each square is 100 words. Romans is there for scale.
-          </p>
-          <Foot />
+          <Foot>Each square is 100 words. Romans is there for scale.</Foot>
         </>
       }
       vis={
@@ -241,10 +237,11 @@ export function PoemCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>Everything you highlighted, in Bible order</h2>
+          <h2>Everything you highlighted this year</h2>
           <p className="sub">
-            {plural(model.totals.highlights, "highlight")}, read as one page.
-            Hover a phrase to see where it’s from.
+            All {plural(model.totals.highlights, "highlight")}, back to back
+            {grouped ? ", grouped by color" : ", Genesis to Revelation"}. Hover
+            one to see where it’s from.
           </p>
           <div className="acts">
             <button
@@ -259,7 +256,7 @@ export function PoemCard({ model }: CardProps) {
               {grouped ? "Bible order" : "Group by color"}
             </button>
           </div>
-          <Foot>Scrolling pauses while you hover.</Foot>
+          <Foot>It stops scrolling while your mouse is over it.</Foot>
         </>
       }
       vis={
@@ -340,17 +337,13 @@ export function PageCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>The page you marked most</h2>
+          <h2>You highlighted {title} more than any other chapter</h2>
           <p className="sub">
-            <b style={{ color: "var(--i)" }}>{title}</b>:{" "}
             {plural(page.count, "highlight")} across{" "}
-            {plural(page.verses, "verse")}.
+            {plural(page.verses, "verse")}. Everything you didn’t mark is faded
+            out.
           </p>
-          <p className="sub">
-            The words you didn’t mark are lighter, so yours stand out. Hover a
-            mark to see when you made it.
-          </p>
-          <Foot />
+          <Foot>Hover a highlight to see when you made it.</Foot>
         </>
       }
       vis={
@@ -454,13 +447,9 @@ export function ColorCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>Your year in color</h2>
+          <h2>Your highlights, month by month</h2>
           <p className="sub">
-            {plural(model.totals.highlights, "highlight")}, month by month, in
-            the order you made them.
-            {top
-              ? ` ${cap(top[0])} was your color: ${top[1]} of ${model.totals.highlights}.`
-              : ""}{" "}
+            {top ? `You reached for ${top[0]} most (${top[1]} times). ` : ""}
             {MONTHS_LONG[busiest]} was your busiest month.
           </p>
           <div className="legend">
@@ -480,7 +469,8 @@ export function ColorCard({ model }: CardProps) {
             ))}
           </div>
           <Foot>
-            Click a color to see only it. Hover a tile for the phrase.
+            Each tile is a highlight, in the order you made them. Click a color
+            to show only that one.
           </Foot>
         </>
       }

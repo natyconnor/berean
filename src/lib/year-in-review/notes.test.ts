@@ -5,6 +5,7 @@ import {
   buildShelf,
   countWords,
   findHomeChapter,
+  homeIsSpread,
   notesPerBook,
   ownNoteText,
   spineHeightShare,
@@ -72,12 +73,30 @@ describe("findHomeChapter", () => {
     ];
     expect(findHomeChapter(notes, clock)).toBeNull();
     notes.push(note("4", 9, [r("Romans", 8, 1)]));
-    expect(findHomeChapter(notes, clock)).toEqual({
+    const home = findHomeChapter(notes, clock);
+    expect(home).toMatchObject({
       book: "Romans",
       chapter: 8,
       noteCount: 3,
       months: [0, 3, 9],
+      days: 3,
     });
+    expect(home?.topChapters).toEqual([
+      { book: "Romans", chapter: 8, count: 3 },
+      { book: "John", chapter: 1, count: 1 },
+    ]);
+    expect(home?.topBooks).toEqual([
+      { book: "Romans", count: 3 },
+      { book: "John", count: 1 },
+    ]);
+    expect(home && homeIsSpread(home)).toBe(true);
+  });
+
+  it("isn't spread when every note was written on one day", () => {
+    const notes = [1, 2, 3, 4].map((i) => note(`n${i}`, 2, [r("Acts", 28)]));
+    const home = findHomeChapter(notes, clock);
+    expect(home).toMatchObject({ noteCount: 4, days: 1 });
+    expect(home && homeIsSpread(home)).toBe(false);
   });
 });
 

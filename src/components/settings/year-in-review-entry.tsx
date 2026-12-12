@@ -12,7 +12,8 @@ export function YearInReviewEntry() {
       <div className="space-y-1">
         <h2 className="text-sm font-semibold">Your {year} in the Word</h2>
         <p className="text-xs text-muted-foreground">
-          A look back at your year of notes, highlights and memory. Preview.
+          Look back at this year’s notes, highlights and Memory practice.
+          Preview.
         </p>
       </div>
       <Button size="sm" variant="outline" asChild>

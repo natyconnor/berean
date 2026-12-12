@@ -94,13 +94,29 @@ export type HomeChapter = {
   noteCount: number;
   /** Distinct months (0–11) the chapter's notes were written in. */
   months: number[];
+  /** Distinct days the chapter's notes were written on. */
+  days: number;
+  /** Chapters with the most notes, most first (the home chapter leads). */
+  topChapters: { book: string; chapter: number; count: number }[];
+  /** Books with the most notes, most first. */
+  topBooks: { book: string; count: number }[];
 };
+
+/**
+ * Whether the home chapter's notes are spread out enough for a timeline.
+ * Notes written in one sitting make a single dot, so the card shows the
+ * chapter and book rankings instead.
+ */
+export function homeIsSpread(home: Pick<HomeChapter, "days" | "months">) {
+  return home.days >= 3 && home.months.length >= 2;
+}
 
 /** The chapter with the most notes, if it has at least `min` of them. */
 export function findHomeChapter(
   notes: readonly YirNote[],
   clock: YirClock,
   min = 3,
+  rankSize = 5,
 ): HomeChapter | null {
   const byChapter = new Map<string, YirNote[]>();
   for (const note of notes) {
@@ -110,23 +126,32 @@ export function findHomeChapter(
       byChapter.set(key, list);
     }
   }
-  let best: [string, YirNote[]] | null = null;
-  for (const entry of byChapter) {
-    if (
-      !best ||
-      entry[1].length > best[1].length ||
-      (entry[1].length === best[1].length &&
-        compareChapterKeys(entry[0], best[0]) < 0)
-    ) {
-      best = entry;
-    }
-  }
+  const ranked = [...byChapter.entries()].sort(
+    (a, b) => b[1].length - a[1].length || compareChapterKeys(a[0], b[0]),
+  );
+  const best = ranked[0];
   if (!best || best[1].length < min) return null;
   const { book, chapter } = parseChapterKey(best[0]);
   const months = [
     ...new Set(best[1].map((n) => clock.month(n.createdAt))),
   ].sort((a, b) => a - b);
-  return { book, chapter, noteCount: best[1].length, months };
+  const days = new Set(best[1].map((n) => clock.day(n.createdAt))).size;
+  const topChapters = ranked
+    .slice(0, rankSize)
+    .map(([key, list]) => ({ ...parseChapterKey(key), count: list.length }));
+  const topBooks = [...notesPerBook(notes).entries()]
+    .sort((a, b) => b[1] - a[1] || bookIndex(a[0]) - bookIndex(b[0]))
+    .slice(0, rankSize)
+    .map(([b, count]) => ({ book: b, count }));
+  return {
+    book,
+    chapter,
+    noteCount: best[1].length,
+    months,
+    days,
+    topChapters,
+    topBooks,
+  };
 }
 
 function compareChapterKeys(a: string, b: string): number {

@@ -349,9 +349,9 @@ export function SettingsPage() {
           </section>
         ) : null}
 
-        <YearInReviewEntry />
-
         <ImportExportSection />
+
+        <YearInReviewEntry />
 
         <section className="rounded-lg border bg-card p-5 space-y-6">
           <div className="space-y-1">

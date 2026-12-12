@@ -36,6 +36,7 @@ import {
   buildCompass,
   buildShelf,
   findHomeChapter,
+  homeIsSpread,
   noteChapters,
   notesPerBook,
   noteWordCount,
@@ -499,6 +500,11 @@ function cardStatuses(m: Partial): {
             ["Chapter", `${m.home.book} ${m.home.chapter}`],
             ["Notes", m.home.noteCount],
             ["Months", m.home.months.length],
+            ["Days", m.home.days],
+            [
+              "Layout",
+              homeIsSpread(m.home) ? "timeline + rankings" : "rankings",
+            ],
           ]
         : [],
     }),

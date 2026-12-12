@@ -24,8 +24,6 @@ const hourLabel = (h: number) =>
         ? `${h}${NBSP}a.m.`
         : `${h - 12}${NBSP}p.m.`;
 
-const article = (label: string) => (/^(8|11|18)\b/.test(label) ? "an" : "a");
-
 const DAY_NAMES = [
   "Sundays",
   "Mondays",
@@ -83,13 +81,15 @@ export function ClockCard({ model }: CardProps) {
       txt={
         <>
           <h2>
-            You were {peak === 0 || peak === 12 ? "a" : article(peakLabel)}{" "}
-            {peak === 0 ? "midnight" : peak === 12 ? "noon" : peakLabel}{" "}
-            memorizer.
+            You practiced most{" "}
+            {peak === 0
+              ? "around midnight"
+              : peak === 12
+                ? "around noon"
+                : `around ${peakLabel}`}
           </h2>
           <p className="sub">
-            {DAY_NAMES[di]} were your biggest day of the week. Hover the clock
-            to see each hour.
+            And more on {DAY_NAMES[di]} than any other day of the week.
           </p>
           <div className="dow">
             {weekdays.map((v, i) => (
@@ -103,7 +103,7 @@ export function ClockCard({ model }: CardProps) {
               </div>
             ))}
           </div>
-          <Foot />
+          <Foot>Hover the clock to see each hour.</Foot>
         </>
       }
       vis={
@@ -215,16 +215,15 @@ export function HardCard({ model }: CardProps) {
       txt={
         <>
           <h2>
-            {hard.label} took {T.length} tries. You didn’t quit.
+            {hard.label} took you {T.length} tries
           </h2>
           <p className="sub">
-            {hard.slips ? `${plural(hard.slips, "slip")} along the way. ` : ""}
+            {hard.slips
+              ? `It slipped ${hard.slips === 1 ? "once" : hard.slips === 2 ? "twice" : `${hard.slips} times`} after you’d memorized it. `
+              : ""}
             {hard.lastStrong >= 3
-              ? `Your last ${hard.lastStrong} tries were all 95% or better`
-              : "You kept at it"}
-            {hard.mastered
-              ? ", and it’s Mastered now."
-              : ", and it’s Memorized now."}
+              ? `Your last ${hard.lastStrong} tries were all 95% or better, and it’s ${hard.mastered ? "Mastered" : "Memorized"} now.`
+              : `It’s ${hard.mastered ? "Mastered" : "Memorized"} now.`}
           </p>
           <div className="legend">
             <span>
@@ -376,16 +375,17 @@ export function RhythmCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>{plural(mem.practiceDays, "day")} with Memory</h2>
-          <p className="sub">
-            {len > 1
-              ? `Your longest streak ran ${len} days, from ${day(start)} to ${day(start + len - 1)}.`
-              : "Every day you came back counts."}
-          </p>
+          <h2>You practiced on {plural(mem.practiceDays, "day")}</h2>
+          {len > 1 ? (
+            <p className="sub">
+              Your longest streak was {len} days in a row, {day(start)} to{" "}
+              {day(start + len - 1)}.
+            </p>
+          ) : null}
           <div className="legend">
             <span>
               <i style={{ background: "var(--a)" }} />
-              Practiced (darker means more tries)
+              Darker means more tries that day
             </span>
             {len > 1 ? (
               <span>
@@ -501,12 +501,13 @@ export function CarriedCard({ model }: CardProps) {
     .map((i) => Math.max(0, Math.min(1, times - i)))
     .filter((f, i) => i === 0 || f > 0);
   const whole = Math.round(times * 2) / 2;
+  const bookName = bookPhrase(book?.name ?? "");
   const say =
     times < 0.95
-      ? `That’s ${Math.round(times * 100)}% of ${bookPhrase(book?.name ?? "")}.`
+      ? `That’s ${Math.round(times * 100)}% of the length of ${bookName}.`
       : times < 1.15
-        ? `That’s ${bookPhrase(book?.name ?? "")}, start to finish.`
-        : `That’s ${bookPhrase(book?.name ?? "")}, ${Math.abs(times - whole) < 0.08 ? "" : times < whole ? "nearly " : "more than "}${whole === Math.floor(whole) ? (["", "once", "twice", "three times"][whole] ?? `${whole} times`) : `${Math.floor(whole)}½ times`} over.`;
+        ? `That’s about as long as ${bookName}.`
+        : `That’s ${bookName} ${Math.abs(times - whole) < 0.08 ? "" : times < whole ? "nearly " : "more than "}${whole === Math.floor(whole) ? (["", "once", "twice", "three times"][whole] ?? `${whole} times`) : `${Math.floor(whole)}½ times`} over.`;
   const hrs = Math.floor(mem.minutes / 60);
   const mins = mem.minutes % 60;
   const perDay = mem.practiceDays
@@ -517,12 +518,12 @@ export function CarriedCard({ model }: CardProps) {
       txt={
         <>
           <h2>
-            <CountUp value={w} /> words recited from memory
+            You recited <CountUp value={w} /> words from memory
           </h2>
           <p className="sub">{say}</p>
           <div className="kv">
             <div>
-              <span>Time spent reciting</span>
+              <span>Time reciting</span>
               <b>
                 {hrs
                   ? `${plural(hrs, "hour")}, ${plural(mins, "minute")}`
@@ -530,8 +531,8 @@ export function CarriedCard({ model }: CardProps) {
               </b>
             </div>
             <div>
-              <span>On a day you practiced</span>
-              <b>about {fmt(perDay)} minutes</b>
+              <span>A typical practice day</span>
+              <b>About {fmt(perDay)} minutes</b>
             </div>
           </div>
           <Foot />
@@ -568,15 +569,15 @@ export function LadderCard({ model }: CardProps) {
       txt={
         <>
           <h2>
-            Of {plural(ladder.started, "verse")} you started, {memo} made it all
-            the way.
+            You started {plural(ladder.started, "new verse")} and memorized{" "}
+            {memo}
           </h2>
           <p className="sub">
             {ladder.avgDaysToMemorized !== null
-              ? `On average it took ${fmt(ladder.avgDaysToMemorized)} days to go from first read to Memorized. `
+              ? `It usually took about ${plural(Math.round(ladder.avgDaysToMemorized), "day")} from first read to Memorized. `
               : ""}
             {ladder.stillLearning
-              ? `${fmt(ladder.stillLearning)} more ${ladder.stillLearning === 1 ? "is" : "are"} still on the way and carry into ${model.clock.year + 1}.`
+              ? `${fmt(ladder.stillLearning)} ${ladder.stillLearning === 1 ? "is" : "are"} still in progress, heading into ${model.clock.year + 1}.`
               : ""}
           </p>
           <Foot />

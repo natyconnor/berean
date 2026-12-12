@@ -381,15 +381,15 @@ export function WebCard({ model }: CardProps) {
     );
     caption = (
       <>
-        <b>{BOOK_STATS[focus]?.name}</b> · {plural(count, "link")}
-        {partners.length ? `. Most often to ${joinAnd(partners)}.` : "."}
+        <b>{BOOK_STATS[focus]?.name}</b>: {plural(count, "link")}
+        {partners.length ? `, mostly to ${joinAnd(partners)}.` : "."}
       </>
     );
   } else if (graph.hub) {
     caption = (
       <>
-        <b>Most connected verse: {graph.hub.label}</b>, linked to{" "}
-        {plural(graph.hub.count, "other", "others")}.
+        <b>{graph.hub.label}</b> was your most linked verse, tied to{" "}
+        {plural(graph.hub.count, "other")}.
       </>
     );
   }
@@ -398,11 +398,11 @@ export function WebCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>{graph.links.length} connections across the Bible</h2>
+          <h2>You made {plural(graph.links.length, "link")} between verses</h2>
           <p className="sub">
-            Each arc is a link you made, shading from the section it starts in
-            to the one it lands in. Drag to turn the ring, scroll to zoom, and
-            hover or click a book.
+            Each arc is one link, colored by the parts of the Bible it joins.
+            Drag to turn the ring, scroll to zoom, and hover or click a book to
+            see its links.
           </p>
           <p className="webcap">{caption}</p>
           <div className="cats">

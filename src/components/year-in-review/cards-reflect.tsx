@@ -36,14 +36,16 @@ export function WordCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>One word kept showing up.</h2>
+          <h2>Your word of the year</h2>
           <div className="word">{word.word}</div>
           <p className="sub">
-            It turned up in {joinAnd(counted)}, more than any other word across
-            them. Each one counts once, however many times the word appears in
-            it.
+            It came up in {joinAnd(counted)}. No other word showed up in as many
+            places.
           </p>
-          <Foot />
+          <Foot>
+            A note, highlight or verse counts once, however often it uses the
+            word.
+          </Foot>
         </>
       }
       vis={
@@ -70,49 +72,47 @@ export function WordCard({ model }: CardProps) {
   );
 }
 
-/** Act 4: up to three lines from their notes; they pick one or skip. */
+/**
+ * Act 4: a line from their notes. One candidate is simply shown; with two
+ * or three they pick one (or skip).
+ */
 export function LineCard({ model }: CardProps) {
   const { next } = useStage();
-  const [chosen, setChosen] = useState<number | null>(null);
+  const only = model.lines.length === 1;
+  const [chosen, setChosen] = useState<number | null>(only ? 0 : null);
   const pick = chosen === null ? null : model.lines[chosen];
   if (pick)
     return (
       <Solo>
+        <p className="eyebrow">A line you wrote</p>
         <p className="quote">“{pick.sentence}”</p>
         <p className="meta">{pick.meta}</p>
         <div className="acts">
-          <button
-            type="button"
-            className="btn"
-            onClick={(e) => {
-              stop(e);
-              setChosen(null);
-            }}
-          >
-            Choose another
-          </button>
+          {only ? null : (
+            <button
+              type="button"
+              className="btn"
+              onClick={(e) => {
+                stop(e);
+                setChosen(null);
+              }}
+            >
+              Pick a different one
+            </button>
+          )}
           <ShareButton />
         </div>
-        <p className="sub">
-          Only you see your notes unless you share this card.
-        </p>
+        <p className="sub">Your notes stay private unless you share this.</p>
       </Solo>
     );
   return (
     <Two
       txt={
         <>
-          <h2>
-            {model.lines.length === 1
-              ? "Does this say it best?"
-              : "Which of these says it best?"}
-          </h2>
+          <h2>Pick a line you wrote</h2>
           <p className="sub">
-            {model.lines.length === 1
-              ? "A line"
-              : `${model.lines.length === 2 ? "Two" : "Three"} lines`}{" "}
-            from your notes about {model.word?.word}. Pick the one that’s most
-            yours, or skip.
+            These are from notes where you wrote about “{model.word?.word}”.
+            Choose the one you’d want to remember, or skip.
           </p>
           <div className="acts">
             <button
@@ -151,8 +151,13 @@ export function LineCard({ model }: CardProps) {
   );
 }
 
+/** Finishes "your notes were …" for a month's depth. */
 const depthWord = (d: number) =>
-  d >= 0.6 ? "deep" : d <= 0.4 ? "wide" : "between wide and deep";
+  d >= 0.6
+    ? "focused on a few chapters"
+    : d <= 0.4
+      ? "spread across many chapters"
+      : "somewhere in between";
 
 /**
  * Act 4: each month as a dot, wide (spread across chapters) to deep (a few
@@ -174,8 +179,8 @@ export function CompassCard({ model }: CardProps) {
   const mem = months.reduce((s, x) => s + x.memoryShare, 0) / months.length;
   const first = months[0];
   const last = months[months.length - 1];
-  const l = 60;
-  const r = 70;
+  const l = 84;
+  const r = 76;
   const t = 30;
   const b = 40;
   const X = (v: number) => l + v * (W - l - r);
@@ -191,34 +196,36 @@ export function CompassCard({ model }: CardProps) {
   const Y = (v: number) => (m ? t + (1 - rel(v)) * (H - t - b) : midY);
   const pts = months.map((x) => [X(x.depth), Y(x.memoryShare)] as const);
   const head =
-    avg >= 0.5 ? "You went deep, not wide." : "You read wide, not deep.";
-  let story = "";
+    avg >= 0.5
+      ? "Most months, your notes stayed in a few chapters"
+      : "Most months, your notes moved around a lot";
+  const stories: string[] = [];
   if (first && last && first !== last) {
     const a = depthWord(first.depth);
     const z = depthWord(last.depth);
-    story =
-      a === z
-        ? `You stayed ${a === "between wide and deep" ? "balanced" : a} from ${MONTHS_LONG[first.month]} to ${MONTHS_LONG[last.month]}`
-        : `You started the year ${a}, and by ${MONTHS_LONG[last.month]} you were ${z}`;
-    if (m)
-      story +=
-        mem > 0.5
-          ? ", and gave more of your days to Memory than to writing"
-          : ", and gave more of your days to writing than to Memory";
-    story += ".";
+    if (a !== z)
+      stories.push(
+        `In ${MONTHS_LONG[first.month]} your notes were ${a}. By ${MONTHS_LONG[last.month]} they were ${z}.`,
+      );
   }
+  if (m)
+    stories.push(
+      mem > 0.5
+        ? "You spent more days on Memory than on writing."
+        : "You spent more days writing than on Memory.",
+    );
+  const story = stories.join(" ");
   return (
     <Two
       txt={
         <>
           <h2>{head}</h2>
           <p className="sub">
-            Deep means most of a month’s notes sat in a few chapters; wide means
-            they spread across many.{" "}
+            Each dot is a month. Further right means that month’s notes stayed
+            in fewer chapters.
             {m
-              ? "Higher means more of that month’s days went to Memory than usual for you. "
+              ? " Higher means you spent more of that month on Memory than you usually did."
               : ""}
-            Each dot is a month.
           </p>
           {story ? <p className="sub">{story}</p> : null}
           <Foot>Hover a month to see its numbers.</Foot>
@@ -267,10 +274,10 @@ export function CompassCard({ model }: CardProps) {
                 </>
               ) : null}
               <text x={l - 12} y={midY + 4} textAnchor="end" fill="var(--m)">
-                Wide
+                Spread out
               </text>
               <text x={W - r + 12} y={midY + 4} fill="var(--m)">
-                Deep
+                Focused
               </text>
               <path
                 ref={trail}
@@ -348,8 +355,9 @@ export function VerseCard({ model }: CardProps) {
   if (!v) return null;
   return (
     <Solo>
+      <p className="eyebrow">Your verse of the year</p>
       {v.text ? <p className="verse">{v.text}</p> : null}
-      <p className="vref">{v.label} · your verse of the year</p>
+      <p className="vref">{v.label}</p>
       <div className="chips">
         {v.evidence.map((e) => (
           <span key={e}>{e}</span>
@@ -376,7 +384,7 @@ export function ReciteCard({ model }: CardProps) {
   if (!rc.byHeart)
     return (
       <Solo>
-        <h2>Read it once more, slowly.</h2>
+        <h2>One more time, slowly</h2>
         <p className="verse reveal">
           {words.map((w, i) => (
             <span
@@ -393,20 +401,19 @@ export function ReciteCard({ model }: CardProps) {
   const pct = hits ? Math.round((hits.size / words.length) * 100) : 0;
   const msg =
     pct >= 90
-      ? "Word for word. You still have it."
+      ? "You’ve still got it."
       : pct >= 60
-        ? "Nearly all there. You still have it."
-        : "It’s still in there. A refresher would bring it right back.";
+        ? "Most of it’s there."
+        : "Some of it has slipped. A review would bring it back.";
   const opener = words
     .slice(0, 3)
     .join(" ")
     .replace(/[,;:.]$/, "");
   return (
     <Solo>
-      <h2>Say it once more.</h2>
+      <h2>Can you still say {rc.label}?</h2>
       <p className="sub">
-        {rc.label}, from memory. Just for you. It’s checked here on your screen
-        and won’t change your schedule.
+        Type it from memory. This is just for you and won’t count as a review.
       </p>
       <textarea
         aria-label={`Type ${rc.label} from memory`}
@@ -466,10 +473,10 @@ export function LetterCard({ model }: CardProps) {
   const [status, setStatus] = useState("");
   return (
     <Solo>
-      <h2>A letter to next year</h2>
+      <h2>A note for next December</h2>
       <p className="sub">
-        What did God teach you this year? Write a few lines for December{" "}
-        {model.clock.year + 1}.
+        What did God teach you this year? Write it down, and read it again at
+        the end of {model.clock.year + 1}.
       </p>
       <textarea
         aria-label="Letter to next year"
@@ -489,20 +496,19 @@ export function LetterCard({ model }: CardProps) {
             stop(e);
             const v = text.trim();
             if (!v) {
-              setStatus("Write a line or two first, or just go on to skip.");
+              setStatus("There’s nothing to save yet.");
               return;
             }
             writeStorageItem("local", key, v);
             setStatus("Saved in this browser.");
           }}
         >
-          Save letter
+          Save
         </button>
       </div>
       <p className="sub">
-        {status ? `${status} ` : ""}For this preview the letter stays in this
-        browser only. Saving it as a note, so next year opens with it, comes
-        later.
+        {status ? `${status} ` : ""}In this preview it’s only saved in this
+        browser.
       </p>
     </Solo>
   );
@@ -517,7 +523,7 @@ export function EndCard({ model }: CardProps) {
   if (model.totals.booksTouched)
     tiles.push([fmt(t.booksTouched), "books of the Bible"]);
   if (t.links)
-    tiles.push([fmt(t.links), t.links === 1 ? "connection" : "connections"]);
+    tiles.push([fmt(t.links), t.links === 1 ? "verse link" : "verse links"]);
   if (t.highlights)
     tiles.push([
       fmt(t.highlights),
@@ -526,14 +532,14 @@ export function EndCard({ model }: CardProps) {
   if (t.memorized)
     tiles.push([
       fmt(t.memorized),
-      t.memorized === 1 ? "verse by heart" : "verses by heart",
+      t.memorized === 1 ? "verse memorized" : "verses memorized",
     ]);
   if (model.memory.streak.len > 1)
     tiles.push([fmt(model.memory.streak.len), "day streak"]);
   if (model.word) tiles.push([model.word.word, "word of the year"]);
   return (
     <Solo>
-      <h2>That was your {model.clock.year}.</h2>
+      <h2>Your {model.clock.year} in the Word</h2>
       <div className="tiles">
         {tiles.map(([b, s]) => (
           <div key={s}>
@@ -554,14 +560,14 @@ export function EndCard({ model }: CardProps) {
             restart();
           }}
         >
-          Watch again
+          Replay
         </button>
         <button
           type="button"
           className="btn pri"
           onClick={(e) => {
             stop(e);
-            toast("Exports this card as an image");
+            toast("Sharing isn’t built yet. It’ll save this card as an image.");
           }}
         >
           Share your year

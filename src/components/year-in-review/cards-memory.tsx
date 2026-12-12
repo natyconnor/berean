@@ -80,15 +80,17 @@ export function HeartCard({ model }: CardProps) {
       txt={
         <>
           <h2>
-            <CountUp value={verses} /> {verses === 1 ? "verse" : "verses"}
-            {passages ? ` and ${plural(passages, "passage")}` : ""} hidden in
-            your heart
+            You memorized <CountUp value={verses} />{" "}
+            {verses === 1 ? "verse" : "verses"}
+            {passages ? ` and ${plural(passages, "passage")}` : ""}
           </h2>
           <p className="sub">
-            {fmt(words)} words, by heart.{" "}
+            That’s {fmt(words)} words you can say without looking.{" "}
             {mem.masteredCount
-              ? `${mem.masteredCount === verses ? "All" : fmt(mem.masteredCount)} of them ${mem.masteredCount === 1 ? "is" : "are"} now Mastered.`
-              : "Keep reviewing and they’ll grow to Mastered."}
+              ? mem.masteredCount === verses
+                ? `Every one of them is Mastered.`
+                : `${fmt(mem.masteredCount)} ${mem.masteredCount === 1 ? "is" : "are"} already Mastered.`
+              : "None are Mastered yet. Keep reviewing and they’ll get there."}
           </p>
           <div className="legend">
             <span>
@@ -110,7 +112,7 @@ export function HeartCard({ model }: CardProps) {
                 Passage
               </span>
             ) : null}
-            <span>Width is word count.</span>
+            <span>Longer verses get wider bricks.</span>
           </div>
           <div className="acts">
             <button
@@ -278,15 +280,15 @@ export function StrengthCard({ model }: CardProps) {
         <>
           <h2>
             {end && end.topBand > 0
-              ? `Most of your verses can now go ${HOLD_NOW[end.topBand]} between reviews.`
-              : "Your verses are settling in."}
+              ? `Most of your verses can now go ${HOLD_NOW[end.topBand]} between reviews`
+              : "Most of your verses are still being learned"}
           </h2>
           <p className="sub">
             {start && start.topBand >= 0 && firstMonth < lastMonth
-              ? `In ${MONTHS_LONG[firstMonth]}, most needed a review ${HOLD_THEN[start.topBand]}. `
+              ? `Back in ${MONTHS_LONG[firstMonth]}, most needed a review ${HOLD_THEN[start.topBand]}. `
               : ""}
-            Each dot is a verse, placed by how long it can go between reviews.
-            Play the year and watch them drift right as they settle in.
+            Each dot is a verse, placed by how long it can go before its next
+            review. Press Play to watch them move right through the year.
           </p>
           <div className="legend">
             <span>
@@ -304,7 +306,12 @@ export function StrengthCard({ model }: CardProps) {
           </div>
           <p className="sub" style={{ color: "var(--i)" }}>
             End of {MONTHS_LONG[month]}: {plural(total, "verse")}
-            {topBand ? `, most in “${topBand}”` : ""}.
+            {topBand
+              ? snap?.topBand === 0
+                ? ", most still in Learning"
+                : `, most at ${topBand}`
+              : ""}
+            .
           </p>
           <Foot />
         </>
@@ -580,10 +587,10 @@ export function ClimbCard({ model }: CardProps) {
     <Two
       txt={
         <>
-          <h2>From 0 to {mem.memorized.length}, one verse at a time</h2>
+          <h2>How your {plural(mem.memorized.length, "verse")} added up</h2>
           <p className="sub">
-            Every step up is a verse that reached Memorized. The green
-            underneath is how many had grown to Mastered by then.
+            Each step up is a verse reaching Memorized. The green underneath is
+            how many were Mastered at that point.
           </p>
           <div className="legend">
             <span>
@@ -597,7 +604,9 @@ export function ClimbCard({ model }: CardProps) {
           </div>
           {mem.passages.length ? (
             <p className="sub">
-              The labeled points are the passages you learned by heart.
+              {steps
+                ? "Passages are labeled in bold."
+                : "The labeled points are passages."}
             </p>
           ) : null}
           <Foot>Hover the chart to move through the year.</Foot>

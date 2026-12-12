@@ -149,8 +149,10 @@ function sampleNotes(
       ];
   const notes: YirNote[] = [];
   let homeLeft = small ? 3 : 9;
+  // The light year's home chapter notes come from one sitting, so that
+  // profile shows the rankings layout; the full year's are spread out.
   const homeDays = small
-    ? [40, 130, 250]
+    ? [250, 250, 250]
     : [22, 61, 95, 130, 160, 200, 250, 256, 300];
   const special: Record<string, [string, number, number, number, number]> = {
     0: ["Ephesians", 2, 8, 67, 213],

@@ -112,7 +112,7 @@ export function ShareButton() {
       className="btn"
       onClick={(e) => {
         e.stopPropagation();
-        toast("Exports this card as an image");
+        toast("Sharing isn’t built yet. It’ll save this card as an image.");
       }}
     >
       Share
