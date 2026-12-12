@@ -8,7 +8,13 @@ import type { Id } from "../../../convex/_generated/dataModel";
 const { queryResults, useQueryMock, leftoverApply } = vi.hoisted(() => ({
   queryResults: new Map<string, unknown>(),
   useQueryMock: vi.fn(),
-  leftoverApply: vi.fn(() => Promise.resolve({ applied: 0 })),
+  leftoverApply: vi.fn<
+    () => Promise<{
+      applied: number;
+      verses: unknown[];
+      passages: unknown[];
+    }>
+  >(() => Promise.resolve({ applied: 0, verses: [], passages: [] })),
 }));
 
 vi.mock("convex-helpers/react/cache", () => ({
@@ -85,7 +91,11 @@ describe("MemoryReviewPage", () => {
   beforeEach(() => {
     resetApplyLeftoverHeldAttemptsForTests();
     leftoverApply.mockReset();
-    leftoverApply.mockResolvedValue({ applied: 0 });
+    leftoverApply.mockResolvedValue({
+      applied: 0,
+      verses: [],
+      passages: [],
+    });
     queryResults.clear();
     useQueryMock.mockClear();
     queryResults.set("verseMemory.dueQueue", [dueVerse(1), dueVerse(2)]);
@@ -121,7 +131,11 @@ describe("MemoryReviewPage", () => {
   });
 
   it("after a held-card reload, waits for leftover apply then omits the counted verse from due", async () => {
-    let release: (value: { applied: number }) => void = () => {};
+    let release: (value: {
+      applied: number;
+      verses: unknown[];
+      passages: unknown[];
+    }) => void = () => {};
     leftoverApply.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
@@ -143,7 +157,7 @@ describe("MemoryReviewPage", () => {
       due: 79,
       learningDue: 0,
     });
-    release({ applied: 1 });
+    release({ applied: 1, verses: [], passages: [] });
 
     await waitFor(() => {
       expect(screen.getByTestId("verse-count")).toHaveTextContent("1");
@@ -153,7 +167,11 @@ describe("MemoryReviewPage", () => {
   });
 
   it("after a mid-step-2 reload, waits for leftover apply then omits the counted verse from due", async () => {
-    let release: (value: { applied: number }) => void = () => {};
+    let release: (value: {
+      applied: number;
+      verses: unknown[];
+      passages: unknown[];
+    }) => void = () => {};
     leftoverApply.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
@@ -164,7 +182,7 @@ describe("MemoryReviewPage", () => {
     expect(screen.queryByTestId("verse-count")).not.toBeInTheDocument();
 
     queryResults.set("verseMemory.dueQueue", [dueVerse(2)]);
-    release({ applied: 1 });
+    release({ applied: 1, verses: [], passages: [] });
 
     await waitFor(() => {
       expect(screen.getByTestId("verse-count")).toHaveTextContent("1");

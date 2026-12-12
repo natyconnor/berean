@@ -194,6 +194,18 @@ describe("held passage misses (server)", () => {
     expect(passage?.shakyVerses).toEqual([V2]);
   });
 
+  it("returns a passage view for each leftover it applied", async () => {
+    const { ctx } = fakeCtx();
+    await holdPassageMiss(ctx, await seedDuePassage(ctx), MISS, BACKSTOP);
+
+    const applied = await applyLeftoverHeldPassagesForUser(ctx, USER);
+
+    expect(applied).toHaveLength(1);
+    expect(applied[0]?.packId).toBe(PACK);
+    expect(applied[0]?.status).toBe("reviewing");
+    expect(applied[0]?.dueAt).toBeGreaterThan(NOW - 1);
+  });
+
   it("follows an overall pass but marks the sub-85 verse inside it", async () => {
     const { ctx, rows } = fakeCtx();
     const row = await seedDuePassage(ctx);

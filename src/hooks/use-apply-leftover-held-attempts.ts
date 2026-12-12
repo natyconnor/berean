@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useConvexAuth, useMutation } from "convex/react";
 
+import { getSessionNow } from "@/hooks/use-live-now";
+import { noteLeftoverHeldDueBadge } from "@/lib/due-badge-session";
 import { devLog } from "@/lib/dev-log";
 
 import { api } from "../../convex/_generated/api";
@@ -34,7 +36,14 @@ export function useLeftoverHeldAttemptsReady(): boolean {
     let cancelled = false;
     if (!inFlight) {
       inFlight = applyLeftoverHeldAttempts({})
-        .then(() => undefined)
+        .then((result) => {
+          const now = getSessionNow();
+          noteLeftoverHeldDueBadge(
+            result,
+            now,
+            new Date(now).getTimezoneOffset(),
+          );
+        })
         .catch((error: unknown) => {
           inFlight = null;
           devLog.warn("verseMemory", "applyLeftoverHeldAttempts failed", error);

@@ -13,10 +13,12 @@ import {
   shakyAfterUnhintedTry,
   type PassageVerseScore,
 } from "../../src/lib/passage-shaky";
+import type { PassageView } from "./passageValues";
 import {
   insertPassageReview,
   patchPassageMemory,
   toPassageSchedule,
+  toPassageView,
   withNormalizedPieces,
 } from "./passageMemory";
 
@@ -196,13 +198,17 @@ export async function deleteHeldPassageIfOwned(
 export async function applyHeldPassageRow(
   ctx: MutationCtx,
   held: Doc<"heldPassageAttempts">,
-): Promise<Doc<"passageMemory"> | null> {
+): Promise<{ applied: boolean; row: Doc<"passageMemory"> | null }> {
   await ctx.db.delete(held._id);
   const raw = await ctx.db.get(held.passageMemoryId);
-  if (!raw || raw.userId !== held.userId) return null;
+  if (!raw || raw.userId !== held.userId) {
+    return { applied: false, row: null };
+  }
   const row = withNormalizedPieces(raw);
-  if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) return row;
-  return await commitPassageReview(ctx, row, {
+  if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) {
+    return { applied: false, row };
+  }
+  const next = await commitPassageReview(ctx, row, {
     quality: held.quality,
     accuracy: held.accuracy,
     now: held.attemptedAt,
@@ -211,6 +217,7 @@ export async function applyHeldPassageRow(
     durationMs: held.durationMs,
     verseScores: held.verseScores,
   });
+  return { applied: true, row: next };
 }
 
 /** Missing ids, and ids another user owns, are a no-op. */
@@ -221,16 +228,26 @@ export async function applyHeldPassageById(
 ): Promise<Doc<"passageMemory"> | null> {
   const held = await ctx.db.get(heldId);
   if (!held || (userId && held.userId !== userId)) return null;
-  return await applyHeldPassageRow(ctx, held);
+  const result = await applyHeldPassageRow(ctx, held);
+  return result.row;
 }
 
 export async function applyLeftoverHeldPassagesForUser(
   ctx: MutationCtx,
   userId: Id<"users">,
-): Promise<void> {
+): Promise<PassageView[]> {
   const rows = await ctx.db
     .query("heldPassageAttempts")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .take(LEFTOVER_HELD_CAP);
-  for (const held of rows) await applyHeldPassageRow(ctx, held);
+  const applied: PassageView[] = [];
+  for (const held of rows) {
+    const result = await applyHeldPassageRow(ctx, held);
+    if (result.applied && result.row) {
+      applied.push(
+        toPassageView(result.row, held.attemptedAt, held.tzOffsetMinutes),
+      );
+    }
+  }
+  return applied;
 }
