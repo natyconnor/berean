@@ -35,6 +35,7 @@ import {
   type CompositePassageSegment,
 } from "@/hooks/use-esv-composite-passage";
 import { useEnterToClick } from "@/hooks/use-enter-to-click";
+import { useFreshPressActivation } from "@/hooks/use-fresh-press-activation";
 import { useEsvReference } from "@/hooks/use-esv-reference";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
@@ -1857,10 +1858,7 @@ function PracticeCard({
 
   /** A counted save settled; a failed one shows the save error if `showError`. */
   function settleRecord(result: RecordVerseAttemptResult, showError: boolean) {
-    if (!result.ok) {
-      if (showError) dispatch({ type: "saveFailed" });
-      return;
-    }
+    if (!result.ok) return void (showError && dispatch({ type: "saveFailed" }));
     // The after-miss refresher's try replaced the held miss as the review.
     if (afterMissStep2) held.clear();
     dispatch({
@@ -2032,9 +2030,8 @@ function PracticeCard({
         diffWords(versePlainText, versePlainText),
         wordCount,
       );
-      if (result.ok && result.schedule) {
+      if (result.ok && result.schedule)
         dispatch({ type: "saved", schedule: result.schedule });
-      }
     });
   }
 
@@ -2107,14 +2104,13 @@ function PracticeCard({
 
   const saveError = state.saveError;
   const hasHeldTry = held.hasHeldTry;
-  const defaultFocusRef =
-    showHeldOffer && !saveError ? refresherOfferRef : reviewActionRef;
-
+  const resultPress = useFreshPressActivation(checked);
   // Read Continue and the result-view Continue / Try again share one control
   // (only one is mounted at a time) so Enter can advance both steps.
   useEnterToClick(
-    defaultFocusRef,
+    showHeldOffer && !saveError ? refresherOfferRef : reviewActionRef,
     showDone ? onLeaveDone !== undefined : checked || isReadPrime,
+    checked ? { swallowKey: resultPress.shouldSwallowKey } : undefined,
   );
 
   useEffect(() => {
@@ -2157,7 +2153,6 @@ function PracticeCard({
 
   const openPreTryRefresher = () =>
     openRefresher(practiceOnly ? "practice" : "pre-try");
-
   const resultDescribedBy = [bannerId, saveError ? errorId : undefined]
     .filter(Boolean)
     .join(" ");
@@ -2537,7 +2532,10 @@ function PracticeCard({
                   type="button"
                   variant="default"
                   className="flex-1 sm:flex-none"
-                  onClick={continueAttempt}
+                  onClick={(event) => {
+                    if (resultPress.allowClick(event.nativeEvent))
+                      continueAttempt();
+                  }}
                   loading={submitPending}
                   aria-describedby={resultDescribedBy}
                 >

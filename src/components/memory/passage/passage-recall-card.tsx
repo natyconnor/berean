@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useEnterToClick } from "@/hooks/use-enter-to-click";
+import { useFreshPressActivation } from "@/hooks/use-fresh-press-activation";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { diffWords, type DiffToken } from "@/lib/diff-words";
 import { requiredRepsFor, type MemoryStatus } from "@/lib/memory-scheduler";
@@ -258,7 +259,12 @@ export function PassageRecallCard({
 
   const saveError = resultView?.saveError ?? null;
   const defaultActionRef = focusOffer && !saveError ? offerRef : actionRef;
-  useEnterToClick(defaultActionRef, !checked ? isReadPrime : true);
+  const resultPress = useFreshPressActivation(checked);
+  useEnterToClick(
+    defaultActionRef,
+    !checked ? isReadPrime : true,
+    checked ? { swallowKey: resultPress.shouldSwallowKey } : undefined,
+  );
 
   useEffect(() => {
     if (!checked && !isReadPrime) return;
@@ -505,7 +511,10 @@ export function PassageRecallCard({
                 type="button"
                 variant="default"
                 className="flex-1 sm:flex-none"
-                onClick={continueAttempt}
+                onClick={(event) => {
+                  if (resultPress.allowClick(event.nativeEvent))
+                    continueAttempt();
+                }}
                 loading={submitPending}
                 aria-describedby={
                   saveError ? `${bannerId} ${errorId}` : bannerId
