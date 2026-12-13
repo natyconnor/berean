@@ -18,25 +18,32 @@ export type YearInReviewSearch = {
   card?: string;
 };
 
+/**
+ * Every key is set, `undefined` when the value is bad: the router spreads
+ * the raw search under this result, so a key left out would let the raw
+ * value (say `year: "abc"`) through to the page.
+ */
 export function parseYearInReviewSearch(
   search: Record<string, unknown>,
 ): YearInReviewSearch {
-  const out: YearInReviewSearch = {};
   const year = Number(search.year);
-  if (Number.isInteger(year) && year >= 2000 && year <= 2100) out.year = year;
-  if (search.sample === "1" || search.sample === 1 || search.sample === true) {
-    out.sample = 1;
-  }
-  if (
-    typeof search.profile === "string" &&
-    (SAMPLE_PROFILES as readonly string[]).includes(search.profile)
-  ) {
-    out.profile = search.profile as SampleProfile;
-  }
-  if (typeof search.card === "string" && /^[a-z]+$/.test(search.card)) {
-    out.card = search.card;
-  }
-  return out;
+  return {
+    year:
+      Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : undefined,
+    sample:
+      search.sample === "1" || search.sample === 1 || search.sample === true
+        ? 1
+        : undefined,
+    profile:
+      typeof search.profile === "string" &&
+      (SAMPLE_PROFILES as readonly string[]).includes(search.profile)
+        ? (search.profile as SampleProfile)
+        : undefined,
+    card:
+      typeof search.card === "string" && /^[a-z]+$/.test(search.card)
+        ? search.card
+        : undefined,
+  };
 }
 
 /** Sample mode renders without signing in, so the root shell lets it through. */
