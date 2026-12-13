@@ -49,10 +49,10 @@ export function YearInReviewPlayer({
     () => model.cards.filter((c) => c.shown),
     [model.cards],
   );
-  const [currentId, setCurrentId] = useState<CardId>(() => {
-    const hit = visible.find((c) => c.id === initialCard);
-    return hit?.id ?? visible[0]?.id ?? "open";
-  });
+  // The linked card may join the deck later (cards that quote Bible text wait
+  // for it), so keep asking for it until the person moves on their own.
+  // Until then the deck shows its first card.
+  const [currentId, setCurrentId] = useState<string | undefined>(initialCard);
   const [visit, setVisit] = useState(0);
   const [inspectId, setInspectId] = useState<CardId | null>(null);
   const index = Math.max(
