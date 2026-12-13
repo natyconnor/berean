@@ -409,6 +409,7 @@ export function ReciteCard({ model }: CardProps) {
     .replace(/[,;:.]$/, "");
   return (
     <Solo>
+      {rc.fallback ? <p className="eyebrow">One you know by heart</p> : null}
       <h2>Can you still say {rc.label}?</h2>
       <p className="sub">Type it from memory.</p>
       <textarea

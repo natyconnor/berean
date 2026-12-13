@@ -118,7 +118,13 @@ export type YirModel = {
   compass: CompassMonth[];
   usesMemory: boolean;
   verse: (VerseOfYear & { text: string | null }) | null;
-  recite: { label: string; text: string; byHeart: boolean } | null;
+  /** `fallback`: their best-known verse, standing in for the verse of the year. */
+  recite: {
+    label: string;
+    text: string;
+    byHeart: boolean;
+    fallback: boolean;
+  } | null;
   cards: CardStatus[];
   memoryPicked: CardId[];
 };
@@ -451,7 +457,7 @@ function buildRecite(
         h.memorizedAt !== null,
     );
     if (byHeart || memory.memorized.length === 0)
-      return { label: verse.label, text: verse.text, byHeart };
+      return { label: verse.label, text: verse.text, byHeart, fallback: false };
   }
   // Memory users recite their best-known verse when the verse of the year isn't memorized.
   const best = [...memory.memorized]
@@ -461,9 +467,15 @@ function buildRecite(
         Number(b.mastered) - Number(a.mastered) ||
         b.history.reviewPoints.length - a.history.reviewPoints.length,
     )[0];
-  if (best?.text) return { label: best.label, text: best.text, byHeart: true };
+  if (best?.text)
+    return {
+      label: best.label,
+      text: best.text,
+      byHeart: true,
+      fallback: best.label !== verse?.label,
+    };
   return verse?.text
-    ? { label: verse.label, text: verse.text, byHeart: false }
+    ? { label: verse.label, text: verse.text, byHeart: false, fallback: false }
     : null;
 }
 

@@ -1,33 +1,10 @@
-import { render, screen } from "@testing-library/react";
-import type { ComponentType } from "react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview, type YirModel } from "@/lib/year-in-review/model";
 import type { YirInput } from "@/lib/year-in-review/types";
+import { renderYirCard as renderCard } from "@/test/render-yir-card";
 import { CarriedCard, LadderCard } from "./cards-practice";
-import { StageContext, type CardProps } from "./stage-api";
-
-function renderCard(Card: ComponentType<CardProps>, model: YirModel) {
-  const card = model.cards[0];
-  if (!card) throw new Error("empty deck");
-  render(
-    <StageContext.Provider
-      value={{
-        tip: () => undefined,
-        hideTip: () => undefined,
-        toast: () => undefined,
-        reducedMotion: true,
-        anim: false,
-        card,
-        restart: () => undefined,
-        next: () => undefined,
-        sample: true,
-      }}
-    >
-      <Card model={model} />
-    </StageContext.Provider>,
-  );
-}
 
 /** The sample year, with tries that recorded no time. */
 function untimed(): YirInput {
