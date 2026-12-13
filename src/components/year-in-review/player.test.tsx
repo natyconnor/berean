@@ -1,3 +1,9 @@
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,19 +19,19 @@ const withText = buildYearInReview(input);
 const shownCard = () =>
   document.querySelector(".card")?.getAttribute("data-card");
 
-describe("YearInReviewPlayer deep links", () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn((query: string) => ({
-        matches: true,
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })),
-    );
-  });
+beforeEach(() => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+});
 
+describe("YearInReviewPlayer deep links", () => {
   it("opens a linked card once it joins the deck", () => {
     expect(withoutText.cards.find((c) => c.id === "page")?.shown).toBe(false);
     const { rerender } = render(
@@ -46,5 +52,33 @@ describe("YearInReviewPlayer deep links", () => {
     expect(moved).not.toBe("open");
     rerender(<YearInReviewPlayer model={withText} initialCard="page" />);
     expect(shownCard()).toBe(moved);
+  });
+});
+
+describe("YearInReviewPlayer for an empty year", () => {
+  it("shows one warm card with a way back to Settings", async () => {
+    // Everything happened in 2027; look back at 2026.
+    const empty = buildYearInReview({
+      ...buildSampleInput("full", 2027),
+      year: 2026,
+      now: Date.UTC(2026, 11, 10),
+    });
+    const rootRoute = createRootRoute({
+      component: () => <YearInReviewPlayer model={empty} />,
+    });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ["/year-in-review"] }),
+    });
+    render(<RouterProvider router={router} />);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Nothing to look back on yet",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to Settings" }),
+    ).toHaveAttribute("href", "/settings");
   });
 });

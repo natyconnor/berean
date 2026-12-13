@@ -83,6 +83,7 @@ export type YirModel = {
     links: number;
     memorized: number;
     passages: number;
+    hearts: number;
     booksTouched: number;
   };
   shelf: ShelfModel;
@@ -269,6 +270,7 @@ export function buildYearInReview(input: YirInput): YirModel {
     links: graph.links.length,
     memorized: memory.memorized.length,
     passages: memory.passages.length,
+    hearts: hearts.length,
     booksTouched: new Set([
       ...perBook.keys(),
       ...memoBooks.keys(),
@@ -481,11 +483,17 @@ function cardStatuses(m: Partial): {
   const holdMonths = reviewMonths(mem, m.clock);
   const noteMonths = m.compass.length;
   const noMemory = "Didn’t use Memory this year.";
+  // No activity at all: one card in place of the whole deck.
+  const empty =
+    !m.usesMemory &&
+    t.notes + t.highlights + t.links + t.hearts + t.memorized + t.passages ===
+      0;
 
   const rules: Record<
     CardId,
     () => { ok: boolean; reason?: string; numbers: [string, string | number][] }
   > = {
+    empty: () => ({ ok: empty, numbers: [] }),
     open: () => ({
       ok: true,
       numbers: [
@@ -701,8 +709,13 @@ function cardStatuses(m: Partial): {
   };
 
   const memoryPicked: CardId[] = [];
-  const cards: CardStatus[] = CARD_DEFS.map((def) => {
-    const r = rules[def.id]();
+  // The empty card is listed only for an empty year, and then alone.
+  const defs = CARD_DEFS.filter((def) => empty || def.id !== "empty");
+  const cards: CardStatus[] = defs.map((def) => {
+    const r =
+      empty && def.id !== "empty"
+        ? { ok: false, reason: "No activity this year.", numbers: [] }
+        : rules[def.id]();
     const rank = MEMORY_PRIORITY.indexOf(def.id);
     if (rank < 0)
       return {

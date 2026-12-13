@@ -78,3 +78,21 @@ describe("buildYearInReview", () => {
     expect(model.totals.memorized).toBe(0);
   });
 });
+
+describe("an empty year", () => {
+  it("is one card in place of the opening, letter and end", () => {
+    // Everything happened in 2027; look back at 2026.
+    const input = buildSampleInput("full", 2027);
+    expect(
+      shown({ ...input, year: 2026, now: Date.UTC(2026, 11, 10) }),
+    ).toEqual(["empty"]);
+  });
+
+  it("isn't a year with only Memory or only notes", () => {
+    for (const profile of ["memory", "notes"] as const) {
+      const ids = shown(buildSampleInput(profile, 2026));
+      expect(ids).not.toContain("empty");
+      expect(ids).toEqual(expect.arrayContaining(["open", "letter", "end"]));
+    }
+  });
+});

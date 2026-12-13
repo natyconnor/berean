@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
 import { firstLetters, reciteHits } from "@/lib/year-in-review/recite";
@@ -564,6 +565,24 @@ export function EndCard({ model }: CardProps) {
         >
           Share your year
         </button>
+      </div>
+    </Solo>
+  );
+}
+
+/** The whole deck for a year with no activity at all. */
+export function EmptyCard() {
+  return (
+    <Solo>
+      <h2>Nothing to look back on yet</h2>
+      <p className="sub">
+        Write a note, highlight a verse or memorize one, and your year in the
+        Word will gather here.
+      </p>
+      <div className="acts">
+        <Link to="/settings" className="btn pri" onClick={stop}>
+          Back to Settings
+        </Link>
       </div>
     </Solo>
   );

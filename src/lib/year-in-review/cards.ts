@@ -12,6 +12,7 @@ export const ACTS = [
 export type CardTheme = "candle" | "parch" | "indigo" | "night";
 
 export type CardId =
+  | "empty"
   | "open"
   | "shelf"
   | "home"
@@ -47,6 +48,14 @@ export type CardDef = {
 };
 
 export const CARD_DEFS: readonly CardDef[] = [
+  {
+    id: "empty",
+    act: 0,
+    title: "Nothing yet",
+    theme: "candle",
+    rule: "Only for a year with no activity at all. Replaces every other card.",
+    data: "No notes, highlights, links, hearts or Memory practice in the year.",
+  },
   {
     id: "open",
     act: 0,
