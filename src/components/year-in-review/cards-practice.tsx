@@ -521,20 +521,24 @@ export function CarriedCard({ model }: CardProps) {
             You recited <CountUp value={w} /> words from memory
           </h2>
           <p className="sub">{say}</p>
-          <div className="kv">
-            <div>
-              <span>Time reciting</span>
-              <b>
-                {hrs
-                  ? `${plural(hrs, "hour")}, ${plural(mins, "minute")}`
-                  : plural(mins, "minute")}
-              </b>
+          {mem.minutes > 0 ? (
+            <div className="kv">
+              <div>
+                <span>Time reciting</span>
+                <b>
+                  {hrs
+                    ? `${plural(hrs, "hour")}, ${plural(mins, "minute")}`
+                    : plural(mins, "minute")}
+                </b>
+              </div>
+              {perDay > 0 ? (
+                <div>
+                  <span>A typical practice day</span>
+                  <b>About {fmt(perDay)} minutes</b>
+                </div>
+              ) : null}
             </div>
-            <div>
-              <span>A typical practice day</span>
-              <b>About {fmt(perDay)} minutes</b>
-            </div>
-          </div>
+          ) : null}
           <Foot />
         </>
       }
@@ -573,9 +577,11 @@ export function LadderCard({ model }: CardProps) {
             {memo}
           </h2>
           <p className="sub">
-            {ladder.avgDaysToMemorized !== null
-              ? `It usually took about ${plural(Math.round(ladder.avgDaysToMemorized), "day")} from first read to Memorized. `
-              : ""}
+            {ladder.avgDaysToMemorized === null
+              ? ""
+              : Math.round(ladder.avgDaysToMemorized) === 0
+                ? "They usually went from first read to Memorized the same day. "
+                : `It usually took about ${plural(Math.round(ladder.avgDaysToMemorized), "day")} from first read to Memorized. `}
             {ladder.stillLearning
               ? `${fmt(ladder.stillLearning)} ${ladder.stillLearning === 1 ? "is" : "are"} still in progress, heading into ${model.clock.year + 1}.`
               : ""}
