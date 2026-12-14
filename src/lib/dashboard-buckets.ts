@@ -135,6 +135,11 @@ export type ReviewLogRow = {
   mode?: string;
   stage?: number;
   holdSchedule?: boolean;
+  /**
+   * A `passageReviews` try. It counts toward activity (heatmap and streak)
+   * but never accuracy, which stays verse-only (#513).
+   */
+  passage?: boolean;
 };
 
 /**
@@ -167,15 +172,18 @@ export function countsTowardActivity(
 }
 
 /**
- * Accuracy charts. Read primes and refresher First letters holds never count.
- * Learn-flow First letters tries still count.
+ * Accuracy charts. Read primes, refresher First letters holds and passage
+ * tries never count. Learn-flow First letters tries still count.
  */
 export function countsTowardAccuracy(row: {
   mode?: string;
   stage?: number;
   holdSchedule?: boolean;
+  passage?: boolean;
 }): boolean {
-  return !isReadPrimeAttempt(row) && !isFirstLettersHold(row);
+  return (
+    row.passage !== true && !isReadPrimeAttempt(row) && !isFirstLettersHold(row)
+  );
 }
 
 export type ReviewDayAggregate = {

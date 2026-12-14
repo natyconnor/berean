@@ -44,9 +44,9 @@ import {
 } from "./lib/inMemoryBackfill";
 import { sortByVerseRef } from "../shared/compare-verse-refs";
 import {
-  MAX_REVIEW_ACTIVITY_ROWS,
   ensureReviewActivityDays as backfillReviewActivityDaysIfNeeded,
   loadBackfilledReviewDays,
+  loadReviewActivityLogs,
 } from "./lib/reviewActivityDays";
 import {
   toReviewingPassagePackItem,
@@ -1379,8 +1379,8 @@ const dayAccuracyValidator = v.object({
 /**
  * Per-day practice count and accuracy aggregates for the dashboard. Prefers
  * `userMemoryReviewDays` (~365 skinny rows) once that timezone is backfilled;
- * otherwise scans up to {@link MAX_REVIEW_ACTIVITY_ROWS} verse review logs.
- * Passage grades are not included (same as the log table).
+ * otherwise scans the verse and passage review logs. Passage tries count as
+ * practice but never toward accuracy.
  */
 export const reviewActivity = query({
   args: {
@@ -1428,21 +1428,8 @@ export const reviewActivity = query({
       );
     }
 
-    const rows = await ctx.db
-      .query("verseMemoryReviews")
-      .withIndex("by_userId_createdAt", (q) =>
-        q.eq("userId", userId).gte("createdAt", windowStart),
-      )
-      .take(MAX_REVIEW_ACTIVITY_ROWS);
-
     return reviewActivityFromLogs(
-      rows.map((row) => ({
-        createdAt: row.createdAt,
-        accuracy: row.accuracy,
-        mode: row.mode,
-        stage: row.stage,
-        ...(row.holdSchedule ? { holdSchedule: true } : {}),
-      })),
+      await loadReviewActivityLogs(ctx, userId, windowStart),
       args.now,
       heatmapDays,
       trendDays,
@@ -1454,7 +1441,7 @@ export const reviewActivity = query({
 /**
  * Build per-local-day heatmap/accuracy aggregates for this viewer timezone.
  * Idempotent. Dashboard calls this once so `reviewActivity` can stop scanning
- * the raw review log. Verse logs only — passage grades stay off the heatmap.
+ * the raw review logs.
  */
 export const ensureReviewActivityDays = mutation({
   args: { now: v.number(), timeZone: v.string() },
