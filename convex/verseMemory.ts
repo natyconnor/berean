@@ -47,6 +47,7 @@ import {
   ensureReviewActivityDays as backfillReviewActivityDaysIfNeeded,
   loadBackfilledReviewDays,
   loadReviewActivityLogs,
+  runRecountStep,
 } from "./lib/reviewActivityDays";
 import {
   toReviewingPassagePackItem,
@@ -1453,7 +1454,19 @@ export const ensureReviewActivityDays = mutation({
       userId,
       args.timeZone,
       args.now,
+      internal.verseMemory.continueReviewActivityRecount,
     );
+    return null;
+  },
+});
+
+/** The next batch of a review-day recount; stops once it is superseded. */
+export const continueReviewActivityRecount = internalMutation({
+  args: { userId: v.id("users"), timeZone: v.string(), startedAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { userId, timeZone, startedAt }) => {
+    const next = internal.verseMemory.continueReviewActivityRecount;
+    await runRecountStep(ctx, userId, timeZone, startedAt, next);
     return null;
   },
 });

@@ -7,7 +7,8 @@ import { insertPassageReview } from "../../convex/lib/passageMemory";
 import {
   ensureReviewActivityDays,
   insertVerseMemoryReview,
-  rebuildReviewActivityDays,
+  runRecountStep,
+  type RecountStepRef,
 } from "../../convex/lib/reviewActivityDays";
 import { startOver } from "../../convex/passageMemory";
 import { reviewActivity } from "../../convex/verseMemory";
@@ -16,10 +17,18 @@ import { startOfZonedDay } from "./day-time";
 import { DAY_MS } from "./memory-scheduler";
 import { practicedDaysIn } from "./streak-copy";
 
-/** Just enough of Convex's `ctx` for these helpers: equality/range filters. */
+const NEXT_STEP = "nextStep" as unknown as RecountStepRef;
+type StepArgs = { userId: Id<"users">; timeZone: string; startedAt: number };
+
+/**
+ * Just enough of Convex's `ctx` for these helpers: equality/range filters,
+ * `paginate` in index order (`createdAt`, then creation), and a scheduler
+ * whose recount steps the test runs by hand.
+ */
 function fakeCtx() {
-  type Row = Record<string, unknown> & { _id: string };
+  type Row = Record<string, unknown> & { _id: string; _creationTime: number };
   const tables = new Map<string, Map<string, Row>>();
+  const scheduled: StepArgs[] = [];
   let nextId = 0;
   const table = (name: string): Map<string, Row> => {
     let rows = tables.get(name);
@@ -30,6 +39,15 @@ function fakeCtx() {
     return rows;
   };
   const tableOf = (id: string) => id.split(":")[0] ?? "";
+  const sortKey = (row: Row) => [row.createdAt as number, row._creationTime];
+  const after = (row: Row, cursor: string) => {
+    const [createdAt, creation] = JSON.parse(cursor) as number[];
+    const [rowCreatedAt, rowCreation] = sortKey(row);
+    return (
+      rowCreatedAt > createdAt ||
+      (rowCreatedAt === createdAt && rowCreation > creation)
+    );
+  };
   const db = {
     get: (id: string) => Promise.resolve(table(tableOf(id)).get(id) ?? null),
     insert: (name: string, doc: Record<string, unknown>) => {
@@ -73,6 +91,23 @@ function fakeCtx() {
         unique: () => Promise.resolve(rows()[0] ?? null),
         take: (count: number) => Promise.resolve(rows().slice(0, count)),
         collect: () => Promise.resolve(rows()),
+        paginate: (opts: { numItems: number; cursor: string | null }) => {
+          const { cursor, numItems } = opts;
+          const rest = rows()
+            .sort((a, b) => {
+              const [ac, an] = sortKey(a);
+              const [bc, bn] = sortKey(b);
+              return ac - bc || an - bn;
+            })
+            .filter((row) => cursor === null || after(row, cursor));
+          const page = rest.slice(0, numItems);
+          const last = page[page.length - 1];
+          return Promise.resolve({
+            page,
+            isDone: rest.length <= numItems,
+            continueCursor: last ? JSON.stringify(sortKey(last)) : cursor,
+          });
+        },
       };
       return chain;
     },
@@ -80,9 +115,55 @@ function fakeCtx() {
   const auth = {
     getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
   };
+  const scheduler = {
+    runAfter: (_delay: number, _fn: unknown, args: StepArgs) => {
+      scheduled.push(args);
+      return Promise.resolve();
+    },
+  };
+  const ctx = { db, auth, scheduler } as unknown as MutationCtx;
+
+  /** Run the next scheduled recount step; false when none is queued. */
+  async function step(): Promise<boolean> {
+    const args = scheduled.shift();
+    if (!args) return false;
+    await runRecountStep(
+      ctx,
+      args.userId,
+      args.timeZone,
+      args.startedAt,
+      NEXT_STEP,
+    );
+    return true;
+  }
+  async function drain(): Promise<void> {
+    while (await step()) {
+      // Each step queues the next until the recount is done.
+    }
+  }
+  const state = () =>
+    rows("userMemoryReviewDayState")[0] as
+      Doc<"userMemoryReviewDayState"> | undefined;
+  const rows = (name: string) => [...table(name).values()];
+
   return {
-    ctx: { db, auth } as unknown as MutationCtx,
-    rows: (name: string) => [...table(name).values()],
+    ctx,
+    rows,
+    state,
+    step,
+    /** The dashboard's ensure call, then every step it queues. */
+    ensure: async (now: number) => {
+      await ensureReviewActivityDays(ctx, USER, TZ, now, NEXT_STEP);
+      await drain();
+    },
+    /** Throw the totals away and count every log again from scratch. */
+    recount: async (now: number) => {
+      for (const row of rows("userMemoryReviewDayState")) {
+        await db.delete(row._id);
+      }
+      await ensureReviewActivityDays(ctx, USER, TZ, now, NEXT_STEP);
+      await drain();
+    },
   };
 }
 
@@ -119,10 +200,13 @@ function dayTotals(rows: (name: string) => Array<Record<string, unknown>>) {
     .sort((a, b) => (a.dayStart as number) - (b.dayStart as number));
 }
 
+const dayCounts = (rows: (name: string) => Array<Record<string, unknown>>) =>
+  dayTotals(rows).map((day) => day.count);
+
 describe("insertVerseMemoryReview", () => {
-  it("keeps the running day totals equal to a rebuild from the logs", async () => {
-    const { ctx, rows } = fakeCtx();
-    await ensureReviewActivityDays(ctx, USER, TZ, NOW - DAY_MS);
+  it("keeps the running day totals equal to a recount from the logs", async () => {
+    const { ctx, rows, ensure, recount } = fakeCtx();
+    await ensure(NOW - DAY_MS);
 
     // A unified pack review logs one row per member, all at the same instant.
     await insertVerseMemoryReview(ctx, TZ, review(1));
@@ -141,13 +225,13 @@ describe("insertVerseMemoryReview", () => {
     expect(running.map((day) => day.count)).toEqual([1, 2]);
     expect(rows("verseMemoryReviews")).toHaveLength(3);
 
-    await rebuildReviewActivityDays(ctx, USER, TZ, NOW);
+    await recount(NOW);
     expect(dayTotals(rows)).toEqual(running);
   });
 
-  it("logs the review but leaves the totals to the next rebuild without a time zone", async () => {
-    const { ctx, rows } = fakeCtx();
-    await ensureReviewActivityDays(ctx, USER, TZ, NOW);
+  it("logs the review but leaves the totals to the next recount without a time zone", async () => {
+    const { ctx, rows, ensure } = fakeCtx();
+    await ensure(NOW);
 
     await insertVerseMemoryReview(ctx, undefined, review(1));
 
@@ -225,6 +309,23 @@ function passageTry(
   };
 }
 
+/** A past passage try, logged before passage tries were counted. */
+async function oldPassageLog(
+  ctx: MutationCtx,
+  passage: Doc<"passageMemory">,
+  createdAt: number,
+) {
+  await ctx.db.insert("passageReviews", {
+    userId: USER,
+    packId: passage.packId,
+    passageMemoryId: passage._id,
+    kind: "review",
+    quality: "close",
+    accuracy: 40,
+    createdAt,
+  });
+}
+
 describe("passage tries count as practice (#513)", () => {
   it.each([
     ["the stored day totals", true],
@@ -232,8 +333,8 @@ describe("passage tries count as practice (#513)", () => {
   ])(
     "counts a passage-only day in %s, more for more tries (AC1)",
     async (_label, built) => {
-      const { ctx } = fakeCtx();
-      if (built) await ensureReviewActivityDays(ctx, USER, TZ, NOW - DAY_MS);
+      const { ctx, ensure } = fakeCtx();
+      if (built) await ensure(NOW - DAY_MS);
       const passage = await seedPassage(ctx);
 
       await insertPassageReview(
@@ -251,8 +352,8 @@ describe("passage tries count as practice (#513)", () => {
   );
 
   it("keeps a streak going from verses yesterday to a passage today (AC2)", async () => {
-    const { ctx } = fakeCtx();
-    await ensureReviewActivityDays(ctx, USER, TZ, NOW - DAY_MS);
+    const { ctx, ensure } = fakeCtx();
+    await ensure(NOW - DAY_MS);
     const passage = await seedPassage(ctx);
 
     await insertVerseMemoryReview(
@@ -278,8 +379,8 @@ describe("passage tries count as practice (#513)", () => {
   ])("leaves accuracy unchanged in %s (AC3)", async (_label, built) => {
     const verseOnly = fakeCtx();
     const mixed = fakeCtx();
-    for (const { ctx } of [verseOnly, mixed]) {
-      if (built) await ensureReviewActivityDays(ctx, USER, TZ, NOW - DAY_MS);
+    for (const { ctx, ensure } of [verseOnly, mixed]) {
+      if (built) await ensure(NOW - DAY_MS);
       await insertVerseMemoryReview(ctx, TZ, review(1, { accuracy: 90 }));
       await insertVerseMemoryReview(
         ctx,
@@ -302,8 +403,8 @@ describe("passage tries count as practice (#513)", () => {
   });
 
   it("still counts passage tries from before a Start over (AC4, F9)", async () => {
-    const { ctx, rows } = fakeCtx();
-    await ensureReviewActivityDays(ctx, USER, TZ, NOW - DAY_MS);
+    const { ctx, rows, ensure, recount } = fakeCtx();
+    await ensure(NOW - DAY_MS);
     const passage = await seedPassage(ctx);
     await insertPassageReview(ctx, passageTry(passage, { now: NOW - DAY_MS }));
 
@@ -315,12 +416,12 @@ describe("passage tries count as practice (#513)", () => {
     expect(rows("passageMemory")[0]?.startedOverAt).toBe(NOW);
 
     expect(heatmapCounts(await activityAt(ctx)).slice(-2)).toEqual([1, 0]);
-    await rebuildReviewActivityDays(ctx, USER, TZ, NOW);
+    await recount(NOW);
     expect(heatmapCounts(await activityAt(ctx)).slice(-2)).toEqual([1, 0]);
   });
 
-  it("rebuilds a verse-only account once, filling in past passage days (AC5)", async () => {
-    const { ctx, rows } = fakeCtx();
+  it("recounts a verse-only account once, filling in past passage days (AC5)", async () => {
+    const { ctx, rows, state, ensure } = fakeCtx();
     const passage = await seedPassage(ctx);
     // Built before #513: a verse day and a passage day in the logs, only the
     // verse day in the totals, and no version on the state row.
@@ -329,15 +430,7 @@ describe("passage tries count as practice (#513)", () => {
       "verseMemoryReviews",
       review(1, { createdAt: verseAt }),
     );
-    await ctx.db.insert("passageReviews", {
-      userId: USER,
-      packId: passage.packId,
-      passageMemoryId: passage._id,
-      kind: "review",
-      quality: "close",
-      accuracy: 40,
-      createdAt: NOW - 2 * DAY_MS,
-    });
+    await oldPassageLog(ctx, passage, NOW - 2 * DAY_MS);
     await ctx.db.insert("userMemoryReviewDays", {
       userId: USER,
       timeZone: TZ,
@@ -353,30 +446,32 @@ describe("passage tries count as practice (#513)", () => {
       updatedAt: NOW - DAY_MS,
     });
 
-    // A save on the old state waits for the rebuild instead of adding to it.
+    // A save on the old state waits for the recount instead of adding to it.
     await insertPassageReview(ctx, passageTry(passage));
-    expect(dayTotals(rows).map((day) => day.count)).toEqual([1]);
+    expect(dayCounts(rows)).toEqual([1]);
     // Until then the dashboard reads the logs, passage days included.
     expect(heatmapCounts(await activityAt(ctx)).slice(-4)).toEqual([
       1, 1, 0, 1,
     ]);
 
-    await ensureReviewActivityDays(ctx, USER, TZ, NOW);
-    expect(dayTotals(rows).map((day) => day.count)).toEqual([1, 1, 1]);
+    await ensure(NOW);
+    expect(dayCounts(rows)).toEqual([1, 1, 1]);
+    expect(state()).toMatchObject({ backfilled: true, version: 2 });
+    expect(state()?.recount).toBeUndefined();
     expect(heatmapCounts(await activityAt(ctx)).slice(-4)).toEqual([
       1, 1, 0, 1,
     ]);
 
     const builtIds = rows("userMemoryReviewDays").map((day) => day._id);
-    await ensureReviewActivityDays(ctx, USER, TZ, NOW);
+    await ensure(NOW);
     expect(rows("userMemoryReviewDays").map((day) => day._id)).toEqual(
       builtIds,
     );
   });
 
-  it("keeps running totals equal to a rebuild with verse and passage tries on one day", async () => {
-    const { ctx, rows } = fakeCtx();
-    await ensureReviewActivityDays(ctx, USER, TZ, NOW - DAY_MS);
+  it("keeps running totals equal to a recount with verse and passage tries on one day", async () => {
+    const { ctx, rows, ensure, recount } = fakeCtx();
+    await ensure(NOW - DAY_MS);
     const passage = await seedPassage(ctx);
 
     await insertVerseMemoryReview(ctx, TZ, review(1));
@@ -400,7 +495,7 @@ describe("passage tries count as practice (#513)", () => {
       tzOffsetMinutes: 300,
       timeZone: TZ,
     });
-    expect(dayTotals(rows).map((day) => day.count)).toEqual([1, 3]);
+    expect(dayCounts(rows)).toEqual([1, 3]);
     await applyHeldPassageById(ctx, heldId, USER);
     await applyHeldPassageById(ctx, heldId, USER);
 
@@ -411,7 +506,97 @@ describe("passage tries count as practice (#513)", () => {
     ]);
     expect(rows("passageReviews")).toHaveLength(4);
 
-    await rebuildReviewActivityDays(ctx, USER, TZ, NOW + 1);
+    await recount(NOW + 1);
     expect(dayTotals(rows)).toEqual(running);
+  });
+});
+
+describe("recounting the day totals", () => {
+  /** `perDay` old verse logs on each of the `days` days before {@link NOW}. */
+  async function oldVerseLogs(ctx: MutationCtx, days: number, perDay: number) {
+    for (let day = 1; day <= days; day += 1) {
+      for (let i = 0; i < perDay; i += 1) {
+        await ctx.db.insert(
+          "verseMemoryReviews",
+          review(i, { createdAt: NOW - day * DAY_MS + i }),
+        );
+      }
+    }
+  }
+
+  it("counts every log in batches, with no cap", async () => {
+    const { ctx, rows, state, step } = fakeCtx();
+    const passage = await seedPassage(ctx);
+    await oldVerseLogs(ctx, 3, 2000);
+    for (let i = 0; i < 1500; i += 1) {
+      await oldPassageLog(ctx, passage, NOW - 4 * DAY_MS + i);
+    }
+
+    // The first batch runs in the ensure call itself.
+    await ensureReviewActivityDays(ctx, USER, TZ, NOW, NEXT_STEP);
+    expect(state()?.backfilled).toBe(false);
+    let steps = 1;
+    while (await step()) steps += 1;
+
+    expect(steps).toBeGreaterThan(2);
+    expect(dayCounts(rows)).toEqual([1500, 2000, 2000, 2000]);
+    expect(state()).toMatchObject({ backfilled: true, version: 2 });
+    expect(heatmapCounts(await activityAt(ctx)).slice(-5)).toEqual([
+      1500, 2000, 2000, 2000, 0,
+    ]);
+  });
+
+  it("counts a try saved during a recount exactly once", async () => {
+    const { ctx, rows, state, step, recount } = fakeCtx();
+    const passage = await seedPassage(ctx);
+    await oldVerseLogs(ctx, 2, 1500);
+    await ensureReviewActivityDays(ctx, USER, TZ, NOW, NEXT_STEP);
+    expect(state()?.recount).toMatchObject({ table: "verseMemoryReviews" });
+
+    // Ahead of the recount, and a passage try before it reads passages:
+    // the recount counts both.
+    await insertVerseMemoryReview(ctx, TZ, review(1));
+    await insertPassageReview(ctx, passageTry(passage));
+    // Dated before what the recount has read (a held miss applied a day
+    // later): the save counts it.
+    await insertVerseMemoryReview(
+      ctx,
+      TZ,
+      review(2, { createdAt: NOW - 3 * DAY_MS }),
+    );
+    while (state()?.recount?.table === "verseMemoryReviews") await step();
+    // Verses are done, so a verse try saved now is the save's to count.
+    await insertVerseMemoryReview(ctx, TZ, review(3, { createdAt: NOW + 1 }));
+    await insertPassageReview(ctx, passageTry(passage, { now: NOW + 2 }));
+    while (await step()) {
+      // Finish the recount.
+    }
+
+    const counted = dayTotals(rows);
+    expect(counted.map((day) => day.count)).toEqual([1, 1500, 1500, 4]);
+    await recount(NOW + 2);
+    expect(dayTotals(rows)).toEqual(counted);
+  });
+
+  it("restarts a recount left unfinished, and the old one stops", async () => {
+    const { ctx, rows, state, step, recount } = fakeCtx();
+    await oldVerseLogs(ctx, 2, 1500);
+    await ensureReviewActivityDays(ctx, USER, TZ, NOW, NEXT_STEP);
+
+    // Still running: another ensure leaves it alone.
+    await ensureReviewActivityDays(ctx, USER, TZ, NOW + 60_000, NEXT_STEP);
+    expect(state()?.recount?.startedAt).toBe(NOW);
+
+    // Ten minutes on, it starts over; the first recount's queued step stops.
+    const later = NOW + 10 * 60 * 1000;
+    await ensureReviewActivityDays(ctx, USER, TZ, later, NEXT_STEP);
+    expect(state()?.recount?.startedAt).toBe(later);
+    while (await step()) {
+      // Both recounts' queued steps run; only the newer one counts.
+    }
+
+    expect(dayCounts(rows)).toEqual([1500, 1500]);
+    await recount(later);
+    expect(dayCounts(rows)).toEqual([1500, 1500]);
   });
 });

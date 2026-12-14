@@ -565,9 +565,22 @@ export default defineSchema({
     userId: v.id("users"),
     timeZone: v.string(),
     backfilled: v.boolean(),
-    // What the day totals count; an older one rebuilds once. Absent means 1
+    // What the day totals count; an older one recounts once. Absent means 1
     // (verse tries only). See `lib/reviewActivityDays.ts`.
     version: v.optional(v.number()),
+    // A recount in progress: the log table it is reading, its page cursor,
+    // and the `createdAt` it has read up to.
+    recount: v.optional(
+      v.object({
+        startedAt: v.number(),
+        table: v.union(
+          v.literal("verseMemoryReviews"),
+          v.literal("passageReviews"),
+        ),
+        cursor: v.union(v.string(), v.null()),
+        reached: v.optional(v.number()),
+      }),
+    ),
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])

@@ -24,7 +24,7 @@ import {
 } from "./packs";
 import { needsCelebration } from "./passageCelebration";
 import { deletePassageMemoryDue, upsertPassageMemoryDue } from "./passageDue";
-import { countReviewForActivity } from "./reviewActivityDays";
+import { countReviewForActivity, passageLog } from "./reviewActivityDays";
 import type { PassageHeartInfoValue, PassageView } from "./passageValues";
 
 /** Pack card for global Learn / Review. Members are frozen pieces, not hearts. */
@@ -370,11 +370,12 @@ export async function insertPassageReview(
     ...(args.durationMs !== undefined ? { durationMs: args.durationMs } : {}),
     ...(args.pieceIndex !== undefined ? { pieceIndex: args.pieceIndex } : {}),
   });
-  await countReviewForActivity(ctx, args.userId, args.timeZone, {
-    createdAt: args.now,
-    accuracy: args.accuracy,
-    passage: true,
-  });
+  await countReviewForActivity(
+    ctx,
+    args.userId,
+    args.timeZone,
+    passageLog({ createdAt: args.now, accuracy: args.accuracy }),
+  );
 }
 
 /** Heal freeze-time "learning" pieces that were never introduced or read. */
