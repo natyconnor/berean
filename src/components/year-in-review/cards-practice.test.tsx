@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { BOOK_STATS } from "@/lib/year-in-review/books";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview, type YirModel } from "@/lib/year-in-review/model";
 import type { YirInput } from "@/lib/year-in-review/types";
@@ -39,6 +40,20 @@ describe("CarriedCard", () => {
       screen.queryByText("A typical practice day"),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/0 minutes/)).not.toBeInTheDocument();
+  });
+
+  it("leaves out a volume that would read 0%", () => {
+    const james = BOOK_STATS.find((b) => b.name === "James");
+    if (!james) throw new Error("no James");
+    const model = buildYearInReview(buildSampleInput("full", 2026));
+    // Just past one James: the second volume is a sliver under 1%.
+    const wordsRecited = james.words + 2;
+    renderCard(CarriedCard, {
+      ...model,
+      memory: { ...model.memory, wordsRecited },
+    });
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
   });
 });
 

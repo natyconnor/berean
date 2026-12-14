@@ -497,9 +497,10 @@ export function CarriedCard({ model }: CardProps) {
   const w = mem.wordsRecited;
   const book = carriedBook(w);
   const times = book ? w / book.words : 0;
+  // A volume that would read 0% is left out.
   const fills = [0, 1, 2]
     .map((i) => Math.max(0, Math.min(1, times - i)))
-    .filter((f, i) => i === 0 || f > 0);
+    .filter((f) => Math.round(f * 100) > 0);
   const whole = Math.round(times * 2) / 2;
   const bookName = bookPhrase(book?.name ?? "");
   const say =
