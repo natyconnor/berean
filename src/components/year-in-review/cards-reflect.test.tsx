@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { renderYirCard } from "@/test/render-yir-card";
-import { ReciteCard } from "./cards-reflect";
+import { ReciteCard, WordCard } from "./cards-reflect";
 
 const WHY = "One you know by heart";
 
@@ -42,5 +42,29 @@ describe("ReciteCard", () => {
       "Can you still say Romans 8:28?",
     );
     expect(screen.queryByText(WHY)).not.toBeInTheDocument();
+  });
+});
+
+describe("WordCard", () => {
+  it("puts one pair of quote marks around a highlight that opens a quotation", () => {
+    const model = buildYearInReview(buildSampleInput("full", 2026));
+    if (!model.word) throw new Error("no word of the year");
+    const examples = {
+      ...model.word.examples,
+      highlights: [
+        { text: "“For God so loved the world", meta: "John 3:16" },
+        { text: "“The LORD is my portion,”", meta: "Lamentations 3:24" },
+      ],
+    };
+    renderYirCard(WordCard, {
+      ...model,
+      word: { ...model.word, examples },
+    });
+    const items = screen
+      .getAllByRole("listitem")
+      .map((li) => li.firstChild?.textContent);
+    expect(items).toContain("“For God so loved the world”");
+    expect(items).toContain("“The LORD is my portion,”");
+    expect(items.some((t) => /““|””/.test(t ?? ""))).toBe(false);
   });
 });

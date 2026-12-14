@@ -18,6 +18,14 @@ function joinAnd(parts: string[]) {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
+/**
+ * In quote marks. Verse text often opens or closes with its own (“For God so
+ * loved…), so those are dropped first.
+ */
+function quoted(text: string) {
+  return `“${text.replace(/^[“"]|[”"]$/g, "")}”`;
+}
+
 /** Act 4: the word that showed up across their notes, highlights and verses. */
 export function WordCard({ model }: CardProps) {
   const word = model.word;
@@ -56,7 +64,7 @@ export function WordCard({ model }: CardProps) {
               <ul>
                 {word.examples[k].map((x, i) => (
                   <li key={i}>
-                    {k === "verses" ? x.text : `“${x.text}”`}
+                    {k === "verses" ? x.text : quoted(x.text)}
                     <small>{x.meta}</small>
                   </li>
                 ))}
