@@ -1,7 +1,12 @@
-import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
+import {
+  Link,
+  Navigate,
+  getRouteApi,
+  useNavigate,
+} from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { CardId } from "@/lib/year-in-review/cards";
-import type { YirModel } from "@/lib/year-in-review/model";
+import { isEmptyYear, type YirModel } from "@/lib/year-in-review/model";
 import {
   SAMPLE_PROFILES,
   type SampleProfile,
@@ -116,6 +121,8 @@ function LiveView({ year, card }: { year: number; card?: string }) {
   const { model, pendingChapters, textError, copyright } =
     useLiveYearInReview(year);
   const onCardChange = useCardInUrl();
+  // Nothing to look back on: back to Settings, where the entry lives.
+  if (model && isEmptyYear(model)) return <Navigate to="/settings" replace />;
   const status = !model
     ? null
     : textError

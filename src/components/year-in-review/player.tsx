@@ -160,7 +160,7 @@ export function YearInReviewPlayer({
           →
         </button>
         <span>
-          · {visible.length} {visible.length === 1 ? "card" : "cards"}
+          · {visible.length} cards
           {model.cards.length > visible.length
             ? `, ${model.cards.length - visible.length} skipped`
             : ""}

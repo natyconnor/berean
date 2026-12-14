@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_MEMORY_CARDS } from "./cards";
 import { buildSampleInput } from "./fixture";
-import { buildYearInReview } from "./model";
+import { buildYearInReview, isEmptyYear } from "./model";
 import type { YirInput } from "./types";
 
 const shown = (input: YirInput) =>
@@ -79,20 +79,30 @@ describe("buildYearInReview", () => {
   });
 });
 
-describe("an empty year", () => {
-  it("is one card in place of the opening, letter and end", () => {
+describe("isEmptyYear", () => {
+  const empty = (input: YirInput) => isEmptyYear(buildYearInReview(input));
+
+  it("is a year with no activity at all", () => {
     // Everything happened in 2027; look back at 2026.
     const input = buildSampleInput("full", 2027);
-    expect(
-      shown({ ...input, year: 2026, now: Date.UTC(2026, 11, 10) }),
-    ).toEqual(["empty"]);
+    expect(empty({ ...input, year: 2026, now: Date.UTC(2026, 11, 10) })).toBe(
+      true,
+    );
   });
 
-  it("isn't a year with only Memory or only notes", () => {
-    for (const profile of ["memory", "notes"] as const) {
-      const ids = shown(buildSampleInput(profile, 2026));
-      expect(ids).not.toContain("empty");
-      expect(ids).toEqual(expect.arrayContaining(["open", "letter", "end"]));
-    }
+  it("isn't a year with only Memory, only notes or only hearts", () => {
+    expect(empty(buildSampleInput("memory", 2026))).toBe(false);
+    expect(empty(buildSampleInput("notes", 2026))).toBe(false);
+    const input = buildSampleInput("full", 2026);
+    expect(input.hearts.length).toBeGreaterThan(0);
+    expect(
+      empty({
+        ...input,
+        notes: [],
+        links: [],
+        highlights: [],
+        memory: { verses: [], passages: [] },
+      }),
+    ).toBe(false);
   });
 });

@@ -12,7 +12,6 @@ import {
 } from "./cards-practice";
 import {
   CompassCard,
-  EmptyCard,
   EndCard,
   LetterCard,
   LineCard,
@@ -25,7 +24,6 @@ import type { CardProps } from "./stage-api";
 
 /** One component per card id. */
 export const CARD_COMPONENTS: Record<CardId, ComponentType<CardProps>> = {
-  empty: EmptyCard,
   open: OpeningCard,
   shelf: ShelfCard,
   home: HomeCard,

@@ -443,6 +443,18 @@ function noteMeta(
   return `Your note on ${where} · written ${d(l.createdAt)}${revisited ? `, revisited ${d(l.updatedAt)}` : ""}`;
 }
 
+/**
+ * A year with nothing to look back on: no notes, highlights, links, hearts,
+ * memorized verses or passages, and no Memory practice.
+ */
+export function isEmptyYear(m: Pick<YirModel, "totals" | "usesMemory">) {
+  const t = m.totals;
+  return (
+    !m.usesMemory &&
+    t.notes + t.highlights + t.links + t.hearts + t.memorized + t.passages === 0
+  );
+}
+
 function buildRecite(
   verse: YirModel["verse"],
   memory: MemoryModel,
@@ -495,17 +507,11 @@ function cardStatuses(m: Partial): {
   const holdMonths = reviewMonths(mem, m.clock);
   const noteMonths = m.compass.length;
   const noMemory = "Didn’t use Memory this year.";
-  // No activity at all: one card in place of the whole deck.
-  const empty =
-    !m.usesMemory &&
-    t.notes + t.highlights + t.links + t.hearts + t.memorized + t.passages ===
-      0;
 
   const rules: Record<
     CardId,
     () => { ok: boolean; reason?: string; numbers: [string, string | number][] }
   > = {
-    empty: () => ({ ok: empty, numbers: [] }),
     open: () => ({
       ok: true,
       numbers: [
@@ -721,13 +727,8 @@ function cardStatuses(m: Partial): {
   };
 
   const memoryPicked: CardId[] = [];
-  // The empty card is listed only for an empty year, and then alone.
-  const defs = CARD_DEFS.filter((def) => empty || def.id !== "empty");
-  const cards: CardStatus[] = defs.map((def) => {
-    const r =
-      empty && def.id !== "empty"
-        ? { ok: false, reason: "No activity this year.", numbers: [] }
-        : rules[def.id]();
+  const cards: CardStatus[] = CARD_DEFS.map((def) => {
+    const r = rules[def.id]();
     const rank = MEMORY_PRIORITY.indexOf(def.id);
     if (rank < 0)
       return {

@@ -7,7 +7,11 @@ import { toEsvQuery } from "../../../shared/esv-query";
 import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
-import { buildYearInReview, type YirModel } from "@/lib/year-in-review/model";
+import {
+  buildYearInReview,
+  isEmptyYear,
+  type YirModel,
+} from "@/lib/year-in-review/model";
 import type { SampleProfile } from "@/lib/year-in-review/search";
 import { verseKey, type YirInput } from "@/lib/year-in-review/types";
 
@@ -81,17 +85,8 @@ function addChapterText(
     into.set(verseKey(book, chapter, v.number), v.text);
 }
 
-/**
- * The signed-in person's year: four read-only queries, then ESV text for the
- * chapters the cards quote, through the shared session cache. The model is
- * rebuilt as text arrives, so cards that need text appear when it lands.
- */
-export function useLiveYearInReview(year: number): {
-  model: YirModel | null;
-  pendingChapters: number;
-  textError: boolean;
-  copyright: string | null;
-} {
+/** The signed-in person's year from four read-only queries, before any text. */
+function useLiveYearInput(year: number): YirInput | null {
   const [now] = useState(() => Date.now());
   const timeZone = getViewerTimeZone() ?? "UTC";
   const args = { year, timeZone };
@@ -99,15 +94,7 @@ export function useLiveYearInReview(year: number): {
   const links = useQuery(api.yearInReview.links, args);
   const marks = useQuery(api.yearInReview.highlights, args);
   const memory = useQuery(api.yearInReview.memory, args);
-  const fetchChaptersBatch = useAction(api.esv.getChaptersBatch);
-  const [texts, setTexts] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
-  );
-  const [copyright, setCopyright] = useState<string | null>(null);
-  const [pending, setPending] = useState(0);
-  const [textError, setTextError] = useState(false);
-
-  const input = useMemo<YirInput | null>(() => {
+  return useMemo<YirInput | null>(() => {
     if (!notes || !links || !marks || !memory) return null;
     return {
       year,
@@ -121,6 +108,39 @@ export function useLiveYearInReview(year: number): {
       texts: new Map(),
     };
   }, [notes, links, marks, memory, year, timeZone, now]);
+}
+
+/**
+ * Whether the signed-in person has anything to look back on in `year`:
+ * undefined while it loads.
+ */
+export function useYearHasActivity(year: number): boolean | undefined {
+  const input = useLiveYearInput(year);
+  return useMemo(
+    () => (input ? !isEmptyYear(buildYearInReview(input)) : undefined),
+    [input],
+  );
+}
+
+/**
+ * The signed-in person's year: four read-only queries, then ESV text for the
+ * chapters the cards quote, through the shared session cache. The model is
+ * rebuilt as text arrives, so cards that need text appear when it lands.
+ */
+export function useLiveYearInReview(year: number): {
+  model: YirModel | null;
+  pendingChapters: number;
+  textError: boolean;
+  copyright: string | null;
+} {
+  const input = useLiveYearInput(year);
+  const fetchChaptersBatch = useAction(api.esv.getChaptersBatch);
+  const [texts, setTexts] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const [copyright, setCopyright] = useState<string | null>(null);
+  const [pending, setPending] = useState(0);
+  const [textError, setTextError] = useState(false);
 
   const chapters = useMemo(() => {
     if (!input) return [];
