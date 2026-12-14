@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findWordOfYear, sentences } from "./words";
+import { excerptAround, findWordOfYear, sentences } from "./words";
 
 describe("findWordOfYear", () => {
   it("counts a word once per item and needs two sources", () => {
@@ -39,6 +39,23 @@ describe("findWordOfYear", () => {
         { id: "h1", source: "highlights", text: "shepherd" },
       ]),
     ).toBeNull();
+  });
+});
+
+describe("excerptAround", () => {
+  const note =
+    "Over and over I kept coming back to the promise that all things work together for good for those who love him, even within seasons when peace felt far away.";
+
+  it("cuts only between words, with an ellipsis at each cut", () => {
+    expect(excerptAround(note, "good")).toBe(
+      "…that all things work together for good for those who love him, even within seasons when…",
+    );
+  });
+
+  it("leaves a short note whole", () => {
+    expect(excerptAround("All things work for good.", "good")).toBe(
+      "All things work for good.",
+    );
   });
 });
 

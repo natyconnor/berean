@@ -55,7 +55,12 @@ import {
 } from "./note-of-year";
 import type { YirInput } from "./types";
 import { findVerseOfYear, type VerseOfYear } from "./verse-of-year";
-import { findWordOfYear, type WordItem, type WordOfYear } from "./words";
+import {
+  excerptAround,
+  findWordOfYear,
+  type WordItem,
+  type WordOfYear,
+} from "./words";
 import { zonedYearRange } from "./year-range";
 
 export type HomeLane = {
@@ -391,13 +396,6 @@ function wordExamples(
     r
       ? `${r.book === "Psalms" ? "Psalm" : r.book} ${r.chapter}${r.scope === "chapter" ? "" : `:${r.startVerse}`}`
       : "A note";
-  const snippet = (text: string) => {
-    const s = text.replace(/\s+/g, " ").trim();
-    const idx = s.toLowerCase().indexOf(word.word);
-    if (s.length <= 90) return s;
-    const from = Math.max(0, idx - 40);
-    return `${from > 0 ? "…" : ""}${s.slice(from, from + 90).trim()}…`;
-  };
   const when = (ts: number) => {
     const p = clock.parts(ts);
     return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
@@ -406,7 +404,10 @@ function wordExamples(
     notes: notes
       .filter((n) => noteIds.has(n.id))
       .slice(0, 2)
-      .map((n) => ({ text: snippet(n.text), meta: label(firstRef(n)) })),
+      .map((n) => ({
+        text: excerptAround(n.text, word.word),
+        meta: label(firstRef(n)),
+      })),
     highlights: phrases
       .filter((p) => hlIds.has(p.id))
       .slice(0, 3)

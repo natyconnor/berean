@@ -155,6 +155,27 @@ export function containsWord(text: string, word: string): boolean {
   return wordSet(text, known).has(word);
 }
 
+/**
+ * About `max` characters of `text` around `word`, cut only between words,
+ * with an ellipsis wherever it was cut.
+ */
+export function excerptAround(text: string, word: string, max = 90): string {
+  const s = text.replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  let from = Math.max(0, s.toLowerCase().indexOf(word) - 40);
+  if (from > 0 && s[from - 1] !== " ") {
+    const space = s.indexOf(" ", from);
+    if (space >= 0) from = space + 1;
+  }
+  let to = Math.min(s.length, from + max);
+  if (to < s.length && s[to] !== " ") {
+    const space = s.lastIndexOf(" ", to);
+    if (space > from) to = space;
+  }
+  const cut = s.slice(from, to).trim();
+  return `${from > 0 ? "…" : ""}${cut}${to < s.length ? "…" : ""}`;
+}
+
 /** Sentences of a note's own writing. */
 export function sentences(text: string): string[] {
   return ownNoteText(text)
