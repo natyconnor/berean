@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildVerseSuggestions,
   formatBookChapter,
+  formatTypedVerseRef,
   formatVerseRef,
+  formatVerseRefTitle,
   isChapterScopeRef,
   parseVerseRef,
   resolveCanonicalBookName,
@@ -140,6 +142,18 @@ describe("parseVerseRef", () => {
       startVerse: 4,
       endVerse: 4,
     });
+    expect(parseVerseRef("Philemon 1:5")).toEqual({
+      book: "Philemon",
+      chapter: 1,
+      startVerse: 5,
+      endVerse: 5,
+    });
+    expect(parseVerseRef("Philemon 5")).toEqual({
+      book: "Philemon",
+      chapter: 1,
+      startVerse: 5,
+      endVerse: 5,
+    });
   });
 
   it("reads Book 1 as verse 1 in single-chapter books", () => {
@@ -253,7 +267,7 @@ describe("buildVerseSuggestions", () => {
     const suggestion = buildVerseSuggestions("Jude 2").find(
       (item) => item.kind === "reference",
     );
-    expect(suggestion?.label).toBe("Jude 1:2");
+    expect(suggestion?.label).toBe("Jude 2");
     expect(suggestion?.ref).toEqual({
       book: "Jude",
       chapter: 1,
@@ -266,7 +280,7 @@ describe("buildVerseSuggestions", () => {
     const suggestion = buildVerseSuggestions("Jude 1", {
       allowChapterOnly: true,
     }).find((item) => item.kind === "reference");
-    expect(suggestion?.label).toBe("Jude 1:1");
+    expect(suggestion?.label).toBe("Jude 1");
     expect(suggestion?.ref).toEqual({
       book: "Jude",
       chapter: 1,
@@ -353,6 +367,108 @@ describe("formatVerseRef", () => {
         endVerse: 18,
       }),
     ).toBe("John 3:16-18");
+  });
+
+  it.each(["Obadiah", "Philemon", "2 John", "3 John", "Jude"] as const)(
+    "drops the chapter from a %s verse and range",
+    (book) => {
+      expect(
+        formatVerseRef({
+          book,
+          chapter: 1,
+          startVerse: 5,
+          endVerse: 5,
+        }),
+      ).toBe(`${book} 5`);
+      expect(
+        formatVerseRef({
+          book,
+          chapter: 1,
+          startVerse: 3,
+          endVerse: 4,
+        }),
+      ).toBe(`${book} 3-4`);
+      expect(
+        formatVerseRefTitle({
+          book,
+          chapter: 1,
+          startVerse: 5,
+          endVerse: 5,
+        }),
+      ).toBe(`${book} 5`);
+      expect(
+        formatVerseRefTitle({
+          book,
+          chapter: 1,
+          startVerse: 3,
+          endVerse: 4,
+        }),
+      ).toBe(`${book} 3\u20134`);
+    },
+  );
+
+  it("keeps chapter 1 on books that have more than one chapter", () => {
+    expect(
+      formatVerseRef({
+        book: "John",
+        chapter: 1,
+        startVerse: 5,
+        endVerse: 5,
+      }),
+    ).toBe("John 1:5");
+    expect(
+      formatVerseRef({
+        book: "Psalms",
+        chapter: 1,
+        startVerse: 3,
+        endVerse: 3,
+      }),
+    ).toBe("Psalm 1:3");
+    expect(
+      formatVerseRef({
+        book: "1 John",
+        chapter: 1,
+        startVerse: 9,
+        endVerse: 9,
+      }),
+    ).toBe("1 John 1:9");
+    expect(
+      formatVerseRefTitle({
+        book: "John",
+        chapter: 1,
+        startVerse: 3,
+        endVerse: 4,
+      }),
+    ).toBe("John 1:3\u20134");
+  });
+
+  it("names an out-of-range one-chapter verse without 1:", () => {
+    expect(
+      formatVerseRef({
+        book: "Jude",
+        chapter: 1,
+        startVerse: 30,
+        endVerse: 30,
+      }),
+    ).toBe("Jude 30");
+  });
+
+  it("formats a typed one-chapter draft without 1:", () => {
+    expect(formatTypedVerseRef("Philemon", "1", "")).toBe("Philemon");
+    expect(formatTypedVerseRef("Philemon", "1", "5")).toBe("Philemon 5");
+    expect(formatTypedVerseRef("John", "3", "")).toBe("John 3");
+    expect(formatTypedVerseRef("John", "3", "16")).toBe("John 3:16");
+  });
+
+  it("labels 3 John 14 without a chapter", () => {
+    expect(
+      formatVerseRef({
+        book: "3 John",
+        chapter: 1,
+        startVerse: 14,
+        endVerse: 14,
+      }),
+    ).toBe("3 John 14");
   });
 
   it("uses Psalm for a specific psalm chapter or verse", () => {

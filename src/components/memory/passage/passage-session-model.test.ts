@@ -83,6 +83,9 @@ describe("connectPairTitle", () => {
     expect(connectPairTitle([ref(150, 6, 6), ref(1, 1, 2, "Proverbs")])).toBe(
       "Connect Psalm 150:6 to Proverbs 1:1–2",
     );
+    expect(
+      connectPairTitle([ref(1, 3, 3, "Philemon"), ref(1, 4, 4, "Jude")]),
+    ).toBe("Connect Philemon 3 to Jude 4");
   });
 
   it("falls back to a plain title without a pair", () => {

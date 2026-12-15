@@ -10,7 +10,11 @@ import {
   type VerseRangeNudge,
 } from "@/lib/verse-range-nudge";
 import { displayBookName } from "@/lib/bible-books";
-import { formatVerseRef, type VerseRef } from "@/lib/verse-ref-utils";
+import {
+  formatVerseRef,
+  isSingleChapterBook,
+  type VerseRef,
+} from "@/lib/verse-ref-utils";
 
 function nudgeLabel(end: VerseRangeEnd, nudge: VerseRangeNudge): string {
   if (end === "start" && nudge === "grow") return "Add previous verse";
@@ -42,7 +46,10 @@ export function VerseRangeOverlayChip({
   const [focusWithin, setFocusWithin] = useState(false);
   const isRange = verseRef.startVerse !== verseRef.endVerse;
   const overlayVisible = hovered || pinned || focusWithin;
-  const bookChapter = `${displayBookName(verseRef.book)} ${verseRef.chapter}`;
+  const bookName = displayBookName(verseRef.book);
+  const versePrefix = isSingleChapterBook(verseRef.book)
+    ? `${bookName} `
+    : `${bookName} ${verseRef.chapter}:`;
 
   useEffect(() => {
     if (!pinned) return;
@@ -84,7 +91,7 @@ export function VerseRangeOverlayChip({
     >
       {isRange ? <BookOpen className="h-3 w-3 shrink-0" /> : null}
       <span className="inline-flex items-center">
-        {bookChapter}:
+        {versePrefix}
         <NumberStepper
           verseNumber={verseRef.startVerse}
           top={{ end: "start", nudge: "grow" }}

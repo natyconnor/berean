@@ -83,7 +83,7 @@ describe("memorizeSearch", () => {
     });
     expect(memorizeSearch("Jude 1")).toMatchObject({
       kind: "match",
-      title: "Jude 1:1",
+      title: "Jude 1",
       target: {
         kind: "spans",
         spans: [{ book: "Jude", chapter: 1, startVerse: 1, endVerse: 1 }],
@@ -91,15 +91,15 @@ describe("memorizeSearch", () => {
     });
     expect(memorizeSearch("Jude 2")).toMatchObject({
       kind: "match",
-      title: "Jude 1:2",
+      title: "Jude 2",
     });
     expect(memorizeSearch("Jude 1-3")).toMatchObject({
       kind: "match",
-      title: "Jude 1:1–3",
+      title: "Jude 1–3",
     });
     expect(memorizeSearch("Jude 1-1")).toMatchObject({
       kind: "match",
-      title: "Jude 1:1",
+      title: "Jude 1",
       target: {
         kind: "spans",
         spans: [{ book: "Jude", chapter: 1, startVerse: 1, endVerse: 1 }],
@@ -107,11 +107,19 @@ describe("memorizeSearch", () => {
     });
     expect(memorizeSearch("Obadiah 1-1")).toMatchObject({
       kind: "match",
-      title: "Obadiah 1:1",
+      title: "Obadiah 1",
     });
     expect(memorizeSearch("Philemon 1-1")).toMatchObject({
       kind: "match",
-      title: "Philemon 1:1",
+      title: "Philemon 1",
+    });
+    expect(memorizeSearch("Philemon 1:5")).toMatchObject({
+      kind: "match",
+      title: "Philemon 5",
+    });
+    expect(memorizeSearch("Philemon 5")).toMatchObject({
+      kind: "match",
+      title: "Philemon 5",
     });
   });
 

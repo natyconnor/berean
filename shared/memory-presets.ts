@@ -12,6 +12,7 @@ import {
   type PassageRange,
 } from "../src/lib/passage-range";
 import type { FullScope } from "../src/lib/scope-equality";
+import { formatVerseRef } from "../src/lib/verse-ref-utils";
 
 /**
  * Curated memory presets. Add another pack by appending to this module.
@@ -1243,11 +1244,7 @@ export function displayPresetBook(book: string): string {
 }
 
 export function formatPresetPassage(passage: PresetPassage): string {
-  const book = displayPresetBook(passage.book);
-  if (passage.startVerse === passage.endVerse) {
-    return `${book} ${passage.chapter}:${passage.startVerse}`;
-  }
-  return `${book} ${passage.chapter}:${passage.startVerse}-${passage.endVerse}`;
+  return formatVerseRef(passage);
 }
 
 /** The preset's verse bounds, or `null` when it is whole chapters. */

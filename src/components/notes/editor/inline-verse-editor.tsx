@@ -14,6 +14,7 @@ import {
 import { devLog } from "@/lib/dev-log";
 import {
   buildVerseSuggestions,
+  formatTypedVerseRef,
   formatVerseRef,
   isChapterScopeRef,
   parseVerseRef,
@@ -191,7 +192,7 @@ function buildDraftStatus(draft: ReferenceDraft): QueryStatusState {
   if (!draft.startVerseText) {
     return {
       tone: "info",
-      label: `Link ${displayBookName(draft.book)} ${draft.chapterText}, or keep typing a verse.`,
+      label: `Link ${formatTypedVerseRef(draft.book, draft.chapterText, draft.startVerseText)}, or keep typing a verse.`,
       description:
         "Press Enter to link the chapter, or type :16 (or a range) for a specific verse.",
     };
@@ -200,14 +201,14 @@ function buildDraftStatus(draft: ReferenceDraft): QueryStatusState {
   if (draft.endVerseText !== null && draft.endVerseText.length === 0) {
     return {
       tone: "info",
-      label: `Keep typing the end of the range for ${displayBookName(draft.book)} ${draft.chapterText}:${draft.startVerseText}.`,
+      label: `Keep typing the end of the range for ${formatTypedVerseRef(draft.book, draft.chapterText, draft.startVerseText)}.`,
       description: "Finish the ending verse to insert a range.",
     };
   }
 
   return {
     tone: "info",
-    label: `Keep refining ${displayBookName(draft.book)} ${draft.chapterText}:${draft.startVerseText}.`,
+    label: `Keep refining ${formatTypedVerseRef(draft.book, draft.chapterText, draft.startVerseText)}.`,
     description: "Press Enter once the reference validates.",
   };
 }

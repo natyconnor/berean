@@ -243,10 +243,17 @@ describe("NoteEditor retarget gate", () => {
     });
   });
 
-  it("keeps a one-chapter verse as book, chapter, and verse", () => {
+  it("drops 1: from a one-chapter verse", () => {
     renderChip({ book: "Jude", chapter: 1, startVerse: 2, endVerse: 2 });
     const chip = screen.getByRole("group");
-    expect(chip).toHaveTextContent("Jude 1:2");
-    expect(chip).toHaveAttribute("aria-label", "Jude 1:2");
+    expect(chip).toHaveTextContent("Jude 2");
+    expect(chip).toHaveAttribute("aria-label", "Jude 2");
+  });
+
+  it("drops 1: from a one-chapter range", () => {
+    renderChip({ book: "Jude", chapter: 1, startVerse: 3, endVerse: 4 });
+    const chip = screen.getByRole("group");
+    expect(chip).toHaveTextContent("Jude 3-4");
+    expect(chip).toHaveAttribute("aria-label", "Jude 3-4");
   });
 });
