@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@auth/core": "0.41.3",
-    "@convex-dev/auth": "0.0.98",
+    "@convex-dev/auth": "0.0.100",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/router-plugin": "1.169.0",
     "@vercel/functions": "^3.9.11",
