@@ -3,6 +3,7 @@ import type { CardReference } from "@/components/study/study-card-model";
 import { countDiffWords, type DiffToken } from "@/lib/diff-words";
 import type { PassageVerseKey, PassageVerseScore } from "@/lib/passage-shaky";
 import { displayBookName } from "@/lib/bible-books";
+import { isSingleChapterBook } from "../../../../shared/esv-query";
 import {
   countVerseWords,
   hintForProgress,
@@ -82,7 +83,9 @@ function verseSpan(ref: ConnectRef): string {
 }
 
 function chapterVerseSpan(ref: ConnectRef): string {
-  return `${ref.chapter}:${verseSpan(ref)}`;
+  return isSingleChapterBook(ref.book)
+    ? verseSpan(ref)
+    : `${ref.chapter}:${verseSpan(ref)}`;
 }
 
 /**

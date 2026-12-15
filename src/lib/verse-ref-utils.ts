@@ -4,10 +4,11 @@ import {
   formatBookChapter,
   getBookInfo,
 } from "./bible-books";
+import { isSingleChapterBook } from "../../shared/esv-query";
 import { getVerseRefBoundsErrorMessage } from "../../shared/verse-ref-validation";
 import type { VerseRef, VerseRefScope } from "../../shared/verse-ref";
 
-export { formatBookChapter };
+export { formatBookChapter, isSingleChapterBook };
 export type { VerseRef, VerseRefScope };
 
 export function isChapterScopeRef(
@@ -16,15 +17,41 @@ export function isChapterScopeRef(
   return ref.scope === "chapter";
 }
 
+/** "5", "3-4", or "1:5" / "8:28-30" when the book has more than one chapter. */
+function verseLocation(
+  book: string,
+  chapter: number,
+  startVerse: number,
+  endVerse: number,
+  dash: string,
+): string {
+  const verses =
+    startVerse === endVerse
+      ? String(startVerse)
+      : `${startVerse}${dash}${endVerse}`;
+  return isSingleChapterBook(book) ? verses : `${chapter}:${verses}`;
+}
+
 export function formatVerseRef(ref: VerseRef): string {
   if (isChapterScopeRef(ref)) {
     return formatBookChapter(ref.book, ref.chapter);
   }
-  const book = displayBookName(ref.book);
-  if (ref.startVerse === ref.endVerse) {
-    return `${book} ${ref.chapter}:${ref.startVerse}`;
+  return `${displayBookName(ref.book)} ${verseLocation(ref.book, ref.chapter, ref.startVerse, ref.endVerse, "-")}`;
+}
+
+/** Book + verse while a chapter or verse number is still being typed. */
+export function formatTypedVerseRef(
+  book: string,
+  chapterText: string,
+  startVerseText: string,
+): string {
+  const name = displayBookName(book);
+  if (isSingleChapterBook(book)) {
+    return startVerseText ? `${name} ${startVerseText}` : name;
   }
-  return `${book} ${ref.chapter}:${ref.startVerse}-${ref.endVerse}`;
+  return startVerseText
+    ? `${name} ${chapterText}:${startVerseText}`
+    : `${name} ${chapterText}`;
 }
 
 /** "Romans 8:28–30": {@link formatVerseRef} with an en dash, for Memory's titles. */
@@ -32,7 +59,7 @@ export function formatVerseRefTitle(ref: VerseRef): string {
   if (isChapterScopeRef(ref) || ref.startVerse === ref.endVerse) {
     return formatVerseRef(ref);
   }
-  return `${displayBookName(ref.book)} ${ref.chapter}:${ref.startVerse}\u2013${ref.endVerse}`;
+  return `${displayBookName(ref.book)} ${verseLocation(ref.book, ref.chapter, ref.startVerse, ref.endVerse, "\u2013")}`;
 }
 
 /** Smallest start through largest end, using the first ref's book and chapter. */

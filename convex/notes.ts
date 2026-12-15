@@ -22,6 +22,7 @@ import { recordNoteChange } from "./lib/onboarding";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
 import { compareVerseRefs } from "../shared/compare-verse-refs";
+import { formatVerseRef } from "../src/lib/verse-ref-utils";
 import { deleteDraftsForNote } from "./noteDrafts";
 
 const DEFAULT_SEARCH_LIMIT = 50;
@@ -56,27 +57,6 @@ function isVerseRefForUser(
   return !!ref && ref.userId === userId;
 }
 
-/**
- * Ref text for validation errors. Unlike `formatVerseRef` it always prints the
- * chapter ("Jude 2", not "Jude"), so an out-of-range chapter stays visible.
- */
-function formatInlineVerseRef(ref: {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  scope?: "chapter";
-}): string {
-  const book = ref.book === "Psalms" ? "Psalm" : ref.book;
-  if (ref.scope === "chapter") {
-    return `${book} ${ref.chapter}`;
-  }
-  if (ref.startVerse === ref.endVerse) {
-    return `${book} ${ref.chapter}:${ref.startVerse}`;
-  }
-  return `${book} ${ref.chapter}:${ref.startVerse}-${ref.endVerse}`;
-}
-
 function toNoteSummary(note: Doc<"notes">): NoteSummary {
   return {
     _id: note._id,
@@ -94,7 +74,7 @@ function assertValidInlineVerseRefs(body: NoteBodyInput) {
     const errorMessage = getVerseRefBoundsErrorMessage(ref);
     if (errorMessage) {
       throw new ConvexError(
-        `Invalid inline verse reference "${formatInlineVerseRef(ref)}": ${errorMessage}`,
+        `Invalid inline verse reference "${formatVerseRef(ref)}": ${errorMessage}`,
       );
     }
   }
@@ -396,7 +376,7 @@ async function replaceNoteLocationLinks(
   const errorMessage = getVerseRefBoundsErrorMessage(verseRef);
   if (errorMessage) {
     throw new ConvexError(
-      `Invalid verse reference "${formatInlineVerseRef(verseRef)}": ${errorMessage}`,
+      `Invalid verse reference "${formatVerseRef(verseRef)}": ${errorMessage}`,
     );
   }
 

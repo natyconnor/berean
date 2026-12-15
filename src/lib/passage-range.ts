@@ -1,5 +1,6 @@
 import { displayBookName } from "./bible-books";
 import { getChapterVerseCount } from "./bible-verse-counts";
+import { isSingleChapterBook } from "../../shared/esv-query";
 import type { VerseSpan } from "./hearted-verse-coverage";
 import { verseMatchesScope, type VerseScope } from "./verse-scope-match";
 
@@ -124,12 +125,17 @@ export function rangeCoversWholeChapters(
 /** "Philippians 2:1–11", "Romans 7:24–8:2", "John 3:16". */
 export function formatPassageRange(range: PassageRange): string {
   const book = displayBookName(range.book);
-  const start = `${book} ${range.startChapter}:${range.startVerse}`;
   if (range.startChapter !== range.endChapter) {
-    return `${start}${EN_DASH}${range.endChapter}:${range.endVerse}`;
+    return `${book} ${range.startChapter}:${range.startVerse}${EN_DASH}${range.endChapter}:${range.endVerse}`;
   }
-  if (range.startVerse === range.endVerse) return start;
-  return `${start}${EN_DASH}${range.endVerse}`;
+  const verses =
+    range.startVerse === range.endVerse
+      ? String(range.startVerse)
+      : `${range.startVerse}${EN_DASH}${range.endVerse}`;
+  const loc = isSingleChapterBook(range.book)
+    ? verses
+    : `${range.startChapter}:${verses}`;
+  return `${book} ${loc}`;
 }
 
 /** A chapter's verses with everything outside the range dropped. */
