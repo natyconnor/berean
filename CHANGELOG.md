@@ -30,6 +30,19 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.27.0](https://github.com/natyconnor/berean/compare/v1.26.4...v1.27.0) (2026-12-15)
+
+
+### Features
+
+* year in review preview behind a Labs flag ([#511](https://github.com/natyconnor/berean/issues/511)) ([c9d5db8](https://github.com/natyconnor/berean/commit/c9d5db8f1b93703837c14012197ab6e13e9f41ae))
+
+
+### Bug Fixes
+
+* **deps:** bump @convex-dev/auth from 0.0.98 to 0.0.100 ([#516](https://github.com/natyconnor/berean/issues/516)) ([516d540](https://github.com/natyconnor/berean/commit/516d540fc8aa95c56bb3ecc87b53946137f1eb32))
+* drop the 1: from verse labels in one-chapter books ([#518](https://github.com/natyconnor/berean/issues/518)) ([5c6f772](https://github.com/natyconnor/berean/commit/5c6f772d0e8f91139b90abe9787cf0aa8e72e49c))
+
 ## [1.26.4](https://github.com/natyconnor/berean/compare/v1.26.3...v1.26.4) (2026-12-15)
 
 
