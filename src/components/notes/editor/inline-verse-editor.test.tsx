@@ -124,7 +124,7 @@ function singleChapterPartialRangeQueries(): Array<[string, string]> {
     for (const verse of [2, 10].filter((value) => value <= maxVerse)) {
       queries.push([
         `@${book.name} ${verse}-`,
-        `Keep typing the end of the range for ${displayBookName(book.name)} 1:${verse}.`,
+        `Keep typing the end of the range for ${displayBookName(book.name)} ${verse}.`,
       ]);
     }
   }
@@ -403,7 +403,7 @@ describe("InlineVerseEditor", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: /Jude 1:2 is ready to insert/i }),
+      screen.getByRole("button", { name: /Jude 2 is ready to insert/i }),
     ).toBeInTheDocument();
 
     act(() => {
@@ -413,7 +413,7 @@ describe("InlineVerseEditor", () => {
     expect(latestBody.segments).toEqual([
       {
         type: "verseRef",
-        label: "Jude 1:2",
+        label: "Jude 2",
         ref: {
           book: "Jude",
           chapter: 1,
@@ -426,7 +426,7 @@ describe("InlineVerseEditor", () => {
         text: " ",
       },
     ]);
-    expect(noteBodyToPlainText(latestBody)).toBe("Jude 1:2 ");
+    expect(noteBodyToPlainText(latestBody)).toBe("Jude 2 ");
   });
 
   it("inserts a verse link when Enter is pressed on @Jude 1", () => {
@@ -446,7 +446,7 @@ describe("InlineVerseEditor", () => {
     typeAtQuery(editor, "@Jude 1");
 
     expect(
-      screen.getByRole("button", { name: /Jude 1:1 is ready to insert/i }),
+      screen.getByRole("button", { name: /Jude 1 is ready to insert/i }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
 
@@ -457,7 +457,7 @@ describe("InlineVerseEditor", () => {
     expect(latestBody.segments).toEqual([
       {
         type: "verseRef",
-        label: "Jude 1:1",
+        label: "Jude 1",
         ref: {
           book: "Jude",
           chapter: 1,
@@ -470,7 +470,7 @@ describe("InlineVerseEditor", () => {
         text: " ",
       },
     ]);
-    expect(noteBodyToPlainText(latestBody)).toBe("Jude 1:1 ");
+    expect(noteBodyToPlainText(latestBody)).toBe("Jude 1 ");
   });
 
   it("inserts a book-named chapter link when Enter is pressed on exact @Jude", () => {
@@ -642,8 +642,8 @@ describe("InlineVerseEditor", () => {
   );
 
   it.each([
-    ["@Jude 1", /Jude 1:1 is ready to insert/i],
-    ["@Jude 2-3", /Jude 1:2-3 is ready to insert/i],
+    ["@Jude 1", /Jude 1 is ready to insert/i],
+    ["@Jude 2-3", /Jude 2-3 is ready to insert/i],
     ["@John 3:16", /John 3:16 is ready to insert/i],
   ])("keeps a ready insert for %s", (query, readyName) => {
     render(
@@ -782,7 +782,7 @@ describe("InlineVerseEditor", () => {
     }
 
     expect(
-      screen.getByRole("button", { name: /Jude 1:2-3 is ready to insert/i }),
+      screen.getByRole("button", { name: /Jude 2-3 is ready to insert/i }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
   });
@@ -805,6 +805,39 @@ describe("InlineVerseEditor", () => {
       expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
     },
   );
+
+  it("drops 1: from one-chapter @-link hint lines", () => {
+    render(
+      <InlineVerseEditor
+        initialBody={EMPTY_NOTE_BODY}
+        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        onChange={() => {}}
+      />,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@Philemon 1:");
+    expect(
+      screen.getByText("Link Philemon, or keep typing a verse."),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "@Philemon 1:3-");
+    expect(
+      screen.getByText("Keep typing the end of the range for Philemon 3."),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "@Philemon 1:5");
+    expect(
+      screen.getByRole("button", {
+        name: /Philemon 5 is ready to insert/i,
+      }),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "@John 1:5");
+    expect(
+      screen.getByRole("button", { name: /John 1:5 is ready to insert/i }),
+    ).toBeInTheDocument();
+  });
 
   it("still hides the popover for a multi-chapter Book N-M query", () => {
     render(

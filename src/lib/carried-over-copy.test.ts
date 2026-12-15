@@ -67,6 +67,29 @@ describe("carriedOverSheetLine", () => {
       "You've already memorized Psalm 1:3\u20134 and 2:1. They count as learned.",
     );
   });
+
+  it("names later one-chapter verses without 1:", () => {
+    expect(
+      carriedOverSheetLine([
+        {
+          book: "Philemon",
+          chapter: 1,
+          startVerse: 3,
+          endVerse: 3,
+          memorized: false,
+        },
+        {
+          book: "Philemon",
+          chapter: 1,
+          startVerse: 5,
+          endVerse: 5,
+          memorized: false,
+        },
+      ]),
+    ).toBe(
+      "You've already started Philemon 3 and 5. That progress carries over.",
+    );
+  });
 });
 
 describe("carriedOverSessionNotice", () => {

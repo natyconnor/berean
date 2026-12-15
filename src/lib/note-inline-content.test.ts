@@ -125,9 +125,9 @@ describe("normalizeNoteBody", () => {
 
     expect(body.segments[0]).toMatchObject({
       type: "verseRef",
-      label: "Jude 1:2",
+      label: "Jude 2",
     });
-    expect(noteBodyToPlainText(body)).toBe("Jude 1:2");
+    expect(noteBodyToPlainText(body)).toBe("Jude 2");
   });
 });
 

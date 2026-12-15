@@ -40,6 +40,36 @@ describe("memory presets", () => {
     expect(labels.some((label) => /[a-z]$/.test(label))).toBe(false);
   });
 
+  it("drops 1: from one-chapter preset passages", () => {
+    expect(
+      formatPresetPassage({
+        id: "philemon-5",
+        book: "Philemon",
+        chapter: 1,
+        startVerse: 5,
+        endVerse: 5,
+      }),
+    ).toBe("Philemon 5");
+    expect(
+      formatPresetPassage({
+        id: "jude-3-4",
+        book: "Jude",
+        chapter: 1,
+        startVerse: 3,
+        endVerse: 4,
+      }),
+    ).toBe("Jude 3-4");
+    expect(
+      formatPresetPassage({
+        id: "john-1-5",
+        book: "John",
+        chapter: 1,
+        startVerse: 5,
+        endVerse: 5,
+      }),
+    ).toBe("John 1:5");
+  });
+
   it("validates every collection passage and chapter preset", () => {
     const collection = getMemoryPreset(HUNDRED_VERSES_PRESET_ID);
     expect(collection?.kind).toBe("collection");

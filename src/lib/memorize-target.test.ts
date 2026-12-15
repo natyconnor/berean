@@ -507,6 +507,8 @@ describe("titles and scope", () => {
     expect(formatChapterSpanTitle("John", 14, 17)).toBe("John 14\u201317");
     expect(formatSpanTitle(span("John", 3, 16))).toBe("John 3:16");
     expect(formatSpanTitle(span("Psalms", 46, 1, 3))).toBe("Psalm 46:1\u20133");
+    expect(formatSpanTitle(span("Philemon", 1, 5))).toBe("Philemon 5");
+    expect(formatSpanTitle(span("Jude", 1, 3, 4))).toBe("Jude 3\u20134");
   });
 
   it("builds the scope a passage pack is stored under", () => {
