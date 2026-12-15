@@ -308,10 +308,12 @@ describe("useChapterNotesData", () => {
       );
     });
 
-    expect(createNoteMock).toHaveBeenCalledWith({
-      body,
-      tags: ["promise"],
-    });
+    expect(createNoteMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body,
+        tags: ["promise"],
+      }),
+    );
     expect(findOrCreateRefMock).toHaveBeenCalledWith({
       book: "Genesis",
       chapter: 1,

@@ -50,6 +50,10 @@ vi.mock("@tanstack/react-router", async () => {
 vi.mock("convex/react", () => ({
   useConvexAuth: () => authState,
   useMutation: () => ensureNoteMilestones,
+  useConvexConnectionState: () => ({
+    isWebSocketConnected: false,
+    hasInflightRequests: false,
+  }),
 }));
 
 vi.mock("convex-helpers/react/cache", () => ({

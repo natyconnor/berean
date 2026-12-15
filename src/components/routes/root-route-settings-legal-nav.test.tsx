@@ -24,6 +24,10 @@ const { authState } = vi.hoisted(() => ({
 vi.mock("convex/react", () => ({
   useConvexAuth: () => authState,
   useMutation: () => vi.fn(),
+  useConvexConnectionState: () => ({
+    isWebSocketConnected: false,
+    hasInflightRequests: false,
+  }),
 }));
 
 vi.mock("convex-helpers/react/cache", () => ({
