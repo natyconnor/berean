@@ -76,6 +76,7 @@ import {
   leftoverHeldAttemptsResultValidator,
   replaceHeldForVerse,
   scheduleFromMemory,
+  stampArgValidators,
 } from "./lib/heldVerseAttempts";
 import {
   attemptsSinceStartOver,
@@ -567,6 +568,7 @@ export const recordAttempt = mutation({
     tzOffsetMinutes: v.optional(v.number()),
     /** IANA zone for Practice heatmap day buckets; same as `reviewActivity`. */
     timeZone: v.optional(v.string()),
+    ...stampArgValidators,
     hint: v.optional(v.literal("first-letters")),
     holdSchedule: v.optional(v.boolean()),
     refresherUsed: v.optional(v.boolean()),
@@ -627,16 +629,7 @@ export const recordAttempt = mutation({
     }
 
     return await commitCountedReview(ctx, memory, {
-      quality: args.quality,
-      accuracy: args.accuracy,
-      stage: args.stage,
-      mode: args.mode,
-      durationMs: args.durationMs,
-      now: args.now,
-      wordCount: args.wordCount,
-      tzOffsetMinutes: args.tzOffsetMinutes,
-      timeZone: args.timeZone,
-      hint: args.hint,
+      ...args,
       holdSchedule,
       refresherUsed: args.refresherUsed === true,
       heldMissAccuracy,
@@ -670,6 +663,7 @@ export const holdAttempt = mutation({
     wordCount: v.optional(v.number()),
     tzOffsetMinutes: v.optional(v.number()),
     timeZone: v.optional(v.string()),
+    ...stampArgValidators,
   },
   returns: heldAttemptIdValidator,
   handler: async (ctx, args) => {
@@ -687,18 +681,9 @@ export const holdAttempt = mutation({
     }
     const heldId = await replaceHeldForVerse(ctx, {
       userId,
-      verseRefId: args.verseRefId,
       verseMemoryId: memory._id,
-      quality: args.quality,
-      accuracy: args.accuracy,
-      answer: args.answer,
       attemptedAt: args.now,
-      stage: args.stage,
-      mode: args.mode,
-      durationMs: args.durationMs,
-      wordCount: args.wordCount,
-      tzOffsetMinutes: args.tzOffsetMinutes,
-      timeZone: args.timeZone,
+      ...args,
     });
     await ctx.scheduler.runAfter(
       HELD_ATTEMPT_BACKSTOP_MS,

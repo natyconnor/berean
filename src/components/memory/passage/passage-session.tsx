@@ -66,6 +66,7 @@ import {
 } from "@/components/memory/review-summary";
 import type { SessionSummarySnapshot } from "@/components/memory/use-start-verse-refresh";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
+import { saveStamp } from "@/lib/server-clock";
 import { MEMORY_HOME } from "@/lib/memory-exit";
 import { PRACTICE_STAGES } from "@/components/memory/practice/practice-stages";
 import {
@@ -494,7 +495,6 @@ export function PassageSession({
     }
     const attemptedAt = Date.now();
     const tz = tzOffsetMinutesAt(attemptedAt);
-    const zone = getViewerTimeZone();
     try {
       if (pending.name === "introduceNext") {
         const nextView = await introduceNext({
@@ -522,7 +522,7 @@ export function PassageSession({
         accuracy: pending.accuracy,
         now: attemptedAt,
         tzOffsetMinutes: tz,
-        timeZone: zone,
+        ...saveStamp(),
         durationMs,
         pieceIndex: pending.pieceIndex,
         wordCount:

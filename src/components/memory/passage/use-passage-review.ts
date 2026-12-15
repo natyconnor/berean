@@ -12,7 +12,7 @@ import {
   type PassageVerseScore,
 } from "@/lib/passage-shaky";
 import { isStaleVerse } from "@/lib/memory-stale";
-import { getViewerTimeZone } from "@/lib/viewer-timezone";
+import { saveStamp } from "@/lib/server-clock";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -151,7 +151,7 @@ export function usePassageReview() {
       verseScores: save.verseScores,
       now: save.now,
       tzOffsetMinutes: tzOffsetMinutesAt(save.now),
-      timeZone: getViewerTimeZone(),
+      ...saveStamp(),
       durationMs: save.durationMs,
     });
     setHeldMiss({ packId, heldId, save });
@@ -202,7 +202,7 @@ export function usePassageReview() {
       accuracy: save.accuracy,
       now: save.now,
       tzOffsetMinutes: tzOffsetMinutesAt(save.now),
-      timeZone: getViewerTimeZone(),
+      ...saveStamp(),
       durationMs: save.durationMs,
       verseScores: save.verseScores,
       refresherUsed: save.refresherUsed,

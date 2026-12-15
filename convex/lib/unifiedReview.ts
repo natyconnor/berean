@@ -11,6 +11,7 @@ import {
 } from "../../src/lib/unified-review-schedule";
 import { loadOwnedPack, loadPackMembers, type PackMember } from "./packs";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
+import { stampFor } from "./dayStamp";
 import {
   adjustUserMemoryStats,
   findVerseMemory,
@@ -38,6 +39,8 @@ export type UnifiedReviewInput = {
   tzOffsetMinutes?: number;
   timeZone?: string;
   durationMs?: number;
+  doneAt?: number;
+  deviceId?: string;
 };
 
 function toSchedule(member: PackMember): MemorySchedule {
@@ -139,6 +142,11 @@ export async function commitUnifiedReview(
     gradeInput,
   );
 
+  const stamp = await stampFor(ctx, userId, {
+    timeZone: args.timeZone,
+    doneAt: args.doneAt,
+    deviceId: args.deviceId,
+  });
   const savedMembers: UnifiedReviewResult["members"] = [];
   for (const [index, { member, memory }] of memories.entries()) {
     const memberNext = nextByMember[index] ?? next;
@@ -152,6 +160,8 @@ export async function commitUnifiedReview(
       mode: "review",
       durationMs: args.durationMs,
       createdAt: args.now,
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
     });
 
     await patchMemberSchedule(

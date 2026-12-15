@@ -6,6 +6,13 @@ import { adjustUserMemoryStats } from "./verseMemory";
 import { applyLeftoverHeldPassagesForUser } from "./heldPassageAttempts";
 import { passageViewValidator } from "./passageValues";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
+import {
+  stampArgValidators,
+  stampFor,
+  stampFromHeld,
+  type DayStamp,
+  type StampArgs,
+} from "./dayStamp";
 import { startOfZonedDay, normalizeTimeZone } from "../../src/lib/day-time";
 import {
   isDueForReview,
@@ -16,7 +23,7 @@ import {
 } from "../../src/lib/memory-scheduler";
 import { HELD_ATTEMPT_BACKSTOP_MS } from "../../src/lib/held-verse-attempt";
 
-export { HELD_ATTEMPT_BACKSTOP_MS };
+export { HELD_ATTEMPT_BACKSTOP_MS, stampArgValidators };
 
 const LEFTOVER_HELD_CAP = 50;
 
@@ -77,10 +84,15 @@ export async function deleteHeldIfOwned(
 
 export async function replaceHeldForVerse(
   ctx: MutationCtx,
-  held: Omit<Doc<"heldVerseAttempts">, "_id" | "_creationTime">,
+  held: Omit<Doc<"heldVerseAttempts">, "_id" | "_creationTime"> & StampArgs,
 ): Promise<Id<"heldVerseAttempts">> {
   const existing = await findHeldForVerse(ctx, held.userId, held.verseRefId);
   if (existing) await ctx.db.delete(existing._id);
+  const stamp = await stampFor(ctx, held.userId, {
+    timeZone: held.timeZone,
+    doneAt: held.doneAt,
+    deviceId: held.deviceId,
+  });
   return await ctx.db.insert("heldVerseAttempts", {
     userId: held.userId,
     verseRefId: held.verseRefId,
@@ -91,12 +103,13 @@ export async function replaceHeldForVerse(
     attemptedAt: held.attemptedAt,
     stage: held.stage,
     mode: held.mode,
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
     ...(held.durationMs !== undefined ? { durationMs: held.durationMs } : {}),
     ...(held.wordCount !== undefined ? { wordCount: held.wordCount } : {}),
     ...(held.tzOffsetMinutes !== undefined
       ? { tzOffsetMinutes: held.tzOffsetMinutes }
       : {}),
-    ...(held.timeZone !== undefined ? { timeZone: held.timeZone } : {}),
   });
 }
 
@@ -130,6 +143,9 @@ async function commitCountedReview(
     holdSchedule?: boolean;
     refresherUsed?: boolean;
     heldMissAccuracy?: number;
+    doneAt?: number;
+    deviceId?: string;
+    stamp?: DayStamp;
   },
 ): Promise<MemorySchedule> {
   const current = scheduleFromMemory(memory);
@@ -146,6 +162,14 @@ async function commitCountedReview(
     return current;
   }
 
+  const stamp =
+    args.stamp ??
+    (await stampFor(ctx, memory.userId, {
+      timeZone: args.timeZone,
+      doneAt: args.doneAt,
+      deviceId: args.deviceId,
+    }));
+
   await insertVerseMemoryReview(ctx, args.timeZone, {
     userId: memory.userId,
     verseRefId: memory.verseRefId,
@@ -156,6 +180,8 @@ async function commitCountedReview(
     mode: args.mode,
     durationMs: args.durationMs,
     createdAt: args.now,
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
     ...(args.hint ? { hint: args.hint } : {}),
     ...(holdSchedule ? { holdSchedule: true } : {}),
     ...(refresherUsed ? { refresherUsed: true } : {}),
@@ -224,6 +250,7 @@ export async function applyHeldRow(
     return { applied: false, schedule: scheduleFromMemory(memory) };
   }
 
+  const stamp = await stampFromHeld(ctx, held.userId, held);
   const schedule = await commitCountedReview(ctx, memory, {
     quality: held.quality,
     accuracy: held.accuracy,
@@ -234,6 +261,7 @@ export async function applyHeldRow(
     wordCount: held.wordCount,
     tzOffsetMinutes: held.tzOffsetMinutes,
     timeZone: held.timeZone,
+    stamp,
   });
   const stillHeld = await ctx.db.get(held._id);
   if (stillHeld) await ctx.db.delete(held._id);

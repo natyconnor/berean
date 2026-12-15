@@ -2,6 +2,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
+import { stampArgValidators } from "./lib/dayStamp";
 import {
   deletePassageAndReviews,
   findPassageByPackId,
@@ -320,6 +321,7 @@ export const recordAttempt = mutation({
     now: v.number(),
     tzOffsetMinutes: v.number(),
     timeZone: v.optional(v.string()),
+    ...stampArgValidators,
     durationMs: v.optional(v.number()),
     pieceIndex: v.optional(v.number()),
     wordCount: v.optional(v.number()),
@@ -348,6 +350,8 @@ export const recordAttempt = mutation({
         verseScores: args.verseScores,
         refresherUsed: args.refresherUsed,
         heldMissAccuracy: held?.accuracy,
+        doneAt: args.doneAt,
+        deviceId: args.deviceId,
       });
       return toPassageView(next, args.now, args.tzOffsetMinutes);
     }
@@ -363,6 +367,8 @@ export const recordAttempt = mutation({
       timeZone: args.timeZone,
       durationMs: args.durationMs,
       pieceIndex: args.pieceIndex,
+      doneAt: args.doneAt,
+      deviceId: args.deviceId,
     });
 
     let next;
@@ -447,6 +453,7 @@ export const holdAttempt = mutation({
     now: v.number(),
     tzOffsetMinutes: v.number(),
     timeZone: v.optional(v.string()),
+    ...stampArgValidators,
     durationMs: v.optional(v.number()),
   },
   returns: v.object({ heldId: v.id("heldPassageAttempts") }),
@@ -463,6 +470,8 @@ export const holdAttempt = mutation({
         attemptedAt: args.now,
         tzOffsetMinutes: args.tzOffsetMinutes,
         ...(args.timeZone !== undefined ? { timeZone: args.timeZone } : {}),
+        ...(args.doneAt !== undefined ? { doneAt: args.doneAt } : {}),
+        ...(args.deviceId !== undefined ? { deviceId: args.deviceId } : {}),
         ...(args.durationMs !== undefined
           ? { durationMs: args.durationMs }
           : {}),

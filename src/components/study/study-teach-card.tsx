@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useEsvReference } from "@/hooks/use-esv-reference";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
+import { saveStamp } from "@/lib/server-clock";
 import { cn } from "@/lib/utils";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 
@@ -65,7 +66,7 @@ export function StudyTeachCard({
     setSavingNote(true);
     try {
       const body = createPlainTextNoteBody(trimmed);
-      const noteId = await createNote({ body, tags: [] });
+      const noteId = await createNote({ body, tags: [], ...saveStamp() });
       const verseRefId = await findOrCreateRef({
         book: card.reference.book,
         chapter: card.reference.chapter,

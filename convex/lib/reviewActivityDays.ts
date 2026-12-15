@@ -10,6 +10,7 @@ import {
   type ReviewLogRow,
 } from "../../src/lib/dashboard-buckets";
 import { normalizeTimeZone, startOfZonedDay } from "../../src/lib/day-time";
+import { countPracticeDay } from "./dayStamp";
 
 /** Per-table cap on the dashboard's log scan while the day totals aren't built. */
 const MAX_REVIEW_ACTIVITY_ROWS = 5000;
@@ -432,4 +433,7 @@ export async function insertVerseMemoryReview(
 ): Promise<void> {
   await ctx.db.insert("verseMemoryReviews", row);
   await countReviewForActivity(ctx, row.userId, timeZone, verseLog(row));
+  if (row.localDate) {
+    await countPracticeDay(ctx, row.userId, row.localDate, verseLog(row));
+  }
 }

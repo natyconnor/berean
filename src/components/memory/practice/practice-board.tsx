@@ -41,6 +41,7 @@ import { useLiveNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { devLog } from "@/lib/dev-log";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
+import { saveStamp } from "@/lib/server-clock";
 import { diffWords, type DiffToken } from "@/lib/diff-words";
 import {
   COUNTED_TODAY_CLOSING,
@@ -779,7 +780,6 @@ export function PracticeBoard({
       if (!quality) return null;
       const attemptedAt = Date.now();
       const tzOffsetMinutes = new Date(attemptedAt).getTimezoneOffset();
-      const timeZone = getViewerTimeZone();
       const accuracy = verseAttemptAccuracy(tokens);
       try {
         if (passageStatus === "reviewing" || passageStatus === "mastered") {
@@ -790,7 +790,7 @@ export function PracticeBoard({
             accuracy,
             now: attemptedAt,
             tzOffsetMinutes,
-            timeZone,
+            ...saveStamp(),
           });
           return { schedule: scheduleFromPassageView(view) };
         }
@@ -801,7 +801,7 @@ export function PracticeBoard({
           now: attemptedAt,
           wordCount,
           tzOffsetMinutes,
-          timeZone,
+          ...saveStamp(),
         });
       } catch (error) {
         devLog.warn(
@@ -1121,7 +1121,7 @@ export function PracticeBoard({
                     now,
                     wordCount,
                     tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-                    timeZone: getViewerTimeZone(),
+                    ...saveStamp(),
                   });
                   return { ok: true as const, heldId };
                 } catch (error: unknown) {
