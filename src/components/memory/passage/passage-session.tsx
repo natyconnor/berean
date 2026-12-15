@@ -522,7 +522,7 @@ export function PassageSession({
         accuracy: pending.accuracy,
         now: attemptedAt,
         tzOffsetMinutes: tz,
-        ...saveStamp(),
+        ...saveStamp(attemptedAt),
         durationMs,
         pieceIndex: pending.pieceIndex,
         wordCount:

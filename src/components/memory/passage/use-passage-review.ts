@@ -151,7 +151,7 @@ export function usePassageReview() {
       verseScores: save.verseScores,
       now: save.now,
       tzOffsetMinutes: tzOffsetMinutesAt(save.now),
-      ...saveStamp(),
+      ...saveStamp(save.now),
       durationMs: save.durationMs,
     });
     setHeldMiss({ packId, heldId, save });
@@ -202,7 +202,7 @@ export function usePassageReview() {
       accuracy: save.accuracy,
       now: save.now,
       tzOffsetMinutes: tzOffsetMinutesAt(save.now),
-      ...saveStamp(),
+      ...saveStamp(save.now),
       durationMs: save.durationMs,
       verseScores: save.verseScores,
       refresherUsed: save.refresherUsed,

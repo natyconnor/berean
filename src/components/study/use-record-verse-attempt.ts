@@ -141,7 +141,7 @@ export function useRecordVerseAttempt(
         // Lets the scheduler land a learning soft lock on the start of the
         // learner's next local day instead of a rolling 24 hours.
         tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-        ...saveStamp(),
+        ...saveStamp(now),
         ...(input.hint ? { hint: input.hint } : {}),
         ...(input.holdSchedule ? { holdSchedule: true } : {}),
         ...(input.refresherUsed ? { refresherUsed: true } : {}),

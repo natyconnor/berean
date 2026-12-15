@@ -790,7 +790,7 @@ export function PracticeBoard({
             accuracy,
             now: attemptedAt,
             tzOffsetMinutes,
-            ...saveStamp(),
+            ...saveStamp(attemptedAt),
           });
           return { schedule: scheduleFromPassageView(view) };
         }
@@ -801,7 +801,7 @@ export function PracticeBoard({
           now: attemptedAt,
           wordCount,
           tzOffsetMinutes,
-          ...saveStamp(),
+          ...saveStamp(attemptedAt),
         });
       } catch (error) {
         devLog.warn(
@@ -1121,7 +1121,7 @@ export function PracticeBoard({
                     now,
                     wordCount,
                     tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-                    ...saveStamp(),
+                    ...saveStamp(now),
                   });
                   return { ok: true as const, heldId };
                 } catch (error: unknown) {

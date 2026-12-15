@@ -45,4 +45,11 @@ describe("server-clock", () => {
     setServerClockGap(serverNow - deviceNow);
     expect(saveStamp().doneAt).toBe(serverNow);
   });
+
+  it("uses the captured finish time, not Date.now, for doneAt", () => {
+    const finishedAt = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockReturnValue(finishedAt + 60_000);
+    setServerClockGap(100);
+    expect(saveStamp(finishedAt).doneAt).toBe(finishedAt + 100);
+  });
 });

@@ -32,10 +32,10 @@ export function getServerClockGap(): number | null {
 }
 
 /**
- * Zone, device id, and corrected done time, captured at the moment a save
- * is made so a Convex resend keeps the original arguments.
+ * Zone, device id, and corrected done time. Pass the device time captured
+ * when the try finished so a retry or deferred flush keeps that moment.
  */
-export function saveStamp(): {
+export function saveStamp(doneAtDevice?: number): {
   deviceId: string;
   timeZone?: string;
   doneAt?: number;
@@ -45,7 +45,7 @@ export function saveStamp(): {
   };
   const timeZone = getViewerTimeZone();
   if (timeZone) stamp.timeZone = timeZone;
-  if (gapMs !== null) stamp.doneAt = Date.now() + gapMs;
+  if (gapMs !== null) stamp.doneAt = (doneAtDevice ?? Date.now()) + gapMs;
   return stamp;
 }
 
