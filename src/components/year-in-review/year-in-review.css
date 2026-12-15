@@ -1,0 +1,538 @@
+/*
+ * Year in review preview. Ported from the design mock: every card is one wide
+ * spread (words left, one custom graphic right) on a fixed ground per act.
+ * Everything is scoped under .yir so nothing leaks into the app.
+ */
+.yir {
+  --bg: var(--background);
+  --ink: var(--foreground);
+  --mut: var(--muted-foreground);
+  --line: var(--border);
+  --panel: var(--card);
+  --pr: #b4762c;
+  --serif: Newsreader, Georgia, serif;
+  --sans: Inter, system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 var(--sans);
+  min-height: 100%;
+}
+.yir *,
+.yir *::before,
+.yir *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.yir button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.yir button:focus-visible,
+.yir textarea:focus-visible,
+.yir input:focus-visible {
+  outline: 2px solid var(--pr);
+  outline-offset: 2px;
+}
+.yir .top {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px max(3vw, 16px) 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px 24px;
+}
+.yir .top h1 {
+  font: 500 clamp(28px, 3vw, 40px) / 1.05 var(--serif);
+  letter-spacing: -0.02em;
+  margin: 0 0 4px;
+}
+.yir .top p {
+  margin: 0;
+  color: var(--mut);
+  font-size: 15px;
+  max-width: 62ch;
+}
+.yir .seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.yir .seg button,
+.yir .seg a {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+.yir .seg [aria-pressed="true"],
+.yir .seg [aria-current="page"] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.yir main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 max(3vw, 16px) 48px;
+}
+.yir .frame {
+  position: relative;
+  width: min(100%, calc((100svh - 170px) * 1.6));
+  min-width: min(100%, 760px);
+  aspect-ratio: 16 / 10;
+  margin: 0 auto;
+  border-radius: 18px;
+  overflow: hidden;
+  container-type: inline-size;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow:
+    0 1px 0 var(--line),
+    0 24px 48px -30px rgba(0, 0, 0, 0.6);
+}
+.yir .prog {
+  position: absolute;
+  top: 14px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  gap: 3px;
+  z-index: 3;
+  pointer-events: none;
+}
+.yir .prog i {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.yir .prog i.on {
+  background: rgba(255, 255, 255, 0.9);
+}
+.yir .prog i.gap {
+  margin-left: 8px;
+}
+.yir .frame.light .prog i {
+  background: rgba(60, 40, 20, 0.16);
+}
+.yir .frame.light .prog i.on {
+  background: rgba(60, 40, 20, 0.7);
+}
+.yir .host {
+  position: absolute;
+  inset: 0;
+}
+.yir .card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.45fr);
+  gap: clamp(24px, 4.5cqw, 64px);
+  padding: clamp(40px, 5.2cqw, 68px) clamp(24px, 4.6cqw, 64px)
+    clamp(22px, 3.4cqw, 44px);
+  background: var(--g);
+  color: var(--i);
+  overflow: auto;
+  scrollbar-width: none;
+}
+.yir .card.solo,
+.yir .card:has(> .solo-in) {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+}
+.yir .solo-in {
+  width: 100%;
+  max-width: 820px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.yir .txt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.yir .vis {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.yir .card h2 {
+  font: 500 clamp(28px, 3.5cqw, 46px) / 1.06 var(--serif);
+  letter-spacing: -0.018em;
+  margin: 0;
+  text-wrap: balance;
+}
+.yir .sub {
+  margin: 0;
+  color: var(--m);
+  font-size: clamp(15px, 1.45cqw, 17px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.yir .foot {
+  margin: auto 0 0;
+  color: var(--m);
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.yir .fig {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+}
+.yir .fig > svg,
+.yir .fig > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.yir .fig > svg {
+  overflow: visible;
+}
+.yir svg text {
+  font-family: var(--sans);
+  font-size: 13px;
+}
+.yir .t-candle {
+  --g: #1d1612;
+  --i: #f2e8da;
+  --m: #bba78f;
+  --a: #e4ae5f;
+  --a2: #8f6b40;
+  background: radial-gradient(110% 80% at 50% 0%, #3b2817, #1d1612 64%);
+}
+.yir .t-parch {
+  --g: #f3e9d7;
+  --i: #2e2216;
+  --m: #6c573f;
+  --a: #a5611a;
+  --a2: #cdb48d;
+}
+.yir .t-indigo {
+  --g: #11162e;
+  --i: #e9ecf8;
+  --m: #a2abce;
+  --a: #f0c46c;
+  --a2: #7f95e8;
+  background: radial-gradient(90% 80% at 70% 45%, #1b2350, #11162e 70%);
+}
+.yir .t-night {
+  --g: #0f1720;
+  --i: #e6edf3;
+  --m: #97a6b8;
+  --a: #f97316;
+  --a2: #33414f;
+  --learn: #f59e0b;
+  --memo: #0ea5e9;
+  --mast: #10b981;
+  --slip: #fb7185;
+}
+.yir .big {
+  font: 500 clamp(56px, 7.5cqw, 96px) / 1 var(--serif);
+  letter-spacing: -0.03em;
+  color: var(--a);
+}
+.yir .btn {
+  border: 1px solid color-mix(in srgb, var(--i) 30%, transparent);
+  background: transparent;
+  border-radius: 99px;
+  padding: 0 16px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.yir .btn:hover {
+  background: color-mix(in srgb, var(--i) 8%, transparent);
+}
+.yir .btn.pri {
+  background: var(--a);
+  border-color: var(--a);
+  color: var(--g);
+}
+.yir .btn[aria-pressed="true"] {
+  background: var(--i);
+  color: var(--g);
+  border-color: var(--i);
+}
+.yir .acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.yir .legend {
+  display: flex;
+  gap: 6px 16px;
+  font-size: 13px;
+  color: var(--m);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.yir .legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.yir .legend button {
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 13px;
+}
+.yir .legend button:hover,
+.yir .legend button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--i) 10%, transparent);
+  color: var(--i);
+}
+.yir .kv {
+  display: grid;
+  gap: 6px;
+  font-size: 15px;
+}
+.yir .kv div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--i) 14%, transparent);
+  padding-top: 6px;
+}
+.yir .kv b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.yir .tip {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  background: #fffdf8;
+  color: #2a2017;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition: opacity 0.12s;
+  max-width: 280px;
+}
+.yir .tip.on {
+  opacity: 1;
+}
+.yir .tip b {
+  font-weight: 600;
+}
+.yir .toast {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translate(-50%, 8px);
+  z-index: 7;
+  background: #fffdf8;
+  color: #2a2017;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  transition: 0.25s;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.yir .toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.yir .yr {
+  font: 500 clamp(110px, 17cqw, 220px) / 0.86 var(--serif);
+  color: var(--a);
+  letter-spacing: -0.045em;
+}
+.yir .stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 36px;
+  margin-top: 8px;
+}
+.yir .stats div b {
+  display: block;
+  font: 500 clamp(30px, 3.4cqw, 44px) / 1 var(--serif);
+  color: var(--i);
+}
+.yir .stats div span {
+  font-size: 14px;
+  color: var(--m);
+}
+.yir .nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 14px;
+  color: var(--mut);
+  margin: 12px 0 28px;
+  flex-wrap: wrap;
+}
+.yir .nav button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.yir .below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 32px;
+  align-items: start;
+}
+.yir .det {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+.yir .det h3 {
+  font: 500 22px/1.2 var(--serif);
+  margin: 0 0 12px;
+}
+.yir .det dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: 8px 14px;
+  font-size: 14px;
+}
+.yir .det dt {
+  color: var(--mut);
+}
+.yir .det dd {
+  margin: 0;
+}
+.yir .det table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+.yir .det td {
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.yir .det td + td {
+  text-align: right;
+}
+.yir .sbh {
+  font: 600 15px var(--sans);
+  margin: 0 0 10px;
+}
+.yir .sb {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13em, 1fr));
+  gap: 14px 24px;
+}
+.yir .act h4 {
+  margin: 0 0 4px;
+  font: 600 14px var(--sans);
+  color: var(--mut);
+}
+.yir .act ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1px;
+}
+.yir .act button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.yir .act button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.yir .act button[aria-current="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.yir .act button.skipped {
+  color: var(--mut);
+  text-decoration: line-through;
+}
+.yir .act em {
+  font-style: normal;
+  color: var(--pr);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.yir .act button[aria-current="true"] em {
+  color: inherit;
+}
+.yir .small {
+  font-size: 13px;
+  color: var(--mut);
+  margin: 20px 0 0;
+}
+.yir .loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #1d1612;
+  color: #bba78f;
+  font: 400 22px var(--serif);
+}
+
+@media (max-width: 1000px) {
+  .yir .frame {
+    aspect-ratio: 4 / 3;
+    width: 100%;
+    min-width: 0;
+  }
+  .yir .below {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .yir .frame {
+    aspect-ratio: auto;
+    min-height: 780px;
+  }
+  .yir .host,
+  .yir .card {
+    position: relative;
+  }
+  .yir .card {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 780px;
+  }
+}

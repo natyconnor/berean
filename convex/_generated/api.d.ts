@@ -40,6 +40,7 @@ import type * as lib_tutorial from "../lib/tutorial.js";
 import type * as lib_unifiedReview from "../lib/unifiedReview.js";
 import type * as lib_verseMemory from "../lib/verseMemory.js";
 import type * as lib_verseRefs from "../lib/verseRefs.js";
+import type * as lib_yearInReview from "../lib/yearInReview.js";
 import type * as memoryHome from "../memoryHome.js";
 import type * as migrations from "../migrations.js";
 import type * as noteDrafts from "../noteDrafts.js";
@@ -59,6 +60,7 @@ import type * as users from "../users.js";
 import type * as verseLinks from "../verseLinks.js";
 import type * as verseMemory from "../verseMemory.js";
 import type * as verseRefs from "../verseRefs.js";
+import type * as yearInReview from "../yearInReview.js";
 
 import type {
   ApiFromModules,
@@ -99,6 +101,7 @@ declare const fullApi: ApiFromModules<{
   "lib/unifiedReview": typeof lib_unifiedReview;
   "lib/verseMemory": typeof lib_verseMemory;
   "lib/verseRefs": typeof lib_verseRefs;
+  "lib/yearInReview": typeof lib_yearInReview;
   memoryHome: typeof memoryHome;
   migrations: typeof migrations;
   noteDrafts: typeof noteDrafts;
@@ -118,6 +121,7 @@ declare const fullApi: ApiFromModules<{
   verseLinks: typeof verseLinks;
   verseMemory: typeof verseMemory;
   verseRefs: typeof verseRefs;
+  yearInReview: typeof yearInReview;
 }>;
 
 /**

@@ -23,7 +23,9 @@ import { DevSeedSection } from "@/components/settings/dev-seed-section";
 import { TutorialActionsSection } from "@/components/settings/tutorial-actions-section";
 import { DeleteCustomTagDialog } from "@/components/settings/delete-custom-tag-dialog";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
+import { LabsSection } from "@/components/settings/labs-section";
 import { DesktopUpdatesSection } from "@/components/settings/desktop-updates-section";
+import { YearInReviewEntry } from "@/components/settings/year-in-review-entry";
 import { logInteraction } from "@/lib/dev-log";
 
 interface SeedResultSummary {
@@ -350,6 +352,8 @@ export function SettingsPage() {
 
         <ImportExportSection />
 
+        <YearInReviewEntry />
+
         <section className="rounded-lg border bg-card p-5 space-y-6">
           <div className="space-y-1">
             <h2 className="text-lg font-semibold">Tags</h2>
@@ -405,6 +409,8 @@ export function SettingsPage() {
             startTour("search");
           }}
         />
+
+        <LabsSection />
 
         <DeleteAccountSection />
 

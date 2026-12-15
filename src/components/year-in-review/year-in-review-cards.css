@@ -1,0 +1,809 @@
+/* Card graphics for the Year in review preview (scoped under .yir). */
+
+/* Found poem: scrolls in an endless loop. */
+.yir .poembox {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  overflow: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 8%, #000 90%, transparent);
+}
+.yir .poembox::-webkit-scrollbar {
+  display: none;
+}
+.yir .poem {
+  font: 400 clamp(18px, 1.75cqw, 22px) / 1.9 var(--serif);
+  margin: 0;
+  padding: 14px 4px;
+}
+.yir .poem mark {
+  color: #2a1d10;
+  padding: 2px 4px;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: default;
+}
+.yir .poem mark:hover {
+  outline: 2px solid #2e2216;
+}
+.yir .poem .sep {
+  display: block;
+  height: 1.2em;
+}
+
+/* Shelf: testament totals in the text column, level with each shelf. */
+.yir .txt:has(> .tstat.pin) {
+  position: relative;
+}
+.yir .tstat {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 10px;
+}
+.yir .tstat.pin {
+  margin: 0;
+}
+.yir .tstat.pin > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transform: translateY(-100%);
+}
+.yir .tstat > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 3px solid var(--a);
+}
+.yir .tstat b {
+  font: 500 clamp(40px, 4.6cqw, 60px) / 1 var(--serif);
+  color: var(--a);
+  letter-spacing: -0.02em;
+}
+.yir .tstat span {
+  font-size: 16px;
+  color: var(--i);
+}
+.yir .tstat small {
+  font-size: 13px;
+  color: var(--m);
+}
+
+/* Home chapter: timeline plus rankings, or rankings alone. */
+.yir .homevis {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+}
+.yir .homevis .fig {
+  min-height: 150px;
+}
+.yir .ranks {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 40px;
+}
+.yir .ranks.row {
+  flex: 0 0 auto;
+  flex-direction: row;
+  gap: 40px;
+}
+.yir .ranks.row .rank {
+  flex: 1;
+  min-width: 0;
+}
+.yir .rank h3 {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m);
+}
+.yir .rank .rows {
+  display: grid;
+  gap: 12px;
+}
+.yir .rank .rows > div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) 2.6em;
+  gap: 14px;
+  align-items: center;
+  font-size: 15px;
+}
+.yir .ranks.row .rank .rows > div {
+  grid-template-columns: 7.5em minmax(0, 1fr) 2.4em;
+  font-size: 14px;
+}
+.yir .rank .rows span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yir .rank .rows .first span {
+  font: 500 19px/1.1 var(--serif);
+}
+.yir .rank .rows i {
+  height: 20px;
+  border-radius: 3px;
+  background: var(--a2);
+}
+.yir .rank .rows .first i {
+  background: var(--a);
+}
+/* One segment per note: the gaps are cut out of the bar's own width. */
+.yir .rank .rows i.seg {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--a2) 0 calc(100% / var(--n) - 2px),
+    transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))
+  );
+}
+.yir .rank .rows .first i.seg {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--a) 0 calc(100% / var(--n) - 2px),
+    transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))
+  );
+}
+.yir .rank .rows b {
+  font-weight: 500;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.yir .rank .rows.anim i {
+  animation: yir-grow 0.8s both;
+}
+
+/* The page you marked most. */
+.yir .page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.yir .sheet {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: #fbf6ea;
+  border-radius: 4px 10px 10px 4px;
+  box-shadow:
+    inset 10px 0 18px -12px rgba(90, 60, 20, 0.35),
+    0 18px 40px -24px rgba(60, 40, 10, 0.6);
+  padding: clamp(18px, 2.4cqw, 32px) clamp(20px, 3cqw, 40px);
+  color: color-mix(in srgb, #2e2216 42%, #fbf6ea);
+  text-align: justify;
+  hyphens: auto;
+}
+.yir .sheet h3 {
+  font: 500 13px var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8c6b45;
+  margin: 0 0 10px;
+  text-align: center;
+}
+.yir .sheet p {
+  margin: 0;
+  font-family: var(--serif);
+}
+.yir .sheet sup {
+  font: 600 0.6em var(--sans);
+  color: #b39a78;
+  margin-right: 2px;
+}
+.yir .sheet mark {
+  color: #2a1d10;
+  border-radius: 2px;
+  padding: 1px 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: filter 0.2s;
+}
+.yir .sheet mark:hover {
+  filter: saturate(1.5) brightness(0.95);
+  outline: 1.5px solid #6b4a24;
+}
+.yir .sheet.anim mark {
+  animation: yir-ink 0.7s both;
+}
+@keyframes yir-ink {
+  from {
+    background-size: 0 100%;
+    color: color-mix(in srgb, #2e2216 42%, #fbf6ea);
+  }
+}
+
+/* Your year in color. */
+.yir .months {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(4px, 0.8cqw, 10px);
+  align-items: end;
+  min-height: 0;
+}
+.yir .month {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  height: 100%;
+  justify-content: flex-end;
+}
+/* Rows fill from the bottom, left to right, in the order made. */
+.yir .month .stack {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  gap: 3px;
+  min-height: 0;
+}
+.yir .month .stack i {
+  display: block;
+  border-radius: 3px;
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.yir .month .stack i:hover {
+  outline: 2px solid #2e2216;
+  outline-offset: 1px;
+}
+.yir .month .stack i.dim {
+  opacity: 0.14;
+}
+.yir .month span {
+  font-size: 12px;
+  color: var(--m);
+  text-align: center;
+}
+.yir .months.anim .stack i {
+  animation: yir-drop 0.4s both;
+}
+@keyframes yir-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+/* Hidden in your heart: a wall of bricks. */
+.yir .wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-content: stretch;
+  flex: 1;
+  min-height: 0;
+}
+.yir .wall i {
+  /* A long passage's basis can be wider than the wall. */
+  max-width: 100%;
+  border-radius: 3px;
+  background: var(--memo);
+  position: relative;
+}
+.yir .wall i.ms {
+  background: var(--mast);
+}
+.yir .wall i.ps {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.22) 0 6px,
+    transparent 6px 12px
+  );
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+.yir .wall i:hover {
+  outline: 2px solid var(--i);
+  outline-offset: 1px;
+}
+.yir .wall.anim i {
+  animation: yir-pop 0.45s both;
+}
+@keyframes yir-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.yir .wall.bricks {
+  gap: 10px;
+  align-content: stretch;
+}
+.yir .wall.bricks i {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 8px;
+  color: #04141f;
+  font-style: normal;
+  overflow: hidden;
+}
+.yir .wall.bricks i.ms {
+  color: #03170f;
+}
+.yir .wall.bricks b {
+  font: 600 14px var(--sans);
+}
+.yir .wall.bricks q {
+  font: 400 clamp(15px, 1.5cqw, 19px) / 1.3 var(--serif);
+  quotes: "\201c" "\2026\201d";
+  opacity: 0.88;
+}
+
+/* Rhythm calendar. */
+.yir .cal {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 20px;
+  align-content: center;
+  flex: 1;
+}
+.yir .mo b {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--m);
+  margin-bottom: 4px;
+}
+.yir .mo .g {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.yir .mo i {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--i) 7%, transparent);
+}
+.yir .mo i.e {
+  background: none;
+}
+.yir .mo i.f {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--i) 8%, transparent);
+}
+.yir .mo i.l1 {
+  background: color-mix(in srgb, var(--a) 30%, transparent);
+}
+.yir .mo i.l2 {
+  background: color-mix(in srgb, var(--a) 50%, transparent);
+}
+.yir .mo i.l3 {
+  background: color-mix(in srgb, var(--a) 75%, transparent);
+}
+.yir .mo i.l4 {
+  background: var(--a);
+}
+.yir .mo i.st {
+  box-shadow: 0 0 0 1.5px var(--i);
+}
+.yir .mo i:hover {
+  outline: 1.5px solid var(--i);
+}
+
+/* Clock: weekday bars. */
+.yir .dow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  height: 90px;
+}
+.yir .dow div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--m);
+  height: 100%;
+  justify-content: flex-end;
+}
+.yir .dow span {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--a) 55%, transparent);
+  transition: height 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.yir .dow .hi span {
+  background: var(--a);
+}
+
+/* How long they hold: beeswarm. */
+.yir .swarm {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+}
+.yir .swarm .dot {
+  position: absolute;
+  border-radius: 50%;
+  transition:
+    left 0.7s cubic-bezier(0.3, 0.7, 0.2, 1),
+    top 0.7s cubic-bezier(0.3, 0.7, 0.2, 1),
+    background-color 0.5s,
+    opacity 0.5s;
+}
+.yir .swarm .dot:hover {
+  box-shadow: 0 0 0 2px var(--i);
+}
+.yir .swarm .col {
+  position: absolute;
+  bottom: 0;
+  font-size: 13px;
+  color: var(--m);
+  text-align: center;
+  line-height: 1.3;
+}
+.yir .swarm .base {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--i) 20%, transparent);
+}
+.yir .scrub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.yir .scrub input {
+  flex: 1;
+  accent-color: var(--memo);
+  height: 28px;
+}
+.yir .scrub b {
+  font-weight: 500;
+  min-width: 3.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Carried with you. */
+.yir .vols {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+.yir .vol {
+  width: min(26%, 150px);
+  aspect-ratio: 0.68;
+  border-radius: 4px 10px 10px 4px;
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--i) 8%, transparent);
+  box-shadow: inset 6px 0 0 color-mix(in srgb, var(--i) 12%, transparent);
+}
+.yir .vol i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--memo);
+  transition: height 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.yir .vol span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  text-align: center;
+  font: 500 18px var(--serif);
+  color: var(--i);
+}
+.yir .vol small {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--g);
+  font-weight: 600;
+}
+
+/* Ladder. */
+.yir .lad {
+  display: grid;
+  gap: 14px;
+  align-content: center;
+  flex: 1;
+}
+.yir .lad div {
+  display: grid;
+  grid-template-columns: 10em minmax(0, 1fr) 3em;
+  gap: 14px;
+  align-items: center;
+  font-size: 15px;
+}
+.yir .lad i {
+  height: 22px;
+  border-radius: 0 5px 5px 0;
+}
+.yir .lad b {
+  font-weight: 500;
+  text-align: right;
+}
+.yir .lad.anim i {
+  animation: yir-grow 0.8s both;
+}
+@keyframes yir-grow {
+  from {
+    width: 0;
+  }
+}
+
+/* Word of the year. */
+.yir .word {
+  font: italic 400 clamp(80px, 12cqw, 160px) / 0.95 var(--serif);
+  color: var(--a);
+  letter-spacing: -0.03em;
+}
+.yir .lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-content: center;
+  flex: 1;
+}
+.yir .lanes.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.yir .lane h3 {
+  font: 500 15px var(--sans);
+  margin: 0 0 10px;
+  color: var(--m);
+}
+.yir .lane h3 b {
+  display: block;
+  font: 500 40px/1 var(--serif);
+  color: var(--i);
+  margin-bottom: 4px;
+}
+.yir .lane ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.yir .lane li {
+  font: 400 17px/1.4 var(--serif);
+}
+.yir .lane li small {
+  display: block;
+  font: 13px var(--sans);
+  color: var(--m);
+  margin-top: 2px;
+}
+.yir .lane li em {
+  font-style: normal;
+  color: var(--a);
+}
+
+/* A line you wrote. */
+.yir .opts {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+  flex: 1;
+}
+.yir .opt {
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--i) 22%, transparent);
+  background: color-mix(in srgb, var(--i) 4%, transparent);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+.yir .opt:hover {
+  border-color: var(--a);
+}
+.yir .opt q {
+  display: block;
+  font: 400 21px/1.35 var(--serif);
+}
+.yir .opt small {
+  display: block;
+  color: var(--m);
+  font-size: 13px;
+  margin-top: 8px;
+}
+.yir .eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m);
+}
+.yir .quote {
+  font: 400 clamp(30px, 3.6cqw, 46px) / 1.22 var(--serif);
+  margin: 0;
+  text-wrap: pretty;
+}
+.yir .meta {
+  color: var(--m);
+  font-size: 15px;
+  margin: 0;
+}
+
+/* Verse of the year, recite, letter, end. */
+.yir .verse {
+  font: 400 clamp(30px, 4cqw, 54px) / 1.2 var(--serif);
+  margin: 0;
+  text-wrap: pretty;
+}
+.yir .vref {
+  font: 500 16px var(--sans);
+  color: var(--a);
+  margin: 0;
+}
+.yir .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.yir .chips span {
+  font-size: 14px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--i) 9%, transparent);
+  white-space: nowrap;
+}
+.yir textarea {
+  width: 100%;
+  min-height: 130px;
+  resize: vertical;
+  font: 400 20px/1.45 var(--serif);
+  color: var(--i);
+  background: color-mix(in srgb, var(--i) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--i) 25%, transparent);
+  border-radius: 12px;
+  padding: 14px 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.yir .res {
+  font: 400 21px/1.5 var(--serif);
+  margin: 0;
+}
+.yir .res s {
+  text-decoration: none;
+  color: #f08a6a;
+  border-bottom: 2px solid #f08a6a;
+}
+.yir .fl {
+  font: 500 16px/1.6 var(--sans);
+  color: var(--m);
+  letter-spacing: 0.06em;
+  margin: 0;
+}
+.yir .reveal span {
+  opacity: 0;
+  animation: yir-fade 0.5s forwards;
+}
+@keyframes yir-fade {
+  to {
+    opacity: 1;
+  }
+}
+.yir .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.yir .tiles div {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--i) 7%, transparent);
+  padding: 14px 16px;
+}
+.yir .tiles b {
+  display: block;
+  font: 500 34px/1.1 var(--serif);
+  color: var(--a);
+}
+.yir .tiles span {
+  font-size: 14px;
+  color: var(--m);
+}
+
+/* Cross-reference web. */
+.yir .cats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 10px;
+}
+.yir .cats button {
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.yir .cats button:hover,
+.yir .cats button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--i) 10%, transparent);
+}
+.yir .cats i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+.yir .webcap {
+  font-size: 15px;
+  color: var(--m);
+  min-height: 3em;
+  margin: 0;
+}
+.yir .webcap b {
+  color: var(--i);
+  font-weight: 500;
+}
+.yir .ctrl {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+.yir .ctrl .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--g) 70%, transparent);
+}
+.yir .fig canvas {
+  cursor: grab;
+  touch-action: none;
+}
+.yir .fig canvas.drag {
+  cursor: grabbing;
+}
+
+@media (max-width: 700px) {
+  .yir .cal {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .yir .lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yir .wall.anim i,
+  .yir .reveal span,
+  .yir .months.anim .stack i,
+  .yir .sheet.anim mark,
+  .yir .lad.anim i,
+  .yir .rank .rows.anim i {
+    animation: none;
+    opacity: 1;
+  }
+  .yir .swarm .dot,
+  .yir .vol i,
+  .yir .dow span {
+    transition: none;
+  }
+}

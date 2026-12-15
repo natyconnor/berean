@@ -1,0 +1,173 @@
+import { compareBibleOrder } from "./books";
+import { refLabel } from "./links";
+import type { YirClock } from "./context";
+import type { MemoryModel } from "./memory-stats";
+import {
+  verseKey,
+  type YirHeart,
+  type YirHighlight,
+  type YirLink,
+  type YirNote,
+  type YirRef,
+} from "./types";
+import { dayLabel } from "./year-range";
+
+export type ActivityKind = "note" | "highlight" | "heart" | "memory" | "link";
+
+export type VerseOfYear = {
+  book: string;
+  chapter: number;
+  verse: number;
+  label: string;
+  kinds: ActivityKind[];
+  days: number;
+  notes: number;
+  links: number;
+  memorizedAt: number | null;
+  memoryTries: number;
+  /** Short evidence chips, e.g. "3 notes", "Highlighted". */
+  evidence: string[];
+};
+
+/** Verse-level refs only: whole-chapter refs and long ranges are skipped. */
+function versesOf(ref: YirRef, maxSpan = 6): number[] {
+  if (ref.scope === "chapter") return [];
+  if (ref.endVerse - ref.startVerse + 1 > maxSpan) return [];
+  const out: number[] = [];
+  for (let v = ref.startVerse; v <= ref.endVerse; v++) out.push(v);
+  return out;
+}
+
+type Row = {
+  book: string;
+  chapter: number;
+  verse: number;
+  kinds: Set<ActivityKind>;
+  days: Set<number>;
+  notes: number;
+  links: number;
+  memorizedAt: number | null;
+  memoryTries: number;
+};
+
+/**
+ * The verse with the most kinds of activity this year (notes, highlights,
+ * hearts, Memory, links), then the most distinct days.
+ */
+export function findVerseOfYear(
+  input: {
+    notes: readonly YirNote[];
+    highlights: readonly YirHighlight[];
+    hearts: readonly YirHeart[];
+    links: readonly YirLink[];
+    memory: MemoryModel;
+  },
+  clock: YirClock,
+): VerseOfYear | null {
+  const rows = new Map<string, Row>();
+  const touch = (
+    book: string,
+    chapter: number,
+    verse: number,
+    kind: ActivityKind,
+    ts: number,
+  ) => {
+    const key = verseKey(book, chapter, verse);
+    let row = rows.get(key);
+    if (!row) {
+      row = {
+        book,
+        chapter,
+        verse,
+        kinds: new Set(),
+        days: new Set(),
+        notes: 0,
+        links: 0,
+        memorizedAt: null,
+        memoryTries: 0,
+      };
+      rows.set(key, row);
+    }
+    row.kinds.add(kind);
+    const d = clock.day(ts);
+    if (d >= 0 && d < clock.days) row.days.add(d);
+    return row;
+  };
+  for (const n of input.notes) {
+    const seen = new Set<string>();
+    for (const r of n.refs) {
+      for (const v of versesOf(r)) {
+        const k = verseKey(r.book, r.chapter, v);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        touch(r.book, r.chapter, v, "note", n.createdAt).notes += 1;
+      }
+    }
+  }
+  for (const h of input.highlights)
+    touch(h.book, h.chapter, h.verse, "highlight", h.createdAt);
+  for (const h of input.hearts) {
+    for (const v of versesOf(h.ref))
+      touch(h.ref.book, h.ref.chapter, v, "heart", h.createdAt);
+  }
+  for (const l of input.links) {
+    for (const r of [l.a, l.b]) {
+      for (const v of versesOf(r))
+        touch(r.book, r.chapter, v, "link", l.createdAt).links += 1;
+    }
+  }
+  for (const h of input.memory.activeVerses) {
+    const r = h.verse.ref;
+    for (const v of versesOf(r)) {
+      for (const t of h.verse.tries) {
+        const d = clock.day(t.t);
+        if (d < 0 || d >= clock.days) continue;
+        const row = touch(r.book, r.chapter, v, "memory", t.t);
+        row.memoryTries += 1;
+        if (h.memorizedThisYear) row.memorizedAt = h.memorizedAt;
+      }
+    }
+  }
+  const ranked = [...rows.values()].sort(
+    (a, b) =>
+      b.kinds.size - a.kinds.size ||
+      b.days.size - a.days.size ||
+      compareBibleOrder(a, b),
+  );
+  const top = ranked[0];
+  if (!top) return null;
+  const evidence: string[] = [];
+  if (top.notes)
+    evidence.push(`${top.notes} note${top.notes === 1 ? "" : "s"}`);
+  if (top.kinds.has("highlight")) evidence.push("Highlighted");
+  if (top.kinds.has("heart")) evidence.push("Hearted");
+  if (top.memorizedAt !== null) {
+    evidence.push(
+      `Memorized ${dayLabel(clock.year, clock.day(top.memorizedAt))}`,
+    );
+  } else if (top.memoryTries) {
+    evidence.push(
+      `Practiced ${top.memoryTries} time${top.memoryTries === 1 ? "" : "s"}`,
+    );
+  }
+  if (top.links)
+    evidence.push(`Linked to ${top.links} verse${top.links === 1 ? "" : "s"}`);
+  return {
+    book: top.book,
+    chapter: top.chapter,
+    verse: top.verse,
+    label: refLabel({
+      book: top.book,
+      chapter: top.chapter,
+      startVerse: top.verse,
+      endVerse: top.verse,
+    }),
+    kinds: [...top.kinds],
+    days: top.days.size,
+    notes: top.notes,
+    links: top.links,
+    memorizedAt: top.memorizedAt,
+    memoryTries: top.memoryTries,
+    evidence,
+  };
+}
