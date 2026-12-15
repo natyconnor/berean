@@ -360,6 +360,7 @@ export const recordAttempt = mutation({
       quality: args.quality,
       accuracy: args.accuracy,
       now: args.now,
+      timeZone: args.timeZone,
       durationMs: args.durationMs,
       pieceIndex: args.pieceIndex,
     });

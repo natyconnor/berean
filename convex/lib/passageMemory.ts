@@ -24,6 +24,7 @@ import {
 } from "./packs";
 import { needsCelebration } from "./passageCelebration";
 import { deletePassageMemoryDue, upsertPassageMemoryDue } from "./passageDue";
+import { countReviewForActivity, passageLog } from "./reviewActivityDays";
 import type { PassageHeartInfoValue, PassageView } from "./passageValues";
 
 /** Pack card for global Learn / Review. Members are frozen pieces, not hearts. */
@@ -338,6 +339,11 @@ export function passageReviewTries(
     .map(({ accuracy, createdAt }) => ({ accuracy, createdAt }));
 }
 
+/**
+ * Insert one `passageReviews` row and count it as practice on its local day
+ * (activity only, never accuracy). Every passage review insert goes through
+ * here.
+ */
 export async function insertPassageReview(
   ctx: MutationCtx,
   args: {
@@ -348,6 +354,7 @@ export async function insertPassageReview(
     quality: Doc<"passageReviews">["quality"];
     accuracy: number;
     now: number;
+    timeZone: string | undefined;
     durationMs?: number;
     pieceIndex?: number;
   },
@@ -363,6 +370,12 @@ export async function insertPassageReview(
     ...(args.durationMs !== undefined ? { durationMs: args.durationMs } : {}),
     ...(args.pieceIndex !== undefined ? { pieceIndex: args.pieceIndex } : {}),
   });
+  await countReviewForActivity(
+    ctx,
+    args.userId,
+    args.timeZone,
+    passageLog({ createdAt: args.now, accuracy: args.accuracy }),
+  );
 }
 
 /** Heal freeze-time "learning" pieces that were never introduced or read. */
