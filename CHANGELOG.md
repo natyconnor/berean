@@ -30,6 +30,15 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.26.4](https://github.com/natyconnor/berean/compare/v1.26.3...v1.26.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* Memory badge counts down during sessions again ([#509](https://github.com/natyconnor/berean/issues/509)) ([1845cb5](https://github.com/natyconnor/berean/commit/1845cb573af635b02e2aefcd55354db2fc830537))
+* Only a fresh Enter or click moves on from a practice result ([#508](https://github.com/natyconnor/berean/issues/508)) ([92177be](https://github.com/natyconnor/berean/commit/92177bebaf78a46b4d558d8f618aa6789db0f301))
+* passage practice counts toward your streak and heatmap ([#514](https://github.com/natyconnor/berean/issues/514)) ([38a3861](https://github.com/natyconnor/berean/commit/38a3861a551942aa00c68ceeba3540b94876a302))
+
 ## [1.26.3](https://github.com/natyconnor/berean/compare/v1.26.2...v1.26.3) (2026-12-10)
 
 
