@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getFunctionName } from "convex/server";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
@@ -10,7 +10,7 @@ import {
   startPracticeBackfill,
 } from "../../convex/lib/practiceBackfill";
 import { insertVerseMemoryReview } from "../../convex/lib/reviewActivityDays";
-import { countPracticeDay } from "../../convex/lib/dayStamp";
+import { countPracticeDay, stampFor } from "../../convex/lib/dayStamp";
 import {
   backfillPracticeDays,
   checkPracticeBackfill,
@@ -569,6 +569,50 @@ describe("backfillPracticeDays migration", () => {
 
     expect(timeStateFor(fake, userId)?.legacyTimeZone).toBe(NY);
     expect(timeStateFor(fake, userId)?.legacyTimeZone).not.toBe("UTC");
+  });
+
+  it("saves the legacy zone as last-known so a later no-zone save uses NY", async () => {
+    const fake = createFakeConvexCtx();
+    const userId = await insertUser(fake);
+    await seedLegacyDay(fake, NY, NOW - DAY_MS, 3, NOW, undefined, userId);
+
+    await runBackfill(fake);
+
+    expect(timeStateFor(fake, userId)?.lastTimeZone).toBe(NY);
+    expect(timeStateFor(fake, userId)?.lastTimeZone).not.toBe("UTC");
+
+    // 2026-07-13 03:00 UTC is still 2026-07-12 in America/New_York.
+    const saveAt = Date.parse("2026-07-13T03:00:00.000Z");
+    vi.useFakeTimers();
+    vi.setSystemTime(saveAt);
+    try {
+      const stamp = await stampFor(fake.ctx, userId, {});
+      expect(stamp.timeZone).toBe(NY);
+      expect(stamp.localDate).toBe(zonedDateKey(saveAt, NY));
+      expect(stamp.localDate).not.toBe(zonedDateKey(saveAt, "UTC"));
+      await insertVerseMemoryReview(
+        fake.ctx,
+        undefined,
+        review(2, {
+          userId,
+          createdAt: saveAt,
+          localDate: stamp.localDate,
+          timeZone: stamp.timeZone,
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const nyDate = zonedDateKey(saveAt, NY);
+    expect(
+      practiceDaysFor(fake, userId).find((row) => row.localDate === nyDate),
+    ).toEqual({ localDate: nyDate, count: 1 });
+    expect(
+      practiceDaysFor(fake, userId).find(
+        (row) => row.localDate === zonedDateKey(saveAt, "UTC"),
+      ),
+    ).toBeUndefined();
   });
 
   it("skips a user with no totals and no zone, and a rerun stays a no-op", async () => {
