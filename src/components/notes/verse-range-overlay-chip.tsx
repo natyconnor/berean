@@ -16,6 +16,8 @@ import {
   type VerseRef,
 } from "@/lib/verse-ref-utils";
 
+const NBSP = String.fromCharCode(160);
+
 function nudgeLabel(end: VerseRangeEnd, nudge: VerseRangeNudge): string {
   if (end === "start" && nudge === "grow") return "Add previous verse";
   if (end === "start" && nudge === "shrink") return "Remove first verse";
@@ -47,8 +49,10 @@ export function VerseRangeOverlayChip({
   const isRange = verseRef.startVerse !== verseRef.endVerse;
   const overlayVisible = hovered || pinned || focusWithin;
   const bookName = displayBookName(verseRef.book);
+  // The prefix sits in an inline-flex row, which drops a trailing plain
+  // space, so a one-chapter book ends with a no-break space instead.
   const versePrefix = isSingleChapterBook(verseRef.book)
-    ? `${bookName} `
+    ? `${bookName}${NBSP}`
     : `${bookName} ${verseRef.chapter}:`;
 
   useEffect(() => {
