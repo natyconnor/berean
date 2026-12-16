@@ -248,6 +248,8 @@ describe("NoteEditor retarget gate", () => {
     const chip = screen.getByRole("group");
     expect(chip).toHaveTextContent("Jude 2");
     expect(chip).toHaveAttribute("aria-label", "Jude 2");
+    // A plain trailing space collapses inside the inline-flex row.
+    expect(chip.textContent).toContain(`Jude${String.fromCharCode(160)}`);
   });
 
   it("drops 1: from a one-chapter range", () => {
