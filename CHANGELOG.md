@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.28.1](https://github.com/natyconnor/berean/compare/v1.28.0...v1.28.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* keep the space in one-chapter verse chips ([4148ed9](https://github.com/natyconnor/berean/commit/4148ed932e829e72ede9b3c10caaea95d357b552))
+* keep the space in one-chapter verse chips ([#526](https://github.com/natyconnor/berean/issues/526)) ([4dc1b60](https://github.com/natyconnor/berean/commit/4dc1b6062bd4d927395c4a888f96e755034d7e2e))
+
 ## [1.28.0](https://github.com/natyconnor/berean/compare/v1.27.0...v1.28.0) (2026-12-16)
 
 
