@@ -85,6 +85,7 @@ async function seedLegacyDay(
   createdAt: number,
   count: number,
   updatedAt: number,
+  state?: { backfilled?: boolean; version?: number },
 ) {
   const dayStart = startOfZonedDay(createdAt, timeZone);
   await fake.ctx.db.insert("userMemoryReviewDays", {
@@ -102,8 +103,8 @@ async function seedLegacyDay(
     await fake.ctx.db.insert("userMemoryReviewDayState", {
       userId: USER,
       timeZone,
-      backfilled: true,
-      version: 2,
+      backfilled: state?.backfilled ?? true,
+      version: state?.version ?? 2,
       updatedAt,
     });
   }
@@ -147,6 +148,18 @@ describe("pickLegacyTimeZone", () => {
   it("falls back to the device zone when there are no totals", async () => {
     const fake = createFakeConvexCtx();
     expect(await pickLegacyTimeZone(fake.ctx, USER, NY)).toBe(NY);
+  });
+
+  it("ignores a v1 verse-only zone and uses the device zone", async () => {
+    const fake = createFakeConvexCtx();
+    await seedLegacyDay(fake, NY, NOW, 3, NOW, { version: 1 });
+    expect(await pickLegacyTimeZone(fake.ctx, USER, LA)).toBe(LA);
+  });
+
+  it("ignores an interrupted recount and uses the device zone", async () => {
+    const fake = createFakeConvexCtx();
+    await seedLegacyDay(fake, NY, NOW, 3, NOW, { backfilled: false });
+    expect(await pickLegacyTimeZone(fake.ctx, USER, LA)).toBe(LA);
   });
 });
 
@@ -252,6 +265,65 @@ describe("practice backfill", () => {
         accuracyCount: 1,
       },
     ]);
+  });
+
+  it("adds a legacy day onto a stamped row for the same date", async () => {
+    const fake = createFakeConvexCtx();
+    const oldAt = NOW - 3 * DAY_MS;
+    await seedLegacyDay(fake, NY, oldAt, 2, NOW);
+    const oldDate = zonedDateKey(oldAt, NY);
+    await insertVerseMemoryReview(
+      fake.ctx,
+      LA,
+      review(2, {
+        createdAt: NOW,
+        localDate: oldDate,
+        timeZone: LA,
+      }),
+    );
+
+    await startAndDrain(fake, NY);
+    expect(practiceDays(fake).find((day) => day.localDate === oldDate)).toEqual(
+      {
+        localDate: oldDate,
+        count: 3,
+        accuracySum: 270,
+        accuracyCount: 3,
+      },
+    );
+  });
+
+  it("builds from logs when the only totals are v1 verse-only", async () => {
+    const fake = createFakeConvexCtx();
+    await seedLegacyDay(fake, NY, NOW - DAY_MS, 10, NOW, { version: 1 });
+    await fake.ctx.db.insert(
+      "verseMemoryReviews",
+      review(1, { createdAt: NOW - DAY_MS }),
+    );
+    await startAndDrain(fake, LA);
+    expect(timeState(fake)?.legacyTimeZone).toBe(LA);
+    expect(practiceDays(fake)).toEqual([
+      {
+        localDate: zonedDateKey(NOW - DAY_MS, LA),
+        count: 1,
+        accuracySum: 90,
+        accuracyCount: 1,
+      },
+    ]);
+  });
+
+  it("builds from logs when the only totals are an interrupted recount", async () => {
+    const fake = createFakeConvexCtx();
+    await seedLegacyDay(fake, NY, NOW - DAY_MS, 10, NOW, {
+      backfilled: false,
+    });
+    await fake.ctx.db.insert(
+      "verseMemoryReviews",
+      review(1, { createdAt: NOW - DAY_MS }),
+    );
+    await startAndDrain(fake, LA);
+    expect(timeState(fake)?.legacyTimeZone).toBe(LA);
+    expect(practiceDays(fake)[0]?.count).toBe(1);
   });
 
   it("copies every legacy day when nothing is stamped", async () => {

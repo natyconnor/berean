@@ -16,10 +16,9 @@ import {
   loadUserTimeStateForWrite,
   readUserTimeState,
 } from "./dayStamp";
-import { passageLog } from "./reviewActivityDays";
+import { isCurrent, passageLog } from "./reviewActivityDays";
 
 const PAGE_SIZE = 1000;
-const DUPLICATE_TAKE = 8;
 /** createdAt lower bound that includes every log (no stamped tries, or no totals). */
 const FROM_BEGINNING = 0;
 
@@ -88,6 +87,7 @@ export async function pickLegacyTimeZone(
     updatedAt: number;
   } | null = null;
   for (const state of states) {
+    if (!isCurrent(state)) continue;
     const days = await ctx.db
       .query("userMemoryReviewDays")
       .withIndex("by_userId_timeZone_dayStart", (q) =>
@@ -130,19 +130,16 @@ async function copyLegacyDaysBefore(
     })
     .collect();
   for (const row of rows) {
-    const localDate = zonedDateKey(row.dayStart, legacyZone);
-    const existing = await ctx.db
-      .query("userPracticeDays")
-      .withIndex("by_userId_localDate", (q) =>
-        q.eq("userId", userId).eq("localDate", localDate),
-      )
-      .take(DUPLICATE_TAKE);
-    if (existing[0]) continue;
-    await addPracticeDayDelta(ctx, userId, localDate, {
-      count: row.count,
-      accuracySum: row.accuracySum,
-      accuracyCount: row.accuracyCount,
-    });
+    await addPracticeDayDelta(
+      ctx,
+      userId,
+      zonedDateKey(row.dayStart, legacyZone),
+      {
+        count: row.count,
+        accuracySum: row.accuracySum,
+        accuracyCount: row.accuracyCount,
+      },
+    );
   }
 }
 
@@ -194,6 +191,7 @@ async function hasLegacyTotals(
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect();
   for (const state of states) {
+    if (!isCurrent(state)) continue;
     const day = await ctx.db
       .query("userMemoryReviewDays")
       .withIndex("by_userId_timeZone_dayStart", (q) =>
