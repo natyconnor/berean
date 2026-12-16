@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/natyconnor/berean/compare/desktop-v1.1.1...desktop-v1.1.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the desktop-dependencies group in /electron with 2 updates ([#515](https://github.com/natyconnor/berean/issues/515)) ([d1fdffe](https://github.com/natyconnor/berean/commit/d1fdffea97d9d2c9d1a3b8ca0633f05ee64f1895))
+
 ## [1.1.1](https://github.com/natyconnor/berean/compare/desktop-v1.1.0...desktop-v1.1.1) (2026-12-09)
 
 
