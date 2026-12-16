@@ -46,7 +46,6 @@ import { sortByVerseRef } from "../shared/compare-verse-refs";
 import {
   loadBackfilledReviewDays,
   loadReviewActivityLogs,
-  runRecountStep,
 } from "./lib/reviewActivityDays";
 import {
   loadPracticeActivityIfReady,
@@ -1367,8 +1366,8 @@ const dayAccuracyValidator = v.object({
 
 /**
  * Per-day practice count and accuracy aggregates for the dashboard. Prefers
- * `userMemoryReviewDays` (~365 skinny rows) once that timezone is backfilled;
- * otherwise scans the verse and passage review logs. Passage tries count as
+ * `userPracticeDays` once the per-person backfill has finished; otherwise the
+ * old per-zone totals, then a scan of recent logs. Passage tries count as
  * practice but never toward accuracy.
  */
 export const reviewActivity = query({
@@ -1452,17 +1451,6 @@ export const ensureReviewActivityDays = mutation({
       args.timeZone,
       internal.serverClock.continuePracticeBackfill,
     );
-    return null;
-  },
-});
-
-/** The next batch of a review-day recount; stops once it is superseded. */
-export const continueReviewActivityRecount = internalMutation({
-  args: { userId: v.id("users"), timeZone: v.string(), startedAt: v.number() },
-  returns: v.null(),
-  handler: async (ctx, { userId, timeZone, startedAt }) => {
-    const next = internal.verseMemory.continueReviewActivityRecount;
-    await runRecountStep(ctx, userId, timeZone, startedAt, next);
     return null;
   },
 });

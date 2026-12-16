@@ -50,6 +50,8 @@ export function resolvePreviewSeedSet(
       verseIds.add(token);
     } else if (passageIds.has(token)) {
       passagePackIds.add(token);
+    } else if (token === DORMANT_SLICE_1_SEED_TOKEN) {
+      // The seed mutation peels this; ignore it so mixed lists still resolve.
     } else {
       unknown.push(token);
     }
@@ -59,6 +61,24 @@ export function resolvePreviewSeedSet(
     throw new Error(`Unknown sample items: ${unknown.join(", ")}`);
   }
   return { verseIds, packSlugs, passagePackIds };
+}
+
+/**
+ * Preview-only: after the normal seed, leave the anonymous user dormant on
+ * slice 1 (unstamped tries, current old per-zone totals, no practice-day
+ * backfill). `/memory?previewSeed=dormant-slice-1`
+ */
+export const DORMANT_SLICE_1_SEED_TOKEN = "dormant-slice-1";
+
+/** Split the dormant-slice-1 token from verse/pack tokens. */
+export function peelDormantSlice1Token(tokens: readonly string[]): {
+  dormant: boolean;
+  rest: string[];
+} {
+  return {
+    dormant: tokens.includes(DORMANT_SLICE_1_SEED_TOKEN),
+    rest: tokens.filter((token) => token !== DORMANT_SLICE_1_SEED_TOKEN),
+  };
 }
 
 /** Convex env var that `scripts/vercel-build.sh` sets on preview deployments only. */

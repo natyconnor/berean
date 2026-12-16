@@ -182,8 +182,9 @@ function deviceZoneOf(
   return normalizeTimeZone(sentTimeZone ?? lastTimeZone ?? "UTC");
 }
 
-async function hasLegacyTotals(
-  ctx: MutationCtx,
+/** True when a current (v2) per-zone totals state has at least one day row. */
+export async function hasLegacyTotals(
+  ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<boolean> {
   const states = await ctx.db

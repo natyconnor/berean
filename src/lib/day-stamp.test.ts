@@ -86,18 +86,6 @@ async function seedDueReviewMemory(
   return (await fake.ctx.db.get(id)) as Doc<"verseMemory">;
 }
 
-async function markOldTotalsCurrent(
-  fake: ReturnType<typeof createFakeConvexCtx>,
-) {
-  await fake.ctx.db.insert("userMemoryReviewDayState", {
-    userId: USER,
-    timeZone: TZ,
-    backfilled: true,
-    version: 2,
-    updatedAt: SAT_NIGHT_PDT,
-  });
-}
-
 const BACKSTOP = "backstop" as never;
 
 describe("acceptedTime", () => {
@@ -230,10 +218,9 @@ describe("stamps on practice, notes and highlights", () => {
     vi.restoreAllMocks();
   });
 
-  it("stamps a verse try and dual-writes both totals once", async () => {
+  it("stamps a verse try into userPracticeDays and not the old per-zone totals", async () => {
     const fake = createFakeConvexCtx();
     const memory = await seedDueReviewMemory(fake);
-    await markOldTotalsCurrent(fake);
 
     await commitCountedReview(fake.ctx, memory, {
       quality: "exact",
@@ -251,9 +238,7 @@ describe("stamps on practice, notes and highlights", () => {
       timeZone: TZ,
       createdAt: SAT_NIGHT_PDT,
     });
-    expect(fake.rows("userMemoryReviewDays")).toEqual([
-      expect.objectContaining({ timeZone: TZ, count: 1, accuracyCount: 1 }),
-    ]);
+    expect(fake.rows("userMemoryReviewDays")).toEqual([]);
     expect(fake.rows("userPracticeDays")).toEqual([
       expect.objectContaining({
         localDate: "2026-07-11",
@@ -304,6 +289,7 @@ describe("stamps on practice, notes and highlights", () => {
       localDate: "2026-07-11",
       timeZone: TZ,
     });
+    expect(fake.rows("userMemoryReviewDays")).toEqual([]);
     expect(fake.rows("userPracticeDays")).toEqual([
       expect.objectContaining({
         localDate: "2026-07-11",
