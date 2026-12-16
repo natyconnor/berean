@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.28.0](https://github.com/natyconnor/berean/compare/v1.27.0...v1.28.0) (2026-12-16)
+
+
+### Features
+
+* backfill practice days and switch Progress reads ([#519](https://github.com/natyconnor/berean/issues/519) slice 2) ([#524](https://github.com/natyconnor/berean/issues/524)) ([32ab424](https://github.com/natyconnor/berean/commit/32ab4243d5b8f294e8ba88d166cfb3b034fbb714))
+* stamp practice, notes and highlights with date and zone ([#519](https://github.com/natyconnor/berean/issues/519) slice 1) ([#521](https://github.com/natyconnor/berean/issues/521)) ([17a57f8](https://github.com/natyconnor/berean/commit/17a57f81b5be2f563fd63ed1679d0069a1b73826))
+
 ## [1.27.0](https://github.com/natyconnor/berean/compare/v1.26.4...v1.27.0) (2026-12-15)
 
 
