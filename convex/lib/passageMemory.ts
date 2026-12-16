@@ -25,6 +25,12 @@ import {
 import { needsCelebration } from "./passageCelebration";
 import { deletePassageMemoryDue, upsertPassageMemoryDue } from "./passageDue";
 import { countReviewForActivity, passageLog } from "./reviewActivityDays";
+import {
+  countPracticeDay,
+  stampFor,
+  type DayStamp,
+  type StampArgs,
+} from "./dayStamp";
 import type { PassageHeartInfoValue, PassageView } from "./passageValues";
 
 /** Pack card for global Learn / Review. Members are frozen pieces, not hearts. */
@@ -357,8 +363,17 @@ export async function insertPassageReview(
     timeZone: string | undefined;
     durationMs?: number;
     pieceIndex?: number;
-  },
+    stamp?: DayStamp;
+  } & StampArgs,
 ): Promise<void> {
+  const stamp =
+    args.stamp ??
+    (await stampFor(ctx, args.userId, {
+      timeZone: args.timeZone,
+      doneAt: args.doneAt,
+      deviceId: args.deviceId,
+    }));
+  const log = passageLog({ createdAt: args.now, accuracy: args.accuracy });
   await ctx.db.insert("passageReviews", {
     userId: args.userId,
     packId: args.packId,
@@ -367,15 +382,13 @@ export async function insertPassageReview(
     quality: args.quality,
     accuracy: args.accuracy,
     createdAt: args.now,
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
     ...(args.durationMs !== undefined ? { durationMs: args.durationMs } : {}),
     ...(args.pieceIndex !== undefined ? { pieceIndex: args.pieceIndex } : {}),
   });
-  await countReviewForActivity(
-    ctx,
-    args.userId,
-    args.timeZone,
-    passageLog({ createdAt: args.now, accuracy: args.accuracy }),
-  );
+  await countReviewForActivity(ctx, args.userId, args.timeZone, log);
+  await countPracticeDay(ctx, args.userId, stamp.localDate, log);
 }
 
 /** Heal freeze-time "learning" pieces that were never introduced or read. */

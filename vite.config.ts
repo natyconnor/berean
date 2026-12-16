@@ -86,6 +86,7 @@ const jsdomTsTests = [
   "src/lib/mode-last-location.test.ts",
   "src/lib/note-draft.test.ts",
   "src/lib/passage-step-resume.test.ts",
+  "src/lib/server-clock.test.ts",
   "src/lib/tab-context-internal.test.ts",
   "src/lib/update-dot.test.ts",
 ];

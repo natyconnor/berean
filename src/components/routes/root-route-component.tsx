@@ -4,6 +4,7 @@ import { useQuery } from "convex-helpers/react/cache";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppRefreshPrompt } from "@/components/app-refresh-prompt";
 import { AppShell } from "@/components/layout/app-shell";
+import { ServerClockCheckIn } from "@/components/layout/server-clock-check-in";
 import { LoginPage } from "@/components/login-page";
 import { MemorizeProvider } from "@/components/memory/memorize/memorize-provider";
 import { NotFoundPage } from "@/components/routes/not-found-page";
@@ -308,6 +309,7 @@ function RootRouteShell() {
   return (
     <>
       {content}
+      {isAuthenticated && <ServerClockCheckIn />}
 
       {__IS_PREVIEW__ && (
         <div className="fixed bottom-2 left-2 z-50 rounded bg-amber-500/90 px-2 py-1 text-xs font-medium text-black">

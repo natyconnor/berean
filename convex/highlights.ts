@@ -1,6 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
+import { stampArgValidators, stampFor } from "./lib/dayStamp";
 
 const highlightValue = v.object({
   _id: v.id("highlights"),
@@ -52,10 +53,17 @@ export const create = mutation({
     startOffset: v.number(),
     endOffset: v.number(),
     color: v.string(),
+    timeZone: v.optional(v.string()),
+    ...stampArgValidators,
   },
   returns: v.id("highlights"),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
+    const stamp = await stampFor(ctx, userId, {
+      timeZone: args.timeZone,
+      doneAt: args.doneAt,
+      deviceId: args.deviceId,
+    });
     return await ctx.db.insert("highlights", {
       userId,
       book: args.book,
@@ -65,6 +73,8 @@ export const create = mutation({
       endOffset: args.endOffset,
       color: args.color,
       createdAt: Date.now(),
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
     });
   },
 });

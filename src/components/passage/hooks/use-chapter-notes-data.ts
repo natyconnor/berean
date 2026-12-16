@@ -4,6 +4,7 @@ import { useQuery } from "convex-helpers/react/cache";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { logInteraction } from "@/lib/dev-log";
+import { saveStamp } from "@/lib/server-clock";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
@@ -140,7 +141,7 @@ export function useChapterNotesData(book: string, chapter: number) {
       tagCount: tags.length,
     });
     try {
-      const noteId = await createNote({ body, tags });
+      const noteId = await createNote({ body, tags, ...saveStamp() });
       const verseRefId = await findOrCreateRef({
         book: verseRef.book,
         chapter: verseRef.chapter,

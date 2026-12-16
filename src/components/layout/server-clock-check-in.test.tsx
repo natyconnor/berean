@@ -1,0 +1,76 @@
+import { act, render } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ServerClockCheckIn } from "./server-clock-check-in";
+
+const checkInMock = vi.fn(() => Promise.resolve({ serverNow: 1_000 }));
+const connection = {
+  isWebSocketConnected: false,
+  hasInflightRequests: false,
+};
+const auth = { isAuthenticated: true };
+
+vi.mock("convex/react", () => ({
+  useConvexAuth: () => auth,
+  useConvexConnectionState: () => connection,
+  useMutation: () => checkInMock,
+}));
+
+vi.mock("../../../convex/_generated/api", () => ({
+  api: { serverClock: { checkIn: "serverClock.checkIn" } },
+}));
+
+vi.mock("@/lib/viewer-timezone", () => ({
+  getViewerTimeZone: () => "America/Los_Angeles",
+}));
+
+vi.mock("@/lib/server-clock", () => ({
+  getDeviceId: () => "device-test",
+  setServerClockGap: vi.fn(),
+}));
+
+describe("ServerClockCheckIn", () => {
+  beforeEach(() => {
+    checkInMock.mockClear();
+    auth.isAuthenticated = true;
+    connection.isWebSocketConnected = false;
+    connection.hasInflightRequests = false;
+  });
+
+  it("does not send a check-in while disconnected", () => {
+    render(<ServerClockCheckIn />);
+    expect(checkInMock).not.toHaveBeenCalled();
+  });
+
+  it("sends a check-in on open once connected with nothing in flight", () => {
+    connection.isWebSocketConnected = true;
+    render(<ServerClockCheckIn />);
+    expect(checkInMock).toHaveBeenCalledWith({
+      deviceId: "device-test",
+      timeZone: "America/Los_Angeles",
+    });
+  });
+
+  it("waits for in-flight mutations after reconnect before checking in", async () => {
+    connection.isWebSocketConnected = true;
+    const { rerender } = render(<ServerClockCheckIn />);
+    expect(checkInMock).toHaveBeenCalledTimes(1);
+    await act(() => Promise.resolve());
+
+    connection.isWebSocketConnected = false;
+    rerender(<ServerClockCheckIn />);
+    expect(checkInMock).toHaveBeenCalledTimes(1);
+
+    connection.isWebSocketConnected = true;
+    connection.hasInflightRequests = true;
+    rerender(<ServerClockCheckIn />);
+    expect(checkInMock).toHaveBeenCalledTimes(1);
+
+    connection.hasInflightRequests = false;
+    await act(() => {
+      rerender(<ServerClockCheckIn />);
+      return Promise.resolve();
+    });
+    expect(checkInMock).toHaveBeenCalledTimes(2);
+  });
+});

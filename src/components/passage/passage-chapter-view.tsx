@@ -18,6 +18,7 @@ import { useEsvPassage } from "@/hooks/use-esv-passage";
 import { chapterMemorizeState } from "@/lib/chapter-memorize";
 import { getAdjacentChapterDestinations } from "@/lib/chapter-navigation";
 import { logInteraction } from "@/lib/dev-log";
+import { saveStamp } from "@/lib/server-clock";
 import type { HighlightRange } from "@/lib/highlight-utils";
 import { useTabs } from "@/lib/use-tabs";
 import { cn } from "@/lib/utils";
@@ -287,6 +288,7 @@ export function PassageChapterView({
         startOffset,
         endOffset,
         color,
+        ...saveStamp(),
       })
         .then(() => {
           logInteraction("reader", "highlight-created", {

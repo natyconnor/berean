@@ -21,6 +21,8 @@ export default defineSchema({
     tags: v.array(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
+    localDate: v.optional(v.string()),
+    timeZone: v.optional(v.string()),
   })
     .index("by_userId", ["userId"])
     .searchIndex("search_content", {
@@ -196,6 +198,8 @@ export default defineSchema({
     endOffset: v.number(),
     color: v.string(),
     createdAt: v.number(),
+    localDate: v.optional(v.string()),
+    timeZone: v.optional(v.string()),
   })
     .index("by_userId_book_chapter", ["userId", "book", "chapter"])
     .index("by_userId_book_chapter_verse", [
@@ -394,6 +398,8 @@ export default defineSchema({
     refresherUsed: v.optional(v.boolean()),
     durationMs: v.optional(v.number()),
     createdAt: v.number(),
+    localDate: v.optional(v.string()),
+    timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
     .index("by_userId_verseRefId_createdAt", [
@@ -426,6 +432,7 @@ export default defineSchema({
     wordCount: v.optional(v.number()),
     tzOffsetMinutes: v.optional(v.number()),
     timeZone: v.optional(v.string()),
+    localDate: v.optional(v.string()),
   })
     .index("by_userId", ["userId"])
     .index("by_userId_verseRefId", ["userId", "verseRefId"])
@@ -448,6 +455,7 @@ export default defineSchema({
     durationMs: v.optional(v.number()),
     tzOffsetMinutes: v.number(),
     timeZone: v.optional(v.string()),
+    localDate: v.optional(v.string()),
   })
     .index("by_userId", ["userId"])
     .index("by_passageMemoryId", ["passageMemoryId"]),
@@ -509,6 +517,8 @@ export default defineSchema({
     accuracy: v.number(),
     durationMs: v.optional(v.number()),
     createdAt: v.number(),
+    localDate: v.optional(v.string()),
+    timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
     .index("by_packId", ["packId"]),
@@ -585,4 +595,31 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_userId_timeZone", ["userId", "timeZone"]),
+
+  /**
+   * Per-person practice totals keyed by the stamped local date. Written
+   * alongside `userMemoryReviewDays` in slice 1; reads switch in slice 2.
+   */
+  userPracticeDays: defineTable({
+    userId: v.id("users"),
+    localDate: v.string(),
+    count: v.number(),
+    accuracySum: v.number(),
+    accuracyCount: v.number(),
+  }).index("by_userId_localDate", ["userId", "localDate"]),
+
+  /** Server time of this device's last (and previous) check-in. */
+  deviceCheckIns: defineTable({
+    userId: v.id("users"),
+    deviceId: v.string(),
+    checkedInAt: v.number(),
+    previousCheckedInAt: v.optional(v.number()),
+  }).index("by_userId_deviceId", ["userId", "deviceId"]),
+
+  /** Last zone a save or check-in sent. Never dropped. */
+  userTimeState: defineTable({
+    userId: v.id("users"),
+    lastTimeZone: v.string(),
+    updatedAt: v.number(),
+  }).index("by_userId", ["userId"]),
 });

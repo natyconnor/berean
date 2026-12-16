@@ -26,6 +26,7 @@ import {
   type PackMember,
 } from "./lib/packs";
 import { commitUnifiedReview, patchMemberSchedule } from "./lib/unifiedReview";
+import { stampArgValidators } from "./lib/dayStamp";
 import {
   deletePassageAndReviews,
   findPassageByPackId,
@@ -882,12 +883,11 @@ export const recordUnifiedReview = mutation({
     tzOffsetMinutes: v.optional(v.number()),
     timeZone: v.optional(v.string()),
     durationMs: v.optional(v.number()),
+    ...stampArgValidators,
   },
   returns: unifiedReviewResultValidator,
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    return await commitUnifiedReview(ctx, userId, args);
-  },
+  handler: async (ctx, args) =>
+    commitUnifiedReview(ctx, await getCurrentUserId(ctx), args),
 });
 
 const presetProgressItem = v.object({

@@ -24,6 +24,7 @@ import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
 import { compareVerseRefs } from "../shared/compare-verse-refs";
 import { formatVerseRef } from "../src/lib/verse-ref-utils";
 import { deleteDraftsForNote } from "./noteDrafts";
+import { stampArgValidators, stampFor } from "./lib/dayStamp";
 
 const DEFAULT_SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 100;
@@ -327,6 +328,8 @@ export const create = mutation({
     content: v.optional(v.string()),
     body: v.optional(noteBodyValue),
     tags: v.array(v.string()),
+    timeZone: v.optional(v.string()),
+    ...stampArgValidators,
   },
   returns: v.id("notes"),
   handler: async (ctx, args) => {
@@ -345,6 +348,11 @@ export const create = mutation({
       assertValidInlineVerseRefs(args.body);
     }
 
+    const stamp = await stampFor(ctx, userId, {
+      timeZone: args.timeZone,
+      doneAt: args.doneAt,
+      deviceId: args.deviceId,
+    });
     const noteId = await ctx.db.insert("notes", {
       userId,
       content,
@@ -352,6 +360,8 @@ export const create = mutation({
       tags,
       createdAt: now,
       updatedAt: now,
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
     });
     const created = await ctx.db.get(noteId);
     if (created) await recordNoteChange(ctx, userId, created, null, tags);

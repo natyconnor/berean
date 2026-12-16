@@ -21,6 +21,12 @@ import {
   toPassageView,
   withNormalizedPieces,
 } from "./passageMemory";
+import {
+  stampFor,
+  stampFromHeld,
+  type DayStamp,
+  type StampArgs,
+} from "./dayStamp";
 
 /**
  * A due Memorized passage's held first-try miss, like S5's
@@ -40,6 +46,9 @@ export type PassageReviewInput = {
   verseScores?: PassageVerseScore[];
   refresherUsed?: boolean;
   heldMissAccuracy?: number;
+  doneAt?: number;
+  deviceId?: string;
+  stamp?: DayStamp;
 };
 
 /**
@@ -76,6 +85,9 @@ export async function commitPassageReview(
     now: args.now,
     timeZone: args.timeZone,
     durationMs: args.durationMs,
+    doneAt: args.doneAt,
+    deviceId: args.deviceId,
+    stamp: args.stamp,
   });
 
   if (row.status !== "reviewing" && row.status !== "mastered") {
@@ -151,18 +163,31 @@ export async function holdPassageMiss(
   held: Omit<
     Doc<"heldPassageAttempts">,
     "_id" | "_creationTime" | "userId" | "packId" | "passageMemoryId"
-  >,
+  > &
+    StampArgs,
   backstop: HeldBackstop,
 ): Promise<Id<"heldPassageAttempts">> {
   if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) {
     throw new ConvexError("This try cannot be held.");
   }
   await deleteHeldForPassage(ctx, row._id);
+  const stamp = await stampFor(ctx, row.userId, {
+    timeZone: held.timeZone,
+    doneAt: held.doneAt,
+    deviceId: held.deviceId,
+  });
   const heldId = await ctx.db.insert("heldPassageAttempts", {
-    ...held,
+    quality: held.quality,
+    accuracy: held.accuracy,
+    verseScores: held.verseScores,
+    attemptedAt: held.attemptedAt,
+    tzOffsetMinutes: held.tzOffsetMinutes,
+    ...(held.durationMs !== undefined ? { durationMs: held.durationMs } : {}),
     userId: row.userId,
     packId: row.packId,
     passageMemoryId: row._id,
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
   });
   await ctx.scheduler.runAfter(HELD_ATTEMPT_BACKSTOP_MS, backstop, { heldId });
   return heldId;
@@ -209,6 +234,7 @@ export async function applyHeldPassageRow(
   if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) {
     return { applied: false, row };
   }
+  const stamp = await stampFromHeld(ctx, held.userId, held);
   const next = await commitPassageReview(ctx, row, {
     quality: held.quality,
     accuracy: held.accuracy,
@@ -217,6 +243,7 @@ export async function applyHeldPassageRow(
     timeZone: held.timeZone,
     durationMs: held.durationMs,
     verseScores: held.verseScores,
+    stamp,
   });
   return { applied: true, row: next };
 }

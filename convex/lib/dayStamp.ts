@@ -1,0 +1,229 @@
+import { v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import {
+  countsTowardAccuracy,
+  countsTowardActivity,
+  type ReviewLogRow,
+} from "../../src/lib/dashboard-buckets";
+import { normalizeTimeZone, zonedDateKey } from "../../src/lib/day-time";
+
+const DUPLICATE_TAKE = 8;
+
+export const stampArgValidators = {
+  doneAt: v.optional(v.number()),
+  deviceId: v.optional(v.string()),
+};
+
+export type StampArgs = {
+  timeZone?: string;
+  doneAt?: number;
+  deviceId?: string;
+};
+
+export type DayStamp = {
+  localDate: string;
+  timeZone: string;
+};
+
+export type CheckInTimes = {
+  checkedInAt: number;
+  previousCheckedInAt?: number;
+};
+
+/** Earlier of this check-in and the one before it (the reconnect-order rule). */
+export function checkInThreshold(checkIn: CheckInTimes): number {
+  if (checkIn.previousCheckedInAt === undefined) return checkIn.checkedInAt;
+  return Math.min(checkIn.checkedInAt, checkIn.previousCheckedInAt);
+}
+
+/**
+ * Late-save rule: `doneAt` wins only if it is strictly after the device's
+ * check-in threshold and strictly before `serverNow`. Missing `doneAt` or
+ * check-in uses server time. There is no cap on wait length.
+ */
+export function acceptedTime(args: {
+  serverNow: number;
+  doneAt?: number;
+  checkIn: CheckInTimes | null;
+}): number {
+  const { serverNow, doneAt, checkIn } = args;
+  if (doneAt === undefined || checkIn === null) return serverNow;
+  const threshold = checkInThreshold(checkIn);
+  if (doneAt > threshold && doneAt < serverNow) return doneAt;
+  return serverNow;
+}
+
+async function loadUserTimeState(ctx: MutationCtx, userId: Id<"users">) {
+  const rows = await ctx.db
+    .query("userTimeState")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .take(DUPLICATE_TAKE);
+  const first = rows[0] ?? null;
+  for (const extra of rows.slice(1)) {
+    await ctx.db.delete(extra._id);
+  }
+  return first;
+}
+
+export async function rememberTimeZone(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  timeZone: string,
+  now: number,
+): Promise<string> {
+  const tz = normalizeTimeZone(timeZone);
+  const existing = await loadUserTimeState(ctx, userId);
+  if (!existing) {
+    await ctx.db.insert("userTimeState", {
+      userId,
+      lastTimeZone: tz,
+      updatedAt: now,
+    });
+    return tz;
+  }
+  if (existing.lastTimeZone !== tz) {
+    await ctx.db.patch(existing._id, { lastTimeZone: tz, updatedAt: now });
+  }
+  return tz;
+}
+
+async function resolveTimeZone(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  timeZone: string | undefined,
+  now: number,
+): Promise<string> {
+  if (timeZone) return await rememberTimeZone(ctx, userId, timeZone, now);
+  const existing = await loadUserTimeState(ctx, userId);
+  if (existing) return existing.lastTimeZone;
+  return await rememberTimeZone(ctx, userId, "UTC", now);
+}
+
+export async function loadDeviceCheckIn(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  deviceId: string,
+) {
+  const rows = await ctx.db
+    .query("deviceCheckIns")
+    .withIndex("by_userId_deviceId", (q) =>
+      q.eq("userId", userId).eq("deviceId", deviceId),
+    )
+    .take(DUPLICATE_TAKE);
+  const first = rows[0] ?? null;
+  for (const extra of rows.slice(1)) {
+    await ctx.db.delete(extra._id);
+  }
+  return first;
+}
+
+export async function recordDeviceCheckIn(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  deviceId: string,
+  serverNow: number,
+): Promise<void> {
+  const existing = await loadDeviceCheckIn(ctx, userId, deviceId);
+  if (!existing) {
+    await ctx.db.insert("deviceCheckIns", {
+      userId,
+      deviceId,
+      checkedInAt: serverNow,
+    });
+    return;
+  }
+  await ctx.db.patch(existing._id, {
+    previousCheckedInAt: existing.checkedInAt,
+    checkedInAt: serverNow,
+  });
+}
+
+export async function stampFor(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  args: StampArgs,
+): Promise<DayStamp> {
+  const serverNow = Date.now();
+  const timeZone = await resolveTimeZone(ctx, userId, args.timeZone, serverNow);
+  const checkIn =
+    args.deviceId !== undefined
+      ? await loadDeviceCheckIn(ctx, userId, args.deviceId)
+      : null;
+  const at = acceptedTime({
+    serverNow,
+    doneAt: args.doneAt,
+    checkIn,
+  });
+  return { localDate: zonedDateKey(at, timeZone), timeZone };
+}
+
+/** Stamp a pre-deploy hold from its try time in its saved (or last known) zone. */
+export async function stampFromHeld(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  held: { localDate?: string; timeZone?: string; attemptedAt: number },
+): Promise<DayStamp> {
+  if (held.localDate && held.timeZone) {
+    return { localDate: held.localDate, timeZone: held.timeZone };
+  }
+  if (held.timeZone) {
+    const timeZone = normalizeTimeZone(held.timeZone);
+    return {
+      localDate: zonedDateKey(held.attemptedAt, timeZone),
+      timeZone,
+    };
+  }
+  const timeZone = await resolveTimeZone(ctx, userId, undefined, Date.now());
+  return {
+    localDate: zonedDateKey(held.attemptedAt, timeZone),
+    timeZone,
+  };
+}
+
+export async function countPracticeDay(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  localDate: string,
+  log: Pick<ReviewLogRow, "accuracy"> &
+    Partial<Pick<ReviewLogRow, "holdSchedule" | "mode" | "stage" | "passage">>,
+): Promise<void> {
+  const countDelta = countsTowardActivity(log) ? 1 : 0;
+  const accuracyDelta = countsTowardAccuracy(log) ? log.accuracy : 0;
+  const accuracyCountDelta = countsTowardAccuracy(log) ? 1 : 0;
+  if (countDelta === 0 && accuracyCountDelta === 0) return;
+
+  const existingRows = await ctx.db
+    .query("userPracticeDays")
+    .withIndex("by_userId_localDate", (q) =>
+      q.eq("userId", userId).eq("localDate", localDate),
+    )
+    .take(DUPLICATE_TAKE);
+  const existing = existingRows[0];
+  if (existing) {
+    let count = 0;
+    let accuracySum = 0;
+    let accuracyCount = 0;
+    for (const row of existingRows) {
+      count += row.count;
+      accuracySum += row.accuracySum;
+      accuracyCount += row.accuracyCount;
+    }
+    await ctx.db.patch(existing._id, {
+      count: count + countDelta,
+      accuracySum: accuracySum + accuracyDelta,
+      accuracyCount: accuracyCount + accuracyCountDelta,
+    });
+    for (const extra of existingRows.slice(1)) {
+      await ctx.db.delete(extra._id);
+    }
+    return;
+  }
+  await ctx.db.insert("userPracticeDays", {
+    userId,
+    localDate,
+    count: countDelta,
+    accuracySum: accuracyDelta,
+    accuracyCount: accuracyCountDelta,
+  });
+}
