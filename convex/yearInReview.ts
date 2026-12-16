@@ -43,6 +43,8 @@ const linkValue = v.object({
   b: refValue,
   createdAt: v.number(),
   source: v.union(v.literal("link"), v.literal("inline")),
+  localDate: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
 });
 
 const highlightValue = v.object({
@@ -88,7 +90,11 @@ const verseMemoryValue = v.object({
   createdAt: v.number(),
   startedOverAt: v.optional(v.number()),
   firstReviewBeforeYearAt: v.optional(v.number()),
+  firstReviewBeforeYearLocalDate: v.optional(v.string()),
+  firstReviewBeforeYearTimeZone: v.optional(v.string()),
   lastTryBeforeYearAt: v.optional(v.number()),
+  lastTryBeforeYearLocalDate: v.optional(v.string()),
+  lastTryBeforeYearTimeZone: v.optional(v.string()),
   tries: v.array(tryValue),
 });
 
@@ -146,11 +152,11 @@ export const links = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return [];
-    return await loadYearLinks(
-      ctx,
-      userId,
-      zonedYearRange(args.year, args.timeZone),
-    );
+    return await loadYearLinks(ctx, userId, {
+      year: args.year,
+      viewerZone: args.timeZone,
+      range: zonedYearRange(args.year, args.timeZone),
+    });
   },
 });
 
@@ -159,7 +165,14 @@ export const highlights = query({
   args: yearArgs,
   returns: v.object({
     highlights: v.array(highlightValue),
-    hearts: v.array(v.object({ ref: refValue, createdAt: v.number() })),
+    hearts: v.array(
+      v.object({
+        ref: refValue,
+        createdAt: v.number(),
+        localDate: v.optional(v.string()),
+        timeZone: v.optional(v.string()),
+      }),
+    ),
   }),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);

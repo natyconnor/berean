@@ -137,25 +137,21 @@ export type YirModel = {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-function inYearOf(clock: YirClock) {
-  return (ts: number) => {
-    const d = clock.day(ts);
-    return d >= 0 && d < clock.days;
-  };
-}
-
 export function buildYearInReview(input: YirInput): YirModel {
   const clock = makeClock(input.year, input.timeZone, input.now);
   const { start: yearStart } = zonedYearRange(input.year, input.timeZone);
-  const inYear = inYearOf(clock);
   const notes = input.notes.filter((n) =>
     stampInYear(n, input.year, input.timeZone),
   );
-  const links = input.links.filter((l) => inYear(l.createdAt));
+  const links = input.links.filter((l) =>
+    stampInYear(l, input.year, input.timeZone),
+  );
   const highlights = input.highlights.filter((h) =>
     stampInYear(h, input.year, input.timeZone),
   );
-  const hearts = input.hearts.filter((h) => inYear(h.createdAt));
+  const hearts = input.hearts.filter((h) =>
+    stampInYear(h, input.year, input.timeZone),
+  );
   const texts = input.texts;
 
   const memory = buildMemoryModel(input.memory, texts, clock);
@@ -264,19 +260,17 @@ export function buildYearInReview(input: YirInput): YirModel {
   ).map((l) => ({ ...l, meta: noteMeta(l, notes, clock) }));
 
   const writingDays: number[] = [];
-  const addDay = (ts: number) => {
-    const d = clock.day(ts);
-    if (d >= 0 && d < clock.days) writingDays.push(d);
+  const addStampDay = (item: {
+    createdAt?: number;
+    localDate?: string;
+    timeZone?: string;
+  }) => {
+    const p = stampedParts(item, input.timeZone);
+    if (p.year === clock.year) writingDays.push(p.dayOfYear);
   };
-  notes.forEach((n) => {
-    const p = stampedParts(n, input.timeZone);
-    if (p.year === clock.year) writingDays.push(p.dayOfYear);
-  });
-  highlights.forEach((h) => {
-    const p = stampedParts(h, input.timeZone);
-    if (p.year === clock.year) writingDays.push(p.dayOfYear);
-  });
-  links.forEach((l) => addDay(l.createdAt));
+  notes.forEach(addStampDay);
+  highlights.forEach(addStampDay);
+  links.forEach(addStampDay);
   const memoryDayList: number[] = [];
   memory.dayCounts.forEach((n, d) => {
     if (n > 0) memoryDayList.push(d);
@@ -382,8 +376,8 @@ function homeLanes(
       events: src.links
         .filter((l) => inCh(l.a) || inCh(l.b))
         .map((l) => ({
-          day: clock.day(l.createdAt),
-          label: `Link · ${when(l.createdAt)}`,
+          day: stampedParts(l, clock.timeZone).dayOfYear,
+          label: `Link · ${whenStamp(l)}`,
         })),
     },
   ];

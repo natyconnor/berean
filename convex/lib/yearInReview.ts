@@ -129,23 +129,41 @@ export async function loadYearNotes(
 export async function loadYearLinks(
   ctx: QueryCtx,
   userId: Id<"users">,
-  range: Range,
+  bound: YearBound,
 ): Promise<YirLink[]> {
   const loadRef = refLoader(ctx, userId);
+  const widened = widenCreatedAtRange(bound.range);
+  const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
+  const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
+  const place = (createdAt: number) => {
+    const stamp = withStamp({ createdAt }, legacyZone, bound.viewerZone);
+    if (!localDateInYear(stamp.localDate, bound.year)) return null;
+    return stamp;
+  };
   const out: YirLink[] = [];
   const verseLinks = (
     await ctx.db
       .query("verseLinks")
       .withIndex("by_userId", (q) => q.eq("userId", userId))
       .collect()
-  ).filter((l) => inRange(l._creationTime, range));
+  ).filter((l) => inRange(l._creationTime, widened));
   for (const l of verseLinks) {
+    const stamp = place(l._creationTime);
+    if (!stamp) continue;
     const [a, b] = await Promise.all([
       loadRef(l.verseRefId1),
       loadRef(l.verseRefId2),
     ]);
     if (a && b) {
-      out.push({ id: l._id, a, b, createdAt: l._creationTime, source: "link" });
+      out.push({
+        id: l._id,
+        a,
+        b,
+        createdAt: l._creationTime,
+        source: "link",
+        localDate: stamp.localDate,
+        timeZone: stamp.timeZone,
+      });
     }
   }
   // An @ link inside a note joins the note's anchor verse to the linked verse.
@@ -154,9 +172,11 @@ export async function loadYearLinks(
       .query("noteInlineVerseLinks")
       .withIndex("by_userId", (q) => q.eq("userId", userId))
       .collect()
-  ).filter((l) => inRange(l._creationTime, range));
+  ).filter((l) => inRange(l._creationTime, widened));
   const anchors = new Map<string, Promise<YirRef[]>>();
   for (const l of inline) {
+    const stamp = place(l._creationTime);
+    if (!stamp) continue;
     let pending = anchors.get(l.noteId);
     if (!pending) {
       pending = noteAnchors(ctx, userId, l.noteId, loadRef);
@@ -178,6 +198,8 @@ export async function loadYearLinks(
       b: to,
       createdAt: l._creationTime,
       source: "inline",
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
     });
   }
   return out;
@@ -219,24 +241,39 @@ export async function loadYearHighlights(
     .withIndex("by_userId_createdAt", (q) =>
       q
         .eq("userId", userId)
-        .gte("createdAt", bound.range.start)
-        .lt("createdAt", bound.range.end),
+        .gte("createdAt", widened.start)
+        .lt("createdAt", widened.end),
     )
     .collect();
   const hearts: YirHeart[] = [];
   for (const h of heartRows) {
+    const stamp = withStamp(h, legacyZone, bound.viewerZone);
+    if (!localDateInYear(stamp.localDate, bound.year)) continue;
     const ref = await loadRef(h.verseRefId);
-    if (ref) hearts.push({ ref, createdAt: h.createdAt });
+    if (ref) {
+      hearts.push({
+        ref,
+        createdAt: h.createdAt,
+        localDate: stamp.localDate,
+        timeZone: stamp.timeZone,
+      });
+    }
   }
   return { highlights, hearts };
 }
+
+type BeforeYearTry = {
+  createdAt: number;
+  localDate: string;
+  timeZone: string;
+};
 
 async function verseBeforeYear(
   ctx: QueryCtx,
   vm: Doc<"verseMemory">,
   bound: YearBound,
   legacyZone: string | undefined,
-): Promise<{ firstReview?: number; lastTry?: number }> {
+): Promise<{ firstReview?: BeforeYearTry; lastTry?: BeforeYearTry }> {
   const from = vm.startedOverAt ?? 0;
   const yearStart = bound.range.start;
   const widened = widenCreatedAtRange(bound.range);
@@ -295,9 +332,13 @@ async function verseBeforeYear(
   const last = priorEdge[priorEdge.length - 1] ?? lastSafe;
   const firstReview =
     firstReviewSafe ?? priorEdge.find((r) => r.mode === "review") ?? null;
+  const stamp = (row: Doc<"verseMemoryReviews">): BeforeYearTry => ({
+    createdAt: row.createdAt,
+    ...withStamp(row, legacyZone, bound.viewerZone),
+  });
   return {
-    ...(firstReview ? { firstReview: firstReview.createdAt } : {}),
-    ...(last ? { lastTry: last.createdAt } : {}),
+    ...(firstReview ? { firstReview: stamp(firstReview) } : {}),
+    ...(last ? { lastTry: stamp(last) } : {}),
   };
 }
 
@@ -376,11 +417,19 @@ export async function loadYearMemory(
       ...(vm.startedOverAt !== undefined
         ? { startedOverAt: vm.startedOverAt }
         : {}),
-      ...(before.firstReview !== undefined
-        ? { firstReviewBeforeYearAt: before.firstReview }
+      ...(before.firstReview
+        ? {
+            firstReviewBeforeYearAt: before.firstReview.createdAt,
+            firstReviewBeforeYearLocalDate: before.firstReview.localDate,
+            firstReviewBeforeYearTimeZone: before.firstReview.timeZone,
+          }
         : {}),
-      ...(before.lastTry !== undefined
-        ? { lastTryBeforeYearAt: before.lastTry }
+      ...(before.lastTry
+        ? {
+            lastTryBeforeYearAt: before.lastTry.createdAt,
+            lastTryBeforeYearLocalDate: before.lastTry.localDate,
+            lastTryBeforeYearTimeZone: before.lastTry.timeZone,
+          }
         : {}),
       tries,
     });
