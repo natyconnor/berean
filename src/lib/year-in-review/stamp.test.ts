@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../../convex/_generated/dataModel";
-import { loadYearMemory } from "../../../convex/lib/yearInReview";
+import {
+  loadYearHighlights,
+  loadYearLinks,
+  loadYearMemory,
+} from "../../../convex/lib/yearInReview";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { makeClock } from "./context";
 import { buildMemoryModel } from "./memory-stats";
@@ -12,8 +16,11 @@ import { zonedYearRange } from "./year-range";
 
 const LA = "America/Los_Angeles";
 const NY = "America/New_York";
+const TOKYO = "Asia/Tokyo";
 // 2026-12-31 23:30 PST = 2027-01-01 02:30 EST.
 const NYE_PST = Date.parse("2027-01-01T07:30:00.000Z");
+// 2026-11-05 23:30 PST = 2026-11-06 16:30 JST.
+const MEMO_PST = Date.parse("2026-11-06T07:30:00.000Z");
 
 const tryAt = (over: Partial<YirTry> = {}): YirTry => ({
   t: NYE_PST,
@@ -236,7 +243,11 @@ describe("year in review stamps", () => {
       range: zonedYearRange(2026, NY),
     });
     expect(memory.verses[0]?.firstReviewBeforeYearAt).toBe(firstReviewAt);
+    expect(memory.verses[0]?.firstReviewBeforeYearLocalDate).toBe("2025-05-31");
+    expect(memory.verses[0]?.firstReviewBeforeYearTimeZone).toBe(LA);
     expect(memory.verses[0]?.lastTryBeforeYearAt).toBe(edgeAt);
+    expect(memory.verses[0]?.lastTryBeforeYearLocalDate).toBe("2025-12-31");
+    expect(memory.verses[0]?.lastTryBeforeYearTimeZone).toBe(LA);
     expect(memory.verses[0]?.tries).toEqual([]);
   });
 
@@ -303,6 +314,126 @@ describe("year in review stamps", () => {
     expect(memory.verses[0]?.lastTryBeforeYearAt).toBe(firstReviewAt);
     expect(memory.verses[0]?.tries).toEqual([
       expect.objectContaining({ t: edgeAt, localDate: "2026-01-01" }),
+    ]);
+  });
+
+  it("keeps Memorized <date> on the try's stamp from Los Angeles and Tokyo", () => {
+    const v = verse([
+      tryAt({
+        t: MEMO_PST,
+        localDate: "2026-11-05",
+        timeZone: LA,
+      }),
+    ]);
+    for (const zone of [LA, TOKYO]) {
+      const model = buildYearInReview(
+        input({
+          timeZone: zone,
+          now: Date.UTC(2026, 11, 15),
+          memory: { verses: [v], passages: [] },
+        }),
+      );
+      expect(model.verse?.evidence).toContain("Memorized Nov 5");
+    }
+  });
+
+  it("keeps a midnight-edge link and heart on the same date from another zone", () => {
+    const link = {
+      id: "l1",
+      a: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
+      b: { book: "John", chapter: 3, startVerse: 16, endVerse: 16 },
+      createdAt: NYE_PST,
+      source: "link" as const,
+      localDate: "2026-12-31",
+      timeZone: LA,
+    };
+    const heart = {
+      ref: { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 },
+      createdAt: NYE_PST,
+      localDate: "2026-12-31",
+      timeZone: LA,
+    };
+    for (const zone of [LA, TOKYO]) {
+      const model = buildYearInReview(
+        input({ timeZone: zone, links: [link], hearts: [heart] }),
+      );
+      expect(model.totals.links).toBe(1);
+      expect(model.totals.hearts).toBe(1);
+      expect(isEmptyYear(model)).toBe(false);
+      expect(stampedParts(link, zone)).toMatchObject({
+        year: 2026,
+        day: 31,
+        key: "2026-12-31",
+      });
+      expect(stampedParts(heart, zone)).toMatchObject({
+        year: 2026,
+        day: 31,
+        key: "2026-12-31",
+      });
+    }
+  });
+
+  it("places unstamped links and hearts with the legacy zone", async () => {
+    const fake = createFakeConvexCtx();
+    const USER = "users:u" as Id<"users">;
+    const refA = await fake.ctx.db.insert("verseRefs", {
+      userId: USER,
+      book: "John",
+      chapter: 1,
+      startVerse: 1,
+      endVerse: 1,
+    });
+    const refB = await fake.ctx.db.insert("verseRefs", {
+      userId: USER,
+      book: "John",
+      chapter: 3,
+      startVerse: 16,
+      endVerse: 16,
+    });
+    const linkId = await fake.ctx.db.insert("verseLinks", {
+      userId: USER,
+      verseRefId1: refA,
+      verseRefId2: refB,
+    });
+    const linkRow = fake.get(linkId);
+    expect(linkRow).not.toBeNull();
+    linkRow!._creationTime = NYE_PST;
+    await fake.ctx.db.insert("savedVerses", {
+      userId: USER,
+      verseRefId: refA,
+      book: "John",
+      chapter: 1,
+      createdAt: NYE_PST,
+    });
+    await fake.ctx.db.insert("userTimeState", {
+      userId: USER,
+      lastTimeZone: NY,
+      legacyTimeZone: LA,
+      practiceBackfilledAt: NYE_PST,
+      updatedAt: NYE_PST,
+    });
+
+    const bound = {
+      year: 2026,
+      viewerZone: NY,
+      range: zonedYearRange(2026, NY),
+    };
+    const links = await loadYearLinks(fake.ctx, USER, bound);
+    const { hearts } = await loadYearHighlights(fake.ctx, USER, bound);
+    expect(links).toEqual([
+      expect.objectContaining({
+        createdAt: NYE_PST,
+        localDate: "2026-12-31",
+        timeZone: LA,
+        source: "link",
+      }),
+    ]);
+    expect(hearts).toEqual([
+      expect.objectContaining({
+        createdAt: NYE_PST,
+        localDate: "2026-12-31",
+        timeZone: LA,
+      }),
     ]);
   });
 });
