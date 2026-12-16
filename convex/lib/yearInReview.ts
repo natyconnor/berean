@@ -14,7 +14,6 @@ import {
   resolveItemStamp,
   widenCreatedAtRange,
 } from "../../src/lib/year-in-review/stamp";
-import { DAY_MS } from "../../src/lib/day-time";
 import { readUserTimeState } from "./dayStamp";
 
 /**
@@ -239,25 +238,63 @@ async function verseBeforeYear(
   legacyZone: string | undefined,
 ): Promise<{ firstReview?: number; lastTry?: number }> {
   const from = vm.startedOverAt ?? 0;
-  const upper = bound.range.start + DAY_MS;
-  if (from >= upper) return {};
-  const rows = await ctx.db
-    .query("verseMemoryReviews")
-    .withIndex("by_verseMemoryId_createdAt", (q) =>
-      q
-        .eq("verseMemoryId", vm._id)
-        .gte("createdAt", from)
-        .lt("createdAt", upper),
-    )
-    .collect();
-  const prior = rows.filter((r) => {
+  const yearStart = bound.range.start;
+  const widened = widenCreatedAtRange(bound.range);
+  const safeBefore = widened.start;
+  const edgeEnd = yearStart + (yearStart - widened.start);
+  if (from >= edgeEnd) return {};
+  const yearStartKey = `${bound.year}-01-01`;
+
+  const before = (end: number) =>
+    ctx.db
+      .query("verseMemoryReviews")
+      .withIndex("by_verseMemoryId_createdAt", (q) =>
+        q
+          .eq("verseMemoryId", vm._id)
+          .gte("createdAt", from)
+          .lt("createdAt", end),
+      );
+
+  let lastSafe: Doc<"verseMemoryReviews"> | null = null;
+  let firstReviewSafe: Doc<"verseMemoryReviews"> | null = null;
+  if (from < safeBefore) {
+    [lastSafe, firstReviewSafe] = await Promise.all([
+      before(safeBefore)
+        .order("desc")
+        .filter((q) => q.neq(q.field("holdSchedule"), true))
+        .first(),
+      before(safeBefore)
+        .filter((q) =>
+          q.and(
+            q.eq(q.field("mode"), "review"),
+            q.neq(q.field("holdSchedule"), true),
+          ),
+        )
+        .first(),
+    ]);
+  }
+
+  const edgeFrom = Math.max(from, safeBefore);
+  const edge =
+    edgeFrom >= edgeEnd
+      ? []
+      : await ctx.db
+          .query("verseMemoryReviews")
+          .withIndex("by_verseMemoryId_createdAt", (q) =>
+            q
+              .eq("verseMemoryId", vm._id)
+              .gte("createdAt", edgeFrom)
+              .lt("createdAt", edgeEnd),
+          )
+          .collect();
+  const priorEdge = edge.filter((r) => {
     if (r.holdSchedule) return false;
-    const stamp = withStamp(r, legacyZone, bound.viewerZone);
-    return stamp.localDate < `${bound.year}-01-01`;
+    return withStamp(r, legacyZone, bound.viewerZone).localDate < yearStartKey;
   });
-  if (prior.length === 0) return {};
-  const last = prior[prior.length - 1];
-  const firstReview = prior.find((r) => r.mode === "review");
+
+  const last = priorEdge[priorEdge.length - 1] ?? lastSafe;
+  const firstReview =
+    firstReviewSafe ?? priorEdge.find((r) => r.mode === "review") ?? null;
   return {
     ...(firstReview ? { firstReview: firstReview.createdAt } : {}),
     ...(last ? { lastTry: last.createdAt } : {}),

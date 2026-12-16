@@ -41,12 +41,12 @@ export function stampInYear(
   return localDateInYear(stampLocalDate(item, fallbackZone), year);
 }
 
-/** Widen `[start, end)` by one UTC day on each side. */
+/** Widen `[start, end)` by two UTC days on each side (UTC+14 vs UTC−12). */
 export function widenCreatedAtRange(range: { start: number; end: number }): {
   start: number;
   end: number;
 } {
-  return { start: range.start - DAY_MS, end: range.end + DAY_MS };
+  return { start: range.start - 2 * DAY_MS, end: range.end + 2 * DAY_MS };
 }
 
 export function resolveItemStamp(

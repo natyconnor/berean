@@ -101,14 +101,24 @@ describe("year in review stamps", () => {
     expect(isEmptyYear(model)).toBe(false);
   });
 
-  it("widens createdAt bounds by a day each side", () => {
+  it("widens createdAt bounds by two days each side", () => {
     const range = zonedYearRange(2026, NY);
     const widened = widenCreatedAtRange(range);
-    expect(widened.start).toBe(range.start - 86_400_000);
-    expect(widened.end).toBe(range.end + 86_400_000);
+    expect(widened.start).toBe(range.start - 2 * 86_400_000);
+    expect(widened.end).toBe(range.end + 2 * 86_400_000);
     expect(range.start).toBeLessThan(NYE_PST);
     expect(range.end).toBeLessThan(NYE_PST);
     expect(widened.end).toBeGreaterThan(NYE_PST);
+  });
+
+  it("catches a UTC−12 year-end item from UTC+14 that one day would miss", () => {
+    const kir = "Pacific/Kiritimati";
+    const range = zonedYearRange(2026, kir);
+    // 2026-12-31 23:00 in UTC−12 = 2027-01-01 11:00Z; Kiritimati 2027 starts 10:00Z.
+    const item = Date.parse("2027-01-01T11:00:00.000Z");
+    expect(range.end).toBeLessThan(item);
+    expect(range.end + 86_400_000).toBeLessThan(item);
+    expect(widenCreatedAtRange(range).end).toBeGreaterThan(item);
   });
 
   it("dates an unstamped try with the legacy zone across a viewer-zone change", async () => {
@@ -163,6 +173,136 @@ describe("year in review stamps", () => {
         localDate: "2026-12-31",
         timeZone: LA,
       }),
+    ]);
+  });
+
+  it("keeps first-review and last-try from before the year without scanning the whole log", async () => {
+    const fake = createFakeConvexCtx();
+    const USER = "users:u" as Id<"users">;
+    const firstReviewAt = Date.UTC(2025, 5, 1);
+    const edgeAt = Date.parse("2026-01-01T04:00:00.000Z");
+    const holdAt = Date.parse("2026-01-01T04:30:00.000Z");
+    const refId = await fake.ctx.db.insert("verseRefs", {
+      userId: USER,
+      book: "Romans",
+      chapter: 8,
+      startVerse: 28,
+      endVerse: 28,
+    });
+    const vmId = await fake.ctx.db.insert("verseMemory", {
+      userId: USER,
+      verseRefId: refId,
+      status: "reviewing",
+      learnStage: 3,
+      ease: 2.3,
+      intervalDays: 7,
+      dueAt: Date.UTC(2026, 0, 8),
+      consecutiveCorrect: 4,
+      lapses: 0,
+      inMemory: true,
+      createdAt: Date.UTC(2025, 0, 1),
+    });
+    for (const row of [
+      { createdAt: firstReviewAt, mode: "review" as const },
+      { createdAt: Date.UTC(2025, 8, 1), mode: "learn" as const },
+      { createdAt: edgeAt, mode: "learn" as const },
+      {
+        createdAt: holdAt,
+        mode: "review" as const,
+        holdSchedule: true as const,
+      },
+    ]) {
+      await fake.ctx.db.insert("verseMemoryReviews", {
+        userId: USER,
+        verseRefId: refId,
+        verseMemoryId: vmId,
+        quality: "exact",
+        accuracy: 95,
+        stage: 3,
+        ...row,
+      });
+    }
+    await fake.ctx.db.insert("userTimeState", {
+      userId: USER,
+      lastTimeZone: NY,
+      legacyTimeZone: LA,
+      practiceBackfilledAt: edgeAt,
+      updatedAt: edgeAt,
+    });
+
+    const memory = await loadYearMemory(fake.ctx, USER, {
+      year: 2026,
+      viewerZone: NY,
+      range: zonedYearRange(2026, NY),
+    });
+    expect(memory.verses[0]?.firstReviewBeforeYearAt).toBe(firstReviewAt);
+    expect(memory.verses[0]?.lastTryBeforeYearAt).toBe(edgeAt);
+    expect(memory.verses[0]?.tries).toEqual([]);
+  });
+
+  it("does not treat an edge try stamped into the year as before-year", async () => {
+    const fake = createFakeConvexCtx();
+    const USER = "users:u" as Id<"users">;
+    const firstReviewAt = Date.UTC(2025, 5, 1);
+    const edgeAt = Date.parse("2026-01-01T04:00:00.000Z");
+    const refId = await fake.ctx.db.insert("verseRefs", {
+      userId: USER,
+      book: "Romans",
+      chapter: 8,
+      startVerse: 28,
+      endVerse: 28,
+    });
+    const vmId = await fake.ctx.db.insert("verseMemory", {
+      userId: USER,
+      verseRefId: refId,
+      status: "reviewing",
+      learnStage: 3,
+      ease: 2.3,
+      intervalDays: 7,
+      dueAt: Date.UTC(2026, 0, 8),
+      consecutiveCorrect: 4,
+      lapses: 0,
+      inMemory: true,
+      createdAt: Date.UTC(2025, 0, 1),
+    });
+    await fake.ctx.db.insert("verseMemoryReviews", {
+      userId: USER,
+      verseRefId: refId,
+      verseMemoryId: vmId,
+      quality: "exact",
+      accuracy: 95,
+      stage: 3,
+      mode: "review",
+      createdAt: firstReviewAt,
+    });
+    await fake.ctx.db.insert("verseMemoryReviews", {
+      userId: USER,
+      verseRefId: refId,
+      verseMemoryId: vmId,
+      quality: "exact",
+      accuracy: 95,
+      stage: 3,
+      mode: "review",
+      createdAt: edgeAt,
+      localDate: "2026-01-01",
+      timeZone: NY,
+    });
+    await fake.ctx.db.insert("userTimeState", {
+      userId: USER,
+      lastTimeZone: NY,
+      practiceBackfilledAt: edgeAt,
+      updatedAt: edgeAt,
+    });
+
+    const memory = await loadYearMemory(fake.ctx, USER, {
+      year: 2026,
+      viewerZone: NY,
+      range: zonedYearRange(2026, NY),
+    });
+    expect(memory.verses[0]?.firstReviewBeforeYearAt).toBe(firstReviewAt);
+    expect(memory.verses[0]?.lastTryBeforeYearAt).toBe(firstReviewAt);
+    expect(memory.verses[0]?.tries).toEqual([
+      expect.objectContaining({ t: edgeAt, localDate: "2026-01-01" }),
     ]);
   });
 });

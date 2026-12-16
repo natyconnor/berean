@@ -98,7 +98,59 @@ export function createFakeConvexCtx(): FakeConvexCtx {
         const list = [...table(name).values()].filter((row) =>
           filters.every((keep) => keep(row)),
         );
+        if (list.some((row) => typeof row.createdAt === "number")) {
+          list.sort(
+            (a, b) =>
+              ((a.createdAt as number) ?? 0) - ((b.createdAt as number) ?? 0) ||
+              a._creationTime - b._creationTime,
+          );
+        }
         return reverse ? [...list].reverse() : list;
+      };
+
+      const fieldOf = (expr: unknown): string | null => {
+        if (expr === null || typeof expr !== "object" || !("__field" in expr)) {
+          return null;
+        }
+        return typeof expr.__field === "string" ? expr.__field : null;
+      };
+
+      const evalExpr = (expr: unknown, row: Row): unknown => {
+        if (expr !== null && typeof expr === "object" && "__op" in expr) {
+          const op = expr as {
+            __op: string;
+            left?: unknown;
+            right?: unknown;
+            args?: unknown[];
+          };
+          if (op.__op === "eq")
+            return evalExpr(op.left, row) === evalExpr(op.right, row);
+          if (op.__op === "neq")
+            return evalExpr(op.left, row) !== evalExpr(op.right, row);
+          if (op.__op === "and")
+            return (op.args ?? []).every((arg) => evalExpr(arg, row));
+          if (op.__op === "or")
+            return (op.args ?? []).some((arg) => evalExpr(arg, row));
+        }
+        const field = fieldOf(expr);
+        if (field !== null) return row[field];
+        return expr;
+      };
+
+      const filterQ = {
+        field: (field: string) => ({ __field: field }),
+        eq: (left: unknown, right: unknown) => ({
+          __op: "eq",
+          left,
+          right,
+        }),
+        neq: (left: unknown, right: unknown) => ({
+          __op: "neq",
+          left,
+          right,
+        }),
+        and: (...args: unknown[]) => ({ __op: "and", args }),
+        or: (...args: unknown[]) => ({ __op: "or", args }),
       };
 
       const chain = {
@@ -108,6 +160,11 @@ export function createFakeConvexCtx(): FakeConvexCtx {
         },
         order: (direction: "asc" | "desc") => {
           reverse = direction === "desc";
+          return chain;
+        },
+        filter: (build: (q: typeof filterQ) => unknown) => {
+          const expr = build(filterQ);
+          filters.push((row) => evalExpr(expr, row) === true);
           return chain;
         },
         first: () => Promise.resolve(matching()[0] ?? null),
