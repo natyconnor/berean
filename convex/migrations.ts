@@ -558,7 +558,7 @@ const practiceDaysTotalsValidator = v.object({
   scanned: v.number(),
   started: v.number(),
   skipped: v.number(),
-  utcFallback: v.number(),
+  skippedNoZone: v.number(),
 });
 
 type PracticeDaysTotals = Infer<typeof practiceDaysTotalsValidator>;
@@ -567,7 +567,7 @@ const EMPTY_PRACTICE_DAYS_TOTALS: PracticeDaysTotals = {
   scanned: 0,
   started: 0,
   skipped: 0,
-  utcFallback: 0,
+  skippedNoZone: 0,
 };
 
 /**
@@ -575,12 +575,14 @@ const EMPTY_PRACTICE_DAYS_TOTALS: PracticeDaysTotals = {
  * have `practiceBackfilledAt`, including people who have not opened the app
  * since slice 2. One user per transaction by default (a user's backfill may
  * read every log they own). Passes no device zone: the legacy zone comes from
- * current old totals, else `lastTimeZone`, else UTC. Idempotent.
+ * current old totals, else `lastTimeZone`. Users with neither are skipped and
+ * backfill in the device zone on next open. Idempotent.
  *
  * Kicked off by `scripts/vercel-build.sh` after each Convex deploy. To rerun:
  * `pnpm exec convex run migrations:backfillPracticeDays '{}' --prod`
  * Confirm with `migrations:checkPracticeBackfill` until `isDone` and
- * `notBackfilled` is 0 on every page.
+ * `notBackfilledWithLegacyTotals` is 0. Remaining `notBackfilled` should
+ * equal `skippedNoZone`.
  */
 export const backfillPracticeDays = internalMutation({
   args: {
@@ -610,12 +612,15 @@ export const backfillPracticeDays = internalMutation({
         totals.skipped += 1;
         continue;
       }
-      const fellBackToUtc =
+      if (
         existing?.lastTimeZone === undefined &&
-        !(await hasLegacyTotals(ctx, user._id));
+        !(await hasLegacyTotals(ctx, user._id))
+      ) {
+        totals.skippedNoZone += 1;
+        continue;
+      }
       await startPracticeBackfill(ctx, user._id, undefined, nextStep);
       totals.started += 1;
-      if (fellBackToUtc) totals.utcFallback += 1;
     }
     console.log("backfillPracticeDays batch", totals);
 
@@ -643,9 +648,10 @@ export const backfillPracticeDays = internalMutation({
 
 /**
  * Count users the practice-day backfill has not finished, including those
- * whose history slice 3b would lose, and users whose unstamped tries were
- * dated in UTC. Page with `cursor` until `isDone`. Done means `notBackfilled`
- * is 0 on every page.
+ * whose history slice 3b would lose, and users skipped because they have no
+ * current old totals and no known zone. Page with `cursor` until `isDone`.
+ * Done means `notBackfilledWithLegacyTotals` is 0; remaining `notBackfilled`
+ * should equal `skippedNoZone`.
  */
 export const checkPracticeBackfill = internalQuery({
   args: {
@@ -656,10 +662,10 @@ export const checkPracticeBackfill = internalQuery({
     usersScanned: v.number(),
     notBackfilled: v.number(),
     notBackfilledWithLegacyTotals: v.number(),
-    utcFallback: v.number(),
+    skippedNoZone: v.number(),
     sampleNotBackfilled: v.array(v.id("users")),
     sampleNotBackfilledWithLegacyTotals: v.array(v.id("users")),
-    sampleUtcFallback: v.array(v.id("users")),
+    sampleSkippedNoZone: v.array(v.id("users")),
     isDone: v.boolean(),
     continueCursor: v.union(v.string(), v.null()),
   }),
@@ -670,35 +676,34 @@ export const checkPracticeBackfill = internalQuery({
     });
     const sampleNotBackfilled: Id<"users">[] = [];
     const sampleNotBackfilledWithLegacyTotals: Id<"users">[] = [];
-    const sampleUtcFallback: Id<"users">[] = [];
+    const sampleSkippedNoZone: Id<"users">[] = [];
     let notBackfilled = 0;
     let notBackfilledWithLegacyTotals = 0;
-    let utcFallback = 0;
+    let skippedNoZone = 0;
 
     for (const user of result.page) {
       const state = await readUserTimeState(ctx, user._id);
       const hasTotals = await hasLegacyTotals(ctx, user._id);
       const backfilled = state?.practiceBackfilledAt !== undefined;
-      if (!backfilled) {
-        notBackfilled += 1;
-        if (sampleNotBackfilled.length < MAX_PRACTICE_BACKFILL_SAMPLES) {
-          sampleNotBackfilled.push(user._id);
-        }
-        if (hasTotals) {
-          notBackfilledWithLegacyTotals += 1;
-          if (
-            sampleNotBackfilledWithLegacyTotals.length <
-            MAX_PRACTICE_BACKFILL_SAMPLES
-          ) {
-            sampleNotBackfilledWithLegacyTotals.push(user._id);
-          }
+      if (backfilled) continue;
+      notBackfilled += 1;
+      if (sampleNotBackfilled.length < MAX_PRACTICE_BACKFILL_SAMPLES) {
+        sampleNotBackfilled.push(user._id);
+      }
+      if (hasTotals) {
+        notBackfilledWithLegacyTotals += 1;
+        if (
+          sampleNotBackfilledWithLegacyTotals.length <
+          MAX_PRACTICE_BACKFILL_SAMPLES
+        ) {
+          sampleNotBackfilledWithLegacyTotals.push(user._id);
         }
         continue;
       }
-      if (state?.legacyTimeZone === "UTC" && !hasTotals) {
-        utcFallback += 1;
-        if (sampleUtcFallback.length < MAX_PRACTICE_BACKFILL_SAMPLES) {
-          sampleUtcFallback.push(user._id);
+      if (state?.lastTimeZone === undefined) {
+        skippedNoZone += 1;
+        if (sampleSkippedNoZone.length < MAX_PRACTICE_BACKFILL_SAMPLES) {
+          sampleSkippedNoZone.push(user._id);
         }
       }
     }
@@ -707,10 +712,10 @@ export const checkPracticeBackfill = internalQuery({
       usersScanned: result.page.length,
       notBackfilled,
       notBackfilledWithLegacyTotals,
-      utcFallback,
+      skippedNoZone,
       sampleNotBackfilled,
       sampleNotBackfilledWithLegacyTotals,
-      sampleUtcFallback,
+      sampleSkippedNoZone,
       isDone: result.isDone,
       continueCursor: result.isDone ? null : result.continueCursor,
     };

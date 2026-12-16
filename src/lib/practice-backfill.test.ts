@@ -460,7 +460,7 @@ type PracticeBackfillResult = {
     scanned: number;
     started: number;
     skipped: number;
-    utcFallback: number;
+    skippedNoZone: number;
   };
   isDone: boolean;
   continueCursor: string | null;
@@ -514,6 +514,11 @@ describe("backfillPracticeDays migration", () => {
       mode: "review",
       stage: 3,
     });
+    await fake.ctx.db.insert("userTimeState", {
+      userId: pending,
+      lastTimeZone: NY,
+      updatedAt: NOW,
+    });
     await fake.ctx.db.insert(
       "verseMemoryReviews",
       review(1, { userId: pending, createdAt: NOW - DAY_MS }),
@@ -524,7 +529,7 @@ describe("backfillPracticeDays migration", () => {
       scanned: 2,
       started: 1,
       skipped: 1,
-      utcFallback: 1,
+      skippedNoZone: 0,
     });
     const doneDays = practiceDaysFor(fake, done);
     const pendingDays = practiceDaysFor(fake, pending);
@@ -535,7 +540,7 @@ describe("backfillPracticeDays migration", () => {
       scanned: 2,
       started: 0,
       skipped: 2,
-      utcFallback: 0,
+      skippedNoZone: 0,
     });
     expect(practiceDaysFor(fake, done)).toEqual(doneDays);
     expect(practiceDaysFor(fake, pending)).toEqual(pendingDays);
@@ -566,7 +571,7 @@ describe("backfillPracticeDays migration", () => {
     expect(timeStateFor(fake, userId)?.legacyTimeZone).not.toBe("UTC");
   });
 
-  it("falls back to UTC with no totals and no zone, and counts it", async () => {
+  it("skips a user with no totals and no zone, and a rerun stays a no-op", async () => {
     const fake = createFakeConvexCtx();
     const userId = await insertUser(fake);
     await fake.ctx.db.insert(
@@ -574,13 +579,25 @@ describe("backfillPracticeDays migration", () => {
       review(1, { userId, createdAt: NOW - DAY_MS }),
     );
 
-    const result = await runBackfill(fake);
+    const first = await runBackfill(fake);
+    expect(first.totals).toEqual({
+      scanned: 1,
+      started: 0,
+      skipped: 0,
+      skippedNoZone: 1,
+    });
+    expect(timeStateFor(fake, userId)?.practiceBackfilledAt).toBeUndefined();
+    expect(practiceDaysFor(fake, userId)).toEqual([]);
 
-    expect(result.totals.utcFallback).toBe(1);
-    expect(timeStateFor(fake, userId)?.legacyTimeZone).toBe("UTC");
-    expect(practiceDaysFor(fake, userId)[0]?.localDate).toBe(
-      zonedDateKey(NOW - DAY_MS, "UTC"),
-    );
+    const second = await runBackfill(fake);
+    expect(second.totals).toEqual({
+      scanned: 1,
+      started: 0,
+      skipped: 0,
+      skippedNoZone: 1,
+    });
+    expect(timeStateFor(fake, userId)).toBeUndefined();
+    expect(practiceDaysFor(fake, userId)).toEqual([]);
   });
 
   it("continues across user pages", async () => {
@@ -591,6 +608,11 @@ describe("backfillPracticeDays migration", () => {
       await insertUser(fake),
     ];
     for (const userId of users) {
+      await fake.ctx.db.insert("userTimeState", {
+        userId,
+        lastTimeZone: NY,
+        updatedAt: NOW,
+      });
       await fake.ctx.db.insert(
         "verseMemoryReviews",
         review(1, { userId, createdAt: NOW - DAY_MS }),
@@ -615,25 +637,25 @@ describe("backfillPracticeDays migration", () => {
   it("checkPracticeBackfill counts before and after", async () => {
     const fake = createFakeConvexCtx();
     const withTotals = await insertUser(fake);
-    const utcUser = await insertUser(fake);
+    const noZone = await insertUser(fake);
     await seedLegacyDay(fake, NY, NOW - DAY_MS, 1, NOW, undefined, withTotals);
     await fake.ctx.db.insert(
       "verseMemoryReviews",
-      review(1, { userId: utcUser, createdAt: NOW - DAY_MS }),
+      review(1, { userId: noZone, createdAt: NOW - DAY_MS }),
     );
 
     const before = (await checkHandler(fake.ctx, {})) as {
       usersScanned: number;
       notBackfilled: number;
       notBackfilledWithLegacyTotals: number;
-      utcFallback: number;
+      skippedNoZone: number;
       isDone: boolean;
     };
     expect(before).toMatchObject({
       usersScanned: 2,
       notBackfilled: 2,
       notBackfilledWithLegacyTotals: 1,
-      utcFallback: 0,
+      skippedNoZone: 1,
       isDone: true,
     });
 
@@ -642,13 +664,13 @@ describe("backfillPracticeDays migration", () => {
     const after = (await checkHandler(fake.ctx, {})) as {
       notBackfilled: number;
       notBackfilledWithLegacyTotals: number;
-      utcFallback: number;
+      skippedNoZone: number;
       isDone: boolean;
     };
     expect(after).toMatchObject({
-      notBackfilled: 0,
+      notBackfilled: 1,
       notBackfilledWithLegacyTotals: 0,
-      utcFallback: 1,
+      skippedNoZone: 1,
       isDone: true,
     });
   });

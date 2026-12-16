@@ -123,7 +123,8 @@ triggers lazily: `userMemoryStats.inMemoryBackfilledAt` (`verseMemory.ensureInMe
 - Verify with a read-only check where one exists: `migrations:checkInMemoryInvariant`
   counts in-Memory verses no heart covers and active passages missing a passage
   heart; `migrations:checkPracticeBackfill` counts users not yet copied into
-  `userPracticeDays`. Every count but the scanned totals should be 0.
+  `userPracticeDays`. `notBackfilledWithLegacyTotals` should be 0;
+  `skippedNoZone` users wait for next open (device zone, not UTC).
 
 ## Seeds
 
