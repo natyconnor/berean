@@ -402,6 +402,7 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
+    .index("by_userId_localDate", ["userId", "localDate"])
     .index("by_userId_verseRefId_createdAt", [
       "userId",
       "verseRefId",
@@ -521,6 +522,7 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
+    .index("by_userId_localDate", ["userId", "localDate"])
     .index("by_packId", ["packId"]),
 
   /**
@@ -621,5 +623,18 @@ export default defineSchema({
     userId: v.id("users"),
     lastTimeZone: v.string(),
     updatedAt: v.number(),
+    /** Zone used to date unstamped history. Set once by the practice backfill. */
+    legacyTimeZone: v.optional(v.string()),
+    practiceBackfill: v.optional(
+      v.object({
+        table: v.union(
+          v.literal("verseMemoryReviews"),
+          v.literal("passageReviews"),
+        ),
+        cursor: v.union(v.string(), v.null()),
+        from: v.number(),
+      }),
+    ),
+    practiceBackfilledAt: v.optional(v.number()),
   }).index("by_userId", ["userId"]),
 });

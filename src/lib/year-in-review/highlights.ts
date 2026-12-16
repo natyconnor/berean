@@ -5,6 +5,7 @@ import {
 import { compareBibleOrder } from "./books";
 import type { YirClock } from "./context";
 import { chapterKey, parseChapterKey } from "./notes";
+import { stampedParts } from "./stamp";
 import { verseKey, type YirHighlight, type YirTexts } from "./types";
 
 /** Paper-friendly fills for the five highlight colors. */
@@ -174,7 +175,7 @@ export function colorMonths(
   const months: ColorTile[][] = Array.from({ length: 12 }, () => []);
   const sorted = [...highlights].sort((a, b) => a.createdAt - b.createdAt);
   for (const h of sorted) {
-    months[clock.month(h.createdAt)]?.push({
+    months[stampedParts(h, clock.timeZone).month]?.push({
       id: h.id,
       color: h.color,
       createdAt: h.createdAt,

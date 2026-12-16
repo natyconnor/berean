@@ -9,6 +9,12 @@ import type {
   YirRef,
   YirVerseMemory,
 } from "../../src/lib/year-in-review/types";
+import {
+  localDateInYear,
+  resolveItemStamp,
+  widenCreatedAtRange,
+} from "../../src/lib/year-in-review/stamp";
+import { readUserTimeState } from "./dayStamp";
 
 /**
  * Read-only loaders for the Year in review preview. Each returns the raw
@@ -23,6 +29,29 @@ import type {
 
 type Range = { start: number; end: number };
 const inRange = (ts: number, r: Range) => ts >= r.start && ts < r.end;
+
+export type YearBound = {
+  year: number;
+  viewerZone: string;
+  range: Range;
+};
+
+async function stampFallbackZone(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  viewerZone: string,
+): Promise<string> {
+  const state = await readUserTimeState(ctx, userId);
+  return state?.legacyTimeZone ?? viewerZone;
+}
+
+function withStamp<T extends { createdAt: number }>(
+  row: T & { localDate?: string; timeZone?: string },
+  legacyZone: string | undefined,
+  viewerZone: string,
+): { localDate: string; timeZone: string } {
+  return resolveItemStamp(row, legacyZone, viewerZone);
+}
 
 function toRef(row: Doc<"verseRefs">): YirRef {
   return {
@@ -68,46 +97,73 @@ async function noteAnchors(
 export async function loadYearNotes(
   ctx: QueryCtx,
   userId: Id<"users">,
-  range: Range,
+  bound: YearBound,
 ): Promise<YirNote[]> {
   const loadRef = refLoader(ctx, userId);
+  const widened = widenCreatedAtRange(bound.range);
+  const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
+  const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
   const notes = (
     await ctx.db
       .query("notes")
       .withIndex("by_userId", (q) => q.eq("userId", userId))
       .collect()
-  ).filter((n) => inRange(n.createdAt, range));
-  return await Promise.all(
-    notes.map(async (n) => ({
+  ).filter((n) => inRange(n.createdAt, widened));
+  const out: YirNote[] = [];
+  for (const n of notes) {
+    const stamp = withStamp(n, legacyZone, bound.viewerZone);
+    if (!localDateInYear(stamp.localDate, bound.year)) continue;
+    out.push({
       id: n._id,
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
       text: n.content,
       refs: await noteAnchors(ctx, userId, n._id, loadRef),
-    })),
-  );
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
+    });
+  }
+  return out;
 }
 
 export async function loadYearLinks(
   ctx: QueryCtx,
   userId: Id<"users">,
-  range: Range,
+  bound: YearBound,
 ): Promise<YirLink[]> {
   const loadRef = refLoader(ctx, userId);
+  const widened = widenCreatedAtRange(bound.range);
+  const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
+  const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
+  const place = (createdAt: number) => {
+    const stamp = withStamp({ createdAt }, legacyZone, bound.viewerZone);
+    if (!localDateInYear(stamp.localDate, bound.year)) return null;
+    return stamp;
+  };
   const out: YirLink[] = [];
   const verseLinks = (
     await ctx.db
       .query("verseLinks")
       .withIndex("by_userId", (q) => q.eq("userId", userId))
       .collect()
-  ).filter((l) => inRange(l._creationTime, range));
+  ).filter((l) => inRange(l._creationTime, widened));
   for (const l of verseLinks) {
+    const stamp = place(l._creationTime);
+    if (!stamp) continue;
     const [a, b] = await Promise.all([
       loadRef(l.verseRefId1),
       loadRef(l.verseRefId2),
     ]);
     if (a && b) {
-      out.push({ id: l._id, a, b, createdAt: l._creationTime, source: "link" });
+      out.push({
+        id: l._id,
+        a,
+        b,
+        createdAt: l._creationTime,
+        source: "link",
+        localDate: stamp.localDate,
+        timeZone: stamp.timeZone,
+      });
     }
   }
   // An @ link inside a note joins the note's anchor verse to the linked verse.
@@ -116,9 +172,11 @@ export async function loadYearLinks(
       .query("noteInlineVerseLinks")
       .withIndex("by_userId", (q) => q.eq("userId", userId))
       .collect()
-  ).filter((l) => inRange(l._creationTime, range));
+  ).filter((l) => inRange(l._creationTime, widened));
   const anchors = new Map<string, Promise<YirRef[]>>();
   for (const l of inline) {
+    const stamp = place(l._creationTime);
+    if (!stamp) continue;
     let pending = anchors.get(l.noteId);
     if (!pending) {
       pending = noteAnchors(ctx, userId, l.noteId, loadRef);
@@ -140,6 +198,8 @@ export async function loadYearLinks(
       b: to,
       createdAt: l._creationTime,
       source: "inline",
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
     });
   }
   return out;
@@ -148,18 +208,22 @@ export async function loadYearLinks(
 export async function loadYearHighlights(
   ctx: QueryCtx,
   userId: Id<"users">,
-  range: Range,
+  bound: YearBound,
 ): Promise<{ highlights: YirHighlight[]; hearts: YirHeart[] }> {
   const loadRef = refLoader(ctx, userId);
+  const widened = widenCreatedAtRange(bound.range);
+  const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
+  const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
   // `by_userId_book_chapter` with only the userId prefix reads every highlight.
-  const highlights = (
-    await ctx.db
-      .query("highlights")
-      .withIndex("by_userId_book_chapter", (q) => q.eq("userId", userId))
-      .collect()
-  )
-    .filter((h) => inRange(h.createdAt, range))
-    .map((h) => ({
+  const highlights: YirHighlight[] = [];
+  for (const h of await ctx.db
+    .query("highlights")
+    .withIndex("by_userId_book_chapter", (q) => q.eq("userId", userId))
+    .collect()) {
+    if (!inRange(h.createdAt, widened)) continue;
+    const stamp = withStamp(h, legacyZone, bound.viewerZone);
+    if (!localDateInYear(stamp.localDate, bound.year)) continue;
+    highlights.push({
       id: h._id,
       book: h.book,
       chapter: h.chapter,
@@ -168,66 +232,135 @@ export async function loadYearHighlights(
       endOffset: h.endOffset,
       color: h.color,
       createdAt: h.createdAt,
-    }));
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
+    });
+  }
   const heartRows = await ctx.db
     .query("savedVerses")
     .withIndex("by_userId_createdAt", (q) =>
       q
         .eq("userId", userId)
-        .gte("createdAt", range.start)
-        .lt("createdAt", range.end),
+        .gte("createdAt", widened.start)
+        .lt("createdAt", widened.end),
     )
     .collect();
   const hearts: YirHeart[] = [];
   for (const h of heartRows) {
+    const stamp = withStamp(h, legacyZone, bound.viewerZone);
+    if (!localDateInYear(stamp.localDate, bound.year)) continue;
     const ref = await loadRef(h.verseRefId);
-    if (ref) hearts.push({ ref, createdAt: h.createdAt });
+    if (ref) {
+      hearts.push({
+        ref,
+        createdAt: h.createdAt,
+        localDate: stamp.localDate,
+        timeZone: stamp.timeZone,
+      });
+    }
   }
   return { highlights, hearts };
 }
 
+type BeforeYearTry = {
+  createdAt: number;
+  localDate: string;
+  timeZone: string;
+};
+
 async function verseBeforeYear(
   ctx: QueryCtx,
   vm: Doc<"verseMemory">,
-  range: Range,
-): Promise<{ firstReview?: number; lastTry?: number }> {
+  bound: YearBound,
+  legacyZone: string | undefined,
+): Promise<{ firstReview?: BeforeYearTry; lastTry?: BeforeYearTry }> {
   const from = vm.startedOverAt ?? 0;
-  if (from >= range.start) return {};
-  const before = () =>
+  const yearStart = bound.range.start;
+  const widened = widenCreatedAtRange(bound.range);
+  const safeBefore = widened.start;
+  const edgeEnd = yearStart + (yearStart - widened.start);
+  if (from >= edgeEnd) return {};
+  const yearStartKey = `${bound.year}-01-01`;
+
+  const before = (end: number) =>
     ctx.db
       .query("verseMemoryReviews")
       .withIndex("by_verseMemoryId_createdAt", (q) =>
         q
           .eq("verseMemoryId", vm._id)
           .gte("createdAt", from)
-          .lt("createdAt", range.start),
+          .lt("createdAt", end),
       );
-  const [last, firstReview] = await Promise.all([
-    before()
-      .order("desc")
-      .filter((q) => q.neq(q.field("holdSchedule"), true))
-      .first(),
-    before()
-      .filter((q) =>
-        q.and(
-          q.eq(q.field("mode"), "review"),
-          q.neq(q.field("holdSchedule"), true),
-        ),
-      )
-      .first(),
-  ]);
+
+  let lastSafe: Doc<"verseMemoryReviews"> | null = null;
+  let firstReviewSafe: Doc<"verseMemoryReviews"> | null = null;
+  if (from < safeBefore) {
+    [lastSafe, firstReviewSafe] = await Promise.all([
+      before(safeBefore)
+        .order("desc")
+        .filter((q) => q.neq(q.field("holdSchedule"), true))
+        .first(),
+      before(safeBefore)
+        .filter((q) =>
+          q.and(
+            q.eq(q.field("mode"), "review"),
+            q.neq(q.field("holdSchedule"), true),
+          ),
+        )
+        .first(),
+    ]);
+  }
+
+  const edgeFrom = Math.max(from, safeBefore);
+  const edge =
+    edgeFrom >= edgeEnd
+      ? []
+      : await ctx.db
+          .query("verseMemoryReviews")
+          .withIndex("by_verseMemoryId_createdAt", (q) =>
+            q
+              .eq("verseMemoryId", vm._id)
+              .gte("createdAt", edgeFrom)
+              .lt("createdAt", edgeEnd),
+          )
+          .collect();
+  const priorEdge = edge.filter((r) => {
+    if (r.holdSchedule) return false;
+    return withStamp(r, legacyZone, bound.viewerZone).localDate < yearStartKey;
+  });
+
+  const last = priorEdge[priorEdge.length - 1] ?? lastSafe;
+  const firstReview =
+    firstReviewSafe ?? priorEdge.find((r) => r.mode === "review") ?? null;
+  const stamp = (row: Doc<"verseMemoryReviews">): BeforeYearTry => ({
+    createdAt: row.createdAt,
+    ...withStamp(row, legacyZone, bound.viewerZone),
+  });
   return {
-    ...(firstReview ? { firstReview: firstReview.createdAt } : {}),
-    ...(last ? { lastTry: last.createdAt } : {}),
+    ...(firstReview ? { firstReview: stamp(firstReview) } : {}),
+    ...(last ? { lastTry: stamp(last) } : {}),
+  };
+}
+
+function tryStamp<
+  T extends { createdAt: number; localDate?: string; timeZone?: string },
+>(row: T, legacyZone: string | undefined, viewerZone: string) {
+  const stamp = withStamp(row, legacyZone, viewerZone);
+  return {
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
   };
 }
 
 export async function loadYearMemory(
   ctx: QueryCtx,
   userId: Id<"users">,
-  range: Range,
+  bound: YearBound,
 ): Promise<{ verses: YirVerseMemory[]; passages: YirPassage[] }> {
   const loadRef = refLoader(ctx, userId);
+  const widened = widenCreatedAtRange(bound.range);
+  const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
+  const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
   const rows = await ctx.db
     .query("verseMemory")
     .withIndex("by_userId_inMemory", (q) =>
@@ -239,14 +372,15 @@ export async function loadYearMemory(
     .withIndex("by_userId_createdAt", (q) =>
       q
         .eq("userId", userId)
-        .gte("createdAt", range.start)
-        .lt("createdAt", range.end),
+        .gte("createdAt", widened.start)
+        .lt("createdAt", widened.end),
     )
     .collect();
   const byVerse = new Map<string, Doc<"verseMemoryReviews">[]>();
   for (const r of reviews) {
-    // Refresher First letters holds don't count as tries.
     if (r.holdSchedule) continue;
+    const stamp = tryStamp(r, legacyZone, bound.viewerZone);
+    if (!localDateInYear(stamp.localDate, bound.year)) continue;
     const list = byVerse.get(r.verseMemoryId) ?? [];
     list.push(r);
     byVerse.set(r.verseMemoryId, list);
@@ -258,15 +392,20 @@ export async function loadYearMemory(
     const since = vm.startedOverAt ?? 0;
     const tries = (byVerse.get(vm._id) ?? [])
       .filter((r) => r.createdAt >= since)
-      .map((r) => ({
-        t: r.createdAt,
-        mode: r.mode,
-        accuracy: r.accuracy,
-        stage: r.stage,
-        ...(r.durationMs !== undefined ? { durationMs: r.durationMs } : {}),
-      }));
-    const before = await verseBeforeYear(ctx, vm, range);
-    if (tries.length === 0 && vm.createdAt >= range.end) continue;
+      .map((r) => {
+        const stamp = tryStamp(r, legacyZone, bound.viewerZone);
+        return {
+          t: r.createdAt,
+          mode: r.mode,
+          accuracy: r.accuracy,
+          stage: r.stage,
+          ...(r.durationMs !== undefined ? { durationMs: r.durationMs } : {}),
+          localDate: stamp.localDate,
+          timeZone: stamp.timeZone,
+        };
+      });
+    const before = await verseBeforeYear(ctx, vm, bound, legacyZone);
+    if (tries.length === 0 && vm.createdAt >= bound.range.end) continue;
     verses.push({
       id: vm._id,
       ref,
@@ -278,11 +417,19 @@ export async function loadYearMemory(
       ...(vm.startedOverAt !== undefined
         ? { startedOverAt: vm.startedOverAt }
         : {}),
-      ...(before.firstReview !== undefined
-        ? { firstReviewBeforeYearAt: before.firstReview }
+      ...(before.firstReview
+        ? {
+            firstReviewBeforeYearAt: before.firstReview.createdAt,
+            firstReviewBeforeYearLocalDate: before.firstReview.localDate,
+            firstReviewBeforeYearTimeZone: before.firstReview.timeZone,
+          }
         : {}),
-      ...(before.lastTry !== undefined
-        ? { lastTryBeforeYearAt: before.lastTry }
+      ...(before.lastTry
+        ? {
+            lastTryBeforeYearAt: before.lastTry.createdAt,
+            lastTryBeforeYearLocalDate: before.lastTry.localDate,
+            lastTryBeforeYearTimeZone: before.lastTry.timeZone,
+          }
         : {}),
       tries,
     });
@@ -297,8 +444,8 @@ export async function loadYearMemory(
     .withIndex("by_userId_createdAt", (q) =>
       q
         .eq("userId", userId)
-        .gte("createdAt", range.start)
-        .lt("createdAt", range.end),
+        .gte("createdAt", widened.start)
+        .lt("createdAt", widened.end),
     )
     .collect();
   const passages: YirPassage[] = [];
@@ -308,12 +455,18 @@ export async function loadYearMemory(
     const since = p.startedOverAt ?? 0;
     const tries = passageReviews
       .filter((r) => r.passageMemoryId === p._id && r.createdAt >= since)
-      .map((r) => ({
-        t: r.createdAt,
-        kind: r.kind,
-        accuracy: r.accuracy,
-        ...(r.durationMs !== undefined ? { durationMs: r.durationMs } : {}),
-      }));
+      .map((r) => {
+        const stamp = tryStamp(r, legacyZone, bound.viewerZone);
+        return {
+          t: r.createdAt,
+          kind: r.kind,
+          accuracy: r.accuracy,
+          ...(r.durationMs !== undefined ? { durationMs: r.durationMs } : {}),
+          localDate: stamp.localDate,
+          timeZone: stamp.timeZone,
+        };
+      })
+      .filter((t) => localDateInYear(t.localDate, bound.year));
     const firstReview = tries.find((t) => t.kind === "review")?.t;
     const memorizedAt =
       p.status === "building"

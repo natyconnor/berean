@@ -2,6 +2,7 @@ import { compareBibleOrder } from "./books";
 import { refLabel } from "./links";
 import type { YirClock } from "./context";
 import type { MemoryModel } from "./memory-stats";
+import { stampedParts, type StampedInstant } from "./stamp";
 import {
   verseKey,
   type YirHeart,
@@ -9,6 +10,7 @@ import {
   type YirLink,
   type YirNote,
   type YirRef,
+  type YirVerseMemory,
 } from "./types";
 import { dayLabel } from "./year-range";
 
@@ -47,8 +49,33 @@ type Row = {
   notes: number;
   links: number;
   memorizedAt: number | null;
+  memorizedStamp?: StampedInstant;
   memoryTries: number;
 };
+
+/** Stamp of the try `memorizedAt` came from; else leftover instant (legacy/viewer). */
+function stampOfMemorized(
+  verse: YirVerseMemory,
+  memorizedAt: number,
+): StampedInstant {
+  const hit = verse.tries.find((t) => t.t === memorizedAt);
+  if (hit) return hit;
+  if (memorizedAt === verse.firstReviewBeforeYearAt) {
+    return {
+      t: memorizedAt,
+      localDate: verse.firstReviewBeforeYearLocalDate,
+      timeZone: verse.firstReviewBeforeYearTimeZone,
+    };
+  }
+  if (memorizedAt === verse.lastTryBeforeYearAt) {
+    return {
+      t: memorizedAt,
+      localDate: verse.lastTryBeforeYearLocalDate,
+      timeZone: verse.lastTryBeforeYearTimeZone,
+    };
+  }
+  return { t: memorizedAt };
+}
 
 /**
  * The verse with the most kinds of activity this year (notes, highlights,
@@ -70,7 +97,7 @@ export function findVerseOfYear(
     chapter: number,
     verse: number,
     kind: ActivityKind,
-    ts: number,
+    item: StampedInstant,
   ) => {
     const key = verseKey(book, chapter, verse);
     let row = rows.get(key);
@@ -89,8 +116,10 @@ export function findVerseOfYear(
       rows.set(key, row);
     }
     row.kinds.add(kind);
-    const d = clock.day(ts);
-    if (d >= 0 && d < clock.days) row.days.add(d);
+    const p = stampedParts(item, clock.timeZone);
+    if (p.year === clock.year && p.dayOfYear >= 0 && p.dayOfYear < clock.days) {
+      row.days.add(p.dayOfYear);
+    }
     return row;
   };
   for (const n of input.notes) {
@@ -100,31 +129,34 @@ export function findVerseOfYear(
         const k = verseKey(r.book, r.chapter, v);
         if (seen.has(k)) continue;
         seen.add(k);
-        touch(r.book, r.chapter, v, "note", n.createdAt).notes += 1;
+        touch(r.book, r.chapter, v, "note", n).notes += 1;
       }
     }
   }
   for (const h of input.highlights)
-    touch(h.book, h.chapter, h.verse, "highlight", h.createdAt);
+    touch(h.book, h.chapter, h.verse, "highlight", h);
   for (const h of input.hearts) {
     for (const v of versesOf(h.ref))
-      touch(h.ref.book, h.ref.chapter, v, "heart", h.createdAt);
+      touch(h.ref.book, h.ref.chapter, v, "heart", h);
   }
   for (const l of input.links) {
     for (const r of [l.a, l.b]) {
       for (const v of versesOf(r))
-        touch(r.book, r.chapter, v, "link", l.createdAt).links += 1;
+        touch(r.book, r.chapter, v, "link", l).links += 1;
     }
   }
   for (const h of input.memory.activeVerses) {
     const r = h.verse.ref;
     for (const v of versesOf(r)) {
       for (const t of h.verse.tries) {
-        const d = clock.day(t.t);
-        if (d < 0 || d >= clock.days) continue;
-        const row = touch(r.book, r.chapter, v, "memory", t.t);
+        const p = stampedParts(t, clock.timeZone);
+        if (p.year !== clock.year) continue;
+        const row = touch(r.book, r.chapter, v, "memory", t);
         row.memoryTries += 1;
-        if (h.memorizedThisYear) row.memorizedAt = h.memorizedAt;
+        if (h.memorizedThisYear && h.memorizedAt !== null) {
+          row.memorizedAt = h.memorizedAt;
+          row.memorizedStamp = stampOfMemorized(h.verse, h.memorizedAt);
+        }
       }
     }
   }
@@ -142,9 +174,11 @@ export function findVerseOfYear(
   if (top.kinds.has("highlight")) evidence.push("Highlighted");
   if (top.kinds.has("heart")) evidence.push("Hearted");
   if (top.memorizedAt !== null) {
-    evidence.push(
-      `Memorized ${dayLabel(clock.year, clock.day(top.memorizedAt))}`,
+    const p = stampedParts(
+      top.memorizedStamp ?? { t: top.memorizedAt },
+      clock.timeZone,
     );
+    evidence.push(`Memorized ${dayLabel(p.year, p.dayOfYear)}`);
   } else if (top.memoryTries) {
     evidence.push(
       `Practiced ${top.memoryTries} time${top.memoryTries === 1 ? "" : "s"}`,

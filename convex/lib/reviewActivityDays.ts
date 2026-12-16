@@ -40,7 +40,10 @@ export type RecountStepRef = FunctionReference<
   null
 >;
 
-function isCurrent(state: DayState | null): boolean {
+/** Complete per-zone totals: passage-aware and not mid-recount. */
+export function isCurrent(
+  state: Pick<DayState, "backfilled" | "version"> | null,
+): boolean {
   return (
     state?.backfilled === true &&
     (state.version ?? 1) >= REVIEW_ACTIVITY_DAYS_VERSION

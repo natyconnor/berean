@@ -1,8 +1,14 @@
 import { mutation } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
+import {
+  clearPracticeBackfillState,
+  startPracticeBackfill,
+} from "./lib/practiceBackfill";
+import { readUserTimeState } from "./lib/dayStamp";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { adjustUserMemoryStats } from "./lib/verseMemory";
 import { ensurePassageHearts } from "./lib/memorize";
@@ -102,6 +108,8 @@ async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
   for (const row of reviewDayState) {
     await ctx.db.delete(row._id);
   }
+
+  await clearPracticeBackfillState(ctx, userId);
 
   const packs = await ctx.db
     .query("packs")
@@ -363,6 +371,13 @@ export const seedPreviewMemory = mutation({
 
     await ensurePassageDueBackfill(ctx, userId, args.now);
     await stampInMemoryBackfill(ctx, userId, args.now);
+    const timeState = await readUserTimeState(ctx, userId);
+    await startPracticeBackfill(
+      ctx,
+      userId,
+      timeState?.lastTimeZone ?? "UTC",
+      internal.serverClock.continuePracticeBackfill,
+    );
 
     const dueReviewCount = plan.verses.filter((verse) =>
       isDueForReview(verse.schedule, args.now),

@@ -64,20 +64,32 @@ export function createFakeConvexCtx(): FakeConvexCtx {
           filters.push((row) => row[field] === value);
           return range;
         },
-        gt: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) > value);
+        gt: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) > (value as number | string),
+          );
           return range;
         },
-        gte: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) >= value);
+        gte: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) >= (value as number | string),
+          );
           return range;
         },
-        lt: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) < value);
+        lt: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) < (value as number | string),
+          );
           return range;
         },
-        lte: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) <= value);
+        lte: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) <= (value as number | string),
+          );
           return range;
         },
       };
@@ -86,7 +98,59 @@ export function createFakeConvexCtx(): FakeConvexCtx {
         const list = [...table(name).values()].filter((row) =>
           filters.every((keep) => keep(row)),
         );
+        if (list.some((row) => typeof row.createdAt === "number")) {
+          list.sort(
+            (a, b) =>
+              ((a.createdAt as number) ?? 0) - ((b.createdAt as number) ?? 0) ||
+              a._creationTime - b._creationTime,
+          );
+        }
         return reverse ? [...list].reverse() : list;
+      };
+
+      const fieldOf = (expr: unknown): string | null => {
+        if (expr === null || typeof expr !== "object" || !("__field" in expr)) {
+          return null;
+        }
+        return typeof expr.__field === "string" ? expr.__field : null;
+      };
+
+      const evalExpr = (expr: unknown, row: Row): unknown => {
+        if (expr !== null && typeof expr === "object" && "__op" in expr) {
+          const op = expr as {
+            __op: string;
+            left?: unknown;
+            right?: unknown;
+            args?: unknown[];
+          };
+          if (op.__op === "eq")
+            return evalExpr(op.left, row) === evalExpr(op.right, row);
+          if (op.__op === "neq")
+            return evalExpr(op.left, row) !== evalExpr(op.right, row);
+          if (op.__op === "and")
+            return (op.args ?? []).every((arg) => evalExpr(arg, row));
+          if (op.__op === "or")
+            return (op.args ?? []).some((arg) => evalExpr(arg, row));
+        }
+        const field = fieldOf(expr);
+        if (field !== null) return row[field];
+        return expr;
+      };
+
+      const filterQ = {
+        field: (field: string) => ({ __field: field }),
+        eq: (left: unknown, right: unknown) => ({
+          __op: "eq",
+          left,
+          right,
+        }),
+        neq: (left: unknown, right: unknown) => ({
+          __op: "neq",
+          left,
+          right,
+        }),
+        and: (...args: unknown[]) => ({ __op: "and", args }),
+        or: (...args: unknown[]) => ({ __op: "or", args }),
       };
 
       const chain = {
@@ -96,6 +160,11 @@ export function createFakeConvexCtx(): FakeConvexCtx {
         },
         order: (direction: "asc" | "desc") => {
           reverse = direction === "desc";
+          return chain;
+        },
+        filter: (build: (q: typeof filterQ) => unknown) => {
+          const expr = build(filterQ);
+          filters.push((row) => evalExpr(expr, row) === true);
           return chain;
         },
         first: () => Promise.resolve(matching()[0] ?? null),
@@ -110,6 +179,34 @@ export function createFakeConvexCtx(): FakeConvexCtx {
         },
         take: (count: number) => Promise.resolve(matching().slice(0, count)),
         collect: () => Promise.resolve(matching()),
+        paginate: (opts: { numItems: number; cursor: string | null }) => {
+          const sortKey = (row: Row) => [
+            (row.createdAt as number) ?? 0,
+            row._creationTime,
+          ];
+          const after = (row: Row, cursor: string) => {
+            const [createdAt, creation] = JSON.parse(cursor) as number[];
+            const [rowCreatedAt, rowCreation] = sortKey(row);
+            return (
+              rowCreatedAt > createdAt ||
+              (rowCreatedAt === createdAt && rowCreation > creation)
+            );
+          };
+          const rest = matching()
+            .sort((a, b) => {
+              const [ac, an] = sortKey(a);
+              const [bc, bn] = sortKey(b);
+              return ac - bc || an - bn;
+            })
+            .filter((row) => opts.cursor === null || after(row, opts.cursor));
+          const page = rest.slice(0, opts.numItems);
+          const last = page[page.length - 1];
+          return Promise.resolve({
+            page,
+            isDone: rest.length <= opts.numItems,
+            continueCursor: last ? JSON.stringify(sortKey(last)) : opts.cursor,
+          });
+        },
       };
       return chain;
     },

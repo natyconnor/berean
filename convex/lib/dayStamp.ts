@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
   countsTowardAccuracy,
   countsTowardActivity,
@@ -54,7 +54,21 @@ export function acceptedTime(args: {
   return serverNow;
 }
 
-async function loadUserTimeState(ctx: MutationCtx, userId: Id<"users">) {
+export async function readUserTimeState(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+) {
+  const rows = await ctx.db
+    .query("userTimeState")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .take(DUPLICATE_TAKE);
+  return rows[0] ?? null;
+}
+
+export async function loadUserTimeStateForWrite(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+) {
   const rows = await ctx.db
     .query("userTimeState")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -73,7 +87,7 @@ export async function rememberTimeZone(
   now: number,
 ): Promise<string> {
   const tz = normalizeTimeZone(timeZone);
-  const existing = await loadUserTimeState(ctx, userId);
+  const existing = await loadUserTimeStateForWrite(ctx, userId);
   if (!existing) {
     await ctx.db.insert("userTimeState", {
       userId,
@@ -95,7 +109,7 @@ async function resolveTimeZone(
   now: number,
 ): Promise<string> {
   if (timeZone) return await rememberTimeZone(ctx, userId, timeZone, now);
-  const existing = await loadUserTimeState(ctx, userId);
+  const existing = await loadUserTimeStateForWrite(ctx, userId);
   if (existing) return existing.lastTimeZone;
   return await rememberTimeZone(ctx, userId, "UTC", now);
 }
@@ -181,17 +195,13 @@ export async function stampFromHeld(
   };
 }
 
-export async function countPracticeDay(
+export async function addPracticeDayDelta(
   ctx: MutationCtx,
   userId: Id<"users">,
   localDate: string,
-  log: Pick<ReviewLogRow, "accuracy"> &
-    Partial<Pick<ReviewLogRow, "holdSchedule" | "mode" | "stage" | "passage">>,
+  delta: { count: number; accuracySum: number; accuracyCount: number },
 ): Promise<void> {
-  const countDelta = countsTowardActivity(log) ? 1 : 0;
-  const accuracyDelta = countsTowardAccuracy(log) ? log.accuracy : 0;
-  const accuracyCountDelta = countsTowardAccuracy(log) ? 1 : 0;
-  if (countDelta === 0 && accuracyCountDelta === 0) return;
+  if (delta.count === 0 && delta.accuracyCount === 0) return;
 
   const existingRows = await ctx.db
     .query("userPracticeDays")
@@ -210,9 +220,9 @@ export async function countPracticeDay(
       accuracyCount += row.accuracyCount;
     }
     await ctx.db.patch(existing._id, {
-      count: count + countDelta,
-      accuracySum: accuracySum + accuracyDelta,
-      accuracyCount: accuracyCount + accuracyCountDelta,
+      count: count + delta.count,
+      accuracySum: accuracySum + delta.accuracySum,
+      accuracyCount: accuracyCount + delta.accuracyCount,
     });
     for (const extra of existingRows.slice(1)) {
       await ctx.db.delete(extra._id);
@@ -222,8 +232,22 @@ export async function countPracticeDay(
   await ctx.db.insert("userPracticeDays", {
     userId,
     localDate,
-    count: countDelta,
-    accuracySum: accuracyDelta,
-    accuracyCount: accuracyCountDelta,
+    count: delta.count,
+    accuracySum: delta.accuracySum,
+    accuracyCount: delta.accuracyCount,
+  });
+}
+
+export async function countPracticeDay(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  localDate: string,
+  log: Pick<ReviewLogRow, "accuracy"> &
+    Partial<Pick<ReviewLogRow, "holdSchedule" | "mode" | "stage" | "passage">>,
+): Promise<void> {
+  await addPracticeDayDelta(ctx, userId, localDate, {
+    count: countsTowardActivity(log) ? 1 : 0,
+    accuracySum: countsTowardAccuracy(log) ? log.accuracy : 0,
+    accuracyCount: countsTowardAccuracy(log) ? 1 : 0,
   });
 }

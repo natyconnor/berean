@@ -29,23 +29,19 @@ export type MemoryStatusCounts = FunctionReturnType<
 /**
  * Practice history and the review forecast behind Your progress. Day buckets
  * use the viewer's IANA time zone so streaks and heatmaps follow local
- * midnights. Also asks Convex to backfill heatmap days and passage due rows.
+ * midnights. Also asks Convex to backfill passage due rows.
  */
 export function useProgressActivity(now: number): {
   activity: ReviewActivity | undefined;
   forecast: ReviewForecastDays | undefined;
 } {
   const timeZone = getViewerTimeZone() ?? "UTC";
-  const ensureReviewActivityDays = useMutation(
-    api.verseMemory.ensureReviewActivityDays,
-  );
   const ensurePassageDueBackfill = useMutation(
     api.passageMemory.ensureDueBackfill,
   );
   useEffect(() => {
-    void ensureReviewActivityDays({ now, timeZone });
     void ensurePassageDueBackfill({ now });
-  }, [ensureReviewActivityDays, ensurePassageDueBackfill, now, timeZone]);
+  }, [ensurePassageDueBackfill, now]);
 
   const activity = useQuery(api.verseMemory.reviewActivity, {
     now,

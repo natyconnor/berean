@@ -21,6 +21,8 @@ export type YirNote = {
   text: string;
   /** Anchor verse refs (`noteVerseLinks`). */
   refs: YirRef[];
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirLink = {
@@ -30,6 +32,9 @@ export type YirLink = {
   createdAt: number;
   /** `verseLinks` row, or an `@` link inside a note. */
   source: "link" | "inline";
+  /** Read-time placement: legacy zone, not a stored stamp. */
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirHighlight = {
@@ -41,9 +46,17 @@ export type YirHighlight = {
   endOffset: number;
   color: string;
   createdAt: number;
+  localDate?: string;
+  timeZone?: string;
 };
 
-export type YirHeart = { ref: YirRef; createdAt: number };
+export type YirHeart = {
+  ref: YirRef;
+  createdAt: number;
+  /** Read-time placement: legacy zone, not a stored stamp. */
+  localDate?: string;
+  timeZone?: string;
+};
 
 export type YirTryMode = "learn" | "review" | "practice" | "deck";
 
@@ -54,6 +67,8 @@ export type YirTry = {
   accuracy: number;
   stage: number;
   durationMs?: number;
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirMemoryStatus = "new" | "learning" | "reviewing" | "mastered";
@@ -69,8 +84,12 @@ export type YirVerseMemory = {
   startedOverAt?: number;
   /** First counted Review try before the year (after Start over), if any. */
   firstReviewBeforeYearAt?: number;
+  firstReviewBeforeYearLocalDate?: string;
+  firstReviewBeforeYearTimeZone?: string;
   /** Latest counted try before the year (after Start over), if any. */
   lastTryBeforeYearAt?: number;
+  lastTryBeforeYearLocalDate?: string;
+  lastTryBeforeYearTimeZone?: string;
   /** Counted tries in the year after Start over, oldest first. */
   tries: YirTry[];
 };
@@ -80,6 +99,8 @@ export type YirPassageTry = {
   kind: "rope" | "repair" | "review" | "frontier";
   accuracy: number;
   durationMs?: number;
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirPassage = {

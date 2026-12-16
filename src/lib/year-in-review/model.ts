@@ -61,6 +61,7 @@ import {
   type WordItem,
   type WordOfYear,
 } from "./words";
+import { stampInYear, stampedParts } from "./stamp";
 import { zonedYearRange } from "./year-range";
 
 export type HomeLane = {
@@ -136,21 +137,21 @@ export type YirModel = {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-function inYearOf(clock: YirClock) {
-  return (ts: number) => {
-    const d = clock.day(ts);
-    return d >= 0 && d < clock.days;
-  };
-}
-
 export function buildYearInReview(input: YirInput): YirModel {
   const clock = makeClock(input.year, input.timeZone, input.now);
   const { start: yearStart } = zonedYearRange(input.year, input.timeZone);
-  const inYear = inYearOf(clock);
-  const notes = input.notes.filter((n) => inYear(n.createdAt));
-  const links = input.links.filter((l) => inYear(l.createdAt));
-  const highlights = input.highlights.filter((h) => inYear(h.createdAt));
-  const hearts = input.hearts.filter((h) => inYear(h.createdAt));
+  const notes = input.notes.filter((n) =>
+    stampInYear(n, input.year, input.timeZone),
+  );
+  const links = input.links.filter((l) =>
+    stampInYear(l, input.year, input.timeZone),
+  );
+  const highlights = input.highlights.filter((h) =>
+    stampInYear(h, input.year, input.timeZone),
+  );
+  const hearts = input.hearts.filter((h) =>
+    stampInYear(h, input.year, input.timeZone),
+  );
   const texts = input.texts;
 
   const memory = buildMemoryModel(input.memory, texts, clock);
@@ -259,13 +260,17 @@ export function buildYearInReview(input: YirInput): YirModel {
   ).map((l) => ({ ...l, meta: noteMeta(l, notes, clock) }));
 
   const writingDays: number[] = [];
-  const addDay = (ts: number) => {
-    const d = clock.day(ts);
-    if (d >= 0 && d < clock.days) writingDays.push(d);
+  const addStampDay = (item: {
+    createdAt?: number;
+    localDate?: string;
+    timeZone?: string;
+  }) => {
+    const p = stampedParts(item, input.timeZone);
+    if (p.year === clock.year) writingDays.push(p.dayOfYear);
   };
-  notes.forEach((n) => addDay(n.createdAt));
-  highlights.forEach((h) => addDay(h.createdAt));
-  links.forEach((l) => addDay(l.createdAt));
+  notes.forEach(addStampDay);
+  highlights.forEach(addStampDay);
+  links.forEach(addStampDay);
   const memoryDayList: number[] = [];
   memory.dayCounts.forEach((n, d) => {
     if (n > 0) memoryDayList.push(d);
@@ -333,21 +338,30 @@ function homeLanes(
     const p = clock.parts(ts);
     return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
   };
+  const whenStamp = (item: {
+    createdAt?: number;
+    t?: number;
+    localDate?: string;
+    timeZone?: string;
+  }) => {
+    const p = stampedParts(item, clock.timeZone);
+    return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
+  };
   const lanes: HomeLane[] = [
     {
       name: "Notes",
       events: src.notes
         .filter((n) => n.refs.some(inCh))
         .map((n) => ({
-          day: clock.day(n.createdAt),
-          label: `Note · ${when(n.createdAt)} · ${fmt(noteWordCount(n))} words`,
+          day: stampedParts(n, clock.timeZone).dayOfYear,
+          label: `Note · ${whenStamp(n)} · ${fmt(noteWordCount(n))} words`,
         })),
     },
     {
       name: "Highlights",
       events: src.highlights.filter(inCh).map((h) => ({
-        day: clock.day(h.createdAt),
-        label: `Highlight · ${when(h.createdAt)} · verse ${h.verse}`,
+        day: stampedParts(h, clock.timeZone).dayOfYear,
+        label: `Highlight · ${whenStamp(h)} · verse ${h.verse}`,
       })),
     },
     {
@@ -362,8 +376,8 @@ function homeLanes(
       events: src.links
         .filter((l) => inCh(l.a) || inCh(l.b))
         .map((l) => ({
-          day: clock.day(l.createdAt),
-          label: `Link · ${when(l.createdAt)}`,
+          day: stampedParts(l, clock.timeZone).dayOfYear,
+          label: `Link · ${whenStamp(l)}`,
         })),
     },
   ];

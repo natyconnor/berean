@@ -32,6 +32,7 @@ import type * as lib_passageCelebration from "../lib/passageCelebration.js";
 import type * as lib_passageDue from "../lib/passageDue.js";
 import type * as lib_passageMemory from "../lib/passageMemory.js";
 import type * as lib_passageValues from "../lib/passageValues.js";
+import type * as lib_practiceBackfill from "../lib/practiceBackfill.js";
 import type * as lib_publicValues from "../lib/publicValues.js";
 import type * as lib_reviewActivityDays from "../lib/reviewActivityDays.js";
 import type * as lib_savedVerses from "../lib/savedVerses.js";
@@ -95,6 +96,7 @@ declare const fullApi: ApiFromModules<{
   "lib/passageDue": typeof lib_passageDue;
   "lib/passageMemory": typeof lib_passageMemory;
   "lib/passageValues": typeof lib_passageValues;
+  "lib/practiceBackfill": typeof lib_practiceBackfill;
   "lib/publicValues": typeof lib_publicValues;
   "lib/reviewActivityDays": typeof lib_reviewActivityDays;
   "lib/savedVerses": typeof lib_savedVerses;

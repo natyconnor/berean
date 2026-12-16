@@ -44,11 +44,14 @@ import {
 } from "./lib/inMemoryBackfill";
 import { sortByVerseRef } from "../shared/compare-verse-refs";
 import {
-  ensureReviewActivityDays as backfillReviewActivityDaysIfNeeded,
   loadBackfilledReviewDays,
   loadReviewActivityLogs,
   runRecountStep,
 } from "./lib/reviewActivityDays";
+import {
+  loadPracticeActivityIfReady,
+  startPracticeBackfill,
+} from "./lib/practiceBackfill";
 import {
   toReviewingPassagePackItem,
   withNormalizedPieces,
@@ -1398,6 +1401,16 @@ export const reviewActivity = query({
       };
     }
 
+    const fromPractice = await loadPracticeActivityIfReady(
+      ctx,
+      userId,
+      args.now,
+      timeZone,
+      heatmapDays,
+      trendDays,
+    );
+    if (fromPractice) return fromPractice;
+
     const windowStarts = zonedDayStarts(args.now, windowDays, timeZone);
     const windowStart = windowStarts[0];
     const stored = await loadBackfilledReviewDays(
@@ -1425,21 +1438,19 @@ export const reviewActivity = query({
 });
 
 /**
- * Build per-local-day heatmap/accuracy aggregates for this viewer timezone.
- * Idempotent. Dashboard calls this once so `reviewActivity` can stop scanning
- * the raw review logs.
+ * Starts the per-person practice-day backfill if it has not started. Old
+ * tabs still call this on Progress; new clients start it from check-in.
  */
 export const ensureReviewActivityDays = mutation({
   args: { now: v.number(), timeZone: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    await backfillReviewActivityDaysIfNeeded(
+    await startPracticeBackfill(
       ctx,
       userId,
       args.timeZone,
-      args.now,
-      internal.verseMemory.continueReviewActivityRecount,
+      internal.serverClock.continuePracticeBackfill,
     );
     return null;
   },
