@@ -21,6 +21,8 @@ export type YirNote = {
   text: string;
   /** Anchor verse refs (`noteVerseLinks`). */
   refs: YirRef[];
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirLink = {
@@ -41,6 +43,8 @@ export type YirHighlight = {
   endOffset: number;
   color: string;
   createdAt: number;
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirHeart = { ref: YirRef; createdAt: number };
@@ -54,6 +58,8 @@ export type YirTry = {
   accuracy: number;
   stage: number;
   durationMs?: number;
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirMemoryStatus = "new" | "learning" | "reviewing" | "mastered";
@@ -80,6 +86,8 @@ export type YirPassageTry = {
   kind: "rope" | "repair" | "review" | "frontier";
   accuracy: number;
   durationMs?: number;
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type YirPassage = {

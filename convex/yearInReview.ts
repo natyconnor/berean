@@ -33,6 +33,8 @@ const noteValue = v.object({
   updatedAt: v.number(),
   text: v.string(),
   refs: v.array(refValue),
+  localDate: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
 });
 
 const linkValue = v.object({
@@ -52,6 +54,8 @@ const highlightValue = v.object({
   endOffset: v.number(),
   color: v.string(),
   createdAt: v.number(),
+  localDate: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
 });
 
 const tryValue = v.object({
@@ -65,6 +69,8 @@ const tryValue = v.object({
   accuracy: v.number(),
   stage: v.number(),
   durationMs: v.optional(v.number()),
+  localDate: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
 });
 
 const verseMemoryValue = v.object({
@@ -112,6 +118,8 @@ const passageValue = v.object({
       ),
       accuracy: v.number(),
       durationMs: v.optional(v.number()),
+      localDate: v.optional(v.string()),
+      timeZone: v.optional(v.string()),
     }),
   ),
 });
@@ -123,11 +131,11 @@ export const notes = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return [];
-    return await loadYearNotes(
-      ctx,
-      userId,
-      zonedYearRange(args.year, args.timeZone),
-    );
+    return await loadYearNotes(ctx, userId, {
+      year: args.year,
+      viewerZone: args.timeZone,
+      range: zonedYearRange(args.year, args.timeZone),
+    });
   },
 });
 
@@ -156,11 +164,11 @@ export const highlights = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return { highlights: [], hearts: [] };
-    return await loadYearHighlights(
-      ctx,
-      userId,
-      zonedYearRange(args.year, args.timeZone),
-    );
+    return await loadYearHighlights(ctx, userId, {
+      year: args.year,
+      viewerZone: args.timeZone,
+      range: zonedYearRange(args.year, args.timeZone),
+    });
   },
 });
 
@@ -174,10 +182,10 @@ export const memory = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return { verses: [], passages: [] };
-    return await loadYearMemory(
-      ctx,
-      userId,
-      zonedYearRange(args.year, args.timeZone),
-    );
+    return await loadYearMemory(ctx, userId, {
+      year: args.year,
+      viewerZone: args.timeZone,
+      range: zonedYearRange(args.year, args.timeZone),
+    });
   },
 });

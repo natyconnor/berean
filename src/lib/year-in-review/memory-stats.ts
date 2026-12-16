@@ -18,6 +18,7 @@ import {
   type YirTexts,
   type YirVerseMemory,
 } from "./types";
+import { stampInYear, stampedParts } from "./stamp";
 import { monthStarts } from "./year-range";
 
 /** A verse's ESV text (all verses of its range), or null while loading. */
@@ -64,6 +65,8 @@ export type Try = {
   durationMs: number;
   words: number;
   verseId?: string;
+  localDate?: string;
+  timeZone?: string;
 };
 
 export type MemoryModel = {
@@ -134,6 +137,13 @@ function inYear(clock: YirClock, ts: number): boolean {
   return d >= 0 && d < clock.days;
 }
 
+function tryInYear(
+  item: { t: number; localDate?: string; timeZone?: string },
+  clock: YirClock,
+): boolean {
+  return stampInYear(item, clock.year, clock.timeZone);
+}
+
 export function buildMemoryModel(
   memory: YirMemory,
   texts: YirTexts,
@@ -191,7 +201,7 @@ export function buildMemoryModel(
   for (const v of memory.verses) {
     const words = wordsOf(textById.get(v.id) ?? null);
     for (const t of v.tries) {
-      if (!inYear(clock, t.t)) continue;
+      if (!tryInYear(t, clock)) continue;
       // A Read step shows the verse; nothing is recited.
       const recited = !(t.mode === "learn" && t.stage === 0);
       tries.push({
@@ -199,6 +209,8 @@ export function buildMemoryModel(
         durationMs: t.durationMs ?? 0,
         words: recited ? words : 0,
         verseId: v.id,
+        ...(t.localDate !== undefined ? { localDate: t.localDate } : {}),
+        ...(t.timeZone !== undefined ? { timeZone: t.timeZone } : {}),
       });
     }
   }
@@ -207,11 +219,13 @@ export function buildMemoryModel(
     const total = text ? countWords(text) : DEFAULT_VERSE_WORDS * 4;
     const pieceWords = total / Math.max(1, p.pieces.length);
     for (const t of p.tries) {
-      if (!inYear(clock, t.t)) continue;
+      if (!tryInYear(t, clock)) continue;
       tries.push({
         t: t.t,
         durationMs: t.durationMs ?? 0,
         words: Math.round(t.kind === "review" ? total : pieceWords),
+        ...(t.localDate !== undefined ? { localDate: t.localDate } : {}),
+        ...(t.timeZone !== undefined ? { timeZone: t.timeZone } : {}),
       });
     }
   }
@@ -221,7 +235,8 @@ export function buildMemoryModel(
   const hours = new Array<number>(24).fill(0);
   const weekdays = new Array<number>(7).fill(0);
   for (const t of tries) {
-    const p = clock.parts(t.t);
+    const p = stampedParts(t, clock.timeZone);
+    if (p.year !== clock.year) continue;
     dayCounts[p.dayOfYear] = (dayCounts[p.dayOfYear] ?? 0) + 1;
     hours[p.hour] = (hours[p.hour] ?? 0) + 1;
   }
@@ -233,7 +248,8 @@ export function buildMemoryModel(
   });
 
   const activeVerses = histories.filter(
-    (h) => h.memorizedThisYear || h.verse.tries.some((t) => inYear(clock, t.t)),
+    (h) =>
+      h.memorizedThisYear || h.verse.tries.some((t) => tryInYear(t, clock)),
   );
 
   return {
@@ -320,7 +336,7 @@ export function reviewMonths(model: MemoryModel, clock: YirClock): number {
     if (h.verse.status !== "reviewing" && h.verse.status !== "mastered")
       continue;
     for (const t of h.verse.tries) {
-      if (t.mode === "review" && inYear(clock, t.t))
+      if (t.mode === "review" && tryInYear(t, clock))
         months.add(clock.month(t.t));
     }
   }
@@ -376,7 +392,7 @@ export function findHardestWon(
     if (h.memorizedAt === null) continue;
     const tries = v.tries
       .filter(
-        (t) => inYear(clock, t.t) && !(t.mode === "learn" && t.stage === 0),
+        (t) => tryInYear(t, clock) && !(t.mode === "learn" && t.stage === 0),
       )
       .sort((a, b) => a.t - b.t);
     const slips = tries.filter(

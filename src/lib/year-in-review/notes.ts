@@ -1,5 +1,6 @@
 import { BOOK_STATS, NT_START, bookIndex } from "./books";
 import type { YirClock } from "./context";
+import { stampedParts } from "./stamp";
 import type { YirNote, YirRef } from "./types";
 
 /** The note's own writing: quoted verse lines ("> …") are left out. */
@@ -166,9 +167,11 @@ export function findHomeChapter(
   if (!best || best[1].length < min) return null;
   const { book, chapter } = parseChapterKey(best[0]);
   const months = [
-    ...new Set(best[1].map((n) => clock.month(n.createdAt))),
+    ...new Set(best[1].map((n) => stampedParts(n, clock.timeZone).month)),
   ].sort((a, b) => a - b);
-  const days = new Set(best[1].map((n) => clock.day(n.createdAt))).size;
+  const days = new Set(
+    best[1].map((n) => stampedParts(n, clock.timeZone).dayOfYear),
+  ).size;
   const topChapters = ranked
     .slice(0, rankSize)
     .map(([key, list]) => ({ ...parseChapterKey(key), count: list.length }));
