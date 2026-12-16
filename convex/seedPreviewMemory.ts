@@ -16,15 +16,28 @@ import {
   ensurePassageDueBackfill,
   upsertPassageMemoryDue,
 } from "./lib/passageDue";
-import { isDueForLearning, isDueForReview } from "../src/lib/memory-scheduler";
+import { deletePassageAndReviews } from "./lib/passageMemory";
+import { passageLog } from "./lib/reviewActivityDays";
+import {
+  DAY_MS,
+  isDueForLearning,
+  isDueForReview,
+} from "../src/lib/memory-scheduler";
 import { buildPreviewMemorySeed } from "../src/lib/preview-memory-seed";
 import {
   buildPreviewPassagePacks,
   previewPassageMemoryFields,
 } from "../src/lib/preview-passage-seed";
 import {
+  countsTowardAccuracy,
+  countsTowardActivity,
+} from "../src/lib/dashboard-buckets";
+import { startOfZonedDay } from "../src/lib/day-time";
+import {
+  DORMANT_SLICE_1_SEED_TOKEN,
   PREVIEW_SEED_FLAG,
   assertPreviewSeedSetAllowed,
+  peelDormantSlice1Token,
   resolvePreviewSeedSet,
 } from "../src/lib/preview-seed-set";
 
@@ -43,6 +56,124 @@ async function isAnonymousUser(
 
 function isProdDeployment(): boolean {
   return process.env.CONVEX_DEPLOYMENT?.startsWith("prod:") === true;
+}
+
+function assertDormantSlice1SeedAllowed(): void {
+  assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
+  if (isProdDeployment()) {
+    throw new Error(
+      `${DORMANT_SLICE_1_SEED_TOKEN} loads only on preview deployments.`,
+    );
+  }
+}
+
+const DORMANT_SLICE_1_ZONE = "America/New_York";
+
+/**
+ * After the normal seed: unstamped tries, current (v2) old per-zone totals in
+ * America/New_York, a practiced-then-removed passage whose days stay in those
+ * totals, no `userPracticeDays`, no `userTimeState`, no backfill.
+ */
+async function leaveDormantOnSlice1(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  now: number,
+): Promise<void> {
+  const packId = await ctx.db.insert("packs", {
+    userId,
+    name: "Removed dormant passage",
+    kind: "custom",
+    createdAt: now,
+    lastOpenedAt: now,
+  });
+  const passageId = await ctx.db.insert("passageMemory", {
+    userId,
+    packId,
+    status: "reviewing",
+    pieces: [],
+    addsOnDay: 0,
+    ease: 2.3,
+    intervalDays: 2,
+    dueAt: now,
+    consecutiveCorrect: 4,
+    lapses: 0,
+    stageReps: 0,
+    createdAt: now - 10 * DAY_MS,
+    updatedAt: now - 2 * DAY_MS,
+  });
+  for (const daysAgo of [3, 2]) {
+    await ctx.db.insert("passageReviews", {
+      userId,
+      packId,
+      passageMemoryId: passageId,
+      kind: "review",
+      quality: "exact",
+      accuracy: 100,
+      createdAt: now - daysAgo * DAY_MS,
+    });
+  }
+
+  const byDay = new Map<
+    number,
+    { count: number; accuracySum: number; accuracyCount: number }
+  >();
+  const verseRows = await ctx.db
+    .query("verseMemoryReviews")
+    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+    .collect();
+  const passageRows = await ctx.db
+    .query("passageReviews")
+    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+    .collect();
+  const logs = [
+    ...verseRows.map((row) => ({
+      createdAt: row.createdAt,
+      accuracy: row.accuracy,
+      mode: row.mode,
+      stage: row.stage,
+      ...(row.holdSchedule ? { holdSchedule: true as const } : {}),
+    })),
+    ...passageRows.map(passageLog),
+  ];
+  for (const log of logs) {
+    const counted = countsTowardActivity(log);
+    const accurate = countsTowardAccuracy(log);
+    if (!counted && !accurate) continue;
+    const dayStart = startOfZonedDay(log.createdAt, DORMANT_SLICE_1_ZONE);
+    const day = byDay.get(dayStart) ?? {
+      count: 0,
+      accuracySum: 0,
+      accuracyCount: 0,
+    };
+    if (counted) day.count += 1;
+    if (accurate) {
+      day.accuracySum += log.accuracy;
+      day.accuracyCount += 1;
+    }
+    byDay.set(dayStart, day);
+  }
+  for (const [dayStart, day] of byDay) {
+    await ctx.db.insert("userMemoryReviewDays", {
+      userId,
+      timeZone: DORMANT_SLICE_1_ZONE,
+      dayStart,
+      ...day,
+    });
+  }
+  await ctx.db.insert("userMemoryReviewDayState", {
+    userId,
+    timeZone: DORMANT_SLICE_1_ZONE,
+    backfilled: true,
+    version: 2,
+    updatedAt: now,
+  });
+
+  const passage = await ctx.db.get(passageId);
+  if (passage) await deletePassageAndReviews(ctx, passage);
+  await ctx.db.delete(packId);
+
+  const timeState = await readUserTimeState(ctx, userId);
+  if (timeState) await ctx.db.delete(timeState._id);
 }
 
 /**
@@ -229,9 +360,15 @@ export const seedPreviewMemory = mutation({
     const userId = await getCurrentUserId(ctx);
     await assertPreviewMemorySeedAllowed(ctx, userId);
     let only;
+    let dormant = false;
     if (args.tokens !== undefined) {
-      assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
-      only = resolvePreviewSeedSet(args.tokens);
+      const peeled = peelDormantSlice1Token(args.tokens);
+      dormant = peeled.dormant;
+      if (dormant) assertDormantSlice1SeedAllowed();
+      else assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
+      if (peeled.rest.length > 0 || !dormant) {
+        only = resolvePreviewSeedSet(peeled.rest);
+      }
     }
 
     const tzOffsetMinutes =
@@ -371,13 +508,17 @@ export const seedPreviewMemory = mutation({
 
     await ensurePassageDueBackfill(ctx, userId, args.now);
     await stampInMemoryBackfill(ctx, userId, args.now);
-    const timeState = await readUserTimeState(ctx, userId);
-    await startPracticeBackfill(
-      ctx,
-      userId,
-      timeState?.lastTimeZone ?? "UTC",
-      internal.serverClock.continuePracticeBackfill,
-    );
+    if (dormant) {
+      await leaveDormantOnSlice1(ctx, userId, args.now);
+    } else {
+      const timeState = await readUserTimeState(ctx, userId);
+      await startPracticeBackfill(
+        ctx,
+        userId,
+        timeState?.lastTimeZone ?? "UTC",
+        internal.serverClock.continuePracticeBackfill,
+      );
+    }
 
     const dueReviewCount = plan.verses.filter((verse) =>
       isDueForReview(verse.schedule, args.now),

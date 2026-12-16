@@ -24,7 +24,7 @@ import {
 } from "./packs";
 import { needsCelebration } from "./passageCelebration";
 import { deletePassageMemoryDue, upsertPassageMemoryDue } from "./passageDue";
-import { countReviewForActivity, passageLog } from "./reviewActivityDays";
+import { passageLog } from "./reviewActivityDays";
 import {
   countPracticeDay,
   stampFor,
@@ -387,7 +387,6 @@ export async function insertPassageReview(
     ...(args.durationMs !== undefined ? { durationMs: args.durationMs } : {}),
     ...(args.pieceIndex !== undefined ? { pieceIndex: args.pieceIndex } : {}),
   });
-  await countReviewForActivity(ctx, args.userId, args.timeZone, log);
   await countPracticeDay(ctx, args.userId, stamp.localDate, log);
 }
 

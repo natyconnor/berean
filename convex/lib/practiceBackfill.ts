@@ -182,8 +182,9 @@ function deviceZoneOf(
   return normalizeTimeZone(sentTimeZone ?? lastTimeZone ?? "UTC");
 }
 
-async function hasLegacyTotals(
-  ctx: MutationCtx,
+/** True when a current (v2) per-zone totals state has at least one day row. */
+export async function hasLegacyTotals(
+  ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<boolean> {
   const states = await ctx.db
@@ -223,7 +224,11 @@ export async function startPracticeBackfill(
   const now = Date.now();
   const deviceZone = deviceZoneOf(sentTimeZone, existing?.lastTimeZone);
   const legacyZone = await pickLegacyTimeZone(ctx, userId, deviceZone);
-  const lastTimeZone = existing?.lastTimeZone ?? deviceZone;
+  // No device zone and no saved zone: keep the zone we dated history in,
+  // so a later no-zone save uses that last-known zone (#519).
+  const lastTimeZone =
+    existing?.lastTimeZone ??
+    (sentTimeZone !== undefined ? deviceZone : legacyZone);
   const earliestStamped = await earliestStampedCreatedAt(ctx, userId);
 
   if (!(await hasLegacyTotals(ctx, userId))) {

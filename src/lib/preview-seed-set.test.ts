@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DORMANT_SLICE_1_SEED_TOKEN,
   assertPreviewSeedSetAllowed,
   parsePreviewSeedTokens,
+  peelDormantSlice1Token,
   resolvePreviewSeedSet,
 } from "./preview-seed-set";
 
@@ -76,6 +78,29 @@ describe("resolvePreviewSeedSet", () => {
 
   it("fails on an empty list", () => {
     expect(() => resolvePreviewSeedSet([])).toThrow();
+  });
+});
+
+describe("dormant-slice-1 token", () => {
+  it("peels the token from mixed lists", () => {
+    expect(
+      peelDormantSlice1Token([DORMANT_SLICE_1_SEED_TOKEN, "john-3-16"]),
+    ).toEqual({
+      dormant: true,
+      rest: ["john-3-16"],
+    });
+    expect(peelDormantSlice1Token(["john-3-16"])).toEqual({
+      dormant: false,
+      rest: ["john-3-16"],
+    });
+  });
+
+  it("is a known token so mixed lists still resolve", () => {
+    const set = resolvePreviewSeedSet([
+      DORMANT_SLICE_1_SEED_TOKEN,
+      "john-3-16",
+    ]);
+    expect([...set.verseIds]).toEqual(["john-3-16"]);
   });
 });
 

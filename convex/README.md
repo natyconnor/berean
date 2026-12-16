@@ -89,20 +89,20 @@ Several tables or fields copy data from a source of truth so reads stay cheap.
 Write through the helper, never with a bare `ctx.db.insert` / `patch`, or the
 copy drifts.
 
-| Copy                                                        | Source of truth                                        | Write through                                                                                                                                                                                                                                                            |
-| ----------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `verseMemory.inMemory` and `userMemoryStats` counts         | The user's choice to memorize; each row's `status`     | `memorizeSpan` (`lib/memorize.ts`) to add, `stopMemorizingVerse` (`lib/verseMemory.ts`) to remove, and `adjustUserMemoryStats(ctx, userId, now, from, to)` on every status change of an in-Memory row (`null` for entering or leaving). `due` is not cached.             |
-| `verseMemory.isHearted`                                     | A `savedVerses` row for that exact verse ref           | `heartSpanIfAbsent` / `unheartByVerseRefId` (`lib/savedVerses.ts`); `memorizeSpan` sets it too. Unhearting also stops memorizing verses no heart covers any more.                                                                                                        |
-| `passageMemoryDue` (skinny due row per passage)             | `passageMemory`                                        | `insertPassageMemory`, `patchPassageMemory`, `deletePassageAndReviews` (`lib/passageMemory.ts`), which call `upsertPassageMemoryDue` / `deletePassageMemoryDue` (`lib/passageDue.ts`). Due, forecast and list queries read the skinny table so they never load `pieces`. |
-| `userOnboardingMilestones` (note and tag totals)            | `notes`                                                | `recordNoteChange(ctx, userId, note, beforeTags, afterTags)` (`lib/onboarding.ts`) after every note insert, tag change and delete; `resetNoteMilestones` after a bulk rewrite.                                                                                           |
-| `userMemoryReviewDays` (heatmap and accuracy per local day) | `verseMemoryReviews` and `passageReviews` (count only) | `insertVerseMemoryReview` (`lib/reviewActivityDays.ts`) and `insertPassageReview` (`lib/passageMemory.ts`), which insert the row and count it. Bump `REVIEW_ACTIVITY_DAYS_VERSION` when what counts changes, so every account recounts once, in batches, with no cap.    |
+| Copy                                                     | Source of truth                                        | Write through                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `verseMemory.inMemory` and `userMemoryStats` counts      | The user's choice to memorize; each row's `status`     | `memorizeSpan` (`lib/memorize.ts`) to add, `stopMemorizingVerse` (`lib/verseMemory.ts`) to remove, and `adjustUserMemoryStats(ctx, userId, now, from, to)` on every status change of an in-Memory row (`null` for entering or leaving). `due` is not cached.             |
+| `verseMemory.isHearted`                                  | A `savedVerses` row for that exact verse ref           | `heartSpanIfAbsent` / `unheartByVerseRefId` (`lib/savedVerses.ts`); `memorizeSpan` sets it too. Unhearting also stops memorizing verses no heart covers any more.                                                                                                        |
+| `passageMemoryDue` (skinny due row per passage)          | `passageMemory`                                        | `insertPassageMemory`, `patchPassageMemory`, `deletePassageAndReviews` (`lib/passageMemory.ts`), which call `upsertPassageMemoryDue` / `deletePassageMemoryDue` (`lib/passageDue.ts`). Due, forecast and list queries read the skinny table so they never load `pieces`. |
+| `userOnboardingMilestones` (note and tag totals)         | `notes`                                                | `recordNoteChange(ctx, userId, note, beforeTags, afterTags)` (`lib/onboarding.ts`) after every note insert, tag change and delete; `resetNoteMilestones` after a bulk rewrite.                                                                                           |
+| `userPracticeDays` (heatmap and accuracy per local date) | `verseMemoryReviews` and `passageReviews` (count only) | `insertVerseMemoryReview` (`lib/reviewActivityDays.ts`) and `insertPassageReview` (`lib/passageMemory.ts`), which insert the log and count it. Old `userMemoryReviewDays` rows are a one-time backfill source until slice 3b.                                            |
 
 Most caches have a "built yet?" marker and a per-user rebuild that the client
 triggers lazily: `userMemoryStats.inMemoryBackfilledAt` (`verseMemory.ensureInMemoryBackfill`),
 `userPassageDueState` (`passageMemory.ensureDueBackfill`),
-`userMemoryReviewDayState` (`verseMemory.ensureReviewActivityDays`), and
-`userOnboardingMilestones.builtAt` (`onboarding.ensureNoteMilestones`). Readers
-must handle the not-built state.
+`userTimeState.practiceBackfilledAt` (`verseMemory.ensureReviewActivityDays` /
+`serverClock.checkIn`), and `userOnboardingMilestones.builtAt`
+(`onboarding.ensureNoteMilestones`). Readers must handle the not-built state.
 
 ## Schema changes, migrations, backfills
 
@@ -116,13 +116,15 @@ must handle the not-built state.
   until done. They are idempotent and return counts. Run one with
   `pnpm exec convex run migrations:<name> '{}'` (add `--prod` or
   `--preview-name <name>`). `scripts/vercel-build.sh` starts
-  `backfillNoteMilestones` after each deploy.
+  `backfillNoteMilestones` and `backfillPracticeDays` after each deploy.
 - Prefer a per-user helper in `lib/` that both the migration and a lazy
   client-triggered `ensure*` mutation can call (`backfillInMemoryForUser`,
   `ensurePassageDueBackfill`).
 - Verify with a read-only check where one exists: `migrations:checkInMemoryInvariant`
   counts in-Memory verses no heart covers and active passages missing a passage
-  heart; every count but the scanned totals should be 0.
+  heart; `migrations:checkPracticeBackfill` counts users not yet copied into
+  `userPracticeDays`. `notBackfilledWithLegacyTotals` should be 0;
+  `skippedNoZone` users wait for next open (device zone, not UTC).
 
 ## Seeds
 
@@ -132,7 +134,8 @@ must handle the not-built state.
 - `seedPreviewMemory.ts` loads sample Memory data. On production it only runs
   for anonymous (preview) users; the small `previewSeed` sets also need the
   `BEREAN_ALLOW_PREVIEW_SEED` env var, which `scripts/vercel-build.sh` sets on
-  preview deployments only.
+  preview deployments only. `previewSeed=dormant-slice-1` is preview-only and
+  leaves the account unbackfilled on the old per-zone totals.
 - `seedGospelParallels` is an internal mutation that fills the global
   `gospelParallels` table.
 

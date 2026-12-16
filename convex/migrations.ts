@@ -11,6 +11,8 @@ import {
   hasInMemoryBackfill,
   type InMemoryInvariantReport,
 } from "./lib/inMemoryBackfill";
+import { hasLegacyTotals, startPracticeBackfill } from "./lib/practiceBackfill";
+import { readUserTimeState } from "./lib/dayStamp";
 
 const DEFAULT_BACKFILL_BATCH_SIZE = 200;
 // One user per transaction: a user's backfill reads every row they own, so
@@ -544,6 +546,178 @@ export const checkInMemoryInvariant = internalQuery({
       ),
       isDone,
       continueCursor,
+    };
+  },
+});
+
+const PRACTICE_DAYS_BACKFILL_BATCH_SIZE = 1;
+const PRACTICE_DAYS_CHECK_BATCH_SIZE = 25;
+const MAX_PRACTICE_BACKFILL_SAMPLES = 8;
+
+const practiceDaysTotalsValidator = v.object({
+  scanned: v.number(),
+  started: v.number(),
+  skipped: v.number(),
+  skippedNoZone: v.number(),
+});
+
+type PracticeDaysTotals = Infer<typeof practiceDaysTotalsValidator>;
+
+const EMPTY_PRACTICE_DAYS_TOTALS: PracticeDaysTotals = {
+  scanned: 0,
+  started: 0,
+  skipped: 0,
+  skippedNoZone: 0,
+};
+
+/**
+ * Start the per-person practice-day backfill for every user who does not yet
+ * have `practiceBackfilledAt`, including people who have not opened the app
+ * since slice 2. One user per transaction by default (a user's backfill may
+ * read every log they own). Passes no device zone: the legacy zone comes from
+ * current old totals, else `lastTimeZone`. Users with neither are skipped and
+ * backfill in the device zone on next open. Idempotent.
+ *
+ * Kicked off by `scripts/vercel-build.sh` after each Convex deploy. To rerun:
+ * `pnpm exec convex run migrations:backfillPracticeDays '{}' --prod`
+ * Confirm with `migrations:checkPracticeBackfill` until `isDone` and
+ * `notBackfilledWithLegacyTotals` is 0. Remaining `notBackfilled` should
+ * equal `skippedNoZone`.
+ */
+export const backfillPracticeDays = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+    totals: v.optional(practiceDaysTotalsValidator),
+  },
+  returns: v.object({
+    totals: practiceDaysTotalsValidator,
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("users")
+      .paginate({
+        cursor: args.cursor ?? null,
+        numItems: args.batchSize ?? PRACTICE_DAYS_BACKFILL_BATCH_SIZE,
+      });
+
+    const totals = { ...(args.totals ?? EMPTY_PRACTICE_DAYS_TOTALS) };
+    const nextStep = internal.serverClock.continuePracticeBackfill;
+    for (const user of page) {
+      totals.scanned += 1;
+      const existing = await readUserTimeState(ctx, user._id);
+      if (existing?.practiceBackfilledAt !== undefined) {
+        totals.skipped += 1;
+        continue;
+      }
+      if (
+        existing?.lastTimeZone === undefined &&
+        !(await hasLegacyTotals(ctx, user._id))
+      ) {
+        totals.skippedNoZone += 1;
+        continue;
+      }
+      await startPracticeBackfill(ctx, user._id, undefined, nextStep);
+      totals.started += 1;
+    }
+    console.log("backfillPracticeDays batch", totals);
+
+    if (isDone) {
+      console.log("backfillPracticeDays done", totals);
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.backfillPracticeDays,
+        {
+          cursor: continueCursor,
+          batchSize: args.batchSize,
+          totals,
+        },
+      );
+    }
+
+    return {
+      totals,
+      isDone,
+      continueCursor: isDone ? null : continueCursor,
+    };
+  },
+});
+
+/**
+ * Count users the practice-day backfill has not finished, including those
+ * whose history slice 3b would lose, and users skipped because they have no
+ * current old totals and no known zone. Page with `cursor` until `isDone`.
+ * Done means `notBackfilledWithLegacyTotals` is 0; remaining `notBackfilled`
+ * should equal `skippedNoZone`.
+ */
+export const checkPracticeBackfill = internalQuery({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    usersScanned: v.number(),
+    notBackfilled: v.number(),
+    notBackfilledWithLegacyTotals: v.number(),
+    skippedNoZone: v.number(),
+    sampleNotBackfilled: v.array(v.id("users")),
+    sampleNotBackfilledWithLegacyTotals: v.array(v.id("users")),
+    sampleSkippedNoZone: v.array(v.id("users")),
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const result = await ctx.db.query("users").paginate({
+      cursor: args.cursor ?? null,
+      numItems: args.batchSize ?? PRACTICE_DAYS_CHECK_BATCH_SIZE,
+    });
+    const sampleNotBackfilled: Id<"users">[] = [];
+    const sampleNotBackfilledWithLegacyTotals: Id<"users">[] = [];
+    const sampleSkippedNoZone: Id<"users">[] = [];
+    let notBackfilled = 0;
+    let notBackfilledWithLegacyTotals = 0;
+    let skippedNoZone = 0;
+
+    for (const user of result.page) {
+      const state = await readUserTimeState(ctx, user._id);
+      const hasTotals = await hasLegacyTotals(ctx, user._id);
+      const backfilled = state?.practiceBackfilledAt !== undefined;
+      if (backfilled) continue;
+      notBackfilled += 1;
+      if (sampleNotBackfilled.length < MAX_PRACTICE_BACKFILL_SAMPLES) {
+        sampleNotBackfilled.push(user._id);
+      }
+      if (hasTotals) {
+        notBackfilledWithLegacyTotals += 1;
+        if (
+          sampleNotBackfilledWithLegacyTotals.length <
+          MAX_PRACTICE_BACKFILL_SAMPLES
+        ) {
+          sampleNotBackfilledWithLegacyTotals.push(user._id);
+        }
+        continue;
+      }
+      if (state?.lastTimeZone === undefined) {
+        skippedNoZone += 1;
+        if (sampleSkippedNoZone.length < MAX_PRACTICE_BACKFILL_SAMPLES) {
+          sampleSkippedNoZone.push(user._id);
+        }
+      }
+    }
+
+    return {
+      usersScanned: result.page.length,
+      notBackfilled,
+      notBackfilledWithLegacyTotals,
+      skippedNoZone,
+      sampleNotBackfilled,
+      sampleNotBackfilledWithLegacyTotals,
+      sampleSkippedNoZone,
+      isDone: result.isDone,
+      continueCursor: result.isDone ? null : result.continueCursor,
     };
   },
 });
