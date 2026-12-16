@@ -282,6 +282,40 @@ export function reviewActivityFromDayAggregates(
   };
 }
 
+/** Heatmap + trend from per-person date totals, keyed by viewer-zone midnights. */
+export function reviewActivityFromPracticeDays(
+  days: readonly {
+    localDate: string;
+    count: number;
+    accuracySum: number;
+    accuracyCount: number;
+  }[],
+  heatmapDayStarts: readonly number[],
+  trendDayStarts: readonly number[],
+  timeZone: string,
+): {
+  heatmap: Array<{ dayStart: number; count: number }>;
+  trend: Array<{ dayStart: number; average: number | null; count: number }>;
+} {
+  const byDate = new Map(days.map((day) => [day.localDate, day]));
+  return {
+    heatmap: heatmapDayStarts.map((dayStart) => ({
+      dayStart,
+      count: byDate.get(zonedDateKey(dayStart, timeZone))?.count ?? 0,
+    })),
+    trend: trendDayStarts.map((dayStart) => {
+      const day = byDate.get(zonedDateKey(dayStart, timeZone));
+      const accuracyCount = day?.accuracyCount ?? 0;
+      return {
+        dayStart,
+        average:
+          accuracyCount > 0 && day ? day.accuracySum / accuracyCount : null,
+        count: accuracyCount,
+      };
+    }),
+  };
+}
+
 /** Same heatmap + trend shape as `verseMemory.reviewActivity`. */
 export function reviewActivityFromLogs(
   reviews: readonly ReviewLogRow[],

@@ -64,20 +64,32 @@ export function createFakeConvexCtx(): FakeConvexCtx {
           filters.push((row) => row[field] === value);
           return range;
         },
-        gt: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) > value);
+        gt: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) > (value as number | string),
+          );
           return range;
         },
-        gte: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) >= value);
+        gte: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) >= (value as number | string),
+          );
           return range;
         },
-        lt: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) < value);
+        lt: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) < (value as number | string),
+          );
           return range;
         },
-        lte: (field: string, value: number) => {
-          filters.push((row) => (row[field] as number) <= value);
+        lte: (field: string, value: unknown) => {
+          filters.push(
+            (row) =>
+              (row[field] as number | string) <= (value as number | string),
+          );
           return range;
         },
       };
@@ -110,6 +122,34 @@ export function createFakeConvexCtx(): FakeConvexCtx {
         },
         take: (count: number) => Promise.resolve(matching().slice(0, count)),
         collect: () => Promise.resolve(matching()),
+        paginate: (opts: { numItems: number; cursor: string | null }) => {
+          const sortKey = (row: Row) => [
+            (row.createdAt as number) ?? 0,
+            row._creationTime,
+          ];
+          const after = (row: Row, cursor: string) => {
+            const [createdAt, creation] = JSON.parse(cursor) as number[];
+            const [rowCreatedAt, rowCreation] = sortKey(row);
+            return (
+              rowCreatedAt > createdAt ||
+              (rowCreatedAt === createdAt && rowCreation > creation)
+            );
+          };
+          const rest = matching()
+            .sort((a, b) => {
+              const [ac, an] = sortKey(a);
+              const [bc, bn] = sortKey(b);
+              return ac - bc || an - bn;
+            })
+            .filter((row) => opts.cursor === null || after(row, opts.cursor));
+          const page = rest.slice(0, opts.numItems);
+          const last = page[page.length - 1];
+          return Promise.resolve({
+            page,
+            isDone: rest.length <= opts.numItems,
+            continueCursor: last ? JSON.stringify(sortKey(last)) : opts.cursor,
+          });
+        },
       };
       return chain;
     },
