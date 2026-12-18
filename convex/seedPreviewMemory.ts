@@ -16,8 +16,7 @@ import {
   ensurePassageDueBackfill,
   upsertPassageMemoryDue,
 } from "./lib/passageDue";
-import { deletePassageAndReviews } from "./lib/passageMemory";
-import { passageLog } from "./lib/reviewActivityDays";
+import { createPlainTextNoteBody } from "./lib/noteContent";
 import {
   DAY_MS,
   isDueForLearning,
@@ -29,15 +28,11 @@ import {
   previewPassageMemoryFields,
 } from "../src/lib/preview-passage-seed";
 import {
-  countsTowardAccuracy,
-  countsTowardActivity,
-} from "../src/lib/dashboard-buckets";
-import { startOfZonedDay } from "../src/lib/day-time";
-import {
   DORMANT_SLICE_1_SEED_TOKEN,
+  NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
   PREVIEW_SEED_FLAG,
   assertPreviewSeedSetAllowed,
-  peelDormantSlice1Token,
+  peelPreviewOnlySeedTokens,
   resolvePreviewSeedSet,
 } from "../src/lib/preview-seed-set";
 
@@ -58,30 +53,33 @@ function isProdDeployment(): boolean {
   return process.env.CONVEX_DEPLOYMENT?.startsWith("prod:") === true;
 }
 
-function assertDormantSlice1SeedAllowed(): void {
+function assertPreviewOnlyTokenAllowed(token: string): void {
   assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
   if (isProdDeployment()) {
-    throw new Error(
-      `${DORMANT_SLICE_1_SEED_TOKEN} loads only on preview deployments.`,
-    );
+    throw new Error(`${token} loads only on preview deployments.`);
   }
 }
 
-const DORMANT_SLICE_1_ZONE = "America/New_York";
+async function dropUserTimeState(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+): Promise<void> {
+  const timeState = await readUserTimeState(ctx, userId);
+  if (timeState) await ctx.db.delete(timeState._id);
+}
 
 /**
- * After the normal seed: unstamped tries, current (v2) old per-zone totals in
- * America/New_York, a practiced-then-removed passage whose days stay in those
- * totals, no `userPracticeDays`, no `userTimeState`, no backfill.
+ * After the normal seed: unstamped verse and passage tries, no
+ * `userPracticeDays`, no `userTimeState`, no backfill.
  */
-async function leaveDormantOnSlice1(
+async function leaveDormantUnbackfilled(
   ctx: MutationCtx,
   userId: Id<"users">,
   now: number,
 ): Promise<void> {
   const packId = await ctx.db.insert("packs", {
     userId,
-    name: "Removed dormant passage",
+    name: "Dormant unstamped passage",
     kind: "custom",
     createdAt: now,
     lastOpenedAt: now,
@@ -112,68 +110,49 @@ async function leaveDormantOnSlice1(
       createdAt: now - daysAgo * DAY_MS,
     });
   }
+  await dropUserTimeState(ctx, userId);
+}
 
-  const byDay = new Map<
-    number,
-    { count: number; accuracySum: number; accuracyCount: number }
-  >();
-  const verseRows = await ctx.db
-    .query("verseMemoryReviews")
-    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-    .collect();
-  const passageRows = await ctx.db
-    .query("passageReviews")
-    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-    .collect();
-  const logs = [
-    ...verseRows.map((row) => ({
-      createdAt: row.createdAt,
-      accuracy: row.accuracy,
-      mode: row.mode,
-      stage: row.stage,
-      ...(row.holdSchedule ? { holdSchedule: true as const } : {}),
-    })),
-    ...passageRows.map(passageLog),
-  ];
-  for (const log of logs) {
-    const counted = countsTowardActivity(log);
-    const accurate = countsTowardAccuracy(log);
-    if (!counted && !accurate) continue;
-    const dayStart = startOfZonedDay(log.createdAt, DORMANT_SLICE_1_ZONE);
-    const day = byDay.get(dayStart) ?? {
-      count: 0,
-      accuracySum: 0,
-      accuracyCount: 0,
-    };
-    if (counted) day.count += 1;
-    if (accurate) {
-      day.accuracySum += log.accuracy;
-      day.accuracyCount += 1;
-    }
-    byDay.set(dayStart, day);
+/**
+ * Unstamped notes and highlights, no practice logs, no `userTimeState`.
+ */
+async function leaveNotesHighlightsOnly(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  now: number,
+): Promise<void> {
+  for (const row of await ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
   }
-  for (const [dayStart, day] of byDay) {
-    await ctx.db.insert("userMemoryReviewDays", {
-      userId,
-      timeZone: DORMANT_SLICE_1_ZONE,
-      dayStart,
-      ...day,
-    });
+  for (const row of await ctx.db
+    .query("highlights")
+    .withIndex("by_userId_book_chapter", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
   }
-  await ctx.db.insert("userMemoryReviewDayState", {
+  const createdAt = now - DAY_MS;
+  await ctx.db.insert("notes", {
     userId,
-    timeZone: DORMANT_SLICE_1_ZONE,
-    backfilled: true,
-    version: 2,
-    updatedAt: now,
+    content: "Preview unstamped note",
+    body: createPlainTextNoteBody("Preview unstamped note"),
+    tags: [],
+    createdAt,
+    updatedAt: createdAt,
   });
-
-  const passage = await ctx.db.get(passageId);
-  if (passage) await deletePassageAndReviews(ctx, passage);
-  await ctx.db.delete(packId);
-
-  const timeState = await readUserTimeState(ctx, userId);
-  if (timeState) await ctx.db.delete(timeState._id);
+  await ctx.db.insert("highlights", {
+    userId,
+    book: "John",
+    chapter: 3,
+    verse: 16,
+    startOffset: 0,
+    endOffset: 12,
+    color: "yellow",
+    createdAt,
+  });
+  await dropUserTimeState(ctx, userId);
 }
 
 /**
@@ -223,22 +202,6 @@ async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .unique();
   if (passageDueState) await ctx.db.delete(passageDueState._id);
-
-  const reviewDays = await ctx.db
-    .query("userMemoryReviewDays")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of reviewDays) {
-    await ctx.db.delete(row._id);
-  }
-
-  const reviewDayState = await ctx.db
-    .query("userMemoryReviewDayState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of reviewDayState) {
-    await ctx.db.delete(row._id);
-  }
 
   await clearPracticeBackfillState(ctx, userId);
 
@@ -361,14 +324,33 @@ export const seedPreviewMemory = mutation({
     await assertPreviewMemorySeedAllowed(ctx, userId);
     let only;
     let dormant = false;
+    let notesOnly = false;
     if (args.tokens !== undefined) {
-      const peeled = peelDormantSlice1Token(args.tokens);
+      const peeled = peelPreviewOnlySeedTokens(args.tokens);
       dormant = peeled.dormant;
-      if (dormant) assertDormantSlice1SeedAllowed();
-      else assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
-      if (peeled.rest.length > 0 || !dormant) {
+      notesOnly = peeled.notesOnly;
+      if (dormant) assertPreviewOnlyTokenAllowed(DORMANT_SLICE_1_SEED_TOKEN);
+      else if (notesOnly) {
+        assertPreviewOnlyTokenAllowed(NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN);
+      } else assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
+      if (!notesOnly && (peeled.rest.length > 0 || !dormant)) {
         only = resolvePreviewSeedSet(peeled.rest);
       }
+    }
+
+    if (notesOnly) {
+      await clearUserMemory(ctx, userId);
+      await leaveNotesHighlightsOnly(ctx, userId, args.now);
+      return {
+        verseCount: 0,
+        packCount: 0,
+        reviewLogCount: 0,
+        dueReviewCount: 0,
+        learningDueCount: 0,
+        verses: [],
+        packs: [],
+        passagePacks: [],
+      };
     }
 
     const tzOffsetMinutes =
@@ -509,13 +491,11 @@ export const seedPreviewMemory = mutation({
     await ensurePassageDueBackfill(ctx, userId, args.now);
     await stampInMemoryBackfill(ctx, userId, args.now);
     if (dormant) {
-      await leaveDormantOnSlice1(ctx, userId, args.now);
+      await leaveDormantUnbackfilled(ctx, userId, args.now);
     } else {
-      const timeState = await readUserTimeState(ctx, userId);
       await startPracticeBackfill(
         ctx,
         userId,
-        timeState?.lastTimeZone ?? "UTC",
         internal.serverClock.continuePracticeBackfill,
       );
     }

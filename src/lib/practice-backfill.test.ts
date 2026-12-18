@@ -5,27 +5,30 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
 import {
   clearPracticeBackfillState,
-  pickLegacyTimeZone,
   runPracticeBackfillStep,
   startPracticeBackfill,
 } from "../../convex/lib/practiceBackfill";
 import { insertVerseMemoryReview } from "../../convex/lib/reviewActivityDays";
-import { countPracticeDay, stampFor } from "../../convex/lib/dayStamp";
+import { countPracticeDay } from "../../convex/lib/dayStamp";
+import { loadYearNotes } from "../../convex/lib/yearInReview";
 import {
   backfillPracticeDays,
   checkPracticeBackfill,
 } from "../../convex/migrations";
-import { continuePracticeBackfill } from "../../convex/serverClock";
+import { checkIn, continuePracticeBackfill } from "../../convex/serverClock";
 import { reviewActivity } from "../../convex/verseMemory";
 import { startOfZonedDay, zonedDateKey } from "./day-time";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { DAY_MS } from "./memory-scheduler";
+import { zonedYearRange } from "./year-in-review/year-range";
 
 const USER = "users:u" as Id<"users">;
 const NY = "America/New_York";
 const LA = "America/Los_Angeles";
 const NOW = Date.parse("2026-07-12T16:00:00.000Z");
+const UTC_EDGE = Date.parse("2026-07-13T03:00:00.000Z");
 const NEXT = "nextStep" as never;
+const DEVICE = "device-1";
 
 type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
 const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
@@ -44,11 +47,8 @@ async function drain(fake: ReturnType<typeof createFakeConvexCtx>) {
   }
 }
 
-async function startAndDrain(
-  fake: ReturnType<typeof createFakeConvexCtx>,
-  zone?: string,
-) {
-  await startPracticeBackfill(fake.ctx, USER, zone, NEXT);
+async function startAndDrain(fake: ReturnType<typeof createFakeConvexCtx>) {
+  await startPracticeBackfill(fake.ctx, USER, NEXT);
   await drain(fake);
 }
 
@@ -85,150 +85,68 @@ function review(
   };
 }
 
-async function seedLegacyDay(
-  fake: ReturnType<typeof createFakeConvexCtx>,
-  timeZone: string,
-  createdAt: number,
-  count: number,
-  updatedAt: number,
-  state?: { backfilled?: boolean; version?: number },
-  userId: Id<"users"> = USER,
-) {
-  const dayStart = startOfZonedDay(createdAt, timeZone);
-  await fake.ctx.db.insert("userMemoryReviewDays", {
-    userId,
-    timeZone,
-    dayStart,
-    count,
-    accuracySum: 90 * count,
-    accuracyCount: count,
-  });
-  const existing = fake
-    .rows("userMemoryReviewDayState")
-    .find((row) => row.userId === userId && row.timeZone === timeZone);
-  if (!existing) {
-    await fake.ctx.db.insert("userMemoryReviewDayState", {
-      userId,
-      timeZone,
-      backfilled: state?.backfilled ?? true,
-      version: state?.version ?? 2,
-      updatedAt,
-    });
-  }
-  return dayStart;
-}
-
-describe("pickLegacyTimeZone", () => {
-  it("picks the zone whose newest day is latest", async () => {
-    const fake = createFakeConvexCtx();
-    await seedLegacyDay(fake, NY, NOW - 2 * DAY_MS, 1, NOW - DAY_MS);
-    await seedLegacyDay(fake, LA, NOW, 1, NOW - 10 * DAY_MS);
-    expect(await pickLegacyTimeZone(fake.ctx, USER, "UTC")).toBe(LA);
-  });
-
-  it("breaks a newest-day tie with the later state updatedAt", async () => {
-    const fake = createFakeConvexCtx();
-    const dayStart = startOfZonedDay(NOW, "UTC");
-    for (const [timeZone, updatedAt] of [
-      [NY, NOW - 10_000],
-      [LA, NOW],
-    ] as const) {
-      await fake.ctx.db.insert("userMemoryReviewDays", {
-        userId: USER,
-        timeZone,
-        dayStart,
-        count: 1,
-        accuracySum: 90,
-        accuracyCount: 1,
-      });
-      await fake.ctx.db.insert("userMemoryReviewDayState", {
-        userId: USER,
-        timeZone,
-        backfilled: true,
-        version: 2,
-        updatedAt,
-      });
-    }
-    expect(await pickLegacyTimeZone(fake.ctx, USER, "UTC")).toBe(LA);
-  });
-
-  it("falls back to the device zone when there are no totals", async () => {
-    const fake = createFakeConvexCtx();
-    expect(await pickLegacyTimeZone(fake.ctx, USER, NY)).toBe(NY);
-  });
-
-  it("ignores a v1 verse-only zone and uses the device zone", async () => {
-    const fake = createFakeConvexCtx();
-    await seedLegacyDay(fake, NY, NOW, 3, NOW, { version: 1 });
-    expect(await pickLegacyTimeZone(fake.ctx, USER, LA)).toBe(LA);
-  });
-
-  it("ignores an interrupted recount and uses the device zone", async () => {
-    const fake = createFakeConvexCtx();
-    await seedLegacyDay(fake, NY, NOW, 3, NOW, { backfilled: false });
-    expect(await pickLegacyTimeZone(fake.ctx, USER, LA)).toBe(LA);
-  });
-});
-
 describe("practice backfill", () => {
-  it("copies unstamped legacy days and skips stamped tries already counted", async () => {
+  it("dates unstamped tries in UTC and sets lastTimeZone to UTC", async () => {
     const fake = createFakeConvexCtx();
-    const oldAt = NOW - 3 * DAY_MS;
-    await seedLegacyDay(fake, NY, oldAt, 2, NOW);
     await fake.ctx.db.insert(
       "verseMemoryReviews",
-      review(1, { createdAt: oldAt }),
-    );
-    await insertVerseMemoryReview(
-      fake.ctx,
-      NY,
-      review(2, {
-        createdAt: NOW,
-        localDate: zonedDateKey(NOW, NY),
-        timeZone: NY,
-      }),
+      review(1, { createdAt: UTC_EDGE }),
     );
 
-    await startAndDrain(fake, NY);
+    await startAndDrain(fake);
 
     const state = timeState(fake);
-    expect(state?.legacyTimeZone).toBe(NY);
+    expect(state?.legacyTimeZone).toBe("UTC");
+    expect(state?.lastTimeZone).toBe("UTC");
     expect(state?.practiceBackfilledAt).toBeDefined();
-    expect(state?.practiceBackfill).toBeUndefined();
     expect(practiceDays(fake)).toEqual([
       {
-        localDate: zonedDateKey(oldAt, NY),
-        count: 2,
-        accuracySum: 180,
-        accuracyCount: 2,
-      },
-      {
-        localDate: zonedDateKey(NOW, NY),
+        localDate: zonedDateKey(UTC_EDGE, "UTC"),
         count: 1,
         accuracySum: 90,
         accuracyCount: 1,
       },
     ]);
+    expect(zonedDateKey(UTC_EDGE, "UTC")).not.toBe(zonedDateKey(UTC_EDGE, NY));
+  });
+
+  it("keeps an existing lastTimeZone and still dates unstamped tries in UTC", async () => {
+    const fake = createFakeConvexCtx();
+    await fake.ctx.db.insert("userTimeState", {
+      userId: USER,
+      lastTimeZone: NY,
+      updatedAt: NOW,
+    });
+    await fake.ctx.db.insert(
+      "verseMemoryReviews",
+      review(1, { createdAt: UTC_EDGE }),
+    );
+
+    await startAndDrain(fake);
+
+    expect(timeState(fake)?.lastTimeZone).toBe(NY);
+    expect(timeState(fake)?.legacyTimeZone).toBe("UTC");
+    expect(practiceDays(fake)[0]?.localDate).toBe(
+      zonedDateKey(UTC_EDGE, "UTC"),
+    );
   });
 
   it("is idempotent: a second run adds nothing", async () => {
     const fake = createFakeConvexCtx();
-    await seedLegacyDay(fake, NY, NOW - DAY_MS, 3, NOW);
     await fake.ctx.db.insert(
       "verseMemoryReviews",
       review(1, { createdAt: NOW - DAY_MS }),
     );
-    await startAndDrain(fake, NY);
+    await startAndDrain(fake);
     const once = practiceDays(fake);
-    await startAndDrain(fake, NY);
+    await startAndDrain(fake);
     await runPracticeBackfillStep(fake.ctx, USER, NEXT);
     expect(practiceDays(fake)).toEqual(once);
   });
 
-  it("counts a try saved mid-backfill exactly once", async () => {
+  it("counts a stamped try already written live exactly once", async () => {
     const fake = createFakeConvexCtx();
     const oldAt = NOW - 2 * DAY_MS;
-    await seedLegacyDay(fake, NY, oldAt, 1, NOW);
     await fake.ctx.db.insert(
       "verseMemoryReviews",
       review(1, { createdAt: oldAt }),
@@ -243,7 +161,7 @@ describe("practice backfill", () => {
       }),
     );
 
-    await startPracticeBackfill(fake.ctx, USER, NY, NEXT);
+    await startPracticeBackfill(fake.ctx, USER, NEXT);
     const midDate = zonedDateKey(NOW, NY);
     await insertVerseMemoryReview(
       fake.ctx,
@@ -254,115 +172,20 @@ describe("practice backfill", () => {
 
     const today = practiceDays(fake).find((day) => day.localDate === midDate);
     expect(today?.count).toBe(2);
-  });
-
-  it("builds from unstamped logs in the device zone when there are no totals", async () => {
-    const fake = createFakeConvexCtx();
-    await fake.ctx.db.insert(
-      "verseMemoryReviews",
-      review(1, { createdAt: NOW - DAY_MS }),
-    );
-    await startAndDrain(fake, LA);
-    expect(timeState(fake)?.legacyTimeZone).toBe(LA);
-    expect(practiceDays(fake)).toEqual([
-      {
-        localDate: zonedDateKey(NOW - DAY_MS, LA),
-        count: 1,
-        accuracySum: 90,
-        accuracyCount: 1,
-      },
-    ]);
-  });
-
-  it("adds a legacy day onto a stamped row for the same date", async () => {
-    const fake = createFakeConvexCtx();
-    const oldAt = NOW - 3 * DAY_MS;
-    await seedLegacyDay(fake, NY, oldAt, 2, NOW);
-    const oldDate = zonedDateKey(oldAt, NY);
-    await insertVerseMemoryReview(
-      fake.ctx,
-      LA,
-      review(2, {
-        createdAt: NOW,
-        localDate: oldDate,
-        timeZone: LA,
-      }),
-    );
-
-    await startAndDrain(fake, NY);
-    expect(practiceDays(fake).find((day) => day.localDate === oldDate)).toEqual(
-      {
-        localDate: oldDate,
-        count: 3,
-        accuracySum: 270,
-        accuracyCount: 3,
-      },
-    );
-  });
-
-  it("builds from logs when the only totals are v1 verse-only", async () => {
-    const fake = createFakeConvexCtx();
-    await seedLegacyDay(fake, NY, NOW - DAY_MS, 10, NOW, { version: 1 });
-    await fake.ctx.db.insert(
-      "verseMemoryReviews",
-      review(1, { createdAt: NOW - DAY_MS }),
-    );
-    await startAndDrain(fake, LA);
-    expect(timeState(fake)?.legacyTimeZone).toBe(LA);
-    expect(practiceDays(fake)).toEqual([
-      {
-        localDate: zonedDateKey(NOW - DAY_MS, LA),
-        count: 1,
-        accuracySum: 90,
-        accuracyCount: 1,
-      },
-    ]);
-  });
-
-  it("builds from logs when the only totals are an interrupted recount", async () => {
-    const fake = createFakeConvexCtx();
-    await seedLegacyDay(fake, NY, NOW - DAY_MS, 10, NOW, {
-      backfilled: false,
-    });
-    await fake.ctx.db.insert(
-      "verseMemoryReviews",
-      review(1, { createdAt: NOW - DAY_MS }),
-    );
-    await startAndDrain(fake, LA);
-    expect(timeState(fake)?.legacyTimeZone).toBe(LA);
-    expect(practiceDays(fake)[0]?.count).toBe(1);
-  });
-
-  it("copies every legacy day when nothing is stamped", async () => {
-    const fake = createFakeConvexCtx();
-    await seedLegacyDay(fake, NY, NOW - DAY_MS, 4, NOW);
-    await startAndDrain(fake, NY);
-    expect(practiceDays(fake)).toEqual([
-      {
-        localDate: zonedDateKey(NOW - DAY_MS, NY),
-        count: 4,
-        accuracySum: 360,
-        accuracyCount: 4,
-      },
-    ]);
-    expect(fake.scheduled).toHaveLength(0);
+    const oldDate = zonedDateKey(oldAt, "UTC");
+    expect(
+      practiceDays(fake).find((day) => day.localDate === oldDate)?.count,
+    ).toBe(1);
   });
 });
 
 describe("reviewActivity after backfill", () => {
-  it("reads userPracticeDays once practiceBackfilledAt is set", async () => {
+  it("reads userPracticeDays for a user without practiceBackfilledAt", async () => {
     const fake = withAuth(createFakeConvexCtx());
     await countPracticeDay(fake.ctx, USER, zonedDateKey(NOW, NY), {
       accuracy: 80,
       mode: "review",
       stage: 3,
-    });
-    await fake.ctx.db.insert("userTimeState", {
-      userId: USER,
-      lastTimeZone: NY,
-      legacyTimeZone: NY,
-      practiceBackfilledAt: NOW,
-      updatedAt: NOW,
     });
 
     const activity = (await handlerOf(reviewActivity)(fake.ctx, {
@@ -417,8 +240,9 @@ describe("preview seed reset", () => {
       "verseMemoryReviews",
       review(1, { createdAt: NOW - DAY_MS }),
     );
-    await startAndDrain(fake, state?.lastTimeZone);
-    expect(timeState(fake)?.legacyTimeZone).toBe(NY);
+    await startAndDrain(fake);
+    expect(timeState(fake)?.legacyTimeZone).toBe("UTC");
+    expect(timeState(fake)?.lastTimeZone).toBe(NY);
     expect(practiceDays(fake)[0]?.count).toBe(1);
   });
 });
@@ -426,6 +250,7 @@ describe("preview seed reset", () => {
 const backfillHandler = handlerOf(backfillPracticeDays);
 const checkHandler = handlerOf(checkPracticeBackfill);
 const continueHandler = handlerOf(continuePracticeBackfill);
+const checkInHandler = handlerOf(checkIn);
 
 async function insertUser(
   fake: ReturnType<typeof createFakeConvexCtx>,
@@ -460,7 +285,6 @@ type PracticeBackfillResult = {
     scanned: number;
     started: number;
     skipped: number;
-    skippedNoZone: number;
   };
   isDone: boolean;
   continueCursor: string | null;
@@ -514,11 +338,6 @@ describe("backfillPracticeDays migration", () => {
       mode: "review",
       stage: 3,
     });
-    await fake.ctx.db.insert("userTimeState", {
-      userId: pending,
-      lastTimeZone: NY,
-      updatedAt: NOW,
-    });
     await fake.ctx.db.insert(
       "verseMemoryReviews",
       review(1, { userId: pending, createdAt: NOW - DAY_MS }),
@@ -529,119 +348,111 @@ describe("backfillPracticeDays migration", () => {
       scanned: 2,
       started: 1,
       skipped: 1,
-      skippedNoZone: 0,
     });
     const doneDays = practiceDaysFor(fake, done);
     const pendingDays = practiceDaysFor(fake, pending);
     expect(timeStateFor(fake, pending)?.practiceBackfilledAt).toBeDefined();
+    expect(timeStateFor(fake, pending)?.legacyTimeZone).toBe("UTC");
 
     const second = await runBackfill(fake);
     expect(second.totals).toEqual({
       scanned: 2,
       started: 0,
       skipped: 2,
-      skippedNoZone: 0,
     });
     expect(practiceDaysFor(fake, done)).toEqual(doneDays);
     expect(practiceDaysFor(fake, pending)).toEqual(pendingDays);
   });
 
-  it("keeps a removed passage's days for a dormant user", async () => {
+  it("marks an empty account done with no legacy zone", async () => {
     const fake = createFakeConvexCtx();
     const userId = await insertUser(fake);
-    const removedAt = NOW - 5 * DAY_MS;
-    await seedLegacyDay(fake, NY, removedAt, 2, NOW, undefined, userId);
 
     await runBackfill(fake);
 
-    expect(timeStateFor(fake, userId)?.legacyTimeZone).toBe(NY);
-    expect(practiceDaysFor(fake, userId)).toEqual([
-      { localDate: zonedDateKey(removedAt, NY), count: 2 },
+    const state = timeStateFor(fake, userId);
+    expect(state?.practiceBackfilledAt).toBeDefined();
+    expect(state?.legacyTimeZone).toBeUndefined();
+    expect(state?.lastTimeZone).toBeUndefined();
+    expect(practiceDaysFor(fake, userId)).toEqual([]);
+  });
+
+  it("marks a notes/highlights-only account done so Year in Review uses the device zone", async () => {
+    const fake = createFakeConvexCtx();
+    const userId = await insertUser(fake);
+    const createdAt = Date.parse("2027-01-01T07:30:00.000Z");
+    await fake.ctx.db.insert("notes", {
+      userId,
+      content: "unstamped",
+      tags: [],
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await fake.ctx.db.insert("highlights", {
+      userId,
+      book: "John",
+      chapter: 3,
+      verse: 16,
+      startOffset: 0,
+      endOffset: 4,
+      color: "yellow",
+      createdAt,
+    });
+
+    await runBackfill(fake);
+
+    const state = timeStateFor(fake, userId);
+    expect(state?.practiceBackfilledAt).toBeDefined();
+    expect(state?.legacyTimeZone).toBeUndefined();
+    expect(state?.lastTimeZone).toBeUndefined();
+    expect(practiceDaysFor(fake, userId)).toEqual([]);
+
+    const notesInLa = await loadYearNotes(fake.ctx, userId, {
+      year: 2026,
+      viewerZone: LA,
+      range: zonedYearRange(2026, LA),
+    });
+    const notesInNy = await loadYearNotes(fake.ctx, userId, {
+      year: 2026,
+      viewerZone: NY,
+      range: zonedYearRange(2026, NY),
+    });
+    expect(notesInLa).toEqual([
+      expect.objectContaining({
+        createdAt,
+        localDate: "2026-12-31",
+        timeZone: LA,
+      }),
     ]);
+    expect(notesInNy).toEqual([]);
   });
 
-  it("takes the legacy zone from old totals, not UTC", async () => {
+  it("nudges an in-progress step chain and does not restart it", async () => {
     const fake = createFakeConvexCtx();
     const userId = await insertUser(fake);
-    await seedLegacyDay(fake, NY, NOW - DAY_MS, 3, NOW, undefined, userId);
-
-    await runBackfill(fake);
-
-    expect(timeStateFor(fake, userId)?.legacyTimeZone).toBe(NY);
-    expect(timeStateFor(fake, userId)?.legacyTimeZone).not.toBe("UTC");
-  });
-
-  it("saves the legacy zone as last-known so a later no-zone save uses NY", async () => {
-    const fake = createFakeConvexCtx();
-    const userId = await insertUser(fake);
-    await seedLegacyDay(fake, NY, NOW - DAY_MS, 3, NOW, undefined, userId);
-
-    await runBackfill(fake);
-
-    expect(timeStateFor(fake, userId)?.lastTimeZone).toBe(NY);
-    expect(timeStateFor(fake, userId)?.lastTimeZone).not.toBe("UTC");
-
-    // 2026-07-13 03:00 UTC is still 2026-07-12 in America/New_York.
-    const saveAt = Date.parse("2026-07-13T03:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(saveAt);
-    try {
-      const stamp = await stampFor(fake.ctx, userId, {});
-      expect(stamp.timeZone).toBe(NY);
-      expect(stamp.localDate).toBe(zonedDateKey(saveAt, NY));
-      expect(stamp.localDate).not.toBe(zonedDateKey(saveAt, "UTC"));
-      await insertVerseMemoryReview(
-        fake.ctx,
-        undefined,
-        review(2, {
-          userId,
-          createdAt: saveAt,
-          localDate: stamp.localDate,
-          timeZone: stamp.timeZone,
-        }),
-      );
-    } finally {
-      vi.useRealTimers();
-    }
-
-    const nyDate = zonedDateKey(saveAt, NY);
-    expect(
-      practiceDaysFor(fake, userId).find((row) => row.localDate === nyDate),
-    ).toEqual({ localDate: nyDate, count: 1 });
-    expect(
-      practiceDaysFor(fake, userId).find(
-        (row) => row.localDate === zonedDateKey(saveAt, "UTC"),
-      ),
-    ).toBeUndefined();
-  });
-
-  it("skips a user with no totals and no zone, and a rerun stays a no-op", async () => {
-    const fake = createFakeConvexCtx();
-    const userId = await insertUser(fake);
+    await fake.ctx.db.insert("userTimeState", {
+      userId,
+      lastTimeZone: NY,
+      legacyTimeZone: NY,
+      practiceBackfill: {
+        table: "verseMemoryReviews",
+        cursor: null,
+        from: 0,
+      },
+      updatedAt: NOW,
+    });
     await fake.ctx.db.insert(
       "verseMemoryReviews",
       review(1, { userId, createdAt: NOW - DAY_MS }),
     );
 
-    const first = await runBackfill(fake);
-    expect(first.totals).toEqual({
-      scanned: 1,
-      started: 0,
-      skipped: 0,
-      skippedNoZone: 1,
-    });
-    expect(timeStateFor(fake, userId)?.practiceBackfilledAt).toBeUndefined();
-    expect(practiceDaysFor(fake, userId)).toEqual([]);
+    await runBackfill(fake);
 
-    const second = await runBackfill(fake);
-    expect(second.totals).toEqual({
-      scanned: 1,
-      started: 0,
-      skipped: 0,
-      skippedNoZone: 1,
-    });
-    expect(timeStateFor(fake, userId)).toBeUndefined();
-    expect(practiceDaysFor(fake, userId)).toEqual([]);
+    expect(timeStateFor(fake, userId)?.legacyTimeZone).toBe(NY);
+    expect(timeStateFor(fake, userId)?.practiceBackfilledAt).toBeDefined();
+    expect(practiceDaysFor(fake, userId)).toEqual([
+      { localDate: zonedDateKey(NOW - DAY_MS, NY), count: 1 },
+    ]);
   });
 
   it("continues across user pages", async () => {
@@ -652,11 +463,6 @@ describe("backfillPracticeDays migration", () => {
       await insertUser(fake),
     ];
     for (const userId of users) {
-      await fake.ctx.db.insert("userTimeState", {
-        userId,
-        lastTimeZone: NY,
-        updatedAt: NOW,
-      });
       await fake.ctx.db.insert(
         "verseMemoryReviews",
         review(1, { userId, createdAt: NOW - DAY_MS }),
@@ -680,26 +486,23 @@ describe("backfillPracticeDays migration", () => {
 
   it("checkPracticeBackfill counts before and after", async () => {
     const fake = createFakeConvexCtx();
-    const withTotals = await insertUser(fake);
-    const noZone = await insertUser(fake);
-    await seedLegacyDay(fake, NY, NOW - DAY_MS, 1, NOW, undefined, withTotals);
+    const withLogs = await insertUser(fake);
+    await insertUser(fake);
     await fake.ctx.db.insert(
       "verseMemoryReviews",
-      review(1, { userId: noZone, createdAt: NOW - DAY_MS }),
+      review(1, { userId: withLogs, createdAt: NOW - DAY_MS }),
     );
 
     const before = (await checkHandler(fake.ctx, {})) as {
       usersScanned: number;
       notBackfilled: number;
-      notBackfilledWithLegacyTotals: number;
-      skippedNoZone: number;
+      notBackfilledWithPracticeLogs: number;
       isDone: boolean;
     };
     expect(before).toMatchObject({
       usersScanned: 2,
       notBackfilled: 2,
-      notBackfilledWithLegacyTotals: 1,
-      skippedNoZone: 1,
+      notBackfilledWithPracticeLogs: 1,
       isDone: true,
     });
 
@@ -707,15 +510,33 @@ describe("backfillPracticeDays migration", () => {
 
     const after = (await checkHandler(fake.ctx, {})) as {
       notBackfilled: number;
-      notBackfilledWithLegacyTotals: number;
-      skippedNoZone: number;
+      notBackfilledWithPracticeLogs: number;
       isDone: boolean;
     };
     expect(after).toMatchObject({
-      notBackfilled: 1,
-      notBackfilledWithLegacyTotals: 0,
-      skippedNoZone: 1,
+      notBackfilled: 0,
+      notBackfilledWithPracticeLogs: 0,
       isDone: true,
     });
+  });
+});
+
+describe("serverClock.checkIn", () => {
+  it("starts no practice backfill", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    await fake.ctx.db.insert(
+      "verseMemoryReviews",
+      review(1, { createdAt: NOW - DAY_MS }),
+    );
+
+    await checkInHandler(fake.ctx, { deviceId: DEVICE, timeZone: NY });
+
+    expect(fake.scheduled).toEqual([]);
+    expect(timeState(fake)?.practiceBackfilledAt).toBeUndefined();
+    expect(timeState(fake)?.practiceBackfill).toBeUndefined();
+    expect(timeState(fake)?.legacyTimeZone).toBeUndefined();
+    expect(practiceDays(fake)).toEqual([]);
+    vi.restoreAllMocks();
   });
 });

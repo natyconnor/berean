@@ -234,7 +234,6 @@ export function aggregateReviewDays(
 
 /**
  * Collapse duplicate per-day rows (concurrent first-insert races) by summing.
- * Full snapshot rebuilds are serialized on `userMemoryReviewDayState`.
  */
 export function mergeReviewDayAggregates(
   days: readonly ReviewDayAggregate[],

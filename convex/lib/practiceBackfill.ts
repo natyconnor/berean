@@ -5,21 +5,12 @@ import {
   reviewActivityFromPracticeDays,
   zonedDayStarts,
 } from "../../src/lib/dashboard-buckets";
-import {
-  normalizeTimeZone,
-  startOfZonedDay,
-  zonedDateKey,
-} from "../../src/lib/day-time";
-import {
-  addPracticeDayDelta,
-  countPracticeDay,
-  loadUserTimeStateForWrite,
-  readUserTimeState,
-} from "./dayStamp";
-import { isCurrent, passageLog } from "./reviewActivityDays";
+import { zonedDateKey } from "../../src/lib/day-time";
+import { countPracticeDay, loadUserTimeStateForWrite } from "./dayStamp";
+import { passageLog } from "./reviewActivityDays";
 
 const PAGE_SIZE = 1000;
-/** createdAt lower bound that includes every log (no stamped tries, or no totals). */
+/** createdAt lower bound that includes every log. */
 const FROM_BEGINNING = 0;
 
 type LogTable = "verseMemoryReviews" | "passageReviews";
@@ -50,99 +41,6 @@ function isStamped(row: { localDate?: string }): boolean {
   return !!row.localDate;
 }
 
-async function earliestStampedCreatedAt(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-): Promise<number | null> {
-  let earliest: number | null = null;
-  for (const table of ["verseMemoryReviews", "passageReviews"] as const) {
-    const rows = await ctx.db
-      .query(table)
-      .withIndex("by_userId_localDate", (q) =>
-        q.eq("userId", userId).gt("localDate", ""),
-      )
-      .collect();
-    for (const row of rows) {
-      if (earliest === null || row.createdAt < earliest) {
-        earliest = row.createdAt;
-      }
-    }
-  }
-  return earliest;
-}
-
-/** Most recently used zone in the existing per-zone totals, else `deviceZone`. */
-export async function pickLegacyTimeZone(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  deviceZone: string,
-): Promise<string> {
-  const states = await ctx.db
-    .query("userMemoryReviewDayState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  let best: {
-    timeZone: string;
-    newestDayStart: number;
-    updatedAt: number;
-  } | null = null;
-  for (const state of states) {
-    if (!isCurrent(state)) continue;
-    const days = await ctx.db
-      .query("userMemoryReviewDays")
-      .withIndex("by_userId_timeZone_dayStart", (q) =>
-        q.eq("userId", userId).eq("timeZone", state.timeZone),
-      )
-      .collect();
-    if (days.length === 0) continue;
-    let newestDayStart = days[0].dayStart;
-    for (const day of days) {
-      if (day.dayStart > newestDayStart) newestDayStart = day.dayStart;
-    }
-    const cand = {
-      timeZone: state.timeZone,
-      newestDayStart,
-      updatedAt: state.updatedAt,
-    };
-    if (
-      !best ||
-      cand.newestDayStart > best.newestDayStart ||
-      (cand.newestDayStart === best.newestDayStart &&
-        cand.updatedAt > best.updatedAt)
-    ) {
-      best = cand;
-    }
-  }
-  return best?.timeZone ?? normalizeTimeZone(deviceZone);
-}
-
-async function copyLegacyDaysBefore(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  legacyZone: string,
-  beforeDayStart: number | null,
-): Promise<void> {
-  const rows = await ctx.db
-    .query("userMemoryReviewDays")
-    .withIndex("by_userId_timeZone_dayStart", (q) => {
-      const qz = q.eq("userId", userId).eq("timeZone", legacyZone);
-      return beforeDayStart === null ? qz : qz.lt("dayStart", beforeDayStart);
-    })
-    .collect();
-  for (const row of rows) {
-    await addPracticeDayDelta(
-      ctx,
-      userId,
-      zonedDateKey(row.dayStart, legacyZone),
-      {
-        count: row.count,
-        accuracySum: row.accuracySum,
-        accuracyCount: row.accuracyCount,
-      },
-    );
-  }
-}
-
 async function writeTimeState(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -161,8 +59,10 @@ async function writeTimeState(
   }
   await ctx.db.insert("userTimeState", {
     userId,
-    lastTimeZone: patch.lastTimeZone ?? "UTC",
     updatedAt: patch.updatedAt,
+    ...(patch.lastTimeZone !== undefined
+      ? { lastTimeZone: patch.lastTimeZone }
+      : {}),
     ...(patch.legacyTimeZone !== undefined
       ? { legacyTimeZone: patch.legacyTimeZone }
       : {}),
@@ -175,43 +75,31 @@ async function writeTimeState(
   });
 }
 
-function deviceZoneOf(
-  sentTimeZone: string | undefined,
-  lastTimeZone: string | undefined,
-): string {
-  return normalizeTimeZone(sentTimeZone ?? lastTimeZone ?? "UTC");
-}
-
-/** True when a current (v2) per-zone totals state has at least one day row. */
-export async function hasLegacyTotals(
+/** True when the user has any verse or passage practice log. */
+export async function hasPracticeLogs(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<boolean> {
-  const states = await ctx.db
-    .query("userMemoryReviewDayState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const state of states) {
-    if (!isCurrent(state)) continue;
-    const day = await ctx.db
-      .query("userMemoryReviewDays")
-      .withIndex("by_userId_timeZone_dayStart", (q) =>
-        q.eq("userId", userId).eq("timeZone", state.timeZone),
-      )
-      .first();
-    if (day) return true;
-  }
-  return false;
+  const verse = await ctx.db
+    .query("verseMemoryReviews")
+    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+    .first();
+  if (verse) return true;
+  const passage = await ctx.db
+    .query("passageReviews")
+    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+    .first();
+  return passage !== null;
 }
 
 /**
- * Start the one-time per-person backfill if it hasn't started. Step 1 runs
- * here; log pages chain through `nextStep`.
+ * Start the one-time per-person backfill if it hasn't started. Users with
+ * practice logs are dated in UTC; users with none are marked done without a
+ * legacy zone. Step 1 runs here; log pages chain through `nextStep`.
  */
 export async function startPracticeBackfill(
   ctx: MutationCtx,
   userId: Id<"users">,
-  sentTimeZone: string | undefined,
   nextStep: PracticeBackfillStepRef,
 ): Promise<void> {
   const existing = await loadUserTimeStateForWrite(ctx, userId);
@@ -222,50 +110,21 @@ export async function startPracticeBackfill(
   }
 
   const now = Date.now();
-  const deviceZone = deviceZoneOf(sentTimeZone, existing?.lastTimeZone);
-  const legacyZone = await pickLegacyTimeZone(ctx, userId, deviceZone);
-  // No device zone and no saved zone: keep the zone we dated history in,
-  // so a later no-zone save uses that last-known zone (#519).
-  const lastTimeZone =
-    existing?.lastTimeZone ??
-    (sentTimeZone !== undefined ? deviceZone : legacyZone);
-  const earliestStamped = await earliestStampedCreatedAt(ctx, userId);
-
-  if (!(await hasLegacyTotals(ctx, userId))) {
+  if (!(await hasPracticeLogs(ctx, userId))) {
     await writeTimeState(ctx, userId, existing, {
-      lastTimeZone,
-      legacyTimeZone: legacyZone,
-      practiceBackfill: {
-        table: "verseMemoryReviews",
-        cursor: null,
-        from: FROM_BEGINNING,
-      },
-      updatedAt: now,
-    });
-    await ctx.scheduler.runAfter(0, nextStep, { userId });
-    return;
-  }
-
-  if (earliestStamped === null) {
-    await copyLegacyDaysBefore(ctx, userId, legacyZone, null);
-    await writeTimeState(ctx, userId, existing, {
-      lastTimeZone,
-      legacyTimeZone: legacyZone,
       practiceBackfilledAt: now,
       updatedAt: now,
     });
     return;
   }
 
-  const d0 = startOfZonedDay(earliestStamped, legacyZone);
-  await copyLegacyDaysBefore(ctx, userId, legacyZone, d0);
   await writeTimeState(ctx, userId, existing, {
-    lastTimeZone,
-    legacyTimeZone: legacyZone,
+    lastTimeZone: existing?.lastTimeZone ?? "UTC",
+    legacyTimeZone: "UTC",
     practiceBackfill: {
       table: "verseMemoryReviews",
       cursor: null,
-      from: d0,
+      from: FROM_BEGINNING,
     },
     updatedAt: now,
   });
@@ -306,7 +165,7 @@ export async function runPracticeBackfillStep(
   const running = state?.practiceBackfill;
   if (!state || state.practiceBackfilledAt !== undefined || !running) return;
 
-  const legacyZone = state.legacyTimeZone ?? state.lastTimeZone;
+  const legacyZone = state.legacyTimeZone ?? "UTC";
   const page = await logPage(
     ctx,
     running.table,
@@ -360,8 +219,8 @@ export async function runPracticeBackfillStep(
   });
 }
 
-/** Progress heatmap once the backfill has finished; null before that. */
-export async function loadPracticeActivityIfReady(
+/** Progress heatmap from the per-person day totals. */
+export async function loadPracticeActivity(
   ctx: QueryCtx,
   userId: Id<"users">,
   now: number,
@@ -369,8 +228,6 @@ export async function loadPracticeActivityIfReady(
   heatmapDays: number,
   trendDays: number,
 ) {
-  const state = await readUserTimeState(ctx, userId);
-  if (state?.practiceBackfilledAt === undefined) return null;
   const heatmapDayStarts = zonedDayStarts(now, heatmapDays, timeZone);
   const trendDayStarts = zonedDayStarts(now, trendDays, timeZone);
   const keys = [...heatmapDayStarts, ...trendDayStarts].map((dayStart) =>

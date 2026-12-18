@@ -6,14 +6,12 @@ import { seedPreviewMemory } from "../../convex/seedPreviewMemory";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import {
   DORMANT_SLICE_1_SEED_TOKEN,
+  NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
   PREVIEW_SEED_FLAG,
 } from "./preview-seed-set";
-import { startOfZonedDay } from "./day-time";
-import { DAY_MS } from "./memory-scheduler";
 
 const USER = "users:u" as Id<"users">;
 const NOW = Date.parse("2026-07-12T16:00:00.000Z");
-const NY = "America/New_York";
 
 type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
 const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
@@ -66,7 +64,7 @@ describe("dormant-slice-1 preview seed", () => {
     ).rejects.toThrow(/only on preview deployments/i);
   });
 
-  it("leaves the account dormant on slice 1 after a small seed", async () => {
+  it("leaves unstamped tries with no practice days or backfill", async () => {
     process.env[PREVIEW_SEED_FLAG] = "1";
     process.env.CONVEX_DEPLOYMENT = "dev:test";
     const fake = withAuth(createFakeConvexCtx());
@@ -74,36 +72,81 @@ describe("dormant-slice-1 preview seed", () => {
     await seedHandler(fake.ctx, {
       now: NOW,
       tzOffsetMinutes: 240,
-      tokens: [DORMANT_SLICE_1_SEED_TOKEN, "john-3-16"],
+      tokens: [DORMANT_SLICE_1_SEED_TOKEN],
     });
 
+    expect(fake.rows("verseMemoryReviews").length).toBeGreaterThan(0);
     expect(
       fake
         .rows("verseMemoryReviews")
         .every((row) => row.localDate === undefined),
     ).toBe(true);
+    expect(fake.rows("passageReviews").length).toBeGreaterThan(0);
+    expect(
+      fake.rows("passageReviews").every((row) => row.localDate === undefined),
+    ).toBe(true);
     expect(fake.rows("userPracticeDays")).toEqual([]);
     expect(fake.rows("userTimeState")).toEqual([]);
-    expect(fake.rows("passageMemory")).toEqual([]);
-    expect(fake.rows("passageReviews")).toEqual([]);
+    expect(fake.scheduled).toEqual([]);
+  });
+});
 
-    const state = fake.rows("userMemoryReviewDayState");
-    expect(state).toEqual([
-      expect.objectContaining({
-        timeZone: NY,
-        backfilled: true,
-        version: 2,
+describe("notes-highlights-only preview seed", () => {
+  it("rejects when the preview flag is unset", async () => {
+    delete process.env[PREVIEW_SEED_FLAG];
+    process.env.CONVEX_DEPLOYMENT = "dev:test";
+    const fake = withAuth(createFakeConvexCtx());
+    await expect(
+      seedHandler(fake.ctx, {
+        now: NOW,
+        tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN],
       }),
-    ]);
-    const dayStarts = fake
-      .rows("userMemoryReviewDays")
-      .map((row) => row.dayStart as number)
-      .sort((a, b) => a - b);
-    expect(dayStarts).toEqual(
-      expect.arrayContaining([
-        startOfZonedDay(NOW - 3 * DAY_MS, NY),
-        startOfZonedDay(NOW - 2 * DAY_MS, NY),
-      ]),
-    );
+    ).rejects.toThrow(/only on preview deployments/i);
+  });
+
+  it("rejects on a prod deployment even with the preview flag", async () => {
+    process.env[PREVIEW_SEED_FLAG] = "1";
+    process.env.CONVEX_DEPLOYMENT = "prod:test";
+    const fake = withAuth(createFakeConvexCtx());
+    await fake.ctx.db.insert("authAccounts", {
+      userId: USER,
+      provider: "anonymous",
+      providerAccountId: "anon",
+    });
+    await expect(
+      seedHandler(fake.ctx, {
+        now: NOW,
+        tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN],
+      }),
+    ).rejects.toThrow(/only on preview deployments/i);
+  });
+
+  it("leaves unstamped notes and highlights with no practice logs", async () => {
+    process.env[PREVIEW_SEED_FLAG] = "1";
+    process.env.CONVEX_DEPLOYMENT = "dev:test";
+    const fake = withAuth(createFakeConvexCtx());
+
+    await seedHandler(fake.ctx, {
+      now: NOW,
+      tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN],
+    });
+
+    const note = fake.rows("notes")[0];
+    expect(note).toMatchObject({ content: "Preview unstamped note" });
+    expect(note?.localDate).toBeUndefined();
+    expect(note?.timeZone).toBeUndefined();
+    const highlight = fake.rows("highlights")[0];
+    expect(highlight).toMatchObject({
+      book: "John",
+      chapter: 3,
+      verse: 16,
+    });
+    expect(highlight?.localDate).toBeUndefined();
+    expect(highlight?.timeZone).toBeUndefined();
+    expect(fake.rows("verseMemoryReviews")).toEqual([]);
+    expect(fake.rows("passageReviews")).toEqual([]);
+    expect(fake.rows("userPracticeDays")).toEqual([]);
+    expect(fake.rows("userTimeState")).toEqual([]);
+    expect(fake.scheduled).toEqual([]);
   });
 });

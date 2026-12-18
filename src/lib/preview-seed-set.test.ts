@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   DORMANT_SLICE_1_SEED_TOKEN,
+  NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
   assertPreviewSeedSetAllowed,
   parsePreviewSeedTokens,
-  peelDormantSlice1Token,
+  peelPreviewOnlySeedTokens,
   resolvePreviewSeedSet,
 } from "./preview-seed-set";
 
@@ -81,26 +82,44 @@ describe("resolvePreviewSeedSet", () => {
   });
 });
 
-describe("dormant-slice-1 token", () => {
-  it("peels the token from mixed lists", () => {
+describe("preview-only tokens", () => {
+  it("peels dormant-slice-1 from mixed lists", () => {
     expect(
-      peelDormantSlice1Token([DORMANT_SLICE_1_SEED_TOKEN, "john-3-16"]),
+      peelPreviewOnlySeedTokens([DORMANT_SLICE_1_SEED_TOKEN, "john-3-16"]),
     ).toEqual({
       dormant: true,
+      notesOnly: false,
       rest: ["john-3-16"],
     });
-    expect(peelDormantSlice1Token(["john-3-16"])).toEqual({
+    expect(peelPreviewOnlySeedTokens(["john-3-16"])).toEqual({
       dormant: false,
+      notesOnly: false,
       rest: ["john-3-16"],
     });
   });
 
-  it("is a known token so mixed lists still resolve", () => {
-    const set = resolvePreviewSeedSet([
-      DORMANT_SLICE_1_SEED_TOKEN,
-      "john-3-16",
-    ]);
-    expect([...set.verseIds]).toEqual(["john-3-16"]);
+  it("peels notes-highlights-only from mixed lists", () => {
+    expect(
+      peelPreviewOnlySeedTokens([
+        NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
+        "john-3-16",
+      ]),
+    ).toEqual({
+      dormant: false,
+      notesOnly: true,
+      rest: ["john-3-16"],
+    });
+  });
+
+  it("are known tokens so mixed lists still resolve", () => {
+    expect([
+      ...resolvePreviewSeedSet([DORMANT_SLICE_1_SEED_TOKEN, "john-3-16"])
+        .verseIds,
+    ]).toEqual(["john-3-16"]);
+    expect([
+      ...resolvePreviewSeedSet([NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN, "john-3-16"])
+        .verseIds,
+    ]).toEqual(["john-3-16"]);
   });
 });
 

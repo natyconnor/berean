@@ -43,14 +43,7 @@ import {
   hasInMemoryBackfill,
 } from "./lib/inMemoryBackfill";
 import { sortByVerseRef } from "../shared/compare-verse-refs";
-import {
-  loadBackfilledReviewDays,
-  loadReviewActivityLogs,
-} from "./lib/reviewActivityDays";
-import {
-  loadPracticeActivityIfReady,
-  startPracticeBackfill,
-} from "./lib/practiceBackfill";
+import { loadPracticeActivity } from "./lib/practiceBackfill";
 import {
   toReviewingPassagePackItem,
   withNormalizedPieces,
@@ -92,8 +85,6 @@ import {
 } from "../src/lib/passage-due";
 import {
   bucketForecastCounts,
-  reviewActivityFromDayAggregates,
-  reviewActivityFromLogs,
   zonedDayStarts,
   zonedUpcomingDayStarts,
 } from "../src/lib/dashboard-buckets";
@@ -1384,7 +1375,6 @@ export const reviewActivity = query({
   handler: async (ctx, args) => {
     const heatmapDays = normalizeDays(args.heatmapDays ?? 365);
     const trendDays = normalizeDays(args.trendDays ?? 30);
-    const windowDays = Math.max(heatmapDays, trendDays);
     const timeZone = normalizeTimeZone(args.timeZone);
     const heatmapDayStarts = zonedDayStarts(args.now, heatmapDays, timeZone);
     const trendDayStarts = zonedDayStarts(args.now, trendDays, timeZone);
@@ -1400,7 +1390,7 @@ export const reviewActivity = query({
       };
     }
 
-    const fromPractice = await loadPracticeActivityIfReady(
+    return await loadPracticeActivity(
       ctx,
       userId,
       args.now,
@@ -1408,50 +1398,6 @@ export const reviewActivity = query({
       heatmapDays,
       trendDays,
     );
-    if (fromPractice) return fromPractice;
-
-    const windowStarts = zonedDayStarts(args.now, windowDays, timeZone);
-    const windowStart = windowStarts[0];
-    const stored = await loadBackfilledReviewDays(
-      ctx,
-      userId,
-      timeZone,
-      windowStart,
-    );
-    if (stored) {
-      return reviewActivityFromDayAggregates(
-        stored,
-        heatmapDayStarts,
-        trendDayStarts,
-      );
-    }
-
-    return reviewActivityFromLogs(
-      await loadReviewActivityLogs(ctx, userId, windowStart),
-      args.now,
-      heatmapDays,
-      trendDays,
-      timeZone,
-    );
-  },
-});
-
-/**
- * Starts the per-person practice-day backfill if it has not started. Old
- * tabs still call this on Progress; new clients start it from check-in.
- */
-export const ensureReviewActivityDays = mutation({
-  args: { now: v.number(), timeZone: v.string() },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    await startPracticeBackfill(
-      ctx,
-      userId,
-      args.timeZone,
-      internal.serverClock.continuePracticeBackfill,
-    );
-    return null;
   },
 });
 

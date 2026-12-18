@@ -558,49 +558,7 @@ export default defineSchema({
   }).index("by_userId", ["userId"]),
 
   /**
-   * Per-user per-local-day review aggregates for the Practice heatmap and
-   * accuracy trend. `count` covers verse and passage tries; the accuracy
-   * fields are verse tries only.
-   */
-  userMemoryReviewDays: defineTable({
-    userId: v.id("users"),
-    timeZone: v.string(),
-    dayStart: v.number(),
-    count: v.number(),
-    accuracySum: v.number(),
-    accuracyCount: v.number(),
-  })
-    .index("by_userId", ["userId"])
-    .index("by_userId_timeZone_dayStart", ["userId", "timeZone", "dayStart"]),
-
-  userMemoryReviewDayState: defineTable({
-    userId: v.id("users"),
-    timeZone: v.string(),
-    backfilled: v.boolean(),
-    // What the day totals count; an older one recounts once. Absent means 1
-    // (verse tries only). See `lib/reviewActivityDays.ts`.
-    version: v.optional(v.number()),
-    // A recount in progress: the log table it is reading, its page cursor,
-    // and the `createdAt` it has read up to.
-    recount: v.optional(
-      v.object({
-        startedAt: v.number(),
-        table: v.union(
-          v.literal("verseMemoryReviews"),
-          v.literal("passageReviews"),
-        ),
-        cursor: v.union(v.string(), v.null()),
-        reached: v.optional(v.number()),
-      }),
-    ),
-    updatedAt: v.number(),
-  })
-    .index("by_userId", ["userId"])
-    .index("by_userId_timeZone", ["userId", "timeZone"]),
-
-  /**
-   * Per-person practice totals keyed by the stamped local date. Written
-   * alongside `userMemoryReviewDays` in slice 1; reads switch in slice 2.
+   * Per-person practice totals keyed by the stamped local date.
    */
   userPracticeDays: defineTable({
     userId: v.id("users"),
@@ -618,10 +576,10 @@ export default defineSchema({
     previousCheckedInAt: v.optional(v.number()),
   }).index("by_userId_deviceId", ["userId", "deviceId"]),
 
-  /** Last zone a save or check-in sent. Never dropped. */
+  /** Last zone a save or check-in sent. Absent until the first save or check-in. */
   userTimeState: defineTable({
     userId: v.id("users"),
-    lastTimeZone: v.string(),
+    lastTimeZone: v.optional(v.string()),
     updatedAt: v.number(),
     /** Zone used to date unstamped history. Set once by the practice backfill. */
     legacyTimeZone: v.optional(v.string()),
