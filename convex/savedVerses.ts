@@ -511,6 +511,7 @@ export const heartMany = mutation({
     }
 
     const userHearts = await loadUserHeartSpans(ctx, userId);
+    const now = Date.now();
     let added = 0;
     let skippedExact = 0;
     let skippedOverlap = 0;
@@ -533,7 +534,7 @@ export const heartMany = mutation({
         continue;
       }
 
-      const result = await heartSpanIfAbsent(ctx, userId, span, args.now);
+      const result = await heartSpanIfAbsent(ctx, userId, span, now);
       if (result === "exists") {
         skippedExact += 1;
         continue;

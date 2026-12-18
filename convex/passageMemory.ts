@@ -2,7 +2,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import { stampArgValidators } from "./lib/dayStamp";
+import { acceptedStampFor, stampArgValidators } from "./lib/dayStamp";
 import {
   deletePassageAndReviews,
   findPassageByPackId,
@@ -181,13 +181,14 @@ export const start = mutation({
       pack.scope,
       pack.passageRange,
     );
+    const now = Date.now();
     const plan = planStart({
       pieces: args.pieces,
       hearts: members.map(memberToHeart),
       scope: pack.scope,
       unifiedEnabled: pack.unifiedReviewEnabled === true,
       memberSchedules: members.map(memberToSchedule),
-      now: args.now,
+      now,
       tzOffsetMinutes: args.tzOffsetMinutes,
       timeZone: args.timeZone,
     });
@@ -207,9 +208,9 @@ export const start = mutation({
       userId,
       packId: pack._id,
       plan,
-      now: args.now,
+      now,
     });
-    await ensurePassageHearts(ctx, userId, row, args.now);
+    await ensurePassageHearts(ctx, userId, row, now);
 
     const customPackVerseRefIds = await loadCustomPackVerseRefIds(ctx, userId);
     const absorbed = absorbedVerseItems(
@@ -220,7 +221,7 @@ export const start = mutation({
       row.pieces,
     );
     for (const member of absorbed) {
-      await stopMemorizingVerse(ctx, userId, member.verseRefId, args.now);
+      await stopMemorizingVerse(ctx, userId, member.verseRefId, now);
     }
 
     return toPassageView(row, args.now, args.tzOffsetMinutes);
@@ -260,7 +261,8 @@ export const introduceNext = mutation({
       throw new Error("No unreached pieces left");
     }
 
-    const todayKey = localDayIndex(args.now, args.tzOffsetMinutes);
+    const now = Date.now();
+    const todayKey = localDayIndex(now, args.tzOffsetMinutes);
     const remaining = remainingIntroduces({
       addsOnDay: row.addsOnDay,
       addDayKey: row.addDayKey,
@@ -286,7 +288,7 @@ export const introduceNext = mutation({
             attachment: "learning" as const,
             learnStage: 0,
             stageReps: 0,
-            dueAt: args.now,
+            dueAt: now,
           }
         : piece,
     );
@@ -296,8 +298,8 @@ export const introduceNext = mutation({
       pieces,
       addDayKey: todayKey,
       addsOnDay: usedToday + 1,
-      lastSessionAt: args.now,
-      updatedAt: args.now,
+      lastSessionAt: now,
+      updatedAt: now,
     });
     return toPassageView(patched, args.now, args.tzOffsetMinutes);
   },
@@ -335,6 +337,8 @@ export const recordAttempt = mutation({
     const row = withNormalizedPieces(
       await requirePassageForPack(ctx, args.packId, userId),
     );
+    const stamp = await acceptedStampFor(ctx, userId, args);
+    const at = stamp.at;
 
     if (args.kind === "review") {
       const held = args.replaceHeldId
@@ -343,7 +347,7 @@ export const recordAttempt = mutation({
       const next = await commitPassageReview(ctx, row, {
         quality: args.quality,
         accuracy: args.accuracy,
-        now: args.now,
+        now: at,
         tzOffsetMinutes: args.tzOffsetMinutes,
         timeZone: args.timeZone,
         durationMs: args.durationMs,
@@ -352,6 +356,8 @@ export const recordAttempt = mutation({
         heldMissAccuracy: held?.accuracy,
         doneAt: args.doneAt,
         deviceId: args.deviceId,
+        stamp,
+        clientNow: args.now,
       });
       return toPassageView(next, args.now, args.tzOffsetMinutes);
     }
@@ -363,12 +369,14 @@ export const recordAttempt = mutation({
       kind: args.kind,
       quality: args.quality,
       accuracy: args.accuracy,
-      now: args.now,
+      now: at,
       timeZone: args.timeZone,
       durationMs: args.durationMs,
       pieceIndex: args.pieceIndex,
       doneAt: args.doneAt,
       deviceId: args.deviceId,
+      stamp,
+      clientNow: args.now,
     });
 
     let next;
@@ -388,10 +396,10 @@ export const recordAttempt = mutation({
       }
 
       let pieces = row.pieces;
-      if (!isPassagePieceLocked(piece, args.now)) {
+      if (!isPassagePieceLocked(piece, at)) {
         const progressed = progressPassagePiece(piece, {
           accuracy: args.accuracy,
-          now: args.now,
+          now: at,
           tzOffsetMinutes: args.tzOffsetMinutes,
           timeZone: args.timeZone,
           wordCount: resolvedPassageWordCount(args.wordCount),
@@ -406,17 +414,17 @@ export const recordAttempt = mutation({
         pieces.every((current) => current.attachment === "solid");
       const graduating = allSolid && row.status === "building";
       const schedule = graduating
-        ? freshReviewingSchedule(args.now, args.tzOffsetMinutes, args.timeZone)
+        ? freshReviewingSchedule(at, args.tzOffsetMinutes, args.timeZone)
         : null;
 
       next = await patchPassageMemory(ctx, row._id, {
         pieces,
-        lastSessionAt: args.now,
-        updatedAt: args.now,
+        lastSessionAt: at,
+        updatedAt: at,
         ...(schedule
           ? {
               status: "reviewing" as const,
-              ...celebrationPendingPatch(row, "reviewing", args.now),
+              ...celebrationPendingPatch(row, "reviewing", at),
               ease: schedule.ease,
               intervalDays: schedule.intervalDays,
               dueAt: schedule.dueAt,
@@ -430,8 +438,8 @@ export const recordAttempt = mutation({
     } else {
       next = await patchPassageMemory(ctx, row._id, {
         pieces: row.pieces,
-        lastSessionAt: args.now,
-        updatedAt: args.now,
+        lastSessionAt: at,
+        updatedAt: at,
       });
     }
 
@@ -460,6 +468,7 @@ export const holdAttempt = mutation({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
     const row = await requirePassageForPack(ctx, args.packId, userId);
+    const stamp = await acceptedStampFor(ctx, userId, args);
     const heldId = await holdPassageMiss(
       ctx,
       row,
@@ -467,8 +476,9 @@ export const holdAttempt = mutation({
         quality: args.quality,
         accuracy: args.accuracy,
         verseScores: args.verseScores,
-        attemptedAt: args.now,
+        attemptedAt: stamp.at,
         tzOffsetMinutes: args.tzOffsetMinutes,
+        stamp,
         ...(args.timeZone !== undefined ? { timeZone: args.timeZone } : {}),
         ...(args.doneAt !== undefined ? { doneAt: args.doneAt } : {}),
         ...(args.deviceId !== undefined ? { deviceId: args.deviceId } : {}),
@@ -623,7 +633,8 @@ export const ensureDueBackfill = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    await ensurePassageDueBackfill(ctx, userId, args.now);
+    void args.now;
+    await ensurePassageDueBackfill(ctx, userId, Date.now());
     return null;
   },
 });
@@ -645,9 +656,10 @@ export const startOver = mutation({
       await requirePassageForPack(ctx, args.packId, userId),
     );
     await deleteHeldForPassage(ctx, row._id);
+    const now = Date.now();
     const next = await patchPassageMemory(ctx, row._id, {
-      ...startOverPassagePatch(row.pieces, args.now),
-      updatedAt: args.now,
+      ...startOverPassagePatch(row.pieces, now),
+      updatedAt: now,
     });
     return toPassageView(next, args.now, args.tzOffsetMinutes);
   },

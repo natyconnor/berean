@@ -398,6 +398,8 @@ export default defineSchema({
     refresherUsed: v.optional(v.boolean()),
     durationMs: v.optional(v.number()),
     createdAt: v.number(),
+    // Client `now` from the save; retry key. Absent on rows from before #530.
+    clientNow: v.optional(v.number()),
     localDate: v.optional(v.string()),
     timeZone: v.optional(v.string()),
   })
@@ -518,6 +520,8 @@ export default defineSchema({
     accuracy: v.number(),
     durationMs: v.optional(v.number()),
     createdAt: v.number(),
+    // Client `now` from the save; retry key. Absent on rows from before #530.
+    clientNow: v.optional(v.number()),
     localDate: v.optional(v.string()),
     timeZone: v.optional(v.string()),
   })

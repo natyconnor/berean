@@ -7,6 +7,8 @@ import { applyLeftoverHeldPassagesForUser } from "./heldPassageAttempts";
 import { passageViewValidator } from "./passageValues";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
 import {
+  acceptedStampFor,
+  isRetryOfClientNow,
   stampArgValidators,
   stampFor,
   stampFromHeld,
@@ -16,6 +18,7 @@ import {
 import { startOfZonedDay, normalizeTimeZone } from "../../src/lib/day-time";
 import {
   isDueForReview,
+  isLearningLocked,
   isReviewPhase,
   LEARN_PROGRESS_ACCURACY,
   planVerseAttemptSchedule,
@@ -23,7 +26,7 @@ import {
 } from "../../src/lib/memory-scheduler";
 import { HELD_ATTEMPT_BACKSTOP_MS } from "../../src/lib/held-verse-attempt";
 
-export { HELD_ATTEMPT_BACKSTOP_MS, stampArgValidators };
+export { acceptedStampFor, HELD_ATTEMPT_BACKSTOP_MS, stampArgValidators };
 
 const LEFTOVER_HELD_CAP = 50;
 
@@ -84,15 +87,18 @@ export async function deleteHeldIfOwned(
 
 export async function replaceHeldForVerse(
   ctx: MutationCtx,
-  held: Omit<Doc<"heldVerseAttempts">, "_id" | "_creationTime"> & StampArgs,
+  held: Omit<Doc<"heldVerseAttempts">, "_id" | "_creationTime"> &
+    StampArgs & { stamp?: DayStamp },
 ): Promise<Id<"heldVerseAttempts">> {
   const existing = await findHeldForVerse(ctx, held.userId, held.verseRefId);
   if (existing) await ctx.db.delete(existing._id);
-  const stamp = await stampFor(ctx, held.userId, {
-    timeZone: held.timeZone,
-    doneAt: held.doneAt,
-    deviceId: held.deviceId,
-  });
+  const stamp =
+    held.stamp ??
+    (await stampFor(ctx, held.userId, {
+      timeZone: held.timeZone,
+      doneAt: held.doneAt,
+      deviceId: held.deviceId,
+    }));
   return await ctx.db.insert("heldVerseAttempts", {
     userId: held.userId,
     verseRefId: held.verseRefId,
@@ -126,6 +132,67 @@ export function canHoldColdMiss(
   );
 }
 
+export async function recordCountedVerseAttempt(
+  ctx: MutationCtx,
+  memory: Doc<"verseMemory">,
+  args: {
+    quality: Doc<"verseMemoryReviews">["quality"];
+    accuracy: number;
+    stage: number;
+    mode: Doc<"verseMemoryReviews">["mode"];
+    durationMs?: number;
+    now: number;
+    wordCount?: number;
+    tzOffsetMinutes?: number;
+    timeZone?: string;
+    hint?: "first-letters";
+    holdSchedule?: boolean;
+    refresherUsed?: boolean;
+    replaceHeldId?: Id<"heldVerseAttempts">;
+    doneAt?: number;
+    deviceId?: string;
+  },
+): Promise<MemorySchedule> {
+  const current = scheduleFromMemory(memory);
+  const stamp = await acceptedStampFor(ctx, memory.userId, args);
+  if (
+    isLearningLocked(
+      { ...current, lastReviewedAt: memory.lastReviewedAt },
+      stamp.at,
+    )
+  ) {
+    return current;
+  }
+  let heldMissAccuracy: number | undefined;
+  if (args.replaceHeldId) {
+    const held = await deleteHeldIfOwned(
+      ctx,
+      memory.userId,
+      args.replaceHeldId,
+    );
+    heldMissAccuracy = held?.accuracy;
+  }
+  const holdSchedule = args.holdSchedule === true;
+  const refresherUsed = args.refresherUsed === true;
+  if (
+    !holdSchedule &&
+    refresherUsed &&
+    isReviewPhase(memory.status) &&
+    (await hasCountedReviewToday(ctx, memory._id, stamp.at, args.timeZone))
+  ) {
+    return current;
+  }
+  return await commitCountedReview(ctx, memory, {
+    ...args,
+    holdSchedule,
+    refresherUsed,
+    heldMissAccuracy,
+    now: stamp.at,
+    clientNow: args.now,
+    stamp,
+  });
+}
+
 async function commitCountedReview(
   ctx: MutationCtx,
   memory: Doc<"verseMemory">,
@@ -146,19 +213,21 @@ async function commitCountedReview(
     doneAt?: number;
     deviceId?: string;
     stamp?: DayStamp;
+    clientNow?: number;
   },
 ): Promise<MemorySchedule> {
   const current = scheduleFromMemory(memory);
   const holdSchedule = args.holdSchedule === true;
   const refresherUsed = args.refresherUsed === true;
+  const clientNow = args.clientNow ?? args.now;
 
-  const existing = await ctx.db
+  const existingRows = await ctx.db
     .query("verseMemoryReviews")
     .withIndex("by_verseMemoryId_createdAt", (q) =>
-      q.eq("verseMemoryId", memory._id).eq("createdAt", args.now),
+      q.eq("verseMemoryId", memory._id),
     )
-    .first();
-  if (existing) {
+    .collect();
+  if (existingRows.some((row) => isRetryOfClientNow(row, clientNow))) {
     return current;
   }
 
@@ -180,6 +249,7 @@ async function commitCountedReview(
     mode: args.mode,
     durationMs: args.durationMs,
     createdAt: args.now,
+    ...(args.clientNow !== undefined ? { clientNow: args.clientNow } : {}),
     localDate: stamp.localDate,
     timeZone: stamp.timeZone,
     ...(args.hint ? { hint: args.hint } : {}),

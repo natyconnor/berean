@@ -73,11 +73,14 @@ export const rename = mutation({
 - **Queries never call `Date.now()`.** A query that depends on the time takes a
   `now` arg; the client passes its session clock from `useLiveNow()`. This
   keeps queries deterministic and lets equal args share a cache entry.
-- **Memory mutations take the client's clock too:** `now`, plus
-  `tzOffsetMinutes` and/or `timeZone` when they land something on a local day
-  (learning soft locks, passage introduce budget, heatmap days). Examples:
-  `verseMemory.recordAttempt`, `passageMemory.start`, `packs.recordUnifiedReview`.
-  `recordAttempt` also uses `now` as its idempotency key.
+- **Memory mutations still take a client `now` arg** (so already-open tabs
+  keep working) but ignore it for saved times. Non-practice saves (Memorize,
+  Start over, Stop memorizing, hearts, pack/passage setup, on-open backfills)
+  use `Date.now()` when the save arrives. Practice tries schedule from
+  `acceptedStampFor` (server time, or `doneAt` on a late save) and keep client
+  `now` only as the retry key (`clientNow` on the log row). Returned passage
+  views still use the caller's `now`. `tzOffsetMinutes` and/or `timeZone` still
+  land a time on a local day.
 - **Plain timestamps use `Date.now()`:** `createdAt` / `updatedAt` on notes,
   drafts, hearts toggled from the reader, tags, settings, `lastOpenedAt`.
 - The two day models (`timeZone` vs `tzOffsetMinutes`) are explained at the top
