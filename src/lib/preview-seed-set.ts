@@ -50,8 +50,11 @@ export function resolvePreviewSeedSet(
       verseIds.add(token);
     } else if (passageIds.has(token)) {
       passagePackIds.add(token);
-    } else if (token === DORMANT_SLICE_1_SEED_TOKEN) {
-      // The seed mutation peels this; ignore it so mixed lists still resolve.
+    } else if (
+      token === DORMANT_SLICE_1_SEED_TOKEN ||
+      token === NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN
+    ) {
+      // The seed mutation peels these; ignore them so mixed lists still resolve.
     } else {
       unknown.push(token);
     }
@@ -64,20 +67,33 @@ export function resolvePreviewSeedSet(
 }
 
 /**
- * Preview-only: after the normal seed, leave the anonymous user dormant on
- * slice 1 (unstamped tries, current old per-zone totals, no practice-day
- * backfill). `/memory?previewSeed=dormant-slice-1`
+ * Preview-only: after the normal seed, leave unstamped verse and passage
+ * tries with no `userPracticeDays`, no `userTimeState`, and no backfill.
+ * `/memory?previewSeed=dormant-slice-1`
  */
 export const DORMANT_SLICE_1_SEED_TOKEN = "dormant-slice-1";
 
-/** Split the dormant-slice-1 token from verse/pack tokens. */
-export function peelDormantSlice1Token(tokens: readonly string[]): {
+/**
+ * Preview-only: unstamped notes and highlights, no practice logs, no
+ * `userTimeState`. `/memory?previewSeed=notes-highlights-only`
+ */
+export const NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN = "notes-highlights-only";
+
+const PREVIEW_ONLY_SEED_TOKENS = new Set([
+  DORMANT_SLICE_1_SEED_TOKEN,
+  NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
+]);
+
+/** Split preview-only tokens from verse/pack tokens. */
+export function peelPreviewOnlySeedTokens(tokens: readonly string[]): {
   dormant: boolean;
+  notesOnly: boolean;
   rest: string[];
 } {
   return {
     dormant: tokens.includes(DORMANT_SLICE_1_SEED_TOKEN),
-    rest: tokens.filter((token) => token !== DORMANT_SLICE_1_SEED_TOKEN),
+    notesOnly: tokens.includes(NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN),
+    rest: tokens.filter((token) => !PREVIEW_ONLY_SEED_TOKENS.has(token)),
   };
 }
 

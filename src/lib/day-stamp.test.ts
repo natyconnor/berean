@@ -238,7 +238,6 @@ describe("stamps on practice, notes and highlights", () => {
       timeZone: TZ,
       createdAt: SAT_NIGHT_PDT,
     });
-    expect(fake.rows("userMemoryReviewDays")).toEqual([]);
     expect(fake.rows("userPracticeDays")).toEqual([
       expect.objectContaining({
         localDate: "2026-07-11",
@@ -289,7 +288,6 @@ describe("stamps on practice, notes and highlights", () => {
       localDate: "2026-07-11",
       timeZone: TZ,
     });
-    expect(fake.rows("userMemoryReviewDays")).toEqual([]);
     expect(fake.rows("userPracticeDays")).toEqual([
       expect.objectContaining({
         localDate: "2026-07-11",
@@ -459,5 +457,6 @@ describe("serverClock.checkIn", () => {
     expect(fake.rows("userTimeState")[0]).toMatchObject({
       lastTimeZone: TZ,
     });
+    expect(fake.scheduled).toEqual([]);
   });
 });

@@ -110,7 +110,7 @@ async function resolveTimeZone(
 ): Promise<string> {
   if (timeZone) return await rememberTimeZone(ctx, userId, timeZone, now);
   const existing = await loadUserTimeStateForWrite(ctx, userId);
-  if (existing) return existing.lastTimeZone;
+  if (existing?.lastTimeZone) return existing.lastTimeZone;
   return await rememberTimeZone(ctx, userId, "UTC", now);
 }
 

@@ -81,7 +81,6 @@ vi.mock("../../../../convex/_generated/api", () => ({
       memoryStatus: "verseMemory.memoryStatus",
       reviewActivity: "verseMemory.reviewActivity",
       reviewForecast: "verseMemory.reviewForecast",
-      ensureReviewActivityDays: "verseMemory.ensureReviewActivityDays",
     },
     onboarding: {
       markHintShown: "onboarding.markHintShown",

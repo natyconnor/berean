@@ -95,14 +95,15 @@ copy drifts.
 | `verseMemory.isHearted`                                  | A `savedVerses` row for that exact verse ref           | `heartSpanIfAbsent` / `unheartByVerseRefId` (`lib/savedVerses.ts`); `memorizeSpan` sets it too. Unhearting also stops memorizing verses no heart covers any more.                                                                                                        |
 | `passageMemoryDue` (skinny due row per passage)          | `passageMemory`                                        | `insertPassageMemory`, `patchPassageMemory`, `deletePassageAndReviews` (`lib/passageMemory.ts`), which call `upsertPassageMemoryDue` / `deletePassageMemoryDue` (`lib/passageDue.ts`). Due, forecast and list queries read the skinny table so they never load `pieces`. |
 | `userOnboardingMilestones` (note and tag totals)         | `notes`                                                | `recordNoteChange(ctx, userId, note, beforeTags, afterTags)` (`lib/onboarding.ts`) after every note insert, tag change and delete; `resetNoteMilestones` after a bulk rewrite.                                                                                           |
-| `userPracticeDays` (heatmap and accuracy per local date) | `verseMemoryReviews` and `passageReviews` (count only) | `insertVerseMemoryReview` (`lib/reviewActivityDays.ts`) and `insertPassageReview` (`lib/passageMemory.ts`), which insert the log and count it. Old `userMemoryReviewDays` rows are a one-time backfill source until slice 3b.                                            |
+| `userPracticeDays` (heatmap and accuracy per local date) | `verseMemoryReviews` and `passageReviews` (count only) | `insertVerseMemoryReview` (`lib/reviewActivityDays.ts`) and `insertPassageReview` (`lib/passageMemory.ts`), which insert the log and count it.                                                                                                                           |
 
 Most caches have a "built yet?" marker and a per-user rebuild that the client
 triggers lazily: `userMemoryStats.inMemoryBackfilledAt` (`verseMemory.ensureInMemoryBackfill`),
 `userPassageDueState` (`passageMemory.ensureDueBackfill`),
-`userTimeState.practiceBackfilledAt` (`verseMemory.ensureReviewActivityDays` /
-`serverClock.checkIn`), and `userOnboardingMilestones.builtAt`
-(`onboarding.ensureNoteMilestones`). Readers must handle the not-built state.
+and `userOnboardingMilestones.builtAt` (`onboarding.ensureNoteMilestones`).
+`userTimeState.practiceBackfilledAt` is set by the deploy migration
+`migrations:backfillPracticeDays`. Readers of `userPracticeDays` do not wait
+on that flag.
 
 ## Schema changes, migrations, backfills
 
@@ -123,8 +124,7 @@ triggers lazily: `userMemoryStats.inMemoryBackfilledAt` (`verseMemory.ensureInMe
 - Verify with a read-only check where one exists: `migrations:checkInMemoryInvariant`
   counts in-Memory verses no heart covers and active passages missing a passage
   heart; `migrations:checkPracticeBackfill` counts users not yet copied into
-  `userPracticeDays`. `notBackfilledWithLegacyTotals` should be 0;
-  `skippedNoZone` users wait for next open (device zone, not UTC).
+  `userPracticeDays`. Done means `notBackfilled` is 0 on every page.
 
 ## Seeds
 
@@ -135,7 +135,9 @@ triggers lazily: `userMemoryStats.inMemoryBackfilledAt` (`verseMemory.ensureInMe
   for anonymous (preview) users; the small `previewSeed` sets also need the
   `BEREAN_ALLOW_PREVIEW_SEED` env var, which `scripts/vercel-build.sh` sets on
   preview deployments only. `previewSeed=dormant-slice-1` is preview-only and
-  leaves the account unbackfilled on the old per-zone totals.
+  leaves unstamped tries with no practice-day backfill.
+  `previewSeed=notes-highlights-only` is preview-only and leaves unstamped
+  notes and highlights with no practice logs.
 - `seedGospelParallels` is an internal mutation that fills the global
   `gospelParallels` table.
 

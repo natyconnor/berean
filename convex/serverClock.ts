@@ -3,10 +3,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { getCurrentUserId } from "./lib/auth";
 import { recordDeviceCheckIn, rememberTimeZone } from "./lib/dayStamp";
-import {
-  runPracticeBackfillStep,
-  startPracticeBackfill,
-} from "./lib/practiceBackfill";
+import { runPracticeBackfillStep } from "./lib/practiceBackfill";
 
 const continueRef = () => internal.serverClock.continuePracticeBackfill;
 
@@ -23,12 +20,11 @@ export const checkIn = mutation({
       await rememberTimeZone(ctx, userId, args.timeZone, serverNow);
     }
     await recordDeviceCheckIn(ctx, userId, args.deviceId, serverNow);
-    await startPracticeBackfill(ctx, userId, args.timeZone, continueRef());
     return { serverNow };
   },
 });
 
-/** The next batch of the per-person practice-day backfill. */
+/** The next batch of the deploy migration's practice-day backfill. */
 export const continuePracticeBackfill = internalMutation({
   args: { userId: v.id("users") },
   returns: v.null(),
