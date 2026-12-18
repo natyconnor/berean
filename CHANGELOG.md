@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.28.2](https://github.com/natyconnor/berean/compare/v1.28.1...v1.28.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* remove old per-zone practice tables and finish practice backfill ([#519](https://github.com/natyconnor/berean/issues/519) slice 3b) ([2c92bd0](https://github.com/natyconnor/berean/commit/2c92bd031bb18172ff578e706ff762878eda0b6d))
+* remove old per-zone practice tables and finish practice backfill ([#519](https://github.com/natyconnor/berean/issues/519) slice 3b) ([#528](https://github.com/natyconnor/berean/issues/528)) ([05b9823](https://github.com/natyconnor/berean/commit/05b98239b557b3152ff58a43309da2cf42961f59))
+
 ## [1.28.1](https://github.com/natyconnor/berean/compare/v1.28.0...v1.28.1) (2026-12-16)
 
 
