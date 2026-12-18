@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import type { MutationCtx } from "../../convex/_generated/server";
+import { introduceNext, startOver } from "../../convex/passageMemory";
 import { freezeScopePacksForUser } from "../../convex/lib/freezeScopePacks";
 import {
   celebrationPendingPatch,
@@ -407,5 +409,57 @@ describe("passageReviewTries", () => {
       { accuracy: 40, createdAt: 5 },
       { accuracy: 90, createdAt: 1 },
     ]);
+  });
+});
+
+describe("passage saves use server arrival time", () => {
+  const DEVICE_NOW = NOW + 86_400_000;
+  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
+  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
+  const introduceHandler = handlerOf(introduceNext);
+  const startOverHandler = handlerOf(startOver);
+
+  function withAuth(fake: Fake) {
+    (fake.ctx as { auth: unknown }).auth = {
+      getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
+    };
+    return fake;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("introduces the next piece at server time, ignoring a day-off device now", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    const passage = await insertBuildingPassage(fake);
+    await introduceHandler(fake.ctx, {
+      packId: passage.packId,
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+    });
+    const next = fake.rows("passageMemory")[0];
+    expect(next?.updatedAt).toBe(NOW);
+    expect(next?.lastSessionAt).toBe(NOW);
+    const introduced = (
+      next?.pieces as Array<{ attachment: string; dueAt?: number }>
+    ).find((piece) => piece.attachment === "learning");
+    expect(introduced?.dueAt).toBe(NOW);
+  });
+
+  it("resets a passage at server time", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    const passage = await insertBuildingPassage(fake);
+    await startOverHandler(fake.ctx, {
+      packId: passage.packId,
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+    });
+    expect(fake.rows("passageMemory")[0]).toMatchObject({
+      updatedAt: NOW,
+    });
   });
 });

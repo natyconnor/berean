@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import type { MutationCtx } from "../../convex/_generated/server";
+import { holdAttempt, recordAttempt } from "../../convex/verseMemory";
 import {
   applyAllLeftoverHeldAttempts,
   applyHeldById,
@@ -95,6 +97,52 @@ describe("commitCountedReview", () => {
       reviewing: 0,
       mastered: 1,
       total: 1,
+    });
+  });
+
+  it("stores one row when retried with the same client now", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await seedDueReviewMemory(fake, { intervalDays: 20 });
+    const args = {
+      ...perfectReview,
+      now: SAT_NIGHT_PDT + 10_000,
+      clientNow: SAT_NIGHT_PDT,
+    };
+    await commitCountedReview(fake.ctx, memory, args);
+    const latest = (await fake.ctx.db.get(memory._id)) as Doc<"verseMemory">;
+    await commitCountedReview(fake.ctx, latest, args);
+
+    expect(fake.rows("verseMemoryReviews")).toHaveLength(1);
+    expect(fake.rows("verseMemoryReviews")[0]).toMatchObject({
+      createdAt: SAT_NIGHT_PDT + 10_000,
+      clientNow: SAT_NIGHT_PDT,
+    });
+  });
+
+  it("treats a retry of a pre-deploy row as the same save", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await seedDueReviewMemory(fake, { intervalDays: 20 });
+    await fake.ctx.db.insert("verseMemoryReviews", {
+      userId: USER,
+      verseRefId: VERSE_REF,
+      verseMemoryId: memory._id,
+      quality: "exact",
+      accuracy: 100,
+      stage: 3,
+      mode: "review",
+      createdAt: SAT_NIGHT_PDT,
+    });
+
+    await commitCountedReview(fake.ctx, memory, {
+      ...perfectReview,
+      now: SAT_NIGHT_PDT + 10_000,
+      clientNow: SAT_NIGHT_PDT,
+    });
+
+    expect(fake.rows("verseMemoryReviews")).toHaveLength(1);
+    expect(fake.rows("verseMemoryReviews")[0]?.clientNow).toBeUndefined();
+    expect(await fake.ctx.db.get(memory._id)).toMatchObject({
+      intervalDays: 20,
     });
   });
 
@@ -194,6 +242,35 @@ describe("held verse attempt lifecycle", () => {
     });
     expect(fake.rows("heldVerseAttempts")).toHaveLength(1);
     expect(fake.rows("verseMemoryReviews")).toHaveLength(0);
+  });
+
+  it("schedules a held miss from its held accepted time when applied later", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await seedDueReviewMemory(fake);
+    const heldAt = SAT_NIGHT_PDT - 60_000;
+    const heldId = await replaceHeldForVerse(fake.ctx, {
+      userId: USER,
+      verseRefId: VERSE_REF,
+      verseMemoryId: memory._id,
+      quality: "off",
+      accuracy: 35,
+      answer: "wrong",
+      attemptedAt: heldAt,
+      stage: 3,
+      mode: "review",
+      timeZone: "America/Los_Angeles",
+    });
+    const held = (await fake.ctx.db.get(heldId)) as Doc<"heldVerseAttempts">;
+    expect(held.attemptedAt).toBe(heldAt);
+
+    await applyHeldRow(fake.ctx, held);
+
+    expect(fake.rows("verseMemoryReviews")[0]).toMatchObject({
+      createdAt: heldAt,
+    });
+    expect(await fake.ctx.db.get(memory._id)).toMatchObject({
+      lastReviewedAt: heldAt,
+    });
   });
 
   it("applies a held miss as a counted lapse and consumes the held row", async () => {
@@ -321,5 +398,80 @@ describe("held verse attempt lifecycle", () => {
     expect(result.verses[0]?.verseRefId).toBe(VERSE_REF);
     expect(result.verses[0]?.schedule.status).toBe("reviewing");
     expect(result.passages).toEqual([]);
+  });
+});
+
+describe("practice mutations use accepted time", () => {
+  const DEVICE_NOW = SAT_NIGHT_PDT + DAY_MS;
+  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
+  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
+  const recordHandler = handlerOf(recordAttempt);
+  const holdHandler = handlerOf(holdAttempt);
+
+  function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {
+    (fake.ctx as { auth: unknown }).auth = {
+      getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
+    };
+    return fake;
+  }
+
+  async function seedRefAndMemory(
+    fake: ReturnType<typeof createFakeConvexCtx>,
+  ) {
+    const verseRefId: Id<"verseRefs"> = await fake.ctx.db.insert("verseRefs", {
+      userId: USER,
+      book: "John",
+      chapter: 3,
+      startVerse: 16,
+      endVerse: 16,
+    });
+    await seedDueReviewMemory(fake, { verseRefId });
+    return verseRefId;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(SAT_NIGHT_PDT);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("records a try from server time when the device clock is a day off", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    const verseRefId = await seedRefAndMemory(fake);
+    await recordHandler(fake.ctx, {
+      verseRefId,
+      quality: "exact",
+      accuracy: 100,
+      stage: 3,
+      mode: "review",
+      now: DEVICE_NOW,
+      timeZone: "America/Los_Angeles",
+    });
+    expect(fake.rows("verseMemoryReviews")[0]).toMatchObject({
+      createdAt: SAT_NIGHT_PDT,
+      clientNow: DEVICE_NOW,
+    });
+    expect(fake.rows("verseMemory")[0]).toMatchObject({
+      lastReviewedAt: SAT_NIGHT_PDT,
+    });
+  });
+
+  it("holds a miss at the accepted time so a later apply uses that moment", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    const verseRefId = await seedRefAndMemory(fake);
+    await holdHandler(fake.ctx, {
+      verseRefId,
+      quality: "off",
+      accuracy: 35,
+      answer: "wrong",
+      stage: 3,
+      mode: "review",
+      now: DEVICE_NOW,
+      timeZone: "America/Los_Angeles",
+    });
+    expect(fake.rows("heldVerseAttempts")[0]).toMatchObject({
+      attemptedAt: SAT_NIGHT_PDT,
+    });
   });
 });
