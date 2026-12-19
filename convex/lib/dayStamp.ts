@@ -26,6 +26,8 @@ export type DayStamp = {
   timeZone: string;
 };
 
+export type AcceptedStamp = DayStamp & { at: number };
+
 export type CheckInTimes = {
   checkedInAt: number;
   previousCheckedInAt?: number;
@@ -153,11 +155,15 @@ export async function recordDeviceCheckIn(
   });
 }
 
-export async function stampFor(
+/**
+ * One `Date.now()` and one late-save check. `at` is the moment to schedule
+ * from; `localDate` is that moment in the resolved zone.
+ */
+export async function acceptedStampFor(
   ctx: MutationCtx,
   userId: Id<"users">,
   args: StampArgs,
-): Promise<DayStamp> {
+): Promise<AcceptedStamp> {
   const serverNow = Date.now();
   const timeZone = await resolveTimeZone(ctx, userId, args.timeZone, serverNow);
   const checkIn =
@@ -169,7 +175,26 @@ export async function stampFor(
     doneAt: args.doneAt,
     checkIn,
   });
-  return { localDate: zonedDateKey(at, timeZone), timeZone };
+  return { at, localDate: zonedDateKey(at, timeZone), timeZone };
+}
+
+export async function stampFor(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  args: StampArgs,
+): Promise<DayStamp> {
+  const { localDate, timeZone } = await acceptedStampFor(ctx, userId, args);
+  return { localDate, timeZone };
+}
+
+/** Retry key: client `now`, or `createdAt` on rows from before `clientNow`. */
+export function isRetryOfClientNow(
+  row: { clientNow?: number; createdAt: number },
+  clientNow: number,
+): boolean {
+  return row.clientNow !== undefined
+    ? row.clientNow === clientNow
+    : row.createdAt === clientNow;
 }
 
 /** Stamp a pre-deploy hold from its try time in its saved (or last known) zone. */

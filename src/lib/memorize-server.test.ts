@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import type { MutationCtx } from "../../convex/_generated/server";
+import { memorize, startOver } from "../../convex/verseMemory";
+import { createAndMemorize } from "../../convex/packs";
+import { heartMany } from "../../convex/savedVerses";
 import {
   ensurePassageHearts,
   loadMemorizeStartStatus,
@@ -482,5 +486,84 @@ describe("passage start: carried-over verses, hearts, and status", () => {
     expect(
       await loadMemorizeStartStatus(fake.ctx, OTHER_USER, [PSALM_23]),
     ).toEqual({ state: "none", allHearted: false });
+  });
+});
+
+describe("non-practice saves use server arrival time", () => {
+  const SERVER = NOW;
+  const DEVICE_NOW = NOW + 86_400_000;
+
+  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
+  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
+  const memorizeHandler = handlerOf(memorize);
+  const startOverHandler = handlerOf(startOver);
+  const createPackHandler = handlerOf(createAndMemorize);
+  const heartManyHandler = handlerOf(heartMany);
+
+  function withAuth(fake: Fake) {
+    (fake.ctx as { auth: unknown }).auth = {
+      getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
+    };
+    return fake;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(SERVER);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("ignores a device now that is a day off when memorizing a verse", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    await memorizeHandler(fake.ctx, {
+      spans: [JOHN_3_16],
+      now: DEVICE_NOW,
+    });
+    expect(fake.rows("verseMemory")[0]).toMatchObject({
+      createdAt: SERVER,
+      dueAt: SERVER,
+    });
+    expect(fake.rows("savedVerses")[0]).toMatchObject({ createdAt: SERVER });
+  });
+
+  it("sets startedOverAt to server time", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    await memorizeHandler(fake.ctx, {
+      spans: [JOHN_3_16],
+      now: DEVICE_NOW,
+    });
+    const verseRefId = fake.rows("verseRefs")[0]?._id;
+    await startOverHandler(fake.ctx, {
+      verseRefId,
+      now: DEVICE_NOW,
+    });
+    expect(fake.rows("verseMemory")[0]).toMatchObject({
+      startedOverAt: SERVER,
+      dueAt: SERVER,
+    });
+  });
+
+  it("creates a pack and hearts at server time", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    await createPackHandler(fake.ctx, {
+      name: "John",
+      spans: [JOHN_3_16],
+      now: DEVICE_NOW,
+    });
+    expect(fake.rows("packs")[0]).toMatchObject({
+      createdAt: SERVER,
+      lastOpenedAt: SERVER,
+    });
+    expect(fake.rows("verseMemory")[0]).toMatchObject({ createdAt: SERVER });
+  });
+
+  it("hearts many at server time", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    await heartManyHandler(fake.ctx, {
+      spans: [JOHN_3_16],
+      now: DEVICE_NOW,
+    });
+    expect(fake.rows("savedVerses")[0]).toMatchObject({ createdAt: SERVER });
   });
 });

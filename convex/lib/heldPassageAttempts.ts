@@ -22,6 +22,7 @@ import {
   withNormalizedPieces,
 } from "./passageMemory";
 import {
+  isRetryOfClientNow,
   stampFor,
   stampFromHeld,
   type DayStamp,
@@ -49,28 +50,31 @@ export type PassageReviewInput = {
   doneAt?: number;
   deviceId?: string;
   stamp?: DayStamp;
+  clientNow?: number;
 };
 
 /**
  * Count one whole-passage review try. A Memorized passage moves its one
- * schedule by the overall score and updates shaky verses. A repeat at the
- * same `now` is a retried save and changes nothing.
+ * schedule by the overall score and updates shaky verses. A repeat with the
+ * same client `now` is a retried save and changes nothing.
  */
 export async function commitPassageReview(
   ctx: MutationCtx,
   row: Doc<"passageMemory">,
   args: PassageReviewInput,
 ): Promise<Doc<"passageMemory">> {
-  const retried = await ctx.db
+  const retryKey = args.clientNow ?? args.now;
+  const recent = await ctx.db
     .query("passageReviews")
-    .withIndex("by_userId_createdAt", (q) =>
-      q.eq("userId", row.userId).eq("createdAt", args.now),
-    )
-    .first();
+    .withIndex("by_packId", (q) => q.eq("packId", row.packId))
+    .collect();
   if (
-    retried &&
-    retried.passageMemoryId === row._id &&
-    retried.kind === "review"
+    recent.some(
+      (log) =>
+        log.passageMemoryId === row._id &&
+        log.kind === "review" &&
+        isRetryOfClientNow(log, retryKey),
+    )
   ) {
     return row;
   }
@@ -88,6 +92,7 @@ export async function commitPassageReview(
     doneAt: args.doneAt,
     deviceId: args.deviceId,
     stamp: args.stamp,
+    clientNow: args.clientNow,
   });
 
   if (row.status !== "reviewing" && row.status !== "mastered") {
@@ -164,18 +169,20 @@ export async function holdPassageMiss(
     Doc<"heldPassageAttempts">,
     "_id" | "_creationTime" | "userId" | "packId" | "passageMemoryId"
   > &
-    StampArgs,
+    StampArgs & { stamp?: DayStamp },
   backstop: HeldBackstop,
 ): Promise<Id<"heldPassageAttempts">> {
   if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) {
     throw new ConvexError("This try cannot be held.");
   }
   await deleteHeldForPassage(ctx, row._id);
-  const stamp = await stampFor(ctx, row.userId, {
-    timeZone: held.timeZone,
-    doneAt: held.doneAt,
-    deviceId: held.deviceId,
-  });
+  const stamp =
+    held.stamp ??
+    (await stampFor(ctx, row.userId, {
+      timeZone: held.timeZone,
+      doneAt: held.doneAt,
+      deviceId: held.deviceId,
+    }));
   const heldId = await ctx.db.insert("heldPassageAttempts", {
     quality: held.quality,
     accuracy: held.accuracy,

@@ -56,7 +56,6 @@ import {
   isDueForLearning,
   isDueForLibrary,
   isDueForReview,
-  isLearningLocked,
   isReviewPhase,
   type MemorySchedule,
 } from "../src/lib/memory-scheduler";
@@ -64,14 +63,13 @@ import {
   applyAllLeftoverHeldAttempts,
   applyHeldById,
   canHoldColdMiss,
-  commitCountedReview,
-  deleteHeldIfOwned,
   hasCountedReviewToday,
   HELD_ATTEMPT_BACKSTOP_MS,
   leftoverHeldAttemptsResultValidator,
+  recordCountedVerseAttempt,
   replaceHeldForVerse,
-  scheduleFromMemory,
   stampArgValidators,
+  acceptedStampFor,
 } from "./lib/heldVerseAttempts";
 import {
   attemptsSinceStartOver,
@@ -541,8 +539,8 @@ export const dueCount = query({
  *
  * Appends a `verseMemoryReviews` row, applies `planVerseAttemptSchedule` to the
  * verse's in-Memory `verseMemory` row, and patches it unless the try is a
- * First letters hold. A retry with the same `now` returns the existing row
- * instead of inserting twice. Throws when the verse is not in Memory.
+ * First letters hold. A retry with the same client `now` returns the existing
+ * row instead of inserting twice. Throws when the verse is not in Memory.
  *
  * Soft-locked learning verses (`dueAt` in the future) do not advance: the
  * mutation returns the current schedule without writing a review or patch.
@@ -590,43 +588,7 @@ export const recordAttempt = mutation({
       }
     }
 
-    const current = scheduleFromMemory(memory);
-
-    // Soft lock: today's learning session is done — refuse to bank more reps.
-    if (
-      isLearningLocked(
-        { ...current, lastReviewedAt: memory.lastReviewedAt },
-        args.now,
-      )
-    ) {
-      return current;
-    }
-
-    let heldMissAccuracy: number | undefined;
-    if (args.replaceHeldId) {
-      const held = await deleteHeldIfOwned(ctx, userId, args.replaceHeldId);
-      heldMissAccuracy = held?.accuracy;
-    }
-
-    const holdSchedule = args.holdSchedule === true;
-    const refresherUsed = args.refresherUsed === true;
-    // A later refresher the same day is practice only. Learn still records
-    // every rep; a due review's first counted try still records.
-    if (
-      !holdSchedule &&
-      refresherUsed &&
-      isReviewPhase(memory.status) &&
-      (await hasCountedReviewToday(ctx, memory._id, args.now, args.timeZone))
-    ) {
-      return current;
-    }
-
-    return await commitCountedReview(ctx, memory, {
-      ...args,
-      holdSchedule,
-      refresherUsed: args.refresherUsed === true,
-      heldMissAccuracy,
-    });
+    return await recordCountedVerseAttempt(ctx, memory, args);
   },
 });
 
@@ -666,17 +628,19 @@ export const holdAttempt = mutation({
       throw new Error("Verse reference not found");
     }
     const memory = await requireInMemory(ctx, userId, args.verseRefId);
-    if (!canHoldColdMiss(memory, args.accuracy, args.now)) {
+    const stamp = await acceptedStampFor(ctx, userId, args);
+    if (!canHoldColdMiss(memory, args.accuracy, stamp.at)) {
       throw new ConvexError("This try cannot be held.");
     }
-    if (await hasCountedReviewToday(ctx, memory._id, args.now, args.timeZone)) {
+    if (await hasCountedReviewToday(ctx, memory._id, stamp.at, args.timeZone)) {
       throw new ConvexError("This verse already has a counted try today.");
     }
     const heldId = await replaceHeldForVerse(ctx, {
       userId,
       verseMemoryId: memory._id,
-      attemptedAt: args.now,
       ...args,
+      attemptedAt: stamp.at,
+      stamp,
     });
     await ctx.scheduler.runAfter(
       HELD_ATTEMPT_BACKSTOP_MS,
@@ -738,7 +702,7 @@ export const getOrCreateForVerse = mutation({
     const existing = await findVerseMemory(ctx, userId, args.verseRefId);
     if (existing && isInMemory(existing)) return toRowView(existing);
 
-    await memorizeSpan(ctx, userId, ref, args.now, { upNext: false });
+    await memorizeSpan(ctx, userId, ref, Date.now(), { upNext: false });
     const memory = await findVerseMemory(ctx, userId, args.verseRefId);
     if (!memory) throw new Error("Failed to create verse memory row");
     return toRowView(memory);
@@ -773,6 +737,7 @@ export const memorize = mutation({
   }),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
+    const now = Date.now();
 
     if (args.spans.length === 0 || args.spans.length > MAX_MEMORIZE_SPANS) {
       throw new ConvexError(
@@ -788,7 +753,7 @@ export const memorize = mutation({
         ctx,
         userId,
         span,
-        args.now,
+        now,
         { upNext: false },
       );
       verseRefIds.push(verseRefId);
@@ -912,7 +877,7 @@ export const stopMemorizing = mutation({
       throw new Error("Verse reference not found");
     }
 
-    await stopMemorizingVerse(ctx, userId, args.verseRefId, args.now);
+    await stopMemorizingVerse(ctx, userId, args.verseRefId, Date.now());
     return null;
   },
 });
@@ -958,7 +923,7 @@ export const startOver = mutation({
     if (!ref || ref.userId !== userId) {
       throw new Error("Verse reference not found");
     }
-    return await applyVerseStartOver(ctx, userId, args.verseRefId, args.now);
+    return await applyVerseStartOver(ctx, userId, args.verseRefId, Date.now());
   },
 });
 
@@ -1167,7 +1132,8 @@ export const ensureInMemoryBackfill = mutation({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
     if (await hasInMemoryBackfill(ctx, userId)) return null;
-    await backfillInMemoryForUser(ctx, userId, args.now);
+    void args.now;
+    await backfillInMemoryForUser(ctx, userId, Date.now());
     return null;
   },
 });

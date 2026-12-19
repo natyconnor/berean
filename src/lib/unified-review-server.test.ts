@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { commitUnifiedReview } from "../../convex/lib/unifiedReview";
+import { acceptedStampFor } from "../../convex/lib/dayStamp";
 import { findVerseMemory } from "../../convex/lib/verseMemory";
 import { findOrCreateVerseRefId } from "../../convex/lib/verseRefs";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
@@ -153,5 +154,28 @@ describe("packs.recordUnifiedReview", () => {
 
     applyMiss();
     expect(held + getDueBadgeSessionDelta()).toBe(held - 1 + dueNow);
+  });
+
+  it("schedules from accepted time, not a device now that is a day off", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const fake = createFakeConvexCtx();
+    const { packId } = await seedUnifiedPack(fake);
+    const stamp = await acceptedStampFor(fake.ctx, USER, {});
+    const result = await commitUnifiedReview(fake.ctx, USER, {
+      id: packId,
+      quality: "off",
+      accuracy: 40,
+      now: stamp.at,
+      clientNow: NOW + 86_400_000,
+      stamp,
+      wordCount: 40,
+    });
+    expect(stamp.at).toBe(NOW);
+    expect(result.members[0]?.schedule.lastReviewedAt).toBe(NOW);
+    expect(fake.rows("verseMemoryReviews")[0]).toMatchObject({
+      createdAt: NOW,
+      clientNow: NOW + 86_400_000,
+    });
+    vi.restoreAllMocks();
   });
 });

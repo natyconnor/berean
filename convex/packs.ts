@@ -26,7 +26,7 @@ import {
   type PackMember,
 } from "./lib/packs";
 import { commitUnifiedReview, patchMemberSchedule } from "./lib/unifiedReview";
-import { stampArgValidators } from "./lib/dayStamp";
+import { acceptedStampFor, stampArgValidators } from "./lib/dayStamp";
 import {
   deletePassageAndReviews,
   findPassageByPackId,
@@ -449,7 +449,7 @@ export const stopMemorizing = mutation({
     const userId = await getCurrentUserId(ctx);
     const pack = await loadOwnedPack(ctx, args.id, userId);
     if (!pack) throw new Error("Pack not found");
-    await stopMemorizingPack(ctx, userId, pack, args.now);
+    await stopMemorizingPack(ctx, userId, pack, Date.now());
     return null;
   },
 });
@@ -565,21 +565,20 @@ export const createAndMemorize = mutation({
       );
     }
 
+    const now = Date.now();
     const packId = await ctx.db.insert("packs", {
       userId,
       name,
       kind: "custom",
-      createdAt: args.now,
-      lastOpenedAt: args.now,
+      createdAt: now,
+      lastOpenedAt: now,
     });
     let order = 0;
     for (const span of args.spans) {
-      const { verseRefId } = await memorizeSpan(ctx, userId, span, args.now, {
+      const { verseRefId } = await memorizeSpan(ctx, userId, span, now, {
         upNext: true,
       });
-      if (
-        await appendPackVerse(ctx, userId, packId, verseRefId, args.now, order)
-      ) {
+      if (await appendPackVerse(ctx, userId, packId, verseRefId, now, order)) {
         order += 1;
       }
     }
@@ -732,6 +731,7 @@ export const enrollLearning = mutation({
     if (!pack) throw new Error("Pack not found");
 
     const members = await loadPackMembers(ctx, userId, pack);
+    const now = Date.now();
 
     let enrolled = 0;
     for (const member of members) {
@@ -740,8 +740,8 @@ export const enrollLearning = mutation({
       const memory = await findVerseMemory(ctx, userId, member.verseRefId);
       if (!memory || !isInMemory(memory) || memory.status !== "new") continue;
 
-      await ctx.db.patch(memory._id, { status: "learning", dueAt: args.now });
-      await adjustUserMemoryStats(ctx, userId, args.now, "new", "learning");
+      await ctx.db.patch(memory._id, { status: "learning", dueAt: now });
+      await adjustUserMemoryStats(ctx, userId, now, "new", "learning");
       enrolled += 1;
     }
 
@@ -851,18 +851,10 @@ export const setUnifiedReview = mutation({
       );
     }
 
-    const canonical = canonicalUnifiedSchedule(
-      members.map(toSchedule),
-      args.now,
-    );
+    const now = Date.now();
+    const canonical = canonicalUnifiedSchedule(members.map(toSchedule), now);
     for (const member of members) {
-      await patchMemberSchedule(
-        ctx,
-        userId,
-        member.verseRefId,
-        canonical,
-        args.now,
-      );
+      await patchMemberSchedule(ctx, userId, member.verseRefId, canonical, now);
     }
     await ctx.db.patch(args.id, { unifiedReviewEnabled: true });
     return null;
@@ -886,8 +878,16 @@ export const recordUnifiedReview = mutation({
     ...stampArgValidators,
   },
   returns: unifiedReviewResultValidator,
-  handler: async (ctx, args) =>
-    commitUnifiedReview(ctx, await getCurrentUserId(ctx), args),
+  handler: async (ctx, args) => {
+    const userId = await getCurrentUserId(ctx);
+    const stamp = await acceptedStampFor(ctx, userId, args);
+    return commitUnifiedReview(ctx, userId, {
+      ...args,
+      now: stamp.at,
+      clientNow: args.now,
+      stamp,
+    });
+  },
 });
 
 const presetProgressItem = v.object({

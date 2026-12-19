@@ -13,8 +13,10 @@ import {
   holdPassageMiss,
 } from "../../convex/lib/heldPassageAttempts";
 import {
+  acceptedStampFor,
   acceptedTime,
   countPracticeDay,
+  isRetryOfClientNow,
   recordDeviceCheckIn,
   rememberTimeZone,
   stampFor,
@@ -155,6 +157,59 @@ describe("acceptedTime", () => {
         checkIn: null,
       }),
     ).toBe(SERVER_NOW);
+  });
+});
+
+describe("acceptedStampFor", () => {
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(SERVER_NOW);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("returns at and localDate from the same accepted moment", async () => {
+    const fake = createFakeConvexCtx();
+    await recordDeviceCheckIn(fake.ctx, USER, DEVICE, CHECK_IN_AT);
+    const doneAt = CHECK_IN_AT + 5_000;
+    const stamp = await acceptedStampFor(fake.ctx, USER, {
+      timeZone: TZ,
+      deviceId: DEVICE,
+      doneAt,
+    });
+    expect(stamp.at).toBe(doneAt);
+    expect(stamp.localDate).toBe(zonedDateKey(doneAt, TZ));
+    expect(stamp.timeZone).toBe(TZ);
+    const wrapped = await stampFor(fake.ctx, USER, {
+      timeZone: TZ,
+      deviceId: DEVICE,
+      doneAt,
+    });
+    expect(wrapped).toEqual({
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
+    });
+  });
+
+  it("uses server time online even when the device clock is a day ahead", async () => {
+    const fake = createFakeConvexCtx();
+    const stamp = await acceptedStampFor(fake.ctx, USER, {
+      timeZone: TZ,
+      doneAt: SERVER_NOW + DAY_MS,
+    });
+    expect(stamp.at).toBe(SERVER_NOW);
+    expect(stamp.localDate).toBe(zonedDateKey(SERVER_NOW, TZ));
+  });
+});
+
+describe("isRetryOfClientNow", () => {
+  it("matches clientNow on new rows and createdAt on pre-deploy rows", () => {
+    expect(isRetryOfClientNow({ createdAt: 10, clientNow: 20 }, 20)).toBe(true);
+    expect(isRetryOfClientNow({ createdAt: 10, clientNow: 20 }, 10)).toBe(
+      false,
+    );
+    expect(isRetryOfClientNow({ createdAt: 20 }, 20)).toBe(true);
+    expect(isRetryOfClientNow({ createdAt: 20 }, 10)).toBe(false);
   });
 });
 
@@ -458,5 +513,80 @@ describe("serverClock.checkIn", () => {
       lastTimeZone: TZ,
     });
     expect(fake.scheduled).toEqual([]);
+  });
+});
+
+describe("practice tries use accepted time", () => {
+  const deviceNow = SERVER_NOW + DAY_MS;
+
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(SERVER_NOW);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("schedules from server time online, the same moment as localDate", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await seedDueReviewMemory(fake);
+    const stamp = await acceptedStampFor(fake.ctx, USER, { timeZone: TZ });
+    expect(stamp.at).toBe(SERVER_NOW);
+
+    await commitCountedReview(fake.ctx, memory, {
+      quality: "exact",
+      accuracy: 90,
+      stage: 3,
+      mode: "review",
+      now: stamp.at,
+      clientNow: deviceNow,
+      timeZone: TZ,
+      stamp,
+    });
+
+    const review = fake.rows("verseMemoryReviews")[0];
+    expect(review).toMatchObject({
+      createdAt: stamp.at,
+      clientNow: deviceNow,
+      localDate: stamp.localDate,
+    });
+    expect(await fake.ctx.db.get(memory._id)).toMatchObject({
+      lastReviewedAt: stamp.at,
+    });
+  });
+
+  it("schedules from doneAt on a late save, the same moment as localDate", async () => {
+    const fake = createFakeConvexCtx();
+    await recordDeviceCheckIn(fake.ctx, USER, DEVICE, CHECK_IN_AT);
+    const memory = await seedDueReviewMemory(fake);
+    const doneAt = CHECK_IN_AT + 5_000;
+    const stamp = await acceptedStampFor(fake.ctx, USER, {
+      timeZone: TZ,
+      deviceId: DEVICE,
+      doneAt,
+    });
+    expect(stamp.at).toBe(doneAt);
+    expect(stamp.localDate).toBe(zonedDateKey(doneAt, TZ));
+
+    await commitCountedReview(fake.ctx, memory, {
+      quality: "exact",
+      accuracy: 90,
+      stage: 3,
+      mode: "review",
+      now: stamp.at,
+      clientNow: deviceNow,
+      timeZone: TZ,
+      stamp,
+      doneAt,
+      deviceId: DEVICE,
+    });
+
+    expect(fake.rows("verseMemoryReviews")[0]).toMatchObject({
+      createdAt: doneAt,
+      clientNow: deviceNow,
+      localDate: stamp.localDate,
+    });
+    expect(await fake.ctx.db.get(memory._id)).toMatchObject({
+      lastReviewedAt: doneAt,
+    });
   });
 });

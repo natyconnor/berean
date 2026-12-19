@@ -405,6 +405,48 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
     });
   });
 
+  it("stores one review when retried with the same client now", async () => {
+    const { ctx, rows } = fakeCtx();
+    const row = await seedDuePassage(ctx);
+    const args = {
+      quality: "exact" as const,
+      accuracy: 100,
+      now: NOW + 10_000,
+      clientNow: NOW,
+      tzOffsetMinutes: 0,
+    };
+    await commitPassageReview(ctx, row, args);
+    await commitPassageReview(ctx, row, args);
+    expect(rows("passageReviews")).toHaveLength(1);
+    expect(rows("passageReviews")[0]).toMatchObject({
+      createdAt: NOW + 10_000,
+      clientNow: NOW,
+    });
+  });
+
+  it("treats a retry of a pre-deploy passage review as the same save", async () => {
+    const { ctx, rows } = fakeCtx();
+    const row = await seedDuePassage(ctx);
+    await ctx.db.insert("passageReviews", {
+      userId: USER,
+      packId: PACK,
+      passageMemoryId: row._id,
+      kind: "review",
+      quality: "exact",
+      accuracy: 100,
+      createdAt: NOW,
+    });
+    await commitPassageReview(ctx, row, {
+      quality: "exact",
+      accuracy: 100,
+      now: NOW + 10_000,
+      clientNow: NOW,
+      tzOffsetMinutes: 0,
+    });
+    expect(rows("passageReviews")).toHaveLength(1);
+    expect(rows("passageReviews")[0]?.clientNow).toBeUndefined();
+  });
+
   it("floors a 0% miss at the start of Memorized", async () => {
     const { ctx, rows } = fakeCtx();
     const row = await seedDuePassage(ctx, {

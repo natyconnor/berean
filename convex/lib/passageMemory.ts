@@ -364,6 +364,7 @@ export async function insertPassageReview(
     durationMs?: number;
     pieceIndex?: number;
     stamp?: DayStamp;
+    clientNow?: number;
   } & StampArgs,
 ): Promise<void> {
   const stamp =
@@ -382,6 +383,7 @@ export async function insertPassageReview(
     quality: args.quality,
     accuracy: args.accuracy,
     createdAt: args.now,
+    ...(args.clientNow !== undefined ? { clientNow: args.clientNow } : {}),
     localDate: stamp.localDate,
     timeZone: stamp.timeZone,
     ...(args.durationMs !== undefined ? { durationMs: args.durationMs } : {}),
