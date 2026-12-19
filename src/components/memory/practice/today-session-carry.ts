@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   readStorageItem,
   removeStorageItem,
@@ -11,8 +13,9 @@ import type { SessionCompleteVerse } from "./session-complete";
 /**
  * What a Today session finished on earlier visits the same day, so leaving
  * and coming back keeps the count and the summary whole. One record per
- * session scope (all of today, one pack, or one half), kept in localStorage
- * and dropped once the day changes.
+ * session scope (all of today, one pack, or one half), kept in localStorage.
+ * A read for a different day returns empty without deleting, so a wrong
+ * device clock cannot wipe the real day's carry before the check-in lands.
  */
 export interface TodaySessionCarry {
   /** Queue items finished, as counted in "Today · 4 of 12". */
@@ -66,6 +69,24 @@ export function mergeTodayCarry(
   };
 }
 
+/** Re-reads when `dayKey` changes, including the first server-clock gap. */
+export function useTodayCarry(
+  scope: string,
+  dayKey: number,
+): TodaySessionCarry {
+  const [snapshot, setSnapshot] = useState(() => ({
+    scope,
+    dayKey,
+    value: readTodayCarry(scope, dayKey),
+  }));
+  if (snapshot.scope !== scope || snapshot.dayKey !== dayKey) {
+    const value = readTodayCarry(scope, dayKey);
+    setSnapshot({ scope, dayKey, value });
+    return value;
+  }
+  return snapshot.value;
+}
+
 export function readTodayCarry(
   scope: string,
   dayKey: number,
@@ -74,10 +95,11 @@ export function readTodayCarry(
   if (!raw) return EMPTY_TODAY_CARRY;
   try {
     const record = toCarryRecord(JSON.parse(raw) as unknown);
-    if (!record || record.day !== dayKey) {
+    if (!record) {
       removeStorageItem("local", KEY_PREFIX + scope);
       return EMPTY_TODAY_CARRY;
     }
+    if (record.day !== dayKey) return EMPTY_TODAY_CARRY;
     return {
       doneItems: record.doneItems,
       groupDone: record.groupDone,

@@ -7,7 +7,11 @@ import {
 
 import { api } from "../../../convex/_generated/api";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
-import { getDeviceId, setServerClockGap } from "@/lib/server-clock";
+import {
+  clearServerClockGap,
+  getDeviceId,
+  setServerClockGap,
+} from "@/lib/server-clock";
 import { devLog } from "@/lib/dev-log";
 
 /**
@@ -25,7 +29,14 @@ export function ServerClockCheckIn() {
   const sending = useRef(false);
 
   useEffect(() => {
+    return () => {
+      clearServerClockGap();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isAuthenticated) {
+      clearServerClockGap();
       didOpen.current = false;
       pendingReconnect.current = false;
       prevConnected.current = null;

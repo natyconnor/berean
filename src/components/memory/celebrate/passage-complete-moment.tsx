@@ -16,6 +16,7 @@ import {
   READER_REFERENCE_CLASS,
   SESSION_VERSE_TEXT_CLASS,
 } from "@/lib/reader-typography";
+import { checkedNow } from "@/lib/server-clock";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -52,7 +53,7 @@ export function PassageCompleteMoment({
 }: PassageCompleteMomentProps): JSX.Element {
   const reduceMotion = useReducedMotion() ?? false;
   const markCelebrated = useMutation(api.passageMemory.markCelebrated);
-  const [shownAt] = useState(() => Date.now());
+  const [shownAt] = useState(() => checkedNow());
   const contentRef = useRef<HTMLDivElement>(null);
   const marked = useRef(false);
 
