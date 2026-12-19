@@ -17,11 +17,15 @@ export type DesktopUpdateCheckResult =
   | { kind: "ready"; version: string }
   | { kind: "error" };
 
+/** Whether the window's Back and Forward have anywhere to go. */
+export type DesktopHistoryState = { canGoBack: boolean; canGoForward: boolean };
+
 /**
  * What the Electron preload script exposes as `window.bereanDesktop`.
  *
- * Everything after `platform` arrived with shell 1.0.2. The web app is newer
- * than the shell it runs in, so it must check each one before using it.
+ * Everything after `platform` arrived with shell 1.0.2, and the history
+ * members after 1.1.2. The web app is newer than the shell it runs in, so it
+ * must check each one before using it.
  */
 export type BereanDesktopBridge = {
   isDesktop: true;
@@ -41,6 +45,14 @@ export type BereanDesktopBridge = {
    * `flush` should resolve once the writes have been attempted.
    */
   onFlushDrafts?: (flush: () => Promise<void>) => () => void;
+  /** Calls `listener` with the current history state, then on every change. */
+  subscribeToHistory?: (
+    listener: (state: DesktopHistoryState) => void,
+  ) => () => void;
+  /** The same as History → Back. */
+  goBack?: () => void;
+  /** The same as History → Forward. */
+  goForward?: () => void;
 };
 
 // Declared here rather than in `vite-env.d.ts` so the Electron preload, which

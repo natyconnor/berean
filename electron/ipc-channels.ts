@@ -14,6 +14,11 @@ export const UPDATE_CHECK_CHANNEL = "berean:update-check";
 /** Page → main: quit and install the downloaded update. */
 export const UPDATE_INSTALL_CHANNEL = "berean:update-install";
 
+/** Main → page: whether Back and Forward can move. Page → main (invoke): read it. */
+export const HISTORY_STATE_CHANNEL = "berean:history-state";
+/** Page → main: go "back" or "forward" in the window's history. */
+export const HISTORY_NAVIGATE_CHANNEL = "berean:history-navigate";
+
 /**
  * Main → page: flush note drafts (with a request id). The page answers on
  * the same channel with the id once it has tried.

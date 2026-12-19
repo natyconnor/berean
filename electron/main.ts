@@ -20,8 +20,11 @@ import {
   type BereanRouteTarget,
 } from "../shared/desktop-deep-link";
 import { CANONICAL_ORIGIN } from "../shared/http-routes";
+import type { DesktopHistoryState } from "../src/lib/desktop-platform";
 import {
   FLUSH_DRAFTS_CHANNEL,
+  HISTORY_NAVIGATE_CHANNEL,
+  HISTORY_STATE_CHANNEL,
   RETRY_LOAD_CHANNEL,
   SHELL_VERSION_ARG,
   UPDATE_CHECK_CHANNEL,
@@ -264,8 +267,60 @@ function createWindow(initialUrl = `${appOrigin}/`): BrowserWindow {
     },
   );
 
+  // Trackpad pinch magnifies the page, as in Safari and Chrome. Electron
+  // turns it off by default, and a new document can reset it.
+  contents.on("did-finish-load", () => {
+    contents.setVisualZoomLevelLimits(1, 3).catch(() => undefined);
+  });
+
+  contents.on("did-navigate", (_event, url) => {
+    if (isAppUrl(url)) dropOfflineEntries(contents);
+    sendHistoryState(contents);
+  });
+  // The web app's own route changes (pushState).
+  contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => {
+    if (isMainFrame) sendHistoryState(contents);
+  });
+
   loadAppUrl(contents, initialUrl);
   return win;
+}
+
+function historyState(contents: WebContents): DesktopHistoryState {
+  return {
+    canGoBack: contents.navigationHistory.canGoBack(),
+    canGoForward: contents.navigationHistory.canGoForward(),
+  };
+}
+
+function sendHistoryState(contents: WebContents): void {
+  contents.send(HISTORY_STATE_CHANNEL, historyState(contents));
+}
+
+function goBack(contents: WebContents): void {
+  if (contents.navigationHistory.canGoBack()) {
+    contents.navigationHistory.goBack();
+  }
+}
+
+function goForward(contents: WebContents): void {
+  if (contents.navigationHistory.canGoForward()) {
+    contents.navigationHistory.goForward();
+  }
+}
+
+/**
+ * Once the app is back, Back must not land on the offline page it replaced.
+ * Walks from the end so the indexes still to visit do not shift.
+ */
+function dropOfflineEntries(contents: WebContents): void {
+  const history = contents.navigationHistory;
+  const entries = history.getAllEntries();
+  for (let index = entries.length - 1; index >= 0; index--) {
+    if (isOfflinePageUrl(entries[index]?.url)) {
+      history.removeEntryAtIndex(index);
+    }
+  }
 }
 
 function focusWindow(win: BrowserWindow): void {
@@ -497,6 +552,16 @@ function registerIpc(): void {
     installDownloadedUpdate();
   });
 
+  ipcMain.handle(HISTORY_STATE_CHANNEL, (event) => historyState(event.sender));
+
+  // From the toolbar buttons and the mouse's back and forward buttons. The
+  // offline page may go back too: it has no app page of its own to show.
+  ipcMain.on(HISTORY_NAVIGATE_CHANNEL, (event, direction: unknown) => {
+    if (!isFromApp(event) && !isOfflinePageUrl(event.senderFrame?.url)) return;
+    if (direction === "back") goBack(event.sender);
+    if (direction === "forward") goForward(event.sender);
+  });
+
   ipcMain.on(FLUSH_DRAFTS_CHANNEL, (event, requestId: unknown) => {
     if (!isFromApp(event) || typeof requestId !== "number") return;
     flushRequests.get(requestId)?.();
@@ -562,6 +627,27 @@ function buildMenu(): Menu {
         { role: "zoomOut" },
         { type: "separator" },
         { role: "togglefullscreen" },
+      ],
+    },
+    {
+      label: "History",
+      submenu: [
+        {
+          label: "Back",
+          accelerator: "CmdOrCtrl+[",
+          click: () => {
+            const win = BrowserWindow.getFocusedWindow();
+            if (win) goBack(win.webContents);
+          },
+        },
+        {
+          label: "Forward",
+          accelerator: "CmdOrCtrl+]",
+          click: () => {
+            const win = BrowserWindow.getFocusedWindow();
+            if (win) goForward(win.webContents);
+          },
+        },
       ],
     },
     { role: "windowMenu" },
