@@ -31,6 +31,8 @@ export function ServerClockCheckIn() {
   useEffect(() => {
     return () => {
       clearServerClockGap();
+      didOpen.current = false;
+      sending.current = false;
     };
   }, []);
 

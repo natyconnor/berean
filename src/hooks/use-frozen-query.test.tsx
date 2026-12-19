@@ -8,7 +8,11 @@ import {
 } from "@/lib/server-clock";
 
 import { useFrozenQuery } from "./use-frozen-query";
-import { resetSessionNowForTests, useLiveNow } from "./use-live-now";
+import {
+  getFrozenQueryClockReset,
+  resetSessionNowForTests,
+  useLiveNow,
+} from "./use-live-now";
 
 const { useQueryMock } = vi.hoisted(() => ({
   useQueryMock: vi.fn(),
@@ -118,6 +122,24 @@ describe("useFrozenQuery", () => {
       setServerClockGap(-DAY_MS + 40);
     });
     expect(result.current).toEqual(["checked-day"]);
+    unmount();
+  });
+
+  it("subscribes with the checked clock when the gap arrived before mount", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+    setServerClockGap(-DAY_MS);
+    useQueryMock.mockImplementation((_query: unknown, args: unknown) =>
+      args === "skip" ? undefined : { now: (args as { now: number }).now },
+    );
+
+    const { result, unmount } = renderHook(() => {
+      const now = useLiveNow();
+      return useFrozenQuery(QUERY, { now } as never);
+    });
+    expect(result.current).toEqual({ now: start - DAY_MS });
+    expect(getFrozenQueryClockReset()).toBe(1);
     unmount();
   });
 

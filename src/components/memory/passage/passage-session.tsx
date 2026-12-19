@@ -422,7 +422,7 @@ export function PassageSession({
         )
       : buildingRecall({
           packName,
-          state: clocked,
+          clocked,
           recitingSection,
           recitingConnect,
           pieceTexts,
@@ -1460,7 +1460,7 @@ function ropeRecall(
 
 function buildingRecall(args: {
   packName: string;
-  state: PassageSessionState;
+  clocked: PassageSessionState;
   recitingSection: boolean;
   recitingConnect: boolean;
   pieceTexts: readonly string[];
@@ -1471,7 +1471,7 @@ function buildingRecall(args: {
 }): BuiltRecall | null {
   const {
     packName,
-    state,
+    clocked,
     recitingSection,
     recitingConnect,
     pieceTexts,
@@ -1480,7 +1480,7 @@ function buildingRecall(args: {
     retry,
     ropeIndexes,
   } = args;
-  const phase = state.phase;
+  const phase = clocked.phase;
 
   if (
     phase === "offer-introduce" ||
@@ -1492,11 +1492,11 @@ function buildingRecall(args: {
 
   if (phase === "section-complete") {
     if (!recitingSection) return null;
-    const indexes = sectionIndexes(state.pieces);
+    const indexes = sectionIndexes(clocked.pieces);
     if (indexes.length === 0) return null;
     return ropeRecall(
       packName,
-      state.pieces,
+      clocked.pieces,
       indexes,
       pieceTexts,
       compositeLoading,
@@ -1510,13 +1510,13 @@ function buildingRecall(args: {
   if (phase === "connect") {
     if (!recitingConnect) return null;
     const indexes =
-      state.rehearsalRopeIndexes && state.rehearsalRopeIndexes.length > 0
-        ? [...state.rehearsalRopeIndexes]
+      clocked.rehearsalRopeIndexes && clocked.rehearsalRopeIndexes.length > 0
+        ? [...clocked.rehearsalRopeIndexes]
         : ropeIndexes.slice(-2);
     if (indexes.length === 0) return null;
     return ropeRecall(
       packName,
-      state.pieces,
+      clocked.pieces,
       indexes,
       pieceTexts,
       compositeLoading,
@@ -1529,15 +1529,15 @@ function buildingRecall(args: {
 
   if (phase === "stall-repair") {
     // The window just missed, in the clear but for its missed spots.
-    const indexes = state.rehearsalRopeIndexes ?? [];
+    const indexes = clocked.rehearsalRopeIndexes ?? [];
     const repair = repairHint(
-      joinPieceTexts(state.pieces, indexes, pieceTexts),
-      state.repair?.blanks ?? [],
-      state.repair?.seed ?? 0,
+      joinPieceTexts(clocked.pieces, indexes, pieceTexts),
+      clocked.repair?.blanks ?? [],
+      clocked.repair?.seed ?? 0,
     );
     return {
       mode: "repair",
-      title: windowTitle(packName, state.pieces, indexes),
+      title: windowTitle(packName, clocked.pieces, indexes),
       subtitle: "Try this part again",
       promptLine: "Fill in the blanks from memory.",
       versePlainText: repair.answer,
@@ -1547,7 +1547,7 @@ function buildingRecall(args: {
       hint: { type: "tokens", tokens: repair.tokens, label: "Hint" },
       pickUpCue: null,
       stopBeforeCue: null,
-      learnStage: chromeStage(state.pieces, indexes),
+      learnStage: chromeStage(clocked.pieces, indexes),
       stageReps: 0,
       status: "learning",
       showJourneyBar: false,
@@ -1556,9 +1556,9 @@ function buildingRecall(args: {
   }
 
   if (phase === "frontier") {
-    const due = dueFrontierIndex(state.pieces, state.now);
+    const due = dueFrontierIndex(clocked.pieces, clocked.now);
     if (due === null) return null;
-    const piece = state.pieces[due];
+    const piece = clocked.pieces[due];
     if (!piece) return null;
     const text = pieceTexts[due] ?? "";
     const masked = frontierHint(text, piece.learnStage, piece.stageReps);
@@ -1586,7 +1586,9 @@ function buildingRecall(args: {
           : { type: "tokens", tokens: masked.tokens },
       pickUpCue:
         masked.stage === "hidden"
-          ? pickUpCue(state.pieces, pieceTexts, due, { includeLearning: true })
+          ? pickUpCue(clocked.pieces, pieceTexts, due, {
+              includeLearning: true,
+            })
           : null,
       stopBeforeCue:
         masked.stage === "hidden" ? stopBeforeCue(pieceTexts, due) : null,
@@ -1604,7 +1606,7 @@ function buildingRecall(args: {
 
   return ropeRecall(
     packName,
-    state.pieces,
+    clocked.pieces,
     ropeIndexes,
     pieceTexts,
     compositeLoading,

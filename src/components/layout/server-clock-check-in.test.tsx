@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -90,5 +91,15 @@ describe("ServerClockCheckIn", () => {
     const { unmount } = render(<ServerClockCheckIn />);
     unmount();
     expect(clearServerClockGap).toHaveBeenCalled();
+  });
+
+  it("re-sends check-in after a StrictMode remount", () => {
+    connection.isWebSocketConnected = true;
+    render(
+      <StrictMode>
+        <ServerClockCheckIn />
+      </StrictMode>,
+    );
+    expect(checkInMock).toHaveBeenCalledTimes(2);
   });
 });

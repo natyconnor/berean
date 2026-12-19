@@ -295,6 +295,19 @@ describe("useLiveNow", () => {
     unmount();
   });
 
+  it("applies a gap that arrived before the first subscriber", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+    resetSessionNowForTests();
+    setServerClockGap(-DAY_MS);
+
+    const { result, unmount } = renderHook(() => useLiveNow());
+    expect(result.current).toBe(start - DAY_MS);
+    expect(getFrozenQueryClockReset()).toBe(1);
+    unmount();
+  });
+
   it("returns the device clock until a gap arrives, then notifies once", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();

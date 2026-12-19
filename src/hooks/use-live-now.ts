@@ -257,9 +257,8 @@ function ensureSessionClockWatches(): void {
   document.addEventListener("visibilitychange", handleVisibilityOrFocus);
   window.addEventListener("focus", handleVisibilityOrFocus);
   window.addEventListener("pageshow", handleVisibilityOrFocus);
-  appliedGapGeneration = getServerClockGapGeneration();
   unsubscribeGap = subscribeServerClockGap(handleServerClockGapChange);
-  scheduleCatchUpTimer();
+  handleServerClockGapChange();
   startCatchUpInterval();
 }
 
