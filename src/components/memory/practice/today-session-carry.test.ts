@@ -59,6 +59,26 @@ describe("today session carry", () => {
     expect(result.current.doneItems).toBe(3);
   });
 
+  it("clears this day's carry when writing empty", () => {
+    writeTodayCarry("all:review", DAY, {
+      ...EMPTY_TODAY_CARRY,
+      doneItems: 1,
+    });
+    writeTodayCarry("all:review", DAY, EMPTY_TODAY_CARRY);
+    expect(readTodayCarry("all:review", DAY)).toEqual(EMPTY_TODAY_CARRY);
+    expect(localStorage.getItem("berean:today-session:all:review")).toBeNull();
+  });
+
+  it("keeps a checked-day carry through an empty write on a shifted device day", () => {
+    writeTodayCarry("all:review", 20_000, {
+      ...EMPTY_TODAY_CARRY,
+      doneItems: 1,
+    });
+    writeTodayCarry("all:review", 20_002, EMPTY_TODAY_CARRY);
+    expect(readTodayCarry("all:review", 20_002)).toEqual(EMPTY_TODAY_CARRY);
+    expect(readTodayCarry("all:review", 20_000).doneItems).toBe(1);
+  });
+
   it("reads a record saved before the group counts as none per group", () => {
     localStorage.setItem(
       "berean:today-session:all",

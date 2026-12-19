@@ -14,8 +14,8 @@ import type { SessionCompleteVerse } from "./session-complete";
  * What a Today session finished on earlier visits the same day, so leaving
  * and coming back keeps the count and the summary whole. One record per
  * session scope (all of today, one pack, or one half), kept in localStorage.
- * A read for a different day returns empty without deleting, so a wrong
- * device clock cannot wipe the real day's carry before the check-in lands.
+ * A read or empty write for a different day leaves the stored record, so a
+ * wrong device clock cannot wipe the real day's carry before check-in.
  */
 export interface TodaySessionCarry {
   /** Queue items finished, as counted in "Today · 4 of 12". */
@@ -118,6 +118,15 @@ export function writeTodayCarry(
   carry: TodaySessionCarry,
 ): void {
   if (!hasTodayCarry(carry)) {
+    const raw = readStorageItem("local", KEY_PREFIX + scope);
+    if (raw) {
+      try {
+        const record = toCarryRecord(JSON.parse(raw) as unknown);
+        if (record && record.day !== dayKey) return;
+      } catch {
+        // drop unreadable storage
+      }
+    }
     removeStorageItem("local", KEY_PREFIX + scope);
     return;
   }
