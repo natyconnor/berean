@@ -13,6 +13,7 @@ import {
   inferPieceLearningState,
   localDayIndex,
   looksLikeAutoHeartedPassage,
+  passageTodayKey,
   matchingAutoHeartSpans,
   PASSAGE_MAX_ADDS_PER_DAY,
   PASSAGE_REHEARSAL_MAX_PIECES,
@@ -86,6 +87,31 @@ describe("passage introduce budget", () => {
         todayKey: 11,
       }),
     ).toBe(PASSAGE_MAX_ADDS_PER_DAY);
+  });
+
+  it("matches localDayIndex numbering with a zone, including DST dates", () => {
+    const pacific = "America/Los_Angeles";
+    const samples: Array<[number, number]> = [
+      [Date.parse("2026-01-15T20:00:00.000Z"), 480],
+      [Date.parse("2026-03-08T09:00:00.000Z"), 480],
+      [Date.parse("2026-03-08T10:30:00.000Z"), 420],
+      [Date.parse("2026-07-15T20:00:00.000Z"), 420],
+      [Date.parse("2026-11-01T08:00:00.000Z"), 420],
+      [Date.parse("2026-11-01T10:00:00.000Z"), 480],
+    ];
+    for (const [now, offset] of samples) {
+      expect(passageTodayKey(now, offset, pacific)).toBe(
+        localDayIndex(now, offset),
+      );
+    }
+  });
+
+  it("falls back to the offset when the zone is missing or invalid", () => {
+    const now = Date.parse("2026-03-08T10:30:00.000Z");
+    expect(passageTodayKey(now, 420)).toBe(localDayIndex(now, 420));
+    expect(passageTodayKey(now, 420, "Not/AZone")).toBe(
+      localDayIndex(now, 420),
+    );
   });
 });
 

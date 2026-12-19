@@ -16,6 +16,7 @@ import {
 import {
   coerceUnstartedLearningPieces,
   PASSAGE_MAX_ADDS_PER_DAY,
+  passageTodayKey,
 } from "./passage-frontier";
 import type { PassagePiece } from "./passage-pieces";
 
@@ -144,6 +145,30 @@ describe("isPassageDueForLearning", () => {
         TZ,
       ),
     ).toBe(false);
+  });
+
+  it("matches offset fallback when timeZone is omitted and uses IANA on DST dates", () => {
+    const spring = Date.parse("2026-03-08T10:00:00.000Z");
+    const pstOffset = 480;
+    const building = {
+      status: "building" as const,
+      dueAt: spring,
+      addsOnDay: 0,
+      addDayKey: passageTodayKey(spring, pstOffset, "America/Los_Angeles"),
+      pieces: [piece(0, "unreached")],
+    };
+    expect(isPassageDueForLearning(building, spring, pstOffset)).toBe(true);
+    expect(
+      isPassageDueForLearning(
+        building,
+        spring,
+        pstOffset,
+        "America/Los_Angeles",
+      ),
+    ).toBe(true);
+    expect(
+      isPassageDueForLearning(building, spring, pstOffset, "not-a-zone"),
+    ).toBe(true);
   });
 });
 

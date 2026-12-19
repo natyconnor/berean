@@ -175,7 +175,13 @@ vi.mock("@/components/memory/memorize/memorize-context", () => ({
 
 vi.mock("@/hooks/use-live-now", () => ({ useLiveNow: () => NOW }));
 
-vi.mock("@/lib/viewer-timezone", () => ({ getViewerTimeZone: () => "UTC" }));
+vi.mock("@/lib/viewer-timezone", () => ({
+  getViewerTimeZone: () => "UTC",
+  withViewerTimeZone: <T extends object>(args: T) => ({
+    ...args,
+    timeZone: "UTC",
+  }),
+}));
 
 vi.mock("sonner", () => ({
   toast: Object.assign(mocks.toast, {

@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
-import { introduceNext, startOver } from "../../convex/passageMemory";
+import {
+  applyHeldAttempt,
+  introduceNext,
+  notePracticeRecital,
+  startOver,
+} from "../../convex/passageMemory";
 import { freezeScopePacksForUser } from "../../convex/lib/freezeScopePacks";
 import {
   celebrationPendingPatch,
@@ -22,6 +27,11 @@ import {
 import { ensurePassageHearts, memorizeSpan } from "../../convex/lib/memorize";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { initialSchedule } from "./memory-scheduler";
+import {
+  localDayIndex,
+  PASSAGE_MAX_ADDS_PER_DAY,
+  passageTodayKey,
+} from "./passage-frontier";
 import type { PassagePiece } from "./passage-pieces";
 
 const USER = "users:u1" as Id<"users">;
@@ -418,6 +428,18 @@ describe("passage saves use server arrival time", () => {
   const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
   const introduceHandler = handlerOf(introduceNext);
   const startOverHandler = handlerOf(startOver);
+  const applyHeldHandler = handlerOf(applyHeldAttempt);
+  const notePracticeHandler = handlerOf(notePracticeRecital);
+
+  async function exhaustAddsOnDeviceDay(
+    fake: Fake,
+    passageId: Id<"passageMemory">,
+  ) {
+    await patchPassageMemory(fake.ctx, passageId, {
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: localDayIndex(DEVICE_NOW, 0),
+    });
+  }
 
   function withAuth(fake: Fake) {
     (fake.ctx as { auth: unknown }).auth = {
@@ -461,5 +483,69 @@ describe("passage saves use server arrival time", () => {
     expect(fake.rows("passageMemory")[0]).toMatchObject({
       updatedAt: NOW,
     });
+  });
+
+  it("builds returned views from server time, not the caller's device now", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    const passage = await insertBuildingPassage(fake);
+    await exhaustAddsOnDeviceDay(fake, passage._id);
+
+    const introduced = (await introduceHandler(fake.ctx, {
+      packId: passage.packId,
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+    })) as { remainingIntroduces: number; addDayKey?: number };
+    expect(introduced.remainingIntroduces).toBe(PASSAGE_MAX_ADDS_PER_DAY - 1);
+    expect(introduced.addDayKey).toBe(passageTodayKey(NOW, 0));
+
+    const reset = await insertBuildingPassage(fake);
+    await exhaustAddsOnDeviceDay(fake, reset._id);
+    const startedOver = (await startOverHandler(fake.ctx, {
+      packId: reset.packId,
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+    })) as { dueAt: number; remainingIntroduces: number };
+    expect(startedOver.dueAt).toBe(NOW);
+    expect(startedOver.remainingIntroduces).toBe(PASSAGE_MAX_ADDS_PER_DAY);
+
+    const practice = await insertBuildingPassage(fake);
+    await exhaustAddsOnDeviceDay(fake, practice._id);
+    const practiced = (await notePracticeHandler(fake.ctx, {
+      packId: practice.packId,
+      verseScores: [],
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+    })) as { remainingIntroduces: number };
+    expect(practiced.remainingIntroduces).toBe(PASSAGE_MAX_ADDS_PER_DAY);
+
+    const held = await insertBuildingPassage(fake);
+    await exhaustAddsOnDeviceDay(fake, held._id);
+    const applied = (await applyHeldHandler(fake.ctx, {
+      heldId: "heldPassageAttempts:missing" as Id<"heldPassageAttempts">,
+      packId: held.packId,
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+    })) as { remainingIntroduces: number };
+    expect(applied.remainingIntroduces).toBe(PASSAGE_MAX_ADDS_PER_DAY);
+  });
+
+  it("keys today's introduces with the IANA zone and falls back to the offset", async () => {
+    const fake = withAuth(createFakeConvexCtx());
+    const zoned = await insertBuildingPassage(fake);
+    const zonedView = (await introduceHandler(fake.ctx, {
+      packId: zoned.packId,
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+      timeZone: "UTC",
+    })) as { addDayKey?: number };
+    expect(zonedView.addDayKey).toBe(passageTodayKey(NOW, 0, "UTC"));
+
+    const offset = await insertBuildingPassage(fake);
+    const offsetView = (await introduceHandler(fake.ctx, {
+      packId: offset.packId,
+      now: DEVICE_NOW,
+      tzOffsetMinutes: 0,
+    })) as { addDayKey?: number };
+    expect(offsetView.addDayKey).toBe(localDayIndex(NOW, 0));
   });
 });

@@ -1,5 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
+import {
+  checkedNow,
+  resetServerClockForTests,
+  setServerClockGap,
+} from "@/lib/server-clock";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   chapterHasDraftRing,
@@ -902,6 +907,17 @@ describe("mergeChapterDrafts", () => {
     expect(editDraftNoteIds(merged)).toEqual(new Set(["note-6"]));
   });
 
+  it("stores a checked-clock delete time, not the raw device clock", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    resetServerClockForTests();
+    setServerClockGap(-86_400_000);
+    markLocalDraftDeleted(USER, key);
+    expect(listLocalDeletedAtByClientKey(USER).get(key)).toBe(checkedNow());
+    expect(listLocalDeletedAtByClientKey(USER).get(key)).not.toBe(Date.now());
+    vi.restoreAllMocks();
+    resetServerClockForTests();
+  });
+
   it("hides a server draft after a local delete", () => {
     markLocalDraftDeleted(USER, key);
     const deletedAt = listLocalDeletedAtByClientKey(USER).get(key);
@@ -941,5 +957,45 @@ describe("mergeChapterDrafts", () => {
       liveNoteIds: new Set(),
     });
     expect(merged[0]?.content).toBe("typed on another device");
+  });
+
+  it("keeps a delete under a skewed clock and restores a newer checked edit", () => {
+    resetServerClockForTests();
+    setServerClockGap(-86_400_000);
+    markLocalDraftDeleted(USER, key);
+    const deletedAt = listLocalDeletedAtByClientKey(USER).get(key)!;
+    expect(
+      mergeChapterDrafts({
+        server: [
+          draft({
+            clientKey: key,
+            content: "stale after delete",
+            body: createPlainTextNoteBody("stale after delete"),
+            verseRef: verse12,
+            updatedAt: deletedAt,
+          }),
+        ],
+        locals: [],
+        deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
+        liveNoteIds: new Set(),
+      }),
+    ).toEqual([]);
+    expect(
+      mergeChapterDrafts({
+        server: [
+          draft({
+            clientKey: key,
+            content: "typed after delete",
+            body: createPlainTextNoteBody("typed after delete"),
+            verseRef: verse12,
+            updatedAt: deletedAt + 1,
+          }),
+        ],
+        locals: [],
+        deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
+        liveNoteIds: new Set(),
+      })[0]?.content,
+    ).toBe("typed after delete");
+    resetServerClockForTests();
   });
 });

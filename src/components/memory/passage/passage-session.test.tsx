@@ -540,7 +540,7 @@ describe("PassageSession", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends device time on introduce while the local session uses the checked clock", async () => {
+  it("sends the checked session clock on introduce, not raw device time", async () => {
     resetSessionNowForTests();
     resetServerClockForTests();
     setServerClockGap(-DAY_MS);
@@ -551,8 +551,8 @@ describe("PassageSession", () => {
     });
     const [args] = mutationMock("passageMemory.introduceNext").mock
       .calls[0] as [{ packId: string; now: number; tzOffsetMinutes: number }];
-    expect(args.now).not.toBe(getSessionNow());
-    expect(Math.abs(args.now - Date.now())).toBeLessThan(5_000);
+    expect(args.now).toBe(getSessionNow());
+    expect(Math.abs(args.now - Date.now())).toBeGreaterThan(DAY_MS / 2);
     resetServerClockForTests();
     resetSessionNowForTests();
   });
