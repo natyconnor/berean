@@ -23,6 +23,7 @@ import {
   type SavedNoteBaseline,
 } from "@/lib/note-draft";
 import { registerNoteDraftFlusher } from "@/lib/note-draft-flush";
+import { checkedNow } from "@/lib/server-clock";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 
 const RETRY_START_MS = 2000;
@@ -188,7 +189,7 @@ export function useNoteDraftAutosave(args: {
         body: sent.body,
         tags: sent.tags,
         verseRef: sent.verseRef,
-        updatedAt: existing?.updatedAt ?? Date.now(),
+        updatedAt: existing?.updatedAt ?? checkedNow(),
         synced: true,
       });
     }
@@ -248,7 +249,7 @@ export function useNoteDraftAutosave(args: {
         verseRef: { ...current.verseRef },
       };
       const sentSig = writeSignature(sent);
-      const clientUpdatedAt = Date.now();
+      const clientUpdatedAt = checkedNow();
 
       beginAckWait();
       try {
@@ -465,7 +466,7 @@ export function useNoteDraftAutosave(args: {
           body: currentWrite.body,
           tags: currentWrite.tags,
           verseRef: currentWrite.verseRef,
-          updatedAt: Date.now(),
+          updatedAt: checkedNow(),
           synced: false,
         });
       }

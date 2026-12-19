@@ -40,7 +40,7 @@ import { useEsvReference } from "@/hooks/use-esv-reference";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { devLog } from "@/lib/dev-log";
-import { getViewerTimeZone } from "@/lib/viewer-timezone";
+import { getViewerTimeZone, withViewerTimeZone } from "@/lib/viewer-timezone";
 import { checkedNow, saveStamp } from "@/lib/server-clock";
 import { diffWords, type DiffToken } from "@/lib/diff-words";
 import {
@@ -655,11 +655,11 @@ export function PracticeBoard({
   const passageView = useQuery(
     api.passageMemory.getForPack,
     reviewPassage
-      ? {
+      ? withViewerTimeZone({
           packId: reviewPassage.packId,
           now,
           tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-        }
+        })
       : "skip",
   );
   // Stale by the same rule as the passage's own Review page (R48, AC10).

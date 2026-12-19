@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
 import { createPlainTextNoteBody } from "../../convex/lib/noteContent";
@@ -407,6 +407,44 @@ describe("note draft storage", () => {
     });
     expect(fake.rows("noteDrafts")).toHaveLength(1);
     expect(fake.rows("noteDrafts")[0].content).toBe("new session");
+  });
+
+  it("compares clientUpdatedAt to server deletedAt so a skewed device clock cannot resurrect or drop a draft", async () => {
+    const SERVER_NOW = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockReturnValue(SERVER_NOW);
+    try {
+      const fake = fakeCtx();
+      const clientKey = "new/John/1/new:1:3";
+      await upsertDraft(fake.ctx, {
+        clientKey,
+        body: createPlainTextNoteBody("before delete"),
+        tags: [],
+        verseRef: john,
+      });
+      await removeDraftHandler(fake.ctx, { clientKey });
+      expect(fake.rows("noteDrafts")).toHaveLength(0);
+
+      await upsertDraft(fake.ctx, {
+        clientKey,
+        body: createPlainTextNoteBody("device clock ahead"),
+        tags: [],
+        verseRef: john,
+        clientUpdatedAt: SERVER_NOW,
+      });
+      expect(fake.rows("noteDrafts")).toHaveLength(0);
+
+      await upsertDraft(fake.ctx, {
+        clientKey,
+        body: createPlainTextNoteBody("typed after delete"),
+        tags: [],
+        verseRef: john,
+        clientUpdatedAt: SERVER_NOW + 1,
+      });
+      expect(fake.rows("noteDrafts")).toHaveLength(1);
+      expect(fake.rows("noteDrafts")[0].content).toBe("typed after delete");
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("keeps the last upsert that reaches the server, whatever the client clock", async () => {

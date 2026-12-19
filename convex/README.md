@@ -78,9 +78,10 @@ export const rename = mutation({
   Start over, Stop memorizing, hearts, pack/passage setup, on-open backfills)
   use `Date.now()` when the save arrives. Practice tries schedule from
   `acceptedStampFor` (server time, or `doneAt` on a late save) and keep client
-  `now` only as the retry key (`clientNow` on the log row). Returned passage
-  views still use the caller's `now`. `tzOffsetMinutes` and/or `timeZone` still
-  land a time on a local day.
+  `now` only as the retry key (`clientNow` on the log row). Non-practice
+  passage mutations build the returned view from server `Date.now()`. Practice
+  `recordAttempt` still uses the caller's `now` (retry key).
+  `tzOffsetMinutes` and/or `timeZone` still land a time on a local day.
 - **Plain timestamps use `Date.now()`:** `createdAt` / `updatedAt` on notes,
   drafts, hearts toggled from the reader, tags, settings, `lastOpenedAt`.
 - The two day models (`timeZone` vs `tzOffsetMinutes`) are explained at the top

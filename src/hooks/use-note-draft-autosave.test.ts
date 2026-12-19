@@ -12,6 +12,11 @@ import {
   resolveDraftForOpen,
   writeLocalDraft,
 } from "@/lib/note-draft";
+import {
+  checkedNow,
+  resetServerClockForTests,
+  setServerClockGap,
+} from "@/lib/server-clock";
 import { useNoteDraftAutosave } from "./use-note-draft-autosave";
 
 const USER = "user_1";
@@ -80,6 +85,7 @@ describe("useNoteDraftAutosave", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    resetServerClockForTests();
     clearLocalDraft(USER, clientKey);
     localStorage.removeItem(`berean:note-draft-deleted:${USER}:${clientKey}`);
   });
@@ -713,5 +719,32 @@ describe("useNoteDraftAutosave", () => {
     expect(upsertMock.mock.calls.at(-1)?.[0]).toMatchObject({
       verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
     });
+  });
+
+  it("stamps upserts and local copies with the checked clock", async () => {
+    setServerClockGap(-86_400_000);
+    const { rerender } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "" },
+    );
+    rerender("checked stamp");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    const sent = upsertMock.mock.calls[0]?.[0] as {
+      clientUpdatedAt: number;
+    };
+    expect(sent.clientUpdatedAt).toBe(checkedNow());
+    expect(sent.clientUpdatedAt).not.toBe(Date.now());
+    expect(readLocalDraft(USER, clientKey)?.updatedAt).toBe(
+      sent.clientUpdatedAt - NOTE_DRAFT_IDLE_MS,
+    );
   });
 });

@@ -8,6 +8,8 @@ import {
   subscribeServerClockGap,
 } from "@/lib/server-clock";
 
+export { withViewerTimeZone } from "@/lib/viewer-timezone";
+
 /**
  * One frozen "now" for the JS session. Dock badge, dashboard, and memory
  * queues share it so they cannot drift during a sitting. Counts still update

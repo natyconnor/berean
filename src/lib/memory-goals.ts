@@ -10,6 +10,7 @@ import {
   formatLearnDuration,
   formatShortDate,
 } from "./memorize-plan";
+import { startOfZonedDay } from "./day-time";
 import {
   DAY_MS,
   isDueForLearning,
@@ -28,6 +29,7 @@ import {
   coerceUnstartedLearningPieces,
   dueFrontierIndex,
   localDayIndex,
+  passageTodayKey,
   remainingIntroduces,
 } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
@@ -217,6 +219,23 @@ export function localDayStart(now: number, tzOffsetMinutes: number): number {
   );
 }
 
+/** Start of the next local day: IANA midnight when zoned, else offset + 24h. */
+function nextLocalMidnight(
+  now: number,
+  tzOffsetMinutes: number,
+  timeZone?: string,
+): number {
+  if (timeZone) {
+    try {
+      const todayStart = startOfZonedDay(now, timeZone);
+      return startOfZonedDay(todayStart + DAY_MS + DAY_MS / 2, timeZone);
+    } catch {
+      // invalid IANA name
+    }
+  }
+  return localDayStart(now, tzOffsetMinutes) + DAY_MS;
+}
+
 function masteryFor(row: {
   status: MemoryStatus | PassageDueStatus;
   intervalDays: number;
@@ -313,13 +332,14 @@ export function passageTodayPieceIndex(
   pieces: readonly PassagePiece[],
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): number | null {
   const openIndex = dueFrontierIndex(pieces, now);
   if (openIndex !== null) return openIndex;
   const remaining = remainingIntroduces({
     addsOnDay: passage.addsOnDay,
     addDayKey: passage.addDayKey,
-    todayKey: localDayIndex(now, tzOffsetMinutes),
+    todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
   });
   if (remaining <= 0) return null;
   const nextIndex = pieces.findIndex(
@@ -380,6 +400,7 @@ export function passageGoal<P extends string>(
   passage: GoalPassageInput<P>,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): PassageGoalCard<P> {
   const pieces = coerceUnstartedLearningPieces(passage.pieces);
   let verseCount = 0;
@@ -394,12 +415,17 @@ export function passageGoal<P extends string>(
 
   const building = passage.status === "building";
   const hasWorkToday = building
-    ? isPassageDueForLearning({ ...passage, pieces }, now, tzOffsetMinutes)
+    ? isPassageDueForLearning(
+        { ...passage, pieces },
+        now,
+        tzOffsetMinutes,
+        timeZone,
+      )
     : isPassageDueForReview(passage, now);
-  const tomorrowStart = localDayStart(now, tzOffsetMinutes) + DAY_MS;
+  const tomorrowStart = nextLocalMidnight(now, tzOffsetMinutes, timeZone);
   const todayIndex =
     building && hasWorkToday
-      ? passageTodayPieceIndex(passage, pieces, now, tzOffsetMinutes)
+      ? passageTodayPieceIndex(passage, pieces, now, tzOffsetMinutes, timeZone)
       : null;
 
   return {

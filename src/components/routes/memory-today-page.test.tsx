@@ -54,6 +54,10 @@ vi.mock("@/hooks/use-memory-back", () => ({
 
 vi.mock("@/hooks/use-live-now", () => ({
   useLiveNow: () => NOW,
+  withViewerTimeZone: <T extends object>(args: T) => ({
+    ...args,
+    timeZone: "UTC",
+  }),
 }));
 
 vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({

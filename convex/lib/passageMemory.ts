@@ -3,7 +3,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
   coerceUnstartedLearningPieces,
   frontierIndex,
-  localDayIndex,
+  passageTodayKey,
   rehearsalStartIndex,
   remainingIntroduces,
   ropePieceIndexes,
@@ -408,6 +408,7 @@ export function toPassageView(
   row: Doc<"passageMemory">,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): PassageView {
   const pieces = coerceUnstartedLearningPieces(row.pieces);
   return {
@@ -438,7 +439,7 @@ export function toPassageView(
     remainingIntroduces: remainingIntroduces({
       addsOnDay: row.addsOnDay,
       addDayKey: row.addDayKey,
-      todayKey: localDayIndex(now, tzOffsetMinutes),
+      todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
     }),
     frontierIndex: frontierIndex(pieces),
     rehearsalStartIndex: rehearsalStartIndex(pieces),

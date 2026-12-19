@@ -20,6 +20,7 @@ import { useMemoryExit } from "@/hooks/use-memory-back";
 import { usePassageRefreshExit } from "@/components/memory/use-start-verse-refresh";
 import { isReviewPhase } from "@/lib/memory-scheduler";
 import { remainingDueAfterQueue } from "@/lib/memory-session";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { Route } from "@/routes/memory_.$packId.review";
 
 import { api } from "../../../convex/_generated/api";
@@ -59,6 +60,7 @@ export function MemoryPackReviewPage() {
           packId: typedPackId,
           now,
           tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+          timeZone: getViewerTimeZone(),
         }
       : "skip",
   );

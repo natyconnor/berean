@@ -500,8 +500,9 @@ export function PassageSession({
       if (pending.name === "introduceNext") {
         const nextView = await introduceNext({
           packId,
-          now: attemptedAt,
-          tzOffsetMinutes: tz,
+          now: getSessionNow(),
+          tzOffsetMinutes: tzOffsetMinutesAt(getSessionNow()),
+          timeZone: getViewerTimeZone(),
         });
         setStatus(nextView.status);
         setState({

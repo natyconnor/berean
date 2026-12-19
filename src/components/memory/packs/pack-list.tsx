@@ -32,7 +32,7 @@ export function PackList({
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const { results, status, loadMore } = usePaginatedQuery(
     api.packs.listMine,
-    { now, tzOffsetMinutes },
+    { now, tzOffsetMinutes, timeZone },
     { initialNumItems: INITIAL_PAGE_SIZE },
   );
 

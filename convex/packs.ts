@@ -273,6 +273,7 @@ export const listMine = query({
     paginationOpts: paginationOptsValidator,
     now: v.number(),
     tzOffsetMinutes: v.number(),
+    timeZone: v.optional(v.string()),
   },
   returns: v.object({
     page: v.array(packListItem),
@@ -309,24 +310,21 @@ export const listMine = query({
         let summary: PackListSummary;
         if (passage && passage.userId === userId) {
           summary = passageListSummary(
-            passageGoal(
-              {
-                packId: pack._id,
-                title: pack.name,
-                status: passage.status,
-                pieces: passage.pieces,
-                addsOnDay: passage.addsOnDay,
-                addDayKey: passage.addDayKey,
-                intervalDays: passage.intervalDays,
-                stageReps: passage.stageReps,
-                ease: passage.ease,
-                dueAt: passage.dueAt,
-                lastSessionAt: passage.lastSessionAt,
-                createdAt: passage.createdAt,
-              },
-              args.now,
-              args.tzOffsetMinutes,
-            ),
+            // prettier-ignore
+            passageGoal({
+              packId: pack._id,
+              title: pack.name,
+              status: passage.status,
+              pieces: passage.pieces,
+              addsOnDay: passage.addsOnDay,
+              addDayKey: passage.addDayKey,
+              intervalDays: passage.intervalDays,
+              stageReps: passage.stageReps,
+              ease: passage.ease,
+              dueAt: passage.dueAt,
+              lastSessionAt: passage.lastSessionAt,
+              createdAt: passage.createdAt,
+            }, args.now, args.tzOffsetMinutes, args.timeZone),
           );
         } else {
           summary = packListSummary(

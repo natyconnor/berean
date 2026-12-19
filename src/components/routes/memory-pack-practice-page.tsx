@@ -26,6 +26,7 @@ import {
   type MemorySessionKind,
 } from "@/lib/memory-session";
 import { sortSessionVerses } from "@/lib/memory-session-order";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { Route } from "@/routes/memory_.$packId.practice";
 
 import { api } from "../../../convex/_generated/api";
@@ -79,6 +80,7 @@ export function MemoryPackSessionPage({
           packId: typedPackId,
           now,
           tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+          timeZone: getViewerTimeZone(),
         }
       : "skip",
   );

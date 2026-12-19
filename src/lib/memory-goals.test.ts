@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { memoryProgressFraction } from "./mastery-ring";
+import { startOfZonedDay } from "./day-time";
 import {
   buildGoalCards,
   goalLearnDaysLeft,
   localDayStart,
+  passageGoal,
   type GoalCard,
   type GoalPackInput,
   type GoalPassageInput,
@@ -15,7 +17,7 @@ import {
   type VerseGoalCard,
 } from "./memory-goals";
 import { DAY_MS, EASE_START } from "./memory-scheduler";
-import { localDayIndex } from "./passage-frontier";
+import { localDayIndex, passageTodayKey } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -659,5 +661,59 @@ describe("buildGoalCards: order", () => {
       "big",
     ]);
     expect(goals.map(goalLearnDaysLeft)).toEqual([1, 3, 4, 3, 3]);
+  });
+});
+
+describe("passageGoal nextDueAt across DST", () => {
+  const pacific = "America/Los_Angeles";
+
+  function lockedBuilding(now: number, offset: number) {
+    const todayKey = passageTodayKey(now, offset, pacific);
+    return passage(
+      "dst",
+      [
+        piece(0, 8, 1, 1, "attached", {
+          learnStage: 2,
+          dueAt: now + 2 * DAY_MS,
+        }),
+        piece(1, 8, 2, 2, "unreached"),
+      ],
+      { addsOnDay: 5, addDayKey: todayKey },
+    );
+  }
+
+  it("lands on the next local midnight across spring-forward", () => {
+    const now = Date.parse("2026-03-08T09:00:00.000Z");
+    const offset = 480;
+    const goal = passageGoal(lockedBuilding(now, offset), now, offset, pacific);
+    const todayStart = startOfZonedDay(now, pacific);
+    const tomorrow = startOfZonedDay(todayStart + DAY_MS + DAY_MS / 2, pacific);
+    expect(goal.hasWorkToday).toBe(false);
+    expect(goal.nextDueAt).toBe(tomorrow);
+    expect(new Date(tomorrow).toISOString()).toBe("2026-03-09T07:00:00.000Z");
+  });
+
+  it("lands on the next local midnight across fall-back", () => {
+    const now = Date.parse("2026-11-01T08:00:00.000Z");
+    const offset = 420;
+    const goal = passageGoal(lockedBuilding(now, offset), now, offset, pacific);
+    const todayStart = startOfZonedDay(now, pacific);
+    const tomorrow = startOfZonedDay(todayStart + DAY_MS + DAY_MS / 2, pacific);
+    expect(goal.hasWorkToday).toBe(false);
+    expect(goal.nextDueAt).toBe(tomorrow);
+    expect(new Date(tomorrow).toISOString()).toBe("2026-11-02T08:00:00.000Z");
+  });
+
+  it("keeps the offset midnight when timeZone is omitted", () => {
+    const now = Date.parse("2026-03-08T09:00:00.000Z");
+    const offset = 480;
+    const goal = passageGoal(lockedBuilding(now, offset), now, offset);
+    expect(goal.nextDueAt).toBe(localDayStart(now, offset) + DAY_MS);
+    expect(goal.nextDueAt).not.toBe(
+      startOfZonedDay(
+        startOfZonedDay(now, pacific) + DAY_MS + DAY_MS / 2,
+        pacific,
+      ),
+    );
   });
 });

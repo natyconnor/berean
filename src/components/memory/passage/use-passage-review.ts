@@ -12,7 +12,8 @@ import {
   type PassageVerseScore,
 } from "@/lib/passage-shaky";
 import { isStaleVerse } from "@/lib/memory-stale";
-import { saveStamp } from "@/lib/server-clock";
+import { checkedNow, saveStamp } from "@/lib/server-clock";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -170,12 +171,13 @@ export function usePassageReview() {
     if (!held) return null;
     heldRef.current = null;
     try {
-      const now = Date.now();
+      const now = checkedNow();
       const view = await applyHeldAttempt({
         heldId: held.heldId,
         packId: held.packId,
         now,
         tzOffsetMinutes: tzOffsetMinutesAt(now),
+        timeZone: getViewerTimeZone(),
       });
       setHeldMiss(null);
       return { save: held.save, view };
@@ -221,11 +223,13 @@ export function usePassageReview() {
     save: ReviewSave,
   ): Promise<PassageView | null> {
     try {
+      const now = checkedNow();
       return await notePracticeRecital({
         packId,
         verseScores: save.verseScores,
-        now: save.now,
-        tzOffsetMinutes: tzOffsetMinutesAt(save.now),
+        now,
+        tzOffsetMinutes: tzOffsetMinutesAt(now),
+        timeZone: getViewerTimeZone(),
       });
     } catch {
       return null;

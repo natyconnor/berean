@@ -44,7 +44,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
-import { useLiveNow } from "@/hooks/use-live-now";
+import { useLiveNow, withViewerTimeZone } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import {
   dismissLearnPackForToday,
@@ -180,7 +180,7 @@ function GlobalTodayLoader({
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const passages = useFrozenQuery(
     api.passageMemory.dueForLearning,
-    leftoversReady ? { now, tzOffsetMinutes } : "skip",
+    leftoversReady ? withViewerTimeZone({ now, tzOffsetMinutes }) : "skip",
   );
   const learnQueue = useFrozenQuery(
     api.verseMemory.learnQueue,
@@ -243,6 +243,7 @@ function PackTodayLoader({
   const now = useLiveNow();
   const leftoversReady = useLeftoverHeldAttemptsReady();
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
+  const day = withViewerTimeZone({ now, tzOffsetMinutes });
   const pack = useFrozenQuery(
     api.packs.get,
     leftoversReady ? { id: packId } : "skip",
@@ -253,11 +254,11 @@ function PackTodayLoader({
   );
   const passage = useFrozenQuery(
     api.passageMemory.getForPack,
-    leftoversReady ? { packId, now, tzOffsetMinutes } : "skip",
+    leftoversReady ? { packId, ...day } : "skip",
   );
   const duePassages = useFrozenQuery(
     api.passageMemory.dueForLearning,
-    leftoversReady ? { now, tzOffsetMinutes } : "skip",
+    leftoversReady ? day : "skip",
   );
   const stats = useFrozenQuery(
     api.verseMemory.memoryStats,
@@ -469,6 +470,7 @@ function TodaySession({
   chrome: TodayChrome;
 }): JSX.Element {
   const now = useLiveNow();
+  const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const navigate = useNavigate();
   const search = Route.useSearch();
   // Planned once at mount. A passage set aside earlier today ("That's enough
@@ -535,9 +537,7 @@ function TodaySession({
   const hasPassages = segments.some((segment) => segment.kind === "passage");
   const livePassages = useQuery(
     api.passageMemory.dueForLearning,
-    hasPassages
-      ? { now, tzOffsetMinutes: new Date(now).getTimezoneOffset() }
-      : "skip",
+    hasPassages ? withViewerTimeZone({ now, tzOffsetMinutes }) : "skip",
   );
   // A finished passage that still has work today can be opened again.
   const reopenable = new Set(livePassages?.map((item) => item.packId));
@@ -939,11 +939,10 @@ function TodayPassageSegment({
   onSkip: () => void;
 }): JSX.Element {
   const now = useLiveNow();
-  const view = useQuery(api.passageMemory.getForPack, {
-    packId,
-    now,
-    tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-  });
+  // prettier-ignore
+  const view = useQuery(api.passageMemory.getForPack, withViewerTimeZone({
+    packId, now, tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+  }));
 
   const skipped = useRef(false);
   useEffect(() => {

@@ -17,6 +17,8 @@
  *   day number for "same day?" comparisons (goal pacing, passage frontier),
  *   but it applies today's offset to every day it compares, so day
  *   boundaries on the far side of a DST change are off by the shift.
+ *   `passageTodayKey` uses the IANA date when a zone is supplied (same
+ *   numbering as `localDayIndex`) and falls back to the offset otherwise.
  */
 
 export const DAY_MS = 86_400_000;
