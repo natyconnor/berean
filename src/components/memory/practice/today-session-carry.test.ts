@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -69,14 +70,32 @@ describe("today session carry", () => {
     expect(localStorage.getItem("berean:today-session:all:review")).toBeNull();
   });
 
-  it("keeps a checked-day carry through an empty write on a shifted device day", () => {
-    writeTodayCarry("all:review", 20_000, {
+  it("restores 1 of 10 after a pre-check-in Today mount on a shifted device day", () => {
+    const checkedDay = 20_805;
+    const deviceDay = 20_807;
+    writeTodayCarry("all:review", checkedDay, {
       ...EMPTY_TODAY_CARRY,
       doneItems: 1,
     });
-    writeTodayCarry("all:review", 20_002, EMPTY_TODAY_CARRY);
-    expect(readTodayCarry("all:review", 20_002)).toEqual(EMPTY_TODAY_CARRY);
-    expect(readTodayCarry("all:review", 20_000).doneItems).toBe(1);
+
+    const { result, rerender } = renderHook(
+      ({ dayKey }: { dayKey: number }) => {
+        const earlier = useTodayCarry("all:review", dayKey);
+        useEffect(() => {
+          writeTodayCarry("all:review", dayKey, earlier);
+        }, [dayKey, earlier]);
+        return earlier;
+      },
+      { initialProps: { dayKey: deviceDay } },
+    );
+
+    expect(result.current.doneItems).toBe(0);
+    expect(
+      JSON.parse(localStorage.getItem("berean:today-session:all:review") ?? ""),
+    ).toMatchObject({ day: checkedDay, doneItems: 1 });
+
+    rerender({ dayKey: checkedDay });
+    expect(result.current.doneItems).toBe(1);
   });
 
   it("reads a record saved before the group counts as none per group", () => {
