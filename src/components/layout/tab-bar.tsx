@@ -21,6 +21,7 @@ import { useFeatureHint } from "@/components/tutorial/use-feature-hint";
 import { FeatureCallout } from "@/components/tutorial/feature-callout";
 import { isBereanDesktop } from "@/lib/desktop-platform";
 import { UpdateIndicator, type WebUpdate } from "./update-indicator";
+import { HistoryButtons } from "./history-buttons";
 
 export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
   const {
@@ -143,6 +144,7 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
       className="flex items-center border-b bg-muted/30 h-10 shrink-0"
       data-passage-dismiss-exempt
     >
+      <HistoryButtons />
       <ScrollArea
         role="region"
         aria-label="Open passage tabs"

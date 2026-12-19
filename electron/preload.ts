@@ -1,11 +1,14 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type {
   BereanDesktopBridge,
+  DesktopHistoryState,
   DesktopUpdateCheckResult,
   DesktopUpdateState,
 } from "../src/lib/desktop-platform";
 import {
   FLUSH_DRAFTS_CHANNEL,
+  HISTORY_NAVIGATE_CHANNEL,
+  HISTORY_STATE_CHANNEL,
   RETRY_LOAD_CHANNEL,
   SHELL_VERSION_ARG,
   UPDATE_CHECK_CHANNEL,
@@ -70,9 +73,40 @@ const desktopBridge: BereanDesktopBridge = {
       ipcRenderer.off(FLUSH_DRAFTS_CHANNEL, onRequest);
     };
   },
+  subscribeToHistory: (listener) => {
+    const onChange = (_event: IpcRendererEvent, state: DesktopHistoryState) => {
+      listener(state);
+    };
+    ipcRenderer.on(HISTORY_STATE_CHANNEL, onChange);
+    void ipcRenderer
+      .invoke(HISTORY_STATE_CHANNEL)
+      .then((state: DesktopHistoryState) => {
+        listener(state);
+      });
+    return () => {
+      ipcRenderer.off(HISTORY_STATE_CHANNEL, onChange);
+    };
+  },
+  goBack: () => {
+    ipcRenderer.send(HISTORY_NAVIGATE_CHANNEL, "back");
+  },
+  goForward: () => {
+    ipcRenderer.send(HISTORY_NAVIGATE_CHANNEL, "forward");
+  },
 };
 
 contextBridge.exposeInMainWorld("bereanDesktop", desktopBridge);
+
+// A mouse's back and forward buttons (DOM buttons 3 and 4). Browsers handle
+// them natively; Electron leaves it to the page.
+window.addEventListener("mouseup", (event) => {
+  if (event.button !== 3 && event.button !== 4) return;
+  event.preventDefault();
+  ipcRenderer.send(
+    HISTORY_NAVIGATE_CHANNEL,
+    event.button === 3 ? "back" : "forward",
+  );
+});
 
 // Only the shell's own offline page can ask main to try the app URL again.
 // Main checks the sender too; the web app never sees this.
