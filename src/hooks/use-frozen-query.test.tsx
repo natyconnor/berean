@@ -1,7 +1,14 @@
-import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DAY_MS } from "@/lib/memory-scheduler";
+import {
+  resetServerClockForTests,
+  setServerClockGap,
+} from "@/lib/server-clock";
 
 import { useFrozenQuery } from "./use-frozen-query";
+import { resetSessionNowForTests, useLiveNow } from "./use-live-now";
 
 const { useQueryMock } = vi.hoisted(() => ({
   useQueryMock: vi.fn(),
@@ -16,6 +23,13 @@ const QUERY = "savedVerses.listAll" as never;
 describe("useFrozenQuery", () => {
   beforeEach(() => {
     useQueryMock.mockReset();
+    resetSessionNowForTests();
+    resetServerClockForTests();
+  });
+  afterEach(() => {
+    resetSessionNowForTests();
+    resetServerClockForTests();
+    vi.useRealTimers();
   });
 
   it("skips after the first result and ignores later live values", () => {
@@ -74,5 +88,58 @@ describe("useFrozenQuery", () => {
 
     expect(result.current).toBeUndefined();
     expect(useQueryMock).toHaveBeenCalledWith(QUERY, "skip");
+  });
+
+  it("re-subscribes once when the first gap lands on a different day", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+    const live = { current: ["device-day"] as string[] | undefined };
+    useQueryMock.mockImplementation((_query: unknown, args: unknown) =>
+      args === "skip" ? undefined : live.current,
+    );
+
+    const { result, unmount } = renderHook(() => {
+      const now = useLiveNow();
+      return useFrozenQuery(QUERY, { now } as never);
+    });
+    expect(result.current).toEqual(["device-day"]);
+    expect(useQueryMock).toHaveBeenLastCalledWith(QUERY, "skip");
+
+    live.current = ["checked-day"];
+    act(() => {
+      setServerClockGap(-DAY_MS);
+    });
+    expect(result.current).toEqual(["checked-day"]);
+    expect(useQueryMock).toHaveBeenLastCalledWith(QUERY, "skip");
+
+    live.current = ["reconnect"];
+    act(() => {
+      setServerClockGap(-DAY_MS + 40);
+    });
+    expect(result.current).toEqual(["checked-day"]);
+    unmount();
+  });
+
+  it("keeps the frozen queue when the first gap stays on the same day", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+    const live = { current: ["first"] as string[] | undefined };
+    useQueryMock.mockImplementation((_query: unknown, args: unknown) =>
+      args === "skip" ? undefined : live.current,
+    );
+
+    const { result, unmount } = renderHook(() => {
+      const now = useLiveNow();
+      return useFrozenQuery(QUERY, { now } as never);
+    });
+    live.current = ["should-not-use"];
+    act(() => {
+      setServerClockGap(50);
+    });
+    expect(result.current).toEqual(["first"]);
+    expect(useQueryMock).toHaveBeenLastCalledWith(QUERY, "skip");
+    unmount();
   });
 });

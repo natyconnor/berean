@@ -1,9 +1,11 @@
+import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   EMPTY_TODAY_CARRY,
   mergeTodayCarry,
   readTodayCarry,
+  useTodayCarry,
   writeTodayCarry,
 } from "./today-session-carry";
 
@@ -41,6 +43,20 @@ describe("today session carry", () => {
     );
     expect(merged.doneItems).toBe(5);
     expect(merged.groupDone).toEqual({ passage: 1, learning: 1, review: 3 });
+  });
+
+  it("re-reads the carry when the day key changes", () => {
+    writeTodayCarry("all", 20_000, {
+      ...EMPTY_TODAY_CARRY,
+      doneItems: 3,
+    });
+    const { result, rerender } = renderHook(
+      ({ dayKey }: { dayKey: number }) => useTodayCarry("all", dayKey),
+      { initialProps: { dayKey: 20_001 } },
+    );
+    expect(result.current.doneItems).toBe(0);
+    rerender({ dayKey: 20_000 });
+    expect(result.current.doneItems).toBe(3);
   });
 
   it("reads a record saved before the group counts as none per group", () => {

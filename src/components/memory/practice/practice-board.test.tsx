@@ -13,6 +13,11 @@ import { reviewOutcomeMessage } from "@/components/study/verse-attempt-feedback"
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { mockStepLabelLayout } from "@/test/step-label-layout";
 import { getSessionNow } from "@/hooks/use-live-now";
+import {
+  checkedNow,
+  resetServerClockForTests,
+  setServerClockGap,
+} from "@/lib/server-clock";
 import { diffWords } from "@/lib/diff-words";
 import {
   COUNTED_TODAY_CLOSING,
@@ -4186,6 +4191,39 @@ describe("PracticeBoard not-due Practice", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     },
   );
+
+  it("uses the checked clock for Next review and device time for the save", async () => {
+    resetServerClockForTests();
+    setServerClockGap(-DAY_MS);
+    mutationMock("verseMemory.recordAttempt").mockResolvedValue(savedReview);
+    const { unmount } = renderPractice({
+      kind: "review",
+      verses: [reviewingVerse],
+      remainingDue: 0,
+    });
+    await findVisibleRefresherLink();
+    await recite(PASSAGE_ONE);
+    await waitFor(() => {
+      expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(
+        1,
+      );
+    });
+    const [args] = mutationMock("verseMemory.recordAttempt").mock.calls[0] as [
+      { now: number },
+    ];
+    expect(args.now).not.toBe(checkedNow(args.now));
+    expect(Math.abs(args.now - Date.now())).toBeLessThan(5_000);
+    const line = reviewOutcomeMessage({
+      outcome: "exact",
+      nextSchedule: savedReview,
+      now: checkedNow(args.now),
+      lapsedToLearning: false,
+    });
+    expect(line).toMatch(/^Next review /);
+    expect(await screen.findByText(line!)).toBeVisible();
+    unmount();
+    resetServerClockForTests();
+  });
 
   it.each(["review", "practice"] as const)(
     "a due %s save failure shows the review save error, then retries at the same time",

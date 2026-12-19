@@ -12,7 +12,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { mockStepLabelLayout } from "@/test/step-label-layout";
-import { getSessionNow } from "@/hooks/use-live-now";
+import { getSessionNow, resetSessionNowForTests } from "@/hooks/use-live-now";
+import {
+  resetServerClockForTests,
+  setServerClockGap,
+} from "@/lib/server-clock";
 import { formatDueDay } from "@/lib/memorize-plan";
 import { verseAttemptAccuracy } from "@/components/study/study-attempt-quality";
 import { diffWords } from "@/lib/diff-words";
@@ -534,6 +538,23 @@ describe("PassageSession", () => {
     expect(
       screen.getByRole("status", { name: "Session phase: Read" }),
     ).toBeInTheDocument();
+  });
+
+  it("sends device time on introduce while the local session uses the checked clock", async () => {
+    resetSessionNowForTests();
+    resetServerClockForTests();
+    setServerClockGap(-DAY_MS);
+    renderSession(passageView([piece(0, "unreached"), piece(1, "unreached")]));
+
+    await waitFor(() => {
+      expect(mutationMock("passageMemory.introduceNext")).toHaveBeenCalled();
+    });
+    const [args] = mutationMock("passageMemory.introduceNext").mock
+      .calls[0] as [{ packId: string; now: number; tzOffsetMinutes: number }];
+    expect(args.now).not.toBe(getSessionNow());
+    expect(Math.abs(args.now - Date.now())).toBeLessThan(5_000);
+    resetServerClockForTests();
+    resetSessionNowForTests();
   });
 
   it("lets the learner retry when auto-start fails", async () => {
