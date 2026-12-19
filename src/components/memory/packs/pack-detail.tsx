@@ -136,7 +136,7 @@ import {
 } from "@/lib/verse-ref-utils";
 import type { PassageRange } from "@/lib/passage-range";
 import type { VerseScope } from "@/lib/verse-scope-match";
-import { getViewerTimeZone } from "@/lib/viewer-timezone";
+import { getViewerTimeZone, withViewerTimeZone } from "@/lib/viewer-timezone";
 
 import { EnableUnifiedReviewDialog } from "./enable-unified-review-dialog";
 import { DragHandle, MoveAnnouncer, RowEditControls } from "./reorder-controls";
@@ -164,7 +164,7 @@ export function PackDetail({ packId }: { packId: Id<"packs"> | string }) {
   const members = useQuery(api.packs.resolveMembers, id ? { id, now } : "skip");
   const passage = useQuery(
     api.passageMemory.getForPack,
-    id ? { packId: id, now, tzOffsetMinutes } : "skip",
+    id ? withViewerTimeZone({ packId: id, now, tzOffsetMinutes }) : "skip",
   );
   const today = useTodayModel(now);
 
@@ -1447,11 +1447,9 @@ function PackDetailMenu({
     startLock.submit(async () => {
       setStartError(null);
       try {
-        await startOverPassage({
-          packId: pack._id,
-          now: Date.now(),
-          tzOffsetMinutes,
-        });
+        await startOverPassage(
+          withViewerTimeZone({ packId: pack._id, now, tzOffsetMinutes }),
+        );
         clearLearnPackDismissal(pack._id, learnDismissDayKey(now));
         setStartConfirmOpen(false);
         setStarted(true);

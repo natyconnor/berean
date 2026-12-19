@@ -4,6 +4,7 @@ import {
   spanCoversVerse,
   type VerseSpan,
 } from "./hearted-verse-coverage";
+import { zonedDateKey } from "./day-time";
 import {
   DAY_MS,
   dueAtInCalendarDays,
@@ -74,6 +75,29 @@ function versesFullyCovered(
 export function localDayIndex(now: number, tzOffsetMinutes: number): number {
   const offsetMs = tzOffsetMinutes * 60 * 1000;
   return Math.floor((now - offsetMs) / DAY_MS);
+}
+
+/**
+ * Same numbering as {@link localDayIndex} (UTC day of the local calendar
+ * date), so stored `addDayKey` values need no migration. A valid IANA zone
+ * uses that local date; otherwise the offset fallback.
+ */
+export function passageTodayKey(
+  now: number,
+  tzOffsetMinutes: number,
+  timeZone?: string,
+): number {
+  if (timeZone) {
+    try {
+      const [year, month, day] = zonedDateKey(now, timeZone)
+        .split("-")
+        .map(Number);
+      return Date.UTC(year, month - 1, day) / DAY_MS;
+    } catch {
+      // invalid IANA name
+    }
+  }
+  return localDayIndex(now, tzOffsetMinutes);
 }
 
 export function remainingIntroduces(args: {

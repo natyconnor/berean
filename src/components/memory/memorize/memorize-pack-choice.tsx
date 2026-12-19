@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import type { MemorizePackChoice } from "@/hooks/use-join-memorize-pack";
 import { MAX_PACK_NAME_LENGTH } from "@/lib/memorize-status";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 /**
  * "Add to a pack (optional)" under a verse's plan. Picks one of your custom
@@ -189,7 +190,7 @@ function PackChoiceItems({
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const { results, status, loadMore } = usePaginatedQuery(
     api.packs.listMine,
-    { now, tzOffsetMinutes },
+    { now, tzOffsetMinutes, timeZone: getViewerTimeZone() },
     { initialNumItems: 25 },
   );
   const packs = results.filter((pack) => pack.kind === "custom");

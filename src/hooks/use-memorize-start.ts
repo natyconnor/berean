@@ -211,6 +211,7 @@ export function useMemorizeStart(): {
               packId,
               now,
               tzOffsetMinutes,
+              timeZone: getViewerTimeZone(),
             });
             if (!existing && planned) {
               await startPassage({

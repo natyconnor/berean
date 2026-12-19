@@ -4,6 +4,7 @@ import {
   noteBodyToPlainText,
   type NoteBody,
 } from "@/lib/note-inline-content";
+import { checkedNow } from "@/lib/server-clock";
 import { normalizeTags } from "@/lib/tag-utils";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 
@@ -320,7 +321,7 @@ export function markLocalDraftDeleted(userId: string, clientKey: string): void {
     store.removeItem(localDraftStorageKey(userId, clientKey));
     store.setItem(
       localDraftDeletedStorageKey(userId, clientKey),
-      JSON.stringify({ clientKey, deletedAt: Date.now() }),
+      JSON.stringify({ clientKey, deletedAt: checkedNow() }),
     );
   } catch {
     // quota / private mode

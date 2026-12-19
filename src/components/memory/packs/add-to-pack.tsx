@@ -25,6 +25,7 @@ import { newPackHref } from "@/lib/memory-new-pack";
 import { spanInPackScope } from "@/lib/passage-range";
 import { cn } from "@/lib/utils";
 import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 type ListedPack = FunctionReturnType<typeof api.packs.listMine>["page"][number];
 
@@ -142,7 +143,7 @@ function AddToPackMenu({
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const { results, status, loadMore } = usePaginatedQuery(
     api.packs.listMine,
-    { now, tzOffsetMinutes },
+    { now, tzOffsetMinutes, timeZone: getViewerTimeZone() },
     { initialNumItems: 25 },
   );
   const addVerse = useMutation(api.packs.addVerse);

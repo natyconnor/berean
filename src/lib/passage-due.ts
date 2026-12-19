@@ -1,7 +1,7 @@
 import { isDueForReview } from "./memory-scheduler";
 import {
   coerceUnstartedLearningPieces,
-  localDayIndex,
+  passageTodayKey,
   remainingIntroduces,
 } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
@@ -51,13 +51,14 @@ export function isPassageDueForLearning(
   row: PassageDueRow,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): boolean {
   if (row.status !== "building") return false;
 
   const remaining = remainingIntroduces({
     addsOnDay: row.addsOnDay,
     addDayKey: row.addDayKey,
-    todayKey: localDayIndex(now, tzOffsetMinutes),
+    todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
   });
   if (
     remaining > 0 &&
@@ -103,10 +104,12 @@ export function countDuePassageLearning(
   rows: readonly PassageDueRow[],
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): number {
   let count = 0;
   for (const row of rows) {
-    if (isPassageDueForLearning(row, now, tzOffsetMinutes)) count += 1;
+    if (isPassageDueForLearning(row, now, tzOffsetMinutes, timeZone))
+      count += 1;
   }
   return count;
 }
@@ -178,13 +181,14 @@ export function isProjectedPassageDueForLearning(
   row: PassageDueProjection,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): boolean {
   if (row.status !== "building") return false;
 
   const remaining = remainingIntroduces({
     addsOnDay: row.addsOnDay,
     addDayKey: row.addDayKey,
-    todayKey: localDayIndex(now, tzOffsetMinutes),
+    todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
   });
   if (remaining > 0 && row.hasUnreached) return true;
   if (!row.hasIntroduced) return false;
@@ -195,10 +199,13 @@ export function countProjectedPassageLearning(
   rows: readonly PassageDueProjection[],
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): number {
   let count = 0;
   for (const row of rows) {
-    if (isProjectedPassageDueForLearning(row, now, tzOffsetMinutes)) count += 1;
+    if (isProjectedPassageDueForLearning(row, now, tzOffsetMinutes, timeZone)) {
+      count += 1;
+    }
   }
   return count;
 }

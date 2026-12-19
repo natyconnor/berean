@@ -19,6 +19,7 @@ import {
 } from "@/lib/learn-dismissed-packs";
 import { hasLearnVerseScope } from "@/lib/memory-learn-search";
 import { hasMemorizedVerses } from "@/lib/memory-session";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { Route } from "@/routes/memory/learn";
 
 import { api } from "../../../convex/_generated/api";
@@ -51,6 +52,7 @@ function GlobalMemoryLearnPage({
   const duePassages = useFrozenQuery(api.passageMemory.dueForLearning, {
     now,
     tzOffsetMinutes,
+    timeZone: getViewerTimeZone(),
   });
   const stats = useFrozenQuery(api.verseMemory.memoryStats, {
     now,
@@ -188,6 +190,7 @@ function BuildingPassageLearnCard({
     packId,
     now,
     tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+    timeZone: getViewerTimeZone(),
   });
 
   if (view === undefined) {
