@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/natyconnor/berean/compare/desktop-v1.1.2...desktop-v1.2.0) (2026-12-19)
+
+
+### Features
+
+* add back/forward navigation and pinch zoom to the desktop app ([8e4f490](https://github.com/natyconnor/berean/commit/8e4f490c6e4de32dbb942702b03f2f51a70f7a32))
+* add back/forward navigation and pinch zoom to the desktop app ([#532](https://github.com/natyconnor/berean/issues/532)) ([18a7170](https://github.com/natyconnor/berean/commit/18a7170c89f1a5846a9bfbc86fd4885e7948e37d))
+
 ## [1.1.2](https://github.com/natyconnor/berean/compare/desktop-v1.1.1...desktop-v1.1.2) (2026-12-16)
 
 
