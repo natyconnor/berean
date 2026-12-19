@@ -1452,7 +1452,7 @@ function PackDetailMenu({
           now: Date.now(),
           tzOffsetMinutes,
         });
-        clearLearnPackDismissal(pack._id, learnDismissDayKey(Date.now()));
+        clearLearnPackDismissal(pack._id, learnDismissDayKey(now));
         setStartConfirmOpen(false);
         setStarted(true);
         pendingTriggerFocus.current = true;

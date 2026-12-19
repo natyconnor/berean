@@ -86,7 +86,7 @@ import {
   useEsvCompositePassage,
   type CompositePassageSegment,
 } from "@/hooks/use-esv-composite-passage";
-import { useLiveNow } from "@/hooks/use-live-now";
+import { getSessionNow, useLiveNow } from "@/hooks/use-live-now";
 import {
   compositeHintForWindow,
   dueFrontierIndex,
@@ -270,6 +270,7 @@ export function PassageSession({
   const [state, setState] = useState<PassageSessionState>(() =>
     sessionFromView(view, now, tzOffsetMinutes, undefined, timeZone),
   );
+  const clocked = state.now === now ? state : { ...state, now };
 
   const endStep = () => {
     if (learnedWindow === null) clearPassageStepInProgress(packId);
@@ -421,7 +422,7 @@ export function PassageSession({
         )
       : buildingRecall({
           packName,
-          state,
+          clocked,
           recitingSection,
           recitingConnect,
           pieceTexts,
@@ -508,7 +509,7 @@ export function PassageSession({
           pieces: nextView.pieces,
           addsOnDay: nextView.addsOnDay,
           addDayKey: nextView.addDayKey,
-          now: attemptedAt,
+          now: getSessionNow(),
           pendingMutation: undefined,
         });
         setPersistError(null);
@@ -530,7 +531,7 @@ export function PassageSession({
             ? (next.pieceWordCounts?.[pending.pieceIndex ?? 0] ?? undefined)
             : undefined,
       });
-      adoptView(next, nextView, attemptedAt);
+      adoptView(next, nextView);
       setPersistError(null);
       return true;
     } catch {
@@ -543,11 +544,7 @@ export function PassageSession({
     }
   }
 
-  function adoptView(
-    next: PassageSessionState,
-    nextView: PassageView,
-    attemptedAt: number,
-  ) {
+  function adoptView(next: PassageSessionState, nextView: PassageView) {
     notePassageDueBadgeAfterSave(
       packId,
       {
@@ -564,7 +561,7 @@ export function PassageSession({
     const remaining = remainingIntroduces({
       addsOnDay: nextView.addsOnDay,
       addDayKey: nextView.addDayKey,
-      todayKey: localDayIndex(attemptedAt, tzOffsetMinutesAt(attemptedAt)),
+      todayKey: localDayIndex(now, tzOffsetMinutesAt(now)),
     });
     if (status === "building" && nextView.needsCelebration) {
       setMoment("pending");
@@ -579,14 +576,9 @@ export function PassageSession({
       pieces: nextView.pieces,
       addsOnDay: nextView.addsOnDay,
       addDayKey: nextView.addDayKey,
-      now: attemptedAt,
+      now,
       pendingMutation: undefined,
-      phase: reconcilePassagePhase(
-        next.phase,
-        nextView.pieces,
-        remaining,
-        attemptedAt,
-      ),
+      phase: reconcilePassagePhase(next.phase, nextView.pieces, remaining, now),
     });
   }
 
@@ -642,7 +634,7 @@ export function PassageSession({
         nextView,
         save.refresherUsed === true,
       );
-      adoptView(state, nextView, save.now);
+      adoptView(state, nextView);
       return nextView.dueAt;
     } catch {
       return null;
@@ -786,14 +778,14 @@ export function PassageSession({
           quality: save.quality,
           accuracy: save.accuracy,
           mode: "review",
-          now: save.now,
+          now: getSessionNow(),
           timeZone: getViewerTimeZone(),
           item: "passage",
         },
       );
       await holdReviewMiss(save, {
         closingLine: preview
-          ? nextReviewSentence(preview.dueAt, save.now)
+          ? nextReviewSentence(preview.dueAt, getSessionNow())
           : null,
         offer: needARefresher(() => openRefresher("after-miss")),
         focusOffer: true,
@@ -836,7 +828,7 @@ export function PassageSession({
         const applied = await review.applyHeld();
         if (applied?.view) {
           saved = adoptReview([applied.save.accuracy], applied.view);
-          adoptView(state, applied.view, applied.save.now);
+          adoptView(state, applied.view);
         }
       } catch {
         setResultView((current) => ({
@@ -897,7 +889,7 @@ export function PassageSession({
       accuracy: result.accuracy,
       tokens: result.tokens,
       pieceIndexes: liveRecall?.pieceIndexes,
-      now: Date.now(),
+      now: getSessionNow(),
     });
     const saved = await persist(next, result.quality, result.durationMs);
     if (!saved) return false;
@@ -925,7 +917,7 @@ export function PassageSession({
     try {
       const next = reducePassageSession(withWordCounts(state), {
         type: "introduce",
-        now: Date.now(),
+        now: getSessionNow(),
       });
       const saved = await persist(next, undefined);
       if (!saved) return false;
@@ -962,7 +954,7 @@ export function PassageSession({
   function handleSkipWarmup() {
     const next = reducePassageSession(withWordCounts(state), {
       type: "continue",
-      now: Date.now(),
+      now: getSessionNow(),
     });
     setState(next);
     setHoldResult(false);
@@ -973,7 +965,7 @@ export function PassageSession({
   function handleSkipSection() {
     const next = reducePassageSession(withWordCounts(state), {
       type: "continue",
-      now: Date.now(),
+      now: getSessionNow(),
     });
     setState(next);
     setHoldResult(false);
@@ -982,10 +974,10 @@ export function PassageSession({
     setRecitingConnect(false);
   }
 
-  const remaining = remainingAddsIn(state);
+  const remaining = remainingAddsIn(clocked);
   const effectivePhase = isMaintenance
     ? state.phase
-    : reconcilePassagePhase(state.phase, state.pieces, remaining, state.now);
+    : reconcilePassagePhase(state.phase, state.pieces, remaining, clocked.now);
   const needsFirstVerse =
     learning &&
     effectivePhase === "offer-introduce" &&
@@ -1032,7 +1024,7 @@ export function PassageSession({
     (effectivePhase === "frontier-locked" ||
       effectivePhase === "budget-exhausted");
   const nextPiece = nextUnreachedPiece(state.pieces);
-  const finishedPiece = latestLockedPiece(state.pieces, state.now);
+  const finishedPiece = latestLockedPiece(state.pieces, clocked.now);
   const showRecall =
     Boolean(recall) &&
     !finishedReview &&
@@ -1468,7 +1460,7 @@ function ropeRecall(
 
 function buildingRecall(args: {
   packName: string;
-  state: PassageSessionState;
+  clocked: PassageSessionState;
   recitingSection: boolean;
   recitingConnect: boolean;
   pieceTexts: readonly string[];
@@ -1479,7 +1471,7 @@ function buildingRecall(args: {
 }): BuiltRecall | null {
   const {
     packName,
-    state,
+    clocked,
     recitingSection,
     recitingConnect,
     pieceTexts,
@@ -1488,7 +1480,7 @@ function buildingRecall(args: {
     retry,
     ropeIndexes,
   } = args;
-  const phase = state.phase;
+  const phase = clocked.phase;
 
   if (
     phase === "offer-introduce" ||
@@ -1500,11 +1492,11 @@ function buildingRecall(args: {
 
   if (phase === "section-complete") {
     if (!recitingSection) return null;
-    const indexes = sectionIndexes(state.pieces);
+    const indexes = sectionIndexes(clocked.pieces);
     if (indexes.length === 0) return null;
     return ropeRecall(
       packName,
-      state.pieces,
+      clocked.pieces,
       indexes,
       pieceTexts,
       compositeLoading,
@@ -1518,13 +1510,13 @@ function buildingRecall(args: {
   if (phase === "connect") {
     if (!recitingConnect) return null;
     const indexes =
-      state.rehearsalRopeIndexes && state.rehearsalRopeIndexes.length > 0
-        ? [...state.rehearsalRopeIndexes]
+      clocked.rehearsalRopeIndexes && clocked.rehearsalRopeIndexes.length > 0
+        ? [...clocked.rehearsalRopeIndexes]
         : ropeIndexes.slice(-2);
     if (indexes.length === 0) return null;
     return ropeRecall(
       packName,
-      state.pieces,
+      clocked.pieces,
       indexes,
       pieceTexts,
       compositeLoading,
@@ -1537,15 +1529,15 @@ function buildingRecall(args: {
 
   if (phase === "stall-repair") {
     // The window just missed, in the clear but for its missed spots.
-    const indexes = state.rehearsalRopeIndexes ?? [];
+    const indexes = clocked.rehearsalRopeIndexes ?? [];
     const repair = repairHint(
-      joinPieceTexts(state.pieces, indexes, pieceTexts),
-      state.repair?.blanks ?? [],
-      state.repair?.seed ?? 0,
+      joinPieceTexts(clocked.pieces, indexes, pieceTexts),
+      clocked.repair?.blanks ?? [],
+      clocked.repair?.seed ?? 0,
     );
     return {
       mode: "repair",
-      title: windowTitle(packName, state.pieces, indexes),
+      title: windowTitle(packName, clocked.pieces, indexes),
       subtitle: "Try this part again",
       promptLine: "Fill in the blanks from memory.",
       versePlainText: repair.answer,
@@ -1555,7 +1547,7 @@ function buildingRecall(args: {
       hint: { type: "tokens", tokens: repair.tokens, label: "Hint" },
       pickUpCue: null,
       stopBeforeCue: null,
-      learnStage: chromeStage(state.pieces, indexes),
+      learnStage: chromeStage(clocked.pieces, indexes),
       stageReps: 0,
       status: "learning",
       showJourneyBar: false,
@@ -1564,9 +1556,9 @@ function buildingRecall(args: {
   }
 
   if (phase === "frontier") {
-    const due = dueFrontierIndex(state.pieces, state.now);
+    const due = dueFrontierIndex(clocked.pieces, clocked.now);
     if (due === null) return null;
-    const piece = state.pieces[due];
+    const piece = clocked.pieces[due];
     if (!piece) return null;
     const text = pieceTexts[due] ?? "";
     const masked = frontierHint(text, piece.learnStage, piece.stageReps);
@@ -1594,7 +1586,9 @@ function buildingRecall(args: {
           : { type: "tokens", tokens: masked.tokens },
       pickUpCue:
         masked.stage === "hidden"
-          ? pickUpCue(state.pieces, pieceTexts, due, { includeLearning: true })
+          ? pickUpCue(clocked.pieces, pieceTexts, due, {
+              includeLearning: true,
+            })
           : null,
       stopBeforeCue:
         masked.stage === "hidden" ? stopBeforeCue(pieceTexts, due) : null,
@@ -1612,7 +1606,7 @@ function buildingRecall(args: {
 
   return ropeRecall(
     packName,
-    state.pieces,
+    clocked.pieces,
     ropeIndexes,
     pieceTexts,
     compositeLoading,

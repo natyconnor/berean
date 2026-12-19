@@ -24,7 +24,7 @@ import { TodayQueueRail } from "@/components/memory/practice/today-queue-rail";
 import {
   hasTodayCarry,
   mergeTodayCarry,
-  readTodayCarry,
+  useTodayCarry,
   writeTodayCarry,
   type TodaySessionCarry,
 } from "@/components/memory/practice/today-session-carry";
@@ -530,7 +530,7 @@ function TodaySession({
     Readonly<Record<number, PracticeRunState>>
   >({});
   const [tally, setTally] = useState<TodayTally>({ passages: [], runs: {} });
-  const [earlier] = useState(() => readTodayCarry(carryScope, dayKey));
+  const earlier = useTodayCarry(carryScope, dayKey);
 
   const hasPassages = segments.some((segment) => segment.kind === "passage");
   const livePassages = useQuery(

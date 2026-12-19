@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from "react";
 
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "@/lib/memory-scheduler";
+import {
+  checkedNow,
+  getServerClockGapGeneration,
+  hasServerClockGap,
+  subscribeServerClockGap,
+} from "@/lib/server-clock";
 
 /**
  * One frozen "now" for the JS session. Dock badge, dashboard, and memory
@@ -18,14 +24,22 @@ import { DAY_MS, MIN_LEARNING_LOCK_MS } from "@/lib/memory-scheduler";
  * checks that read this clock refresh when it advances at local midnight or
  * after that 6-hour floor, with no reload. Queues snapshotted at mount
  * (`MemorySessionRunner`, `useFrozenQuery`) keep the verse list they opened
- * with.
+ * with, except the first server-clock gap may unfreeze them once when the
+ * checked day or 6-hour lock state differs from the frozen device clock.
+ *
+ * The frozen value stays on the device clock. Reads add the in-memory gap
+ * once, so a gap change moves every subscriber together.
  */
 let sessionNow: number | undefined;
 const sessionNowListeners = new Set<() => void>();
+const frozenQueryResetListeners = new Set<() => void>();
 
 let watchesAttached = false;
 let catchUpTimer: number | undefined;
 let catchUpInterval: number | undefined;
+let unsubscribeGap: (() => void) | undefined;
+let appliedGapGeneration = 0;
+let frozenQueryClockReset = 0;
 
 /** Fallback when a sleep/wake drops the scheduled midnight or lock timer. */
 const SESSION_CLOCK_RECHECK_MS = 60 * 1000;
@@ -84,39 +98,64 @@ export function shouldAdvanceSessionNow(
   return currentNow - frozenNow >= MIN_LEARNING_LOCK_MS;
 }
 
-export function getSessionNow(): number {
-  sessionNow ??= Date.now();
-  return sessionNow;
-}
-
 function notifySessionNowListeners(): void {
   for (const listener of sessionNowListeners) listener();
 }
 
+function notifyFrozenQueryClockReset(): void {
+  for (const listener of frozenQueryResetListeners) listener();
+}
+
+function queueClockDiffers(from: number, to: number): boolean {
+  const fromTz = new Date(from).getTimezoneOffset();
+  const toTz = new Date(to).getTimezoneOffset();
+  if (localDayKey(from, fromTz) !== localDayKey(to, toTz)) return true;
+  return Math.abs(to - from) >= MIN_LEARNING_LOCK_MS;
+}
+
+export function getSessionNow(): number {
+  sessionNow ??= Date.now();
+  return checkedNow(sessionNow);
+}
+
+export function getFrozenQueryClockReset(): number {
+  return frozenQueryClockReset;
+}
+
+export function subscribeFrozenQueryClockReset(
+  onStoreChange: () => void,
+): () => void {
+  frozenQueryResetListeners.add(onStoreChange);
+  return () => {
+    frozenQueryResetListeners.delete(onStoreChange);
+  };
+}
+
 /**
- * Catch the session clock up to `Date.now()` and return that instant, for a
- * mutation that starts memorizing. The new rows are stamped `dueAt` at the
- * live clock; a frozen clock more than `LEARNING_LOCK_GRACE_MS` behind
- * would read them as locked until tomorrow, so the Learn session the start
- * opens would be empty.
+ * Catch the session clock up to the live device clock and return the checked
+ * instant, for a mutation that starts memorizing. The new rows are stamped
+ * `dueAt` at the live clock; a frozen clock more than
+ * `LEARNING_LOCK_GRACE_MS` behind would read them as locked until tomorrow,
+ * so the Learn session the start opens would be empty.
  */
 export function syncSessionNow(): number {
-  const current = Date.now();
-  if (sessionNow === undefined || current > sessionNow) {
-    sessionNow = current;
+  const currentDevice = Date.now();
+  if (sessionNow === undefined || currentDevice > sessionNow) {
+    sessionNow = currentDevice;
     notifySessionNowListeners();
     if (watchesAttached) scheduleCatchUpTimer();
   }
-  return current;
+  return checkedNow(sessionNow);
 }
 
 function maybeAdvanceSessionNow(): boolean {
-  const current = Date.now();
+  const currentDevice = Date.now();
+  const current = checkedNow(currentDevice);
   if (sessionNow === undefined) {
-    sessionNow = current;
+    sessionNow = currentDevice;
     return false;
   }
-  const frozen = sessionNow;
+  const frozen = checkedNow(sessionNow);
   if (
     !shouldAdvanceSessionNow(
       frozen,
@@ -127,9 +166,26 @@ function maybeAdvanceSessionNow(): boolean {
   ) {
     return false;
   }
-  sessionNow = current;
+  sessionNow = currentDevice;
   notifySessionNowListeners();
   return true;
+}
+
+function handleServerClockGapChange(): void {
+  const generation = getServerClockGapGeneration();
+  if (generation !== appliedGapGeneration) {
+    appliedGapGeneration = generation;
+    if (hasServerClockGap()) {
+      const frozenDevice = sessionNow ?? Date.now();
+      if (queueClockDiffers(frozenDevice, checkedNow(frozenDevice))) {
+        frozenQueryClockReset += 1;
+        notifyFrozenQueryClockReset();
+      }
+    }
+  }
+  maybeAdvanceSessionNow();
+  if (watchesAttached) scheduleCatchUpTimer();
+  notifySessionNowListeners();
 }
 
 function clearCatchUpTimer(): void {
@@ -147,7 +203,7 @@ function clearCatchUpInterval(): void {
 function scheduleCatchUpTimer(): void {
   if (typeof window === "undefined") return;
   clearCatchUpTimer();
-  const current = Date.now();
+  const current = checkedNow();
   const frozen = getSessionNow();
   const untilMidnight =
     nextLocalMidnightUtc(frozen, new Date(frozen).getTimezoneOffset()) -
@@ -201,7 +257,8 @@ function ensureSessionClockWatches(): void {
   document.addEventListener("visibilitychange", handleVisibilityOrFocus);
   window.addEventListener("focus", handleVisibilityOrFocus);
   window.addEventListener("pageshow", handleVisibilityOrFocus);
-  scheduleCatchUpTimer();
+  unsubscribeGap = subscribeServerClockGap(handleServerClockGapChange);
+  handleServerClockGapChange();
   startCatchUpInterval();
 }
 
@@ -211,6 +268,8 @@ function teardownSessionClockWatches(): void {
   document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
   window.removeEventListener("focus", handleVisibilityOrFocus);
   window.removeEventListener("pageshow", handleVisibilityOrFocus);
+  unsubscribeGap?.();
+  unsubscribeGap = undefined;
   clearCatchUpTimer();
   clearCatchUpInterval();
 }
@@ -244,4 +303,7 @@ export function resetSessionNowForTests(): void {
   sessionNow = undefined;
   teardownSessionClockWatches();
   sessionNowListeners.clear();
+  frozenQueryResetListeners.clear();
+  appliedGapGeneration = 0;
+  frozenQueryClockReset = 0;
 }

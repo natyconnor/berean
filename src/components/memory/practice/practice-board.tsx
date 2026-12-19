@@ -41,7 +41,7 @@ import { useLiveNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { devLog } from "@/lib/dev-log";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
-import { saveStamp } from "@/lib/server-clock";
+import { checkedNow, saveStamp } from "@/lib/server-clock";
 import { diffWords, type DiffToken } from "@/lib/diff-words";
 import {
   COUNTED_TODAY_CLOSING,
@@ -1273,7 +1273,7 @@ export function PracticeBoard({
                             quality,
                             accuracy,
                             mode: "review",
-                            now: opts?.now ?? Date.now(),
+                            now: checkedNow(opts?.now ?? Date.now()),
                             wordCount,
                             item: "verse",
                           });
@@ -1599,7 +1599,7 @@ function PracticeCard({
   // What the learner did on this card. The rules for what it shows are in
   // `practiceCardView` (practice-card-model.ts).
   const [state, dispatch] = useReducer(practiceCardReducer, undefined, () =>
-    initialPracticeCardState(Date.now()),
+    initialPracticeCardState(checkedNow()),
   );
   const checked = state.checked !== null;
   const practiceMore = isPracticeMore(practiceOnly, status);
@@ -1830,7 +1830,7 @@ function PracticeCard({
       }
       const holdingColdMiss = isHoldableColdMiss({
         reviewPhase: isReviewPhase(status) && refresherCard,
-        due: showScheduleOutcome && scheduleSnapshot.dueAt <= now,
+        due: showScheduleOutcome && scheduleSnapshot.dueAt <= checkedNow(now),
         accuracy,
         passAccuracy: LEARN_PROGRESS_ACCURACY,
         refresherOpen: refresher.isOpen,
@@ -1849,9 +1849,9 @@ function PracticeCard({
               quality,
               accuracy,
               mode: "review",
-              now,
+              now: checkedNow(now),
               wordCount,
-              tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+              tzOffsetMinutes: new Date(checkedNow(now)).getTimezoneOffset(),
               timeZone: getViewerTimeZone(),
               item: reviewItem,
               refresherUsed: afterMissStep2,
@@ -1866,7 +1866,7 @@ function PracticeCard({
           practiceReview,
           goalLabel: liveGoalLabel,
         },
-        now,
+        now: checkedNow(now),
         preview,
         packMemberResults:
           composite && packMemberSchedules && packMemberRefs && quality
@@ -1876,7 +1876,7 @@ function PracticeCard({
                 segments: composite.segments,
                 quality,
                 accuracy,
-                now,
+                now: checkedNow(now),
                 wordCount,
                 timeZone: getViewerTimeZone(),
               })
@@ -1961,7 +1961,7 @@ function PracticeCard({
     if (!canContinueRead) return;
     dispatch({ type: "submitting", kind: "read" });
     submit(async () => {
-      dispatch({ type: "readStarted", now: Date.now() });
+      dispatch({ type: "readStarted", now: checkedNow() });
       const result = await onRecord(
         diffWords(versePlainText, versePlainText),
         wordCount,
