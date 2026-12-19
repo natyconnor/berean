@@ -30,6 +30,27 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.29.0](https://github.com/natyconnor/berean/compare/v1.28.2...v1.29.0) (2026-12-19)
+
+
+### Features
+
+* add back/forward navigation and pinch zoom to the desktop app ([8e4f490](https://github.com/natyconnor/berean/commit/8e4f490c6e4de32dbb942702b03f2f51a70f7a32))
+* add back/forward navigation and pinch zoom to the desktop app ([#532](https://github.com/natyconnor/berean/issues/532)) ([18a7170](https://github.com/natyconnor/berean/commit/18a7170c89f1a5846a9bfbc86fd4885e7948e37d))
+
+
+### Bug Fixes
+
+* keep dismissals and clock across pre-check-in reads ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([e4759b4](https://github.com/natyconnor/berean/commit/e4759b4e98e180921b77a5d98532631dfc689cfd))
+* keep today carry through an empty write on a shifted day ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([6e71da7](https://github.com/natyconnor/berean/commit/6e71da74b36712d4f52391f0c00ac1fbae07f00b))
+* note drafts and passage zone names ([#530](https://github.com/natyconnor/berean/issues/530) slice 3) ([b2b38c9](https://github.com/natyconnor/berean/commit/b2b38c90c2402f65f52297366f7d3a738e022588))
+* note drafts and passage zone names ([#530](https://github.com/natyconnor/berean/issues/530) slice 3) ([#536](https://github.com/natyconnor/berean/issues/536)) ([c9b085c](https://github.com/natyconnor/berean/commit/c9b085c39120ae9835c3472d2a96203c44d21914))
+* reading screens use the checked clock ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([77e0d1b](https://github.com/natyconnor/berean/commit/77e0d1b3681580a01f2e9047b05b4255849a6b19))
+* reading screens use the checked clock ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([#534](https://github.com/natyconnor/berean/issues/534)) ([2a55c90](https://github.com/natyconnor/berean/commit/2a55c90e96ac625966bb40ab34373c37971650d6))
+* restore Today carry after a pre-check-in mount on a shifted day ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([f259bf0](https://github.com/natyconnor/berean/commit/f259bf0ad974925285a35f1824861eb62df40866))
+* saves use server time ([#530](https://github.com/natyconnor/berean/issues/530) slice 1) ([3963796](https://github.com/natyconnor/berean/commit/3963796e5e8fa4715d6081e7dd37bcf317604fe8))
+* saves use server time ([#530](https://github.com/natyconnor/berean/issues/530) slice 1) ([#531](https://github.com/natyconnor/berean/issues/531)) ([40f99a3](https://github.com/natyconnor/berean/commit/40f99a3bb54a61234e1f0550e6cedfdf92f3dc57))
+
 ## [1.28.2](https://github.com/natyconnor/berean/compare/v1.28.1...v1.28.2) (2026-12-18)
 
 
