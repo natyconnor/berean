@@ -172,7 +172,6 @@ describe("SearchWorkspace", () => {
 
     expect(openTabMock).toHaveBeenCalledWith("John-3", "John 3", {
       source: "search",
-      mode: "read",
       startVerse: 16,
       endVerse: 17,
     });

@@ -4,11 +4,7 @@ import { useTutorial } from "@/components/tutorial/tutorial-context";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import type { EditorSlot } from "./use-passage-notes-ui-state";
 
-type PassageViewMode = "compose" | "read";
-
 interface UsePassageViewTourParams {
-  effectiveViewMode: PassageViewMode;
-  setViewMode: (mode: PassageViewMode) => void;
   singleVerseNotes: Map<number, NoteWithRef[]>;
   openVerseKeys: Set<number>;
   openEditors: ReadonlyMap<string, EditorSlot>;
@@ -24,13 +20,11 @@ export interface PassageViewTourState {
 
 /**
  * Drives passage-view side effects required by the trimmed first-run tour
- * (`add-note`, `note-body`) and the focus-mode tour. Reading-mode and
- * verse-link step handling have been removed because those features are now
- * taught contextually via staged onboarding hints.
+ * (`add-note`, `note-body`) and the focus-mode tour. Expand-all and
+ * verse-link step handling live elsewhere because those features are taught
+ * contextually via staged onboarding hints.
  */
 export function usePassageViewTour({
-  effectiveViewMode,
-  setViewMode,
   singleVerseNotes,
   openVerseKeys,
   openEditors,
@@ -41,24 +35,16 @@ export function usePassageViewTour({
   const { activeStep, activeTour } = useTutorial();
 
   const handleClickAwayRef = useRef(handleClickAway);
-  const setViewModeRef = useRef(setViewMode);
   const handleAddNoteRef = useRef(handleAddNote);
   const openVerseNotesRef = useRef(openVerseNotes);
   const openVerseKeysRef = useRef(openVerseKeys);
 
   useEffect(() => {
     handleClickAwayRef.current = handleClickAway;
-    setViewModeRef.current = setViewMode;
     handleAddNoteRef.current = handleAddNote;
     openVerseNotesRef.current = openVerseNotes;
     openVerseKeysRef.current = openVerseKeys;
-  }, [
-    handleClickAway,
-    setViewMode,
-    handleAddNote,
-    openVerseNotes,
-    openVerseKeys,
-  ]);
+  }, [handleClickAway, handleAddNote, openVerseNotes, openVerseKeys]);
 
   const isAddNoteStep = activeTour === "main" && activeStep?.id === "add-note";
   const isNoteEditorStep =
@@ -72,13 +58,6 @@ export function usePassageViewTour({
       openVerseNotesRef.current(FOCUS_MODE_CENTER_VERSE);
     }
   }, [activeTour]);
-
-  useEffect(() => {
-    if (!(isAddNoteStep || isNoteEditorStep)) return;
-    if (effectiveViewMode !== "compose") {
-      setViewModeRef.current("compose");
-    }
-  }, [effectiveViewMode, isAddNoteStep, isNoteEditorStep]);
 
   useEffect(() => {
     if (!isAddNoteStep) return;

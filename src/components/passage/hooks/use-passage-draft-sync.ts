@@ -48,7 +48,7 @@ function collectChapterNotes(
  * Keeps the open note editors in step with saved drafts and notes that change
  * outside this view:
  *
- * - Compose mode reopens the chapter's saved new-note drafts.
+ * - The chapter's saved new-note drafts reopen.
  * - An edit editor whose note was deleted elsewhere closes.
  * - An auto-reopened draft closes once another device saves it as a note
  *   (Done there), and its note group opens instead (`onRemoteDone`).
@@ -56,7 +56,6 @@ function collectChapterNotes(
 export function usePassageDraftSync({
   book,
   chapter,
-  viewMode,
   chapterDrafts,
   draftsQueryReady,
   chapterNotesReady,
@@ -70,7 +69,6 @@ export function usePassageDraftSync({
 }: {
   book: string;
   chapter: number;
-  viewMode: "compose" | "read";
   chapterDrafts: PersistableDraft[] | undefined;
   draftsQueryReady: boolean;
   chapterNotesReady: boolean;
@@ -95,14 +93,8 @@ export function usePassageDraftSync({
   const remoteDoneAppearedRefs = useRef<VerseRef[]>([]);
   const remoteDoneChapterRef = useRef<string | null>(null);
 
-  // Reopen saved new-note drafts in compose mode.
+  // Reopen saved new-note drafts.
   useLayoutEffect(() => {
-    if (viewMode !== "compose") {
-      hydratedChapterRef.current = null;
-      hydratedDraftKeysRef.current = new Set();
-      hydrateSettledRef.current = false;
-      return;
-    }
     if (chapterDrafts === undefined) return;
     const chapterKey = `${book}:${chapter}`;
     const chapterChanged = hydratedChapterRef.current !== chapterKey;
@@ -145,15 +137,7 @@ export function usePassageDraftSync({
 
     // Draft list is an external Convex/localStorage snapshot.
     dispatch({ type: "hydrate", book, chapter, drafts: toOpen });
-  }, [
-    book,
-    chapter,
-    chapterDrafts,
-    dispatch,
-    draftsQueryReady,
-    editorsRef,
-    viewMode,
-  ]);
+  }, [book, chapter, chapterDrafts, dispatch, draftsQueryReady, editorsRef]);
 
   // Close edit editors whose notes were deleted elsewhere.
   useEffect(() => {

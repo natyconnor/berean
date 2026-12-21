@@ -40,7 +40,6 @@ function renderGroup(
         ]}
         passageNotes={[]}
         singleNotesByVerse={new Map()}
-        viewMode="compose"
         currentChapter={{ book: "John", chapter: 1 }}
         highlightsByVerse={new Map()}
         isPassageOpen={false}
@@ -94,7 +93,6 @@ function renderSelectedGroup(
         verses={verses}
         passageNotes={[]}
         singleNotesByVerse={new Map()}
-        viewMode="compose"
         currentChapter={{ book: "John", chapter: 1 }}
         highlightsByVerse={new Map()}
         isPassageOpen={false}
@@ -255,7 +253,6 @@ describe("PassageGroupWithNotes retarget scope", () => {
           verses={[{ verseNumber: 3, text: "And God said" }]}
           passageNotes={[]}
           singleNotesByVerse={new Map()}
-          viewMode="compose"
           currentChapter={{ book: "Genesis", chapter: 1 }}
           highlightsByVerse={new Map()}
           isPassageOpen
@@ -311,7 +308,6 @@ describe("PassageGroupWithNotes retarget scope", () => {
             },
           ]}
           singleNotesByVerse={new Map()}
-          viewMode="compose"
           currentChapter={{ book: "John", chapter: 1 }}
           highlightsByVerse={new Map()}
           isPassageOpen={false}
@@ -369,7 +365,6 @@ describe("PassageGroupWithNotes retarget scope", () => {
             },
           ]}
           singleNotesByVerse={new Map()}
-          viewMode="compose"
           currentChapter={{ book: "John", chapter: 1 }}
           highlightsByVerse={new Map()}
           isPassageOpen
@@ -451,7 +446,6 @@ describe("PassageGroupWithNotes retarget scope", () => {
               ],
             ])
           }
-          viewMode="compose"
           currentChapter={{ book: "John", chapter: 1 }}
           highlightsByVerse={new Map()}
           isPassageOpen={false}

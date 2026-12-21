@@ -1,34 +1,26 @@
 "use client";
 
-import { BookOpen, Crosshair, Pencil } from "lucide-react";
+import { Crosshair } from "lucide-react";
 import {
   ChapterHeader,
   type ChapterMemorizeControl,
 } from "@/components/bible/chapter-header";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
-import { shouldRevealReadingMode } from "@/lib/staged-onboarding-thresholds";
+import { shouldRevealExpandAllNotes } from "@/lib/staged-onboarding-thresholds";
 import { useOptionalStagedOnboarding } from "@/components/tutorial/staged-onboarding-context";
 import { useFeatureHint } from "@/components/tutorial/use-feature-hint";
 import { FeatureCallout } from "@/components/tutorial/feature-callout";
 import {
-  NOTES_CHROME_COMPACT_HIDE_CLASS,
   NOTES_CHROME_COMPACT_LABEL_CLASS,
-  NOTES_CHROME_COMPACT_SHORT_CLASS,
-  NOTES_CHROME_COMPACT_SR_CLASS,
   PASSAGE_HEADER_CONTAINER_CLASS,
-  SHORTCUT_KBD_CLASS,
 } from "./header-chrome";
+import { ExpandAllNotesButton } from "./expand-all-notes-button";
 import { HeaderShortcutToggle } from "./header-shortcut-toggle";
 
-type PassageViewMode = "compose" | "read";
-type NoteVisibility = "all" | "noted";
+const ACTIVE_TOGGLE_CLASS =
+  "border-primary/35 bg-primary/8 text-foreground shadow-[inset_0_1px_0_hsl(var(--background)/0.45),0_0_0_1px_hsl(var(--primary)/0.06),0_8px_24px_hsl(var(--primary)/0.10)]";
+const INACTIVE_TOGGLE_CLASS = "border-border bg-background";
 
 interface PassageViewHeaderProps {
   book: string;
@@ -36,18 +28,16 @@ interface PassageViewHeaderProps {
   isScrolled: boolean;
   passageGridClass: string;
   headerInnerClass: string;
-  effectiveViewMode: PassageViewMode;
-  isReadMode: boolean;
+  /** Every note group in the chapter is open. */
+  areAllNotesExpanded: boolean;
   isFocusMode: boolean;
   showSectionHeaders: boolean;
   hasAnyNotes: boolean;
-  noteVisibility: NoteVisibility;
-  /** Number of single-verse notes in this chapter, used for reading-mode reveal trigger. */
+  /** Number of notes in this chapter, used for the expand-all reveal hint. */
   chapterNotesCount: number;
   /** Maximum single-verse note count on any one verse in this chapter. */
   maxNotesPerVerse: number;
-  setViewModeWithNotesReset: (next: PassageViewMode) => void;
-  setNoteVisibility: (next: NoteVisibility) => void;
+  onToggleExpandAllNotes: () => void;
   onToggleFocusMode: () => void;
   onToggleSectionHeaders: () => void;
   /** Whole-chapter notes for the sticky header chrome. */
@@ -67,16 +57,13 @@ export function PassageViewHeader({
   isScrolled,
   passageGridClass,
   headerInnerClass,
-  effectiveViewMode,
-  isReadMode,
+  areAllNotesExpanded,
   isFocusMode,
   showSectionHeaders,
   hasAnyNotes,
-  noteVisibility,
   chapterNotesCount,
   maxNotesPerVerse,
-  setViewModeWithNotesReset,
-  setNoteVisibility,
+  onToggleExpandAllNotes,
   onToggleFocusMode,
   onToggleSectionHeaders,
   chapterScopedNoteCount = 0,
@@ -87,24 +74,24 @@ export function PassageViewHeader({
 }: PassageViewHeaderProps) {
   const stagedOnboarding = useOptionalStagedOnboarding();
   const milestones = stagedOnboarding?.milestones;
-  const readingRevealReached = milestones
-    ? shouldRevealReadingMode(milestones, {
-        chapterNotesCount,
-        maxNotesPerVerse,
-      })
-    : false;
-  const readingHint = useFeatureHint(
-    FEATURE_HINTS.READING_MODE_REVEAL,
-    readingRevealReached,
+  const expandRevealReached =
+    hasAnyNotes && milestones
+      ? shouldRevealExpandAllNotes(milestones, {
+          chapterNotesCount,
+          maxNotesPerVerse,
+        })
+      : false;
+  const expandHint = useFeatureHint(
+    FEATURE_HINTS.EXPAND_NOTES_REVEAL,
+    expandRevealReached && !areAllNotesExpanded,
   );
-  // Soft-hide rule: only show the Compose/Read toggle once Wave 5 has fired,
-  // or once the user has acknowledged it. This way, restored state that puts
-  // a returning user in read mode keeps the toggle visible too.
-  const showViewModeToggle =
-    readingRevealReached ||
-    readingHint.completed ||
-    readingHint.dismissed ||
-    isReadMode;
+  const handleExpandToggle = () => {
+    if (!expandHint.completed && !expandHint.dismissed) {
+      expandHint.complete();
+    }
+    onToggleExpandAllNotes();
+  };
+
   return (
     <div
       className={cn(
@@ -141,179 +128,50 @@ export function PassageViewHeader({
               Notes
             </span>
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-              {!isReadMode && (
-                <HeaderShortcutToggle
-                  id="passage-focus-mode"
-                  label="Focus"
-                  shortcut="F"
-                  checked={isFocusMode}
-                  onToggle={onToggleFocusMode}
-                  compactLabelClassName={NOTES_CHROME_COMPACT_LABEL_CLASS}
-                  tooltip={
-                    isFocusMode ? "Turn off focus mode" : "Turn on focus mode"
-                  }
-                  icon={
-                    <Crosshair
-                      className={cn(
-                        "h-3 w-3 shrink-0 transition-colors",
-                        isFocusMode && "text-primary",
-                      )}
-                      aria-hidden
-                    />
-                  }
-                  className={
-                    isFocusMode
-                      ? "border-primary/35 bg-primary/8 text-foreground shadow-[inset_0_1px_0_hsl(var(--background)/0.45),0_0_0_1px_hsl(var(--primary)/0.06),0_8px_24px_hsl(var(--primary)/0.10)]"
-                      : "border-border bg-background"
-                  }
-                  labelClassName={
-                    isFocusMode ? "text-foreground" : "text-muted-foreground"
-                  }
-                />
-              )}
-              {isReadMode && hasAnyNotes && (
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={cn(
-                      "text-xs text-muted-foreground",
-                      NOTES_CHROME_COMPACT_HIDE_CLASS,
-                    )}
-                  >
-                    Show
-                  </span>
-                  <div className="inline-flex items-center rounded-md border bg-background p-0.5">
-                    <Button
-                      size="xs"
-                      variant={noteVisibility === "all" ? "secondary" : "ghost"}
-                      onClick={() => setNoteVisibility("all")}
-                    >
-                      <span className={NOTES_CHROME_COMPACT_SR_CLASS}>
-                        All Verses
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className={NOTES_CHROME_COMPACT_SHORT_CLASS}
-                      >
-                        All
-                      </span>
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant={
-                        noteVisibility === "noted" ? "secondary" : "ghost"
-                      }
-                      onClick={() => setNoteVisibility("noted")}
-                    >
-                      <span className={NOTES_CHROME_COMPACT_SR_CLASS}>
-                        <span className="@max-6xl/passage-header:hidden">
-                          Only Verses with Notes
-                        </span>
-                        <span className="hidden @max-6xl/passage-header:inline">
-                          Noted, Only Verses with Notes
-                        </span>
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className={NOTES_CHROME_COMPACT_SHORT_CLASS}
-                      >
-                        Noted
-                      </span>
-                    </Button>
-                  </div>
+              {/* Both controls always render so the row never shifts. */}
+              <FeatureCallout
+                state={expandHint}
+                title="Expand all notes"
+                description="Open every note in the chapter at once, so you can read them beside the passage. To open just a few, drag from one note to another."
+                primaryActionLabel="Expand all"
+                onPrimaryAction={handleExpandToggle}
+                side="bottom"
+                align="end"
+              >
+                <div data-tour-id="passage-expand-notes-toggle">
+                  <ExpandAllNotesButton
+                    isExpanded={areAllNotesExpanded}
+                    onClick={handleExpandToggle}
+                    compactLabelClassName={NOTES_CHROME_COMPACT_LABEL_CLASS}
+                  />
                 </div>
-              )}
-              {isReadMode && !hasAnyNotes && (
-                <p className="text-xs text-muted-foreground italic">
-                  <span className={NOTES_CHROME_COMPACT_HIDE_CLASS}>
-                    No notes for this chapter
-                  </span>
-                  <span className={NOTES_CHROME_COMPACT_SHORT_CLASS}>
-                    No notes
-                  </span>
-                </p>
-              )}
-              {showViewModeToggle ? (
-                <FeatureCallout
-                  state={readingHint}
-                  title="Try Reading Mode"
-                  description="This chapter has a lot of notes. Reading Mode lays them out next to the passage so they're easier to read. Switch anytime."
-                  primaryActionLabel="Switch to Read"
-                  onPrimaryAction={() => setViewModeWithNotesReset("read")}
-                  side="bottom"
-                  align="end"
-                >
-                  <div
-                    className="inline-flex items-center rounded-md border bg-background p-0.5"
-                    data-tour-id="passage-view-mode-toggle"
-                  >
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          size="xs"
-                          variant={
-                            effectiveViewMode === "compose"
-                              ? "secondary"
-                              : "ghost"
-                          }
-                          onClick={() => {
-                            setViewModeWithNotesReset("compose");
-                            if (
-                              !readingHint.completed &&
-                              !readingHint.dismissed
-                            ) {
-                              readingHint.complete();
-                            }
-                          }}
-                          className="gap-1.5"
-                        >
-                          <Pencil className="h-3 w-3" />
-                          <span className={NOTES_CHROME_COMPACT_LABEL_CLASS}>
-                            Compose
-                          </span>
-                          <kbd className={cn("ml-1", SHORTCUT_KBD_CLASS)}>
-                            C
-                          </kbd>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Write and organize notes for the current passage.
-                      </TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          size="xs"
-                          variant={
-                            effectiveViewMode === "read" ? "secondary" : "ghost"
-                          }
-                          onClick={() => {
-                            setViewModeWithNotesReset("read");
-                            if (
-                              !readingHint.completed &&
-                              !readingHint.dismissed
-                            ) {
-                              readingHint.complete();
-                            }
-                          }}
-                          className="gap-1.5"
-                        >
-                          <BookOpen className="h-3 w-3" />
-                          <span className={NOTES_CHROME_COMPACT_LABEL_CLASS}>
-                            Read
-                          </span>
-                          <kbd className={cn("ml-1", SHORTCUT_KBD_CLASS)}>
-                            R
-                          </kbd>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Review your notes alongside the passage in a wider
-                        layout.
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-                </FeatureCallout>
-              ) : null}
+              </FeatureCallout>
+              <HeaderShortcutToggle
+                id="passage-focus-mode"
+                label="Focus"
+                shortcut="F"
+                checked={isFocusMode}
+                onToggle={onToggleFocusMode}
+                compactLabelClassName={NOTES_CHROME_COMPACT_LABEL_CLASS}
+                tooltip={
+                  isFocusMode ? "Turn off focus mode" : "Turn on focus mode"
+                }
+                icon={
+                  <Crosshair
+                    className={cn(
+                      "h-3 w-3 shrink-0 transition-colors",
+                      isFocusMode && "text-primary",
+                    )}
+                    aria-hidden
+                  />
+                }
+                className={
+                  isFocusMode ? ACTIVE_TOGGLE_CLASS : INACTIVE_TOGGLE_CLASS
+                }
+                labelClassName={
+                  isFocusMode ? "text-foreground" : "text-muted-foreground"
+                }
+              />
             </div>
           </div>
         </div>

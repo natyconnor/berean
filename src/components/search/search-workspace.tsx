@@ -145,7 +145,6 @@ export function SearchWorkspace({ search }: SearchWorkspaceProps) {
       });
       openTab(passageId, label, {
         source: "search",
-        mode: "read",
         startVerse: ref.startVerse,
         endVerse: ref.endVerse,
       });

@@ -17,7 +17,6 @@ export function PassagePage() {
           ? { startVerse: search.startVerse, endVerse: search.endVerse }
           : null
       }
-      forcedViewMode={search.mode}
       focusSource={search.source}
     />
   );

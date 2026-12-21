@@ -16,10 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { StagedOnboardingContext } from "@/components/tutorial/staged-onboarding-context";
 import { findChromeExecutable } from "@/test/find-chrome";
 import { PassageViewHeader } from "./passage-view-header";
-import {
-  COMPOSE_PASSAGE_COLUMNS_CLASS,
-  READ_PASSAGE_COLUMNS_CLASS,
-} from "./passage-columns";
+import { PASSAGE_COLUMNS_CLASS } from "./passage-columns";
 
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({
@@ -85,30 +82,28 @@ function revealedOnboarding(children: ReactNode) {
   );
 }
 
-function gridFrame(
-  mode: "read" | "compose",
-  width: number,
-  copy: "short" | "long",
-): ReactNode {
-  const isRead = mode === "read";
-  const gutter = isRead
-    ? "max-w-[1400px] mx-auto pl-16 pr-6"
-    : "max-w-[1320px] mx-auto pl-16 pr-5";
-  const columns = isRead
-    ? READ_PASSAGE_COLUMNS_CLASS
-    : COMPOSE_PASSAGE_COLUMNS_CLASS;
+const GUTTER_CLASS = "max-w-[1320px] mx-auto pl-16 pr-5";
+
+/** Header states: plain, Expand on, Focus on. */
+type HeaderMode = "default" | "expanded" | "focus";
+const HEADER_MODES = ["default", "expanded", "focus"] as const;
+
+/** Note card states: a collapsed preview or an expanded note. */
+type CardMode = "collapsed" | "expanded";
+const CARD_MODES = ["collapsed", "expanded"] as const;
+
+function gridFrame(width: number, copy: "short" | "long"): ReactNode {
   const verse = copy === "short" ? "Jesus wept." : LONG_VERSE;
   return (
     <div
       data-frame
       data-kind="grid"
-      data-mode={mode}
       data-width={width}
       data-copy={copy}
       style={{ width }}
     >
-      <div className={gutter}>
-        <div className={`grid ${columns}`}>
+      <div className={GUTTER_CLASS}>
+        <div className={`grid ${PASSAGE_COLUMNS_CLASS}`}>
           <div className="min-w-0" data-text>
             <p className="m-0">{verse}</p>
           </div>
@@ -126,18 +121,17 @@ function gridFrame(
 function longUrlFrame(width: number): ReactNode {
   return (
     <div data-frame data-kind="url" data-width={width} style={{ width }}>
-      <div className="max-w-[1400px] mx-auto pl-16 pr-6">
-        <div className={`grid ${READ_PASSAGE_COLUMNS_CLASS}`}>
+      <div className={GUTTER_CLASS}>
+        <div className={`grid ${PASSAGE_COLUMNS_CLASS}`}>
           <div className="min-w-0" data-text>
             <p className="m-0">{LONG_VERSE}</p>
           </div>
           <div className="min-w-0" data-notes>
-            <div className="rounded-xl bg-card px-4 py-3" data-card>
+            <div className="rounded-lg px-3 py-2.5 text-sm bg-card" data-card>
               <div className="flex items-start justify-between gap-2">
                 <NoteContent
                   content={`${LONG_URL}\nordinary wrapping words`}
-                  density="reading"
-                  className="min-w-0 flex-1 text-foreground"
+                  className="min-w-0 flex-1"
                 />
               </div>
             </div>
@@ -148,41 +142,31 @@ function longUrlFrame(width: number): ReactNode {
   );
 }
 
-function longTagFrame(
-  mode: "read" | "compose" | "focus",
-  width: number,
-): ReactNode {
-  const isRead = mode === "read";
-  const gutter = isRead
-    ? "max-w-[1400px] mx-auto pl-16 pr-6"
-    : "max-w-[1320px] mx-auto pl-16 pr-5";
-  const columns = isRead
-    ? READ_PASSAGE_COLUMNS_CLASS
-    : COMPOSE_PASSAGE_COLUMNS_CLASS;
-  const card = isRead ? (
-    <div className="rounded-xl bg-card px-4 py-3" data-card>
-      <div className="flex items-start justify-between gap-2">
+function longTagFrame(mode: CardMode, width: number): ReactNode {
+  const card =
+    mode === "expanded" ? (
+      <div className="rounded-lg px-3 py-2.5 text-sm bg-card" data-card>
+        <div className="flex items-start justify-between gap-2">
+          <NoteContent
+            content="A short note body."
+            className="min-w-0 flex-1"
+          />
+        </div>
+        <NoteTagList tags={[LONG_TAG]} size="xs" className="mt-2" />
+      </div>
+    ) : (
+      <div
+        className="flex min-h-10 w-full flex-col justify-center gap-1 rounded-lg bg-card py-2 pl-3 pr-12 text-left text-[13px]"
+        data-card
+      >
         <NoteContent
           content="A short note body."
-          density="reading"
-          className="min-w-0 flex-1 text-foreground"
+          truncateAt={100}
+          className="text-muted-foreground line-clamp-2"
         />
+        <NoteTagList tags={[LONG_TAG]} />
       </div>
-      <NoteTagList tags={[LONG_TAG]} size="sm" className="mt-2" />
-    </div>
-  ) : (
-    <div
-      className="flex min-h-10 w-full flex-col justify-center gap-1 rounded-lg bg-card py-2 pl-3 pr-12 text-left text-[13px]"
-      data-card
-    >
-      <NoteContent
-        content="A short note body."
-        truncateAt={100}
-        className="text-muted-foreground line-clamp-2"
-      />
-      <NoteTagList tags={[LONG_TAG]} />
-    </div>
-  );
+    );
   return (
     <div
       data-frame
@@ -191,8 +175,8 @@ function longTagFrame(
       data-width={width}
       style={{ width }}
     >
-      <div className={gutter}>
-        <div className={`grid ${columns}`}>
+      <div className={GUTTER_CLASS}>
+        <div className={`grid ${PASSAGE_COLUMNS_CLASS}`}>
           <div className="min-w-0" data-text>
             <p className="m-0">{LONG_VERSE}</p>
           </div>
@@ -205,17 +189,7 @@ function longTagFrame(
   );
 }
 
-function headerFrame(
-  mode: "read" | "compose" | "focus",
-  width: number,
-): ReactNode {
-  const isRead = mode === "read";
-  const gutter = isRead
-    ? "max-w-[1400px] mx-auto pl-16 pr-6"
-    : "max-w-[1320px] mx-auto pl-16 pr-5";
-  const columns = isRead
-    ? READ_PASSAGE_COLUMNS_CLASS
-    : COMPOSE_PASSAGE_COLUMNS_CLASS;
+function headerFrame(mode: HeaderMode, width: number): ReactNode {
   return (
     <div
       data-frame
@@ -228,18 +202,15 @@ function headerFrame(
         book="1 Thessalonians"
         chapter={1}
         isScrolled={false}
-        passageGridClass={columns}
-        headerInnerClass={gutter}
-        effectiveViewMode={isRead ? "read" : "compose"}
-        isReadMode={isRead}
+        passageGridClass={PASSAGE_COLUMNS_CLASS}
+        headerInnerClass={GUTTER_CLASS}
+        areAllNotesExpanded={mode === "expanded"}
         isFocusMode={mode === "focus"}
         showSectionHeaders={false}
         hasAnyNotes
-        noteVisibility="all"
         chapterNotesCount={4}
         maxNotesPerVerse={2}
-        setViewModeWithNotesReset={() => undefined}
-        setNoteVisibility={() => undefined}
+        onToggleExpandAllNotes={() => undefined}
         onToggleFocusMode={() => undefined}
         onToggleSectionHeaders={() => undefined}
         onChapterNotesClick={() => undefined}
@@ -254,16 +225,12 @@ function layoutMarkup(): string {
       {revealedOnboarding(
         <div>
           {VIEWPORTS.flatMap((width) =>
-            (["read", "compose"] as const).flatMap((mode) =>
-              (["short", "long"] as const).map((copy) => (
-                <div key={`grid-${mode}-${width}-${copy}`}>
-                  {gridFrame(mode, width, copy)}
-                </div>
-              )),
-            ),
+            (["short", "long"] as const).map((copy) => (
+              <div key={`grid-${width}-${copy}`}>{gridFrame(width, copy)}</div>
+            )),
           )}
           {VIEWPORTS.flatMap((width) =>
-            (["read", "compose", "focus"] as const).map((mode) => (
+            HEADER_MODES.map((mode) => (
               <div key={`header-${mode}-${width}`}>
                 {headerFrame(mode, width)}
               </div>
@@ -273,7 +240,7 @@ function layoutMarkup(): string {
             <div key={`url-${width}`}>{longUrlFrame(width)}</div>
           ))}
           {URL_VIEWPORTS.flatMap((width) =>
-            (["read", "compose", "focus"] as const).map((mode) => (
+            CARD_MODES.map((mode) => (
               <div key={`tag-${mode}-${width}`}>
                 {longTagFrame(mode, width)}
               </div>
@@ -331,9 +298,7 @@ interface TagMeasure {
 let server: ViteDevServer | undefined;
 let browser: Browser | undefined;
 let origin = "";
-let grids: Array<
-  ColumnMeasure & { mode: string; width: number; copy: string }
-> = [];
+let grids: Array<ColumnMeasure & { width: number; copy: string }> = [];
 let headers: Array<HeaderMeasure & { mode: string; width: number }> = [];
 let urls: UrlMeasure[] = [];
 let tags: TagMeasure[] = [];
@@ -386,7 +351,6 @@ beforeAll(async () => {
           throw new Error("missing grid");
         }
         return {
-          mode: frame.dataset.mode ?? "",
           width: Number(frame.dataset.width),
           copy: frame.dataset.copy ?? "",
           text: Math.round(text.getBoundingClientRect().width),
@@ -500,78 +464,17 @@ function overlaps(a: ControlBox, b: ControlBox): boolean {
 }
 
 describe("passage column layout", () => {
-  it("restores wide read notes and still shrinks them before scripture collapses", (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-
-    const rows: Array<ColumnMeasure & { width: number; copy: string }> = [];
-    for (const width of VIEWPORTS) {
-      const long = grids.find(
-        (row) =>
-          row.mode === "read" && row.width === width && row.copy === "long",
-      );
-      const short = grids.find(
-        (row) =>
-          row.mode === "read" && row.width === width && row.copy === "short",
-      );
-      if (!long || !short) throw new Error(`missing read row ${width}`);
-      expect(
-        Math.abs(long.text - short.text),
-        `${width} text`,
-      ).toBeLessThanOrEqual(1);
-      expect(
-        Math.abs(long.notes - short.notes),
-        `${width} notes`,
-      ).toBeLessThanOrEqual(1);
-      rows.push(long);
-    }
-
-    for (const row of rows) {
-      expect(row.overflow, JSON.stringify(row)).toBeLessThanOrEqual(1);
-      expect(row.text, JSON.stringify(row)).toBeGreaterThanOrEqual(350);
-      expect(row.notes, JSON.stringify(row)).toBeGreaterThanOrEqual(270);
-    }
-
-    const wide = rows.find((row) => row.width === 1600)!;
-    const mid = rows.find((row) => row.width === 1280)!;
-    const tight = rows.find((row) => row.width === 861)!;
-    const narrow = rows.find((row) => row.width === 768)!;
-
-    // Wide reading restores the old 1fr / 1.4fr notes share (~751 at the cap).
-    expect(wide.notes, JSON.stringify(wide)).toBeGreaterThan(wide.text);
-    expect(wide.notes, JSON.stringify(wide)).toBeGreaterThanOrEqual(700);
-    expect(wide.text, JSON.stringify(wide)).toBeGreaterThanOrEqual(510);
-    expect(wide.text, JSON.stringify(wide)).toBeLessThanOrEqual(560);
-
-    // 1280 is still a wide reader: notes keep the 1.4fr share (~681), not the 280px floor.
-    expect(mid.notes, JSON.stringify(mid)).toBeGreaterThanOrEqual(640);
-    expect(mid.notes, JSON.stringify(mid)).toBeGreaterThan(mid.text);
-    expect(mid.text, JSON.stringify(mid)).toBeGreaterThanOrEqual(460);
-    expect(mid.text, JSON.stringify(mid)).toBeLessThan(wide.text);
-
-    // Narrowing drops notes below the old 520px floor while scripture holds 22rem.
-    expect(tight.text, JSON.stringify(tight)).toBeGreaterThanOrEqual(350);
-    expect(tight.notes, JSON.stringify(tight)).toBeLessThan(520);
-    expect(tight.notes, JSON.stringify(tight)).toBeLessThan(mid.notes);
-    expect(tight.notes, JSON.stringify(tight)).toBeGreaterThanOrEqual(270);
-
-    expect(narrow.text, JSON.stringify(narrow)).toBeGreaterThanOrEqual(350);
-    expect(narrow.notes, JSON.stringify(narrow)).toBeLessThanOrEqual(320);
-    expect(narrow.notes, JSON.stringify(narrow)).toBeLessThan(tight.notes);
-  });
-
-  it("restores wide compose notes and still shrinks them before the passage track gets tight", (ctx) => {
+  it("keeps wide notes and shrinks them before the passage track gets tight", (ctx) => {
     if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
 
     for (const width of VIEWPORTS) {
       const long = grids.find(
-        (row) =>
-          row.mode === "compose" && row.width === width && row.copy === "long",
+        (row) => row.width === width && row.copy === "long",
       );
       const short = grids.find(
-        (row) =>
-          row.mode === "compose" && row.width === width && row.copy === "short",
+        (row) => row.width === width && row.copy === "short",
       );
-      if (!long || !short) throw new Error(`missing compose row ${width}`);
+      if (!long || !short) throw new Error(`missing grid row ${width}`);
       expect(
         long.overflow,
         JSON.stringify({ width, long }),
@@ -591,16 +494,13 @@ describe("passage column layout", () => {
       );
     }
 
-    // Wide compose restores the old 360–440px notes band. Notes only give
-    // width back once the passage track would fall below 24rem.
+    // Wide screens keep the 360–440px notes band. Notes only give width back
+    // once the passage track would fall below 24rem.
     const at = (width: number) => {
       const row = grids.find(
-        (candidate) =>
-          candidate.mode === "compose" &&
-          candidate.width === width &&
-          candidate.copy === "long",
+        (candidate) => candidate.width === width && candidate.copy === "long",
       );
-      if (!row) throw new Error(`missing compose row ${width}`);
+      if (!row) throw new Error(`missing grid row ${width}`);
       return row;
     };
 
@@ -628,10 +528,10 @@ describe("passage column layout", () => {
     expect(at(768).notes, JSON.stringify(at(768))).toBeLessThan(at(861).notes);
   });
 
-  it("keeps header controls inside the frame in read, compose, and focus", (ctx) => {
+  it("keeps header controls inside the frame and apart with Expand, Focus, or neither", (ctx) => {
     if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
 
-    for (const mode of ["read", "compose", "focus"] as const) {
+    for (const mode of HEADER_MODES) {
       for (const width of VIEWPORTS) {
         const header = headers.find(
           (row) => row.mode === mode && row.width === width,
@@ -680,11 +580,49 @@ describe("passage column layout", () => {
             ).toBe(false);
           }
         }
+        // Expand and Focus share the notes header.
+        for (const [index, a] of notesControls.entries()) {
+          for (const b of notesControls.slice(index + 1)) {
+            expect(overlaps(a, b), JSON.stringify({ mode, width, a, b })).toBe(
+              false,
+            );
+          }
+        }
       }
     }
   });
 
-  it("wraps a long unbroken URL inside the read-mode note card", (ctx) => {
+  it("keeps the notes header controls in place as Expand or Focus turns on", (ctx) => {
+    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+
+    const notesControlsAt = (mode: HeaderMode, width: number) => {
+      const header = headers.find(
+        (row) => row.mode === mode && row.width === width,
+      );
+      if (!header) throw new Error(`missing header ${mode} ${width}`);
+      const frameTop = Math.min(...header.controls.map((c) => c.top));
+      return header.controls
+        .filter((control) => control.column === "notes")
+        .map((control) => ({
+          left: Math.round(control.left),
+          right: Math.round(control.right),
+          top: Math.round(control.top - frameTop),
+        }));
+    };
+
+    for (const width of VIEWPORTS) {
+      const base = notesControlsAt("default", width);
+      expect(base.length, `notes controls at ${width}`).toBeGreaterThan(0);
+      for (const mode of ["expanded", "focus"] as const) {
+        expect(
+          notesControlsAt(mode, width),
+          JSON.stringify({ mode, width }),
+        ).toEqual(base);
+      }
+    }
+  });
+
+  it("wraps a long unbroken URL inside an expanded note card", (ctx) => {
     if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
 
     for (const width of URL_VIEWPORTS) {
@@ -697,10 +635,10 @@ describe("passage column layout", () => {
     }
   });
 
-  it("keeps a long unbroken tag inside the note card in read, compose, and focus", (ctx) => {
+  it("keeps a long unbroken tag inside collapsed and expanded note cards", (ctx) => {
     if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
 
-    for (const mode of ["read", "compose", "focus"] as const) {
+    for (const mode of CARD_MODES) {
       for (const width of URL_VIEWPORTS) {
         const row = tags.find(
           (candidate) => candidate.mode === mode && candidate.width === width,

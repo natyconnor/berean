@@ -47,7 +47,6 @@ interface PassageNotesBubbleProps {
   notes: PassageNote[];
   isOpen: boolean;
   isGlowing: boolean;
-  viewMode?: "compose" | "read";
   isPill?: boolean;
   compact?: boolean;
   currentChapter?: CurrentChapter;
@@ -83,7 +82,6 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
   notes,
   isOpen,
   isGlowing,
-  viewMode = "compose",
   isPill = false,
   compact = false,
   currentChapter,
@@ -127,14 +125,13 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
   const groupVerseRefLabel = groupVerseRef ? formatVerseRef(groupVerseRef) : "";
   const showPerNoteRanges = verseRefsHaveMixedRanges(noteRefs);
 
-  const isReadMode = viewMode === "read";
   const supportsInlineEditing = !!onSaveEdit && !!onCancelEdit;
   const hasEditsInGroup =
     supportsInlineEditing && editingNoteIds
       ? notes.some((note) => editingNoteIds.has(note.noteId))
       : false;
   const isEditingWithinGroup = hasEditsInGroup;
-  const shouldShowExpanded = isOpen || isReadMode || isEditingWithinGroup;
+  const shouldShowExpanded = isOpen || isEditingWithinGroup;
 
   const previewLength = compact ? 34 : 100;
 
@@ -142,7 +139,7 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
     ? "expanded"
     : isPill && !isEditingWithinGroup
       ? "pill"
-      : shouldShowExpanded || isReadMode
+      : shouldShowExpanded
         ? "expanded"
         : "collapsed";
 
@@ -182,11 +179,7 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
       expanded={
         <div
           data-note-surface
-          className={
-            isReadMode
-              ? "space-y-3 rounded-xl bg-amber-50/25 dark:bg-[var(--cl-passage-surface-soft)] p-3"
-              : "min-h-[96px] space-y-1.5 rounded-lg bg-amber-50/30 dark:bg-[var(--cl-passage-surface-soft)] p-2.5"
-          }
+          className="min-h-[96px] space-y-1.5 rounded-lg bg-amber-50/30 dark:bg-[var(--cl-passage-surface-soft)] p-2.5"
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
@@ -212,20 +205,18 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
                   </TooltipTrigger>
                   <TooltipContent>Add new note for this passage</TooltipContent>
                 </Tooltip>
-                {!isReadMode && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                        onClick={onClose}
-                      >
-                        <ChevronUp className="h-3 w-3" />
-                        Collapse
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>Collapse notes</TooltipContent>
-                  </Tooltip>
-                )}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={onClose}
+                    >
+                      <ChevronUp className="h-3 w-3" />
+                      Collapse
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Collapse notes</TooltipContent>
+                </Tooltip>
               </div>
             </div>
           )}
@@ -315,7 +306,6 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
                     note={note}
                     showRangeLabel={showPerNoteRanges}
                     currentChapter={currentChapter}
-                    density={isReadMode ? "reading" : "default"}
                     hasEditDraft={editDraftNoteIds?.has(note.noteId) === true}
                     onEdit={() => onEdit(note.noteId)}
                     onDelete={() => requestRemove(note.noteId)}
@@ -473,7 +463,6 @@ function ExpandedPassageNote({
   note,
   showRangeLabel,
   currentChapter,
-  density = "default",
   hasEditDraft = false,
   onEdit,
   onDelete,
@@ -481,40 +470,23 @@ function ExpandedPassageNote({
   note: PassageNote;
   showRangeLabel: boolean;
   currentChapter?: { book: string; chapter: number };
-  density?: "default" | "reading";
   hasEditDraft?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const isReading = density === "reading";
   return (
-    <div
-      className={cn(
-        isReading
-          ? "rounded-lg bg-amber-50/90 dark:bg-[var(--cl-passage-surface)] px-4 py-3"
-          : "rounded-md bg-amber-50/90 dark:bg-[var(--cl-passage-surface)] px-3 py-2 text-sm",
-        "cl-depth-3-passage cl-transition shadow-none",
-        isReading && "group",
-      )}
-    >
+    <div className="rounded-md bg-amber-50/90 dark:bg-[var(--cl-passage-surface)] px-3 py-2 text-sm cl-depth-3-passage cl-transition shadow-none">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           {showRangeLabel && (
-            <div
-              className={cn(
-                "font-semibold text-amber-700 dark:text-[var(--cl-passage-ink)] uppercase tracking-wide",
-                isReading ? "mb-1.5 text-[11px]" : "mb-1 text-[10px]",
-              )}
-            >
+            <div className="mb-1 text-[10px] font-semibold text-amber-700 dark:text-[var(--cl-passage-ink)] uppercase tracking-wide">
               {formatVerseRange(note.verseRef)}
             </div>
           )}
           <NoteContent
             content={note.content}
             body={note.body}
-            density={density}
             currentChapter={currentChapter}
-            className={isReading ? "text-foreground" : undefined}
           />
         </div>
         <NoteCardActions
@@ -522,13 +494,12 @@ function ExpandedPassageNote({
           onDelete={onDelete}
           variant="passage"
           hasEditDraft={hasEditDraft}
-          reveal={hasEditDraft || !isReading ? "always" : "hover"}
         />
       </div>
       <NoteTagList
         tags={note.tags}
         variant="passage"
-        size={isReading ? "sm" : "xs"}
+        size="xs"
         className="mt-2"
       />
     </div>

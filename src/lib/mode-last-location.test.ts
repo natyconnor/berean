@@ -217,10 +217,10 @@ describe("mode-last-location", () => {
     ).toEqual({
       to: "/passage/$passageId",
       params: { passageId: "Romans-8" },
+      // The removed Compose/Read `mode` param is ignored.
       search: {
         startVerse: 28,
         endVerse: 28,
-        mode: "compose",
       },
     });
     expect(

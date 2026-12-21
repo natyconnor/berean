@@ -37,6 +37,9 @@ export interface PassageNotesInteraction {
   hoveredPassageBubble: number | null;
   openVerseKeys: Set<number>;
   openPassageKeys: Set<number>;
+  areAllNotesExpanded: boolean;
+  expandAllNotes: () => void;
+  openNotesInSpan: (fromVerse: number, toVerse: number) => void;
   openEditors: ReadonlyMap<string, EditorSlot>;
   currentFocusTarget: FocusTarget | null;
   editingNoteIds: Set<Id<"notes">>;
@@ -109,25 +112,19 @@ export interface PassageNotesInteraction {
   startCreatingPassageNote: (verseRef: VerseRef) => void;
   handleEditorFocus: (key: string) => void;
   normalizeForFocusMode: () => void;
-  setViewModeWithNotesReset: (next: "compose" | "read") => void;
+  collapseAllNotes: () => void;
 }
 
 export function usePassageNotesInteraction(
   book: string,
   chapter: number,
   options?: {
-    viewMode?: "compose" | "read";
-    setViewMode?: (next: "compose" | "read") => void;
     isFocusMode?: boolean;
+    openNotesInRange?: { startVerse: number; endVerse: number } | null;
   },
 ): PassageNotesInteraction {
-  const viewMode = options?.viewMode ?? "compose";
-  const setViewMode =
-    options?.setViewMode ??
-    (() => {
-      /* no-op when view mode is not wired (tests) */
-    });
   const isFocusMode = options?.isFocusMode ?? false;
+  const openNotesInRange = options?.openNotesInRange ?? null;
   const {
     chapterScopedNotes,
     singleVerseNotes,
@@ -145,9 +142,8 @@ export function usePassageNotesInteraction(
   const uiState = usePassageNotesUiState({
     book,
     chapter,
-    viewMode,
-    setViewMode,
     isFocusMode,
+    openNotesInRange,
     singleVerseNotes,
     passageNotesByAnchor,
     verseToPassageAnchor,

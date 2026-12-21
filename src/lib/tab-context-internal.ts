@@ -9,7 +9,6 @@ import { parsePassageId } from "./verse-ref-utils";
 export interface PassageNavigationSearch {
   startVerse?: number;
   endVerse?: number;
-  mode?: "compose" | "read";
   source?: "search";
 }
 

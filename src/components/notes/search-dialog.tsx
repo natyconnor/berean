@@ -159,7 +159,6 @@ export function SearchDialog({ showTrigger = true }: SearchDialogProps) {
       });
       openTab(passageId, label, {
         source: "search",
-        mode: "read",
         startVerse: primaryRef.startVerse,
         endVerse: primaryRef.endVerse,
       });

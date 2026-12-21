@@ -31,7 +31,7 @@ const NO_UI_IMPORTS = {
 const MAX_LINES = 800;
 const OVERSIZED_FILE_CAPS = {
   "src/components/memory/practice/practice-board.tsx": 2377,
-  "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1384,
+  "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1344,
   "convex/seed.ts": 1901,
   "src/components/memory/passage/passage-session.tsx": 1505,
   "convex/verseMemory.ts": 1487,
@@ -41,8 +41,8 @@ const OVERSIZED_FILE_CAPS = {
   "convex/packs.ts": 935,
   "src/components/routes/memory-today-page.tsx": 987,
   "src/lib/preview-passage-seed.ts": 987,
-  "src/components/passage/passage-view-body.tsx": 957,
-  "src/components/passage/verse-row.tsx": 883,
+  "src/components/passage/passage-view-body.tsx": 951,
+  "src/components/passage/verse-row.tsx": 862,
   "src/components/settings/import-export-section.tsx": 828,
   "src/lib/memory-scheduler.ts": 816,
 };

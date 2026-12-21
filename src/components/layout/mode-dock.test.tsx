@@ -163,10 +163,10 @@ describe("ModeDock last-mode restore", () => {
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: "/passage/$passageId",
       params: { passageId: "Romans-8" },
+      // A stored link from before Compose/Read was removed: mode is dropped.
       search: {
         startVerse: 28,
         endVerse: 28,
-        mode: "compose",
       },
     });
   });

@@ -27,24 +27,30 @@ import { usePassageNotesInteraction } from "./hooks/use-passage-notes-interactio
 import { usePassageScrollRestoration } from "./hooks/use-passage-scroll-restoration";
 import { usePassageViewTour } from "./hooks/use-passage-view-tour";
 import { useSectionHeaders } from "./hooks/use-section-headers";
-import { passageColumnsClass } from "./passage-columns";
+import { PASSAGE_COLUMNS_CLASS } from "./passage-columns";
 import { PassageViewBody } from "./passage-view-body";
+import { DragOpenNotes } from "./view/drag-open-notes";
 import { PassageViewHeader } from "./passage-view-header";
 
-type PassageViewMode = "compose" | "read";
-type NoteVisibility = "all" | "noted";
+const PASSAGE_CONTENT_GUTTER_CLASS = "pl-16 pr-5";
+const PASSAGE_CONTAINER_CLASS = cn(
+  "max-w-[1320px] mx-auto pb-24",
+  PASSAGE_CONTENT_GUTTER_CLASS,
+);
+const PASSAGE_HEADER_INNER_CLASS = cn(
+  "max-w-[1320px] mx-auto",
+  PASSAGE_CONTENT_GUTTER_CLASS,
+);
+const PASSAGE_TOP_GRID_CLASS = cn("grid", PASSAGE_COLUMNS_CLASS);
 
 interface PassageChapterViewProps {
   book: string;
   chapter: number;
   focusRange: { startVerse: number; endVerse: number } | null;
-  effectiveViewMode: PassageViewMode;
-  isReadMode: boolean;
-  setViewMode: (next: PassageViewMode) => void;
+  /** Open the note groups inside `focusRange` (arrived from a search result). */
+  openNotesInFocusRange: boolean;
   isFocusMode: boolean;
   toggleFocusMode: () => void;
-  noteVisibility: NoteVisibility;
-  setNoteVisibility: (next: NoteVisibility) => void;
 }
 
 type VerseItem =
@@ -76,13 +82,9 @@ export function PassageChapterView({
   book,
   chapter,
   focusRange,
-  effectiveViewMode,
-  isReadMode,
-  setViewMode,
+  openNotesInFocusRange,
   isFocusMode,
   toggleFocusMode,
-  noteVisibility,
-  setNoteVisibility,
 }: PassageChapterViewProps) {
   const FOCUS_GLOW_AMOUNT = 200;
   const {
@@ -158,9 +160,8 @@ export function PassageChapterView({
   const { showSectionHeaders, toggleSectionHeaders } = useSectionHeaders();
   const { activeTour, startTour, isFocusModeTutorialComplete } = useTutorial();
   const passageNotesInteraction = usePassageNotesInteraction(book, chapter, {
-    viewMode: effectiveViewMode,
-    setViewMode,
-    isFocusMode: !isReadMode && isFocusMode,
+    isFocusMode,
+    openNotesInRange: openNotesInFocusRange ? focusRange : null,
   });
   const {
     containerRef,
@@ -174,27 +175,23 @@ export function PassageChapterView({
     handleAddNote,
     handleClickAway,
     normalizeForFocusMode,
+    areAllNotesExpanded,
+    expandAllNotes,
+    collapseAllNotes,
+    openNotesInSpan,
     openVerseNotes,
-    setViewModeWithNotesReset,
   } = passageNotesInteraction;
 
   const handleFocusModeToggle = useCallback(() => {
     const enabling = !isFocusMode;
-    if (enabling) {
-      normalizeForFocusMode();
-    }
+    if (enabling) normalizeForFocusMode();
     logInteraction("reader", "focus-mode-changed", {
       book,
       chapter,
       enabled: enabling,
     });
     toggleFocusMode();
-    if (
-      enabling &&
-      !isReadMode &&
-      !isFocusModeTutorialComplete &&
-      activeTour !== "main"
-    ) {
+    if (enabling && !isFocusModeTutorialComplete && activeTour !== "main") {
       startTour("focusMode");
     }
   }, [
@@ -203,9 +200,41 @@ export function PassageChapterView({
     chapter,
     isFocusMode,
     isFocusModeTutorialComplete,
-    isReadMode,
     normalizeForFocusMode,
     startTour,
+    toggleFocusMode,
+  ]);
+
+  // Opens every note group in this chapter, as if each were clicked; they
+  // close the usual ways. Once all are open it closes them. Focus keeps one
+  // group open, so Expand all leaves it.
+  const handleExpandAllNotesToggle = useCallback(() => {
+    const expanding = !areAllNotesExpanded;
+    logInteraction("reader", "expand-all-notes-changed", {
+      book,
+      chapter,
+      enabled: expanding,
+    });
+    if (!expanding) {
+      collapseAllNotes();
+      return;
+    }
+    if (isFocusMode) {
+      logInteraction("reader", "focus-mode-changed", {
+        book,
+        chapter,
+        enabled: false,
+      });
+      toggleFocusMode();
+    }
+    expandAllNotes();
+  }, [
+    areAllNotesExpanded,
+    book,
+    chapter,
+    collapseAllNotes,
+    expandAllNotes,
+    isFocusMode,
     toggleFocusMode,
   ]);
 
@@ -379,8 +408,6 @@ export function PassageChapterView({
 
   const { forceAddButtonVisible, displaySingleVerseNotes } = usePassageViewTour(
     {
-      effectiveViewMode,
-      setViewMode: setViewModeWithNotesReset,
       singleVerseNotes,
       openVerseKeys,
       openEditors,
@@ -502,16 +529,6 @@ export function PassageChapterView({
 
       const singleNotes = displaySingleVerseNotes.get(verse.number) ?? [];
       const passageNotes = passageNotesByAnchor.get(verse.number) ?? [];
-      const hasVisibleNotes = singleNotes.length > 0 || passageNotes.length > 0;
-      if (
-        isReadMode &&
-        !hasFocusRange &&
-        noteVisibility === "noted" &&
-        hasAnyNotes &&
-        !hasVisibleNotes
-      ) {
-        continue;
-      }
 
       items.push({
         kind: "single",
@@ -529,11 +546,7 @@ export function PassageChapterView({
   }, [
     data,
     expandedPassageRanges,
-    hasAnyNotes,
-    hasFocusRange,
-    isReadMode,
     passageNotesByAnchor,
-    noteVisibility,
     displaySingleVerseNotes,
     showSectionHeaders,
   ]);
@@ -564,12 +577,6 @@ export function PassageChapterView({
     setPrevGroupedVerses(currentGroupedVerses);
   }
 
-  const passageGridClass = passageColumnsClass(isReadMode);
-  const topGridClass = cn("grid", passageGridClass);
-  const passageContentGutterClass = isReadMode ? "pl-16 pr-6" : "pl-16 pr-5";
-  const containerClass = isReadMode
-    ? cn("max-w-[1400px] mx-auto pb-24", passageContentGutterClass)
-    : cn("max-w-[1320px] mx-auto pb-24", passageContentGutterClass);
   const focusStartVerse = focusRange?.startVerse;
   const focusEndVerse = focusRange?.endVerse;
   const focusRequestKey = hasFocusRange
@@ -608,7 +615,7 @@ export function PassageChapterView({
     previous,
     next,
     navigateActiveTab,
-    setViewMode: setViewModeWithNotesReset,
+    onToggleExpandAllNotes: handleExpandAllNotesToggle,
     onToggleFocusMode: handleFocusModeToggle,
     onToggleSectionHeaders: handleSectionHeadersToggle,
   });
@@ -663,10 +670,6 @@ export function PassageChapterView({
 
   const passageKey = `${book}-${chapter}`;
 
-  const headerInnerClass = isReadMode
-    ? cn("max-w-[1400px] mx-auto", passageContentGutterClass)
-    : cn("max-w-[1320px] mx-auto", passageContentGutterClass);
-
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {highlightMutationBanner ? (
@@ -682,18 +685,15 @@ export function PassageChapterView({
         book={book}
         chapter={chapter}
         isScrolled={isScrolled}
-        passageGridClass={passageGridClass}
-        headerInnerClass={headerInnerClass}
-        effectiveViewMode={effectiveViewMode}
-        isReadMode={isReadMode}
+        passageGridClass={PASSAGE_COLUMNS_CLASS}
+        headerInnerClass={PASSAGE_HEADER_INNER_CLASS}
+        areAllNotesExpanded={areAllNotesExpanded}
         isFocusMode={isFocusMode}
         showSectionHeaders={showSectionHeaders}
         hasAnyNotes={hasAnyNotes}
-        noteVisibility={noteVisibility}
         chapterNotesCount={chapterNoteStats.chapterNotesCount}
         maxNotesPerVerse={chapterNoteStats.maxNotesPerVerse}
-        setViewModeWithNotesReset={setViewModeWithNotesReset}
-        setNoteVisibility={setNoteVisibility}
+        onToggleExpandAllNotes={handleExpandAllNotesToggle}
         onToggleFocusMode={handleFocusModeToggle}
         onToggleSectionHeaders={handleSectionHeadersToggle}
         chapterScopedNoteCount={chapterScopedNotes.length}
@@ -703,20 +703,25 @@ export function PassageChapterView({
         memorize={memorizeControl}
       />
 
+      <DragOpenNotes
+        containerRef={containerRef}
+        viewportRef={viewportRef}
+        enabled={!isFocusMode && activeTour === null}
+        onOpenSpan={openNotesInSpan}
+      />
       <PassageViewBody
         book={book}
         chapter={chapter}
         dataCopyright={data.copyright}
         passageKey={passageKey}
-        containerClass={containerClass}
-        topGridClass={topGridClass}
-        passageGridClass={passageGridClass}
+        containerClass={PASSAGE_CONTAINER_CLASS}
+        topGridClass={PASSAGE_TOP_GRID_CLASS}
+        passageGridClass={PASSAGE_COLUMNS_CLASS}
         viewportRef={viewportRef}
         filteredVerses={filteredVerses}
         showSectionHeaders={showSectionHeaders}
         passageNotesInteraction={passageNotesInteraction}
-        effectiveViewMode={effectiveViewMode}
-        isFocusMode={!isReadMode && isFocusMode}
+        isFocusMode={isFocusMode}
         focusGlowAmount={FOCUS_GLOW_AMOUNT}
         hasFocusRange={hasFocusRange}
         focusRange={focusRange}

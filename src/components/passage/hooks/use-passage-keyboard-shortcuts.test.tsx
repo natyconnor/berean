@@ -20,7 +20,6 @@ describe("usePassageKeyboardShortcuts", () => {
         previous: null,
         next: null,
         navigateActiveTab: vi.fn(),
-        setViewMode: vi.fn(),
         onToggleSectionHeaders,
       }),
     );
@@ -42,7 +41,6 @@ describe("usePassageKeyboardShortcuts", () => {
         previous: null,
         next: null,
         navigateActiveTab: vi.fn(),
-        setViewMode: vi.fn(),
         onToggleSectionHeaders,
       }),
     );
@@ -61,10 +59,10 @@ describe("usePassageKeyboardShortcuts", () => {
     input.remove();
   });
 
-  it("still handles h, f, and r when a contenteditable is on the page but not focused", () => {
+  it("still handles h, f, and e when a contenteditable is on the page but not focused", () => {
     const onToggleSectionHeaders = vi.fn();
     const onToggleFocusMode = vi.fn();
-    const setViewMode = vi.fn();
+    const onToggleExpandAllNotes = vi.fn();
     const editor = document.createElement("div");
     editor.contentEditable = "true";
     editor.setAttribute("role", "textbox");
@@ -75,7 +73,7 @@ describe("usePassageKeyboardShortcuts", () => {
         previous: null,
         next: null,
         navigateActiveTab: vi.fn(),
-        setViewMode,
+        onToggleExpandAllNotes,
         onToggleFocusMode,
         onToggleSectionHeaders,
       }),
@@ -84,12 +82,35 @@ describe("usePassageKeyboardShortcuts", () => {
     act(() => {
       dispatchKey({ code: "KeyH", key: "h" });
       dispatchKey({ code: "KeyF", key: "f" });
-      dispatchKey({ code: "KeyR", key: "r" });
+      dispatchKey({ code: "KeyE", key: "e" });
     });
 
     expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);
     expect(onToggleFocusMode).toHaveBeenCalledTimes(1);
-    expect(setViewMode).toHaveBeenCalledWith("read");
+    expect(onToggleExpandAllNotes).toHaveBeenCalledTimes(1);
     editor.remove();
+  });
+
+  it("no longer treats C or R as shortcuts", () => {
+    const onToggleExpandAllNotes = vi.fn();
+    renderHook(() =>
+      usePassageKeyboardShortcuts({
+        previous: null,
+        next: null,
+        navigateActiveTab: vi.fn(),
+        onToggleExpandAllNotes,
+      }),
+    );
+
+    const events = [
+      new KeyboardEvent("keydown", { bubbles: true, code: "KeyC", key: "c" }),
+      new KeyboardEvent("keydown", { bubbles: true, code: "KeyR", key: "r" }),
+    ];
+    act(() => {
+      for (const event of events) document.dispatchEvent(event);
+    });
+
+    expect(onToggleExpandAllNotes).not.toHaveBeenCalled();
+    expect(events.every((event) => !event.defaultPrevented)).toBe(true);
   });
 });

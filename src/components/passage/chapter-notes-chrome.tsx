@@ -30,20 +30,18 @@ import {
   chapterNoteLineClass,
   chapterNoteSurfaceClass,
 } from "./chapter-note-styles";
-import { COMPOSE_PASSAGE_COLUMNS_CLASS } from "./passage-columns";
+import { PASSAGE_COLUMNS_CLASS } from "./passage-columns";
 
 interface ChapterNotesChromeProps {
   panel: ChapterNotesPanelState;
-  viewMode: "compose" | "read";
-  /** Compose/read grid columns so the sticky overlay lines up with notes. */
+  /** Grid columns so the sticky overlay lines up with notes. */
   notesGridClass?: string;
 }
 
 /** Sticky floating chapter-notes panel over the notes column. */
 export function ChapterNotesChrome({
   panel,
-  viewMode,
-  notesGridClass = COMPOSE_PASSAGE_COLUMNS_CLASS,
+  notesGridClass = PASSAGE_COLUMNS_CLASS,
 }: ChapterNotesChromeProps) {
   const {
     chapterRef,
@@ -67,7 +65,6 @@ export function ChapterNotesChrome({
   } = panel;
 
   const label = formatVerseRef(chapterRef);
-  const isReadMode = viewMode === "read";
   const editDraftIds = editDraftNoteIds(chapterDrafts);
 
   return (
@@ -229,7 +226,6 @@ export function ChapterNotesChrome({
                             <NoteContent
                               content={note.content}
                               body={note.body}
-                              density={isReadMode ? "reading" : "default"}
                               currentChapter={{
                                 book: chapterRef.book,
                                 chapter: chapterRef.chapter,
@@ -247,11 +243,6 @@ export function ChapterNotesChrome({
                               void deleteNote(note.noteId);
                             }}
                             hasEditDraft={editDraftIds.has(note.noteId)}
-                            reveal={
-                              editDraftIds.has(note.noteId) || !isReadMode
-                                ? "always"
-                                : "hover"
-                            }
                           />
                         </div>
                       </motion.div>

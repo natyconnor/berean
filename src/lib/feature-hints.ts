@@ -24,8 +24,13 @@ export const FEATURE_HINTS = {
   STUDY_FIRST_OPEN_EXPLAINER: "study-first-open-explainer",
   /** Wave 4 reveal callout pointing at the now-visible Search toolbar button. */
   SEARCH_REVEAL_AFTER_LIBRARY: "search-reveal-after-library",
-  /** Wave 5 callout that appears beside the newly-revealed Compose/Read toggle. */
+  /**
+   * Legacy Wave 5 callout for the removed Compose/Read toggle. Retained so
+   * persisted rows stay valid; no longer surfaced.
+   */
   READING_MODE_REVEAL: "reading-mode-reveal",
+  /** Wave 5 callout on the reader's Expand switch once a chapter has many notes. */
+  EXPAND_NOTES_REVEAL: "expand-notes-reveal",
   /** "How memorizing works" inside the Memorize sheet until the first start. */
   MEMORIZE_EXPLAINER: "memorize-explainer",
   /**
@@ -66,7 +71,8 @@ export const FEATURE_HINT_METADATA: Record<FeatureHintId, FeatureHintMetadata> =
     [FEATURE_HINTS.MEMORY_FIRST_OPEN_EXPLAINER]: { priority: 90 },
     [FEATURE_HINTS.STUDY_FIRST_OPEN_EXPLAINER]: { priority: 0 },
     [FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY]: { priority: 70 },
-    [FEATURE_HINTS.READING_MODE_REVEAL]: { priority: 60 },
+    [FEATURE_HINTS.READING_MODE_REVEAL]: { priority: 0 },
+    [FEATURE_HINTS.EXPAND_NOTES_REVEAL]: { priority: 60 },
     [FEATURE_HINTS.MEMORIZE_EXPLAINER]: { priority: 0 },
     [FEATURE_HINTS.HEART_MEMORIZE_NUDGE]: { priority: 0 },
     [FEATURE_HINTS.CELEBRATE_FIRST_VERSE]: { priority: 0 },

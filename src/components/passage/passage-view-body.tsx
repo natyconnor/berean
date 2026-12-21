@@ -95,8 +95,6 @@ type RailEntry = {
 
 const EMPTY_FOCUS_MAP = new Map<string, number | null>();
 
-type PassageViewMode = "compose" | "read";
-
 type VerseItem =
   | {
       kind: "single";
@@ -129,13 +127,12 @@ interface PassageViewBodyProps {
   passageKey: string;
   containerClass: string;
   topGridClass: string;
-  /** Compose/read column template shared with verse rows and chapter overlay. */
+  /** Column template shared with verse rows and chapter overlay. */
   passageGridClass: string;
   viewportRef: RefObject<HTMLDivElement | null>;
   filteredVerses: VerseItem[];
   showSectionHeaders: boolean;
   passageNotesInteraction: PassageNotesInteraction;
-  effectiveViewMode: PassageViewMode;
   isFocusMode: boolean;
   focusGlowAmount: number;
   hasFocusRange: boolean;
@@ -169,7 +166,6 @@ export function PassageViewBody({
   filteredVerses,
   showSectionHeaders,
   passageNotesInteraction,
-  effectiveViewMode,
   isFocusMode,
   focusGlowAmount,
   hasFocusRange,
@@ -770,7 +766,6 @@ export function PassageViewBody({
                         verses={item.verses}
                         passageNotes={item.passageNotes}
                         singleNotesByVerse={item.singleNotesByVerse}
-                        viewMode={effectiveViewMode}
                         currentChapter={{ book, chapter }}
                         selectionBar={selectionBar}
                         hoveredSavedPassage={hoveredSavedPassage}
@@ -904,7 +899,6 @@ export function PassageViewBody({
                       verseNumber={item.verseNumber}
                       text={item.text}
                       midHeadings={item.midHeadings}
-                      viewMode={effectiveViewMode}
                       currentChapter={{ book, chapter }}
                       selectedVerses={selectedVerses}
                       isInSelectionRange={isInSelection(item.verseNumber)}
@@ -1008,7 +1002,6 @@ export function PassageViewBody({
           {/* Sticky solid overlay over the notes column; verse notes stay put */}
           <ChapterNotesChrome
             panel={chapterNotesPanel}
-            viewMode={effectiveViewMode}
             notesGridClass={passageGridClass}
           />
         </motion.div>
