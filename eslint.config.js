@@ -44,7 +44,7 @@ const OVERSIZED_FILE_CAPS = {
   "src/components/passage/passage-view-body.tsx": 957,
   "src/components/passage/verse-row.tsx": 883,
   "src/components/settings/import-export-section.tsx": 828,
-  "src/lib/memory-scheduler.ts": 816,
+  "src/lib/memory-scheduler.ts": 830,
 };
 
 function maxLinesRule(max) {

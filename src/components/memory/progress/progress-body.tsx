@@ -96,7 +96,7 @@ function GoalProgressTable({
           Learning and mastery by goal
         </h3>
         <span className="text-xs text-muted-foreground">
-          Mastered means {MASTERED_INTERVAL_DAYS}+ days between reviews
+          Mastered means every {MASTERED_INTERVAL_DAYS} days
         </span>
       </div>
       <div className="rounded-xl border bg-card">
