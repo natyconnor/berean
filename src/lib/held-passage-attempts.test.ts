@@ -188,8 +188,8 @@ describe("held passage misses (server)", () => {
       expect.objectContaining({ kind: "review", accuracy: 65, createdAt: NOW }),
     ]);
     const [passage] = rows("passageMemory");
-    // Every-other-day with four banked loses one: daily gap, three banked.
-    expect(passage).toMatchObject({ intervalDays: 1, stageReps: 3 });
+    // Every-other-day with two banked loses one: daily gap, one banked.
+    expect(passage).toMatchObject({ intervalDays: 1, stageReps: 1 });
     // The held try's verse targets survive: only verse 2, not its piece-mate.
     expect(passage?.shakyVerses).toEqual([V2]);
   });
@@ -385,11 +385,11 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
   );
 
   it.each([
-    // Every-other-day with four banked: a close miss loses one, a bad miss
-    // three, with no softening for the pre-try round.
-    [84, 3],
-    [60, 3],
-    [59, 1],
+    // Every-other-day with two banked: a close miss loses one, a lapse
+    // floors at the daily start (passages stay reviewing).
+    [84, 1],
+    [60, 1],
+    [59, 0],
   ])("follows R49 once on a %i%% miss", async (accuracy, stageReps) => {
     const { ctx, rows } = fakeCtx();
     const row = await seedDuePassage(ctx);

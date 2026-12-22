@@ -90,8 +90,8 @@ export function MemorizeExplainer({
   ];
   const gaps =
     mode === "verse"
-      ? "Then it comes back at growing gaps so it sticks."
-      : "Each verse then comes back at growing gaps so it sticks.";
+      ? "Then it comes back at growing gaps, up to every 30 days, so it sticks."
+      : "Each verse then comes back at growing gaps, up to every 30 days, so it sticks.";
 
   return (
     <section

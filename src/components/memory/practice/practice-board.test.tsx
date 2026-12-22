@@ -544,10 +544,10 @@ describe("PracticeBoard composite recitation", () => {
                   {
                     status: "reviewing",
                     learnStage: 3,
-                    stageReps: 3,
+                    stageReps: 1,
                     dueAt: now,
                     ease: 2.3,
-                    intervalDays: 1,
+                    intervalDays: 2,
                     consecutiveCorrect: 3,
                     lapses: 0,
                     earlyReviewApplied: false,
@@ -2588,7 +2588,7 @@ describe("PracticeBoard held first try", () => {
     ).toBe(1);
   });
 
-  it("slides a Mastered close miss to about 91% Memorized, then a pass returns 100%", async () => {
+  it("slides a Mastered close miss to about 88% Memorized, then a pass returns 100%", async () => {
     const mastered = {
       ...reviewingVerse,
       status: "mastered" as const,
@@ -2615,7 +2615,7 @@ describe("PracticeBoard held first try", () => {
     expect(before).toBeInTheDocument();
     await holdColdMiss(CLOSE_MISS);
     const held = withinCard().getByLabelText(/Progress to mastered: Memorized/);
-    expect(held.getAttribute("aria-label")).toMatch(/91%/);
+    expect(held.getAttribute("aria-label")).toMatch(/88%/);
     expect(held).toHaveAttribute("data-journey-motion", "slide");
     expect(
       screen.queryByLabelText(/Learning journey: Fill in the blanks/),
@@ -2646,7 +2646,7 @@ describe("PracticeBoard held first try", () => {
     });
   });
 
-  it("slides a Mastered bad miss to about 73% Memorized, then a pass to about 82%", async () => {
+  it("slides a Mastered bad miss to about 63% Memorized, then a pass to about 75%", async () => {
     const now = getSessionNow();
     const mastered = {
       ...reviewingVerse,
@@ -2683,7 +2683,7 @@ describe("PracticeBoard held first try", () => {
     renderReview({ verses: [mastered] });
     await holdColdMiss(BAD_MISS);
     const held = withinCard().getByLabelText(/Progress to mastered: Memorized/);
-    expect(held.getAttribute("aria-label")).toMatch(/73%/);
+    expect(held.getAttribute("aria-label")).toMatch(/63%/);
     expect(held).toHaveAttribute("data-journey-motion", "slide");
     expect(
       screen.queryByLabelText(/Learning journey: Fill in the blanks/),
@@ -2708,7 +2708,7 @@ describe("PracticeBoard held first try", () => {
         withinCard()
           .getByLabelText(/Progress to mastered: Memorized/)
           .getAttribute("aria-label"),
-      ).toMatch(/82%/);
+      ).toMatch(/75%/);
     });
   });
 
@@ -2765,7 +2765,7 @@ describe("PracticeBoard held first try", () => {
     await holdColdMiss(BAD_MISS);
     const droppedLabel = sideJourney().getAttribute("aria-label");
     expect(droppedLabel).toMatch(/Memorized/);
-    expect(droppedLabel).toMatch(/73%/);
+    expect(droppedLabel).toMatch(/63%/);
     expect(withinCard().getByLabelText(/Progress to mastered/)).toHaveAttribute(
       "aria-label",
       droppedLabel,
@@ -2785,11 +2785,11 @@ describe("PracticeBoard held first try", () => {
     const side = sideJourney();
     expect(side).toHaveAttribute("aria-label", droppedLabel);
     expect(within(side).getByText("Memorized")).toBeVisible();
-    expect(within(side).getByText("73% to mastered")).toBeVisible();
+    expect(within(side).getByText("63% to mastered")).toBeVisible();
     expect(within(side).queryByText("Mastered")).not.toBeInTheDocument();
     expect(within(side).queryByText("100%")).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(fillWidth(sideJourney())).toBe(73);
+      expect(fillWidth(sideJourney())).toBe(63);
     });
     const droppedWidth = fillWidth(sideJourney());
 
@@ -2805,7 +2805,7 @@ describe("PracticeBoard held first try", () => {
         .getByLabelText(/Progress to mastered/)
         .getAttribute("aria-label");
       expect(sideLabel).toBe(headerLabel);
-      expect(sideLabel).toMatch(/82%/);
+      expect(sideLabel).toMatch(/75%/);
       expect(fillWidth(sideJourney())).toBeGreaterThanOrEqual(droppedWidth);
     });
   });
@@ -3796,8 +3796,8 @@ describe("PracticeBoard held first try", () => {
       verses: [
         {
           ...reviewingVerse,
-          intervalDays: 1,
-          stageReps: 3,
+          intervalDays: 2,
+          stageReps: 1,
           consecutiveCorrect: 3,
         },
       ],

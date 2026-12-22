@@ -16,6 +16,7 @@ import {
   isDueForLearning,
   MAX_LEARN_STAGE,
   REVIEW_DAILY_INTERVAL_DAYS,
+  REVIEW_EVERY_OTHER_INTERVAL_DAYS,
   type MemorySchedule,
 } from "./memory-scheduler";
 
@@ -31,9 +32,11 @@ function reviewingSchedule(weak: boolean): MemorySchedule {
   return {
     status: "reviewing",
     learnStage: MAX_LEARN_STAGE,
-    stageReps: weak ? 1 : 3,
+    stageReps: 1,
     ease: EASE_START,
-    intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
+    intervalDays: weak
+      ? REVIEW_DAILY_INTERVAL_DAYS
+      : REVIEW_EVERY_OTHER_INTERVAL_DAYS,
     dueAt: NOW,
     consecutiveCorrect: weak ? 1 : 3,
     lapses: 0,

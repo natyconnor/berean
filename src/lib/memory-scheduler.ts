@@ -17,15 +17,15 @@ import { DAY_MS, startOfZonedDay } from "./day-time";
  *    hidden. After graduating, exact recalls stay daily for
  *    {@link REVIEW_DAILY_REPS} reviews, then every other day for
  *    {@link REVIEW_EVERY_OTHER_REPS} reviews; only then does the interval
- *    multiply by ease. An 85–99% recall grows the gap halfway, leaves ease
- *    alone, and still counts as a streak rep. A 60–84% recall on a verse
- *    loses one exact-path step and floors at the daily gap. Below
- *    {@link REVIEW_LAPSE_ACCURACY} a verse loses three, or drops to Learning
- *    at Challenge when fewer than three are banked. A passage follows the
- *    same losses on its overall score but never leaves Memorized: it floors
- *    at the daily gap, due tomorrow.
- *    Due dates land at local midnight N calendar days later (with a 6-hour
- *    floor so a late-night 1-day review does not reopen at 12:01am).
+ *    multiply by ease, never past {@link MAX_INTERVAL_DAYS}. An 85–99% recall
+ *    grows the gap halfway, leaves ease alone, and still counts as a streak
+ *    rep. A 60–84% recall on a verse loses one exact-path step and floors at
+ *    the daily gap. Below {@link REVIEW_LAPSE_ACCURACY} a verse loses three,
+ *    or drops to Learning at Challenge when fewer than three are banked. A
+ *    passage follows the same losses on its overall score but never leaves
+ *    Memorized: it floors at the daily gap, due tomorrow. Due dates land at
+ *    local midnight N calendar days later (with a 6-hour floor so a
+ *    late-night 1-day review does not reopen at 12:01am).
  *
  * Early practice (before `dueAt`) may reschedule once from "now" so a successful
  * early review still counts — but further early successes leave the interval
@@ -190,14 +190,17 @@ export interface ReviewInput {
 
 /** Ease bounds. Ease starts at {@link EASE_START} for freshly-seeded verses. */
 export const EASE_MIN = 1.3;
-export const EASE_MAX = 2.8;
-export const EASE_START = 2.3;
+export const EASE_MAX = 2.1;
+export const EASE_START = 1.8;
 
 /** learnStage 0..3 = full | first-letters | cloze | hidden. */
 export const MAX_LEARN_STAGE = 3;
 
 /** Interval (days) at or beyond which a reviewing verse becomes `mastered`. */
 export const MASTERED_INTERVAL_DAYS = 30;
+
+/** Hard ceiling on a reviewing interval. Equals {@link MASTERED_INTERVAL_DAYS}. */
+export const MAX_INTERVAL_DAYS = MASTERED_INTERVAL_DAYS;
 
 /**
  * Review accuracy below this is a bad miss. A verse loses three banked
@@ -211,13 +214,13 @@ export const REVIEW_LAPSE_ACCURACY = 60;
  * due tomorrow until this many exacts have landed, then moves to every other
  * day.
  */
-export const REVIEW_DAILY_REPS = 4;
+export const REVIEW_DAILY_REPS = 2;
 
 /**
  * Exact reviewing recalls while the interval is 2 days. After this many, the
  * interval starts multiplying by ease.
  */
-export const REVIEW_EVERY_OTHER_REPS = 4;
+export const REVIEW_EVERY_OTHER_REPS = 2;
 
 /** Interval (days) used for the post-graduation daily streak. */
 export const REVIEW_DAILY_INTERVAL_DAYS = 1;
@@ -685,6 +688,7 @@ function nextReviewingOnExact(
   MemorySchedule,
   "status" | "intervalDays" | "ease" | "stageReps" | "consecutiveCorrect"
 > {
+  const ease = clampEase(s.ease);
   const step = reviewingIntervalStep(s.intervalDays);
   const consecutiveCorrect = s.consecutiveCorrect + 1;
 
@@ -694,7 +698,7 @@ function nextReviewingOnExact(
       return {
         status: "reviewing",
         intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
-        ease: s.ease,
+        ease,
         stageReps: 0,
         consecutiveCorrect,
       };
@@ -702,7 +706,7 @@ function nextReviewingOnExact(
     return {
       status: "reviewing",
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      ease: s.ease,
+      ease,
       stageReps: reps,
       consecutiveCorrect,
     };
@@ -711,12 +715,15 @@ function nextReviewingOnExact(
   if (step === 2) {
     const reps = s.stageReps + 1;
     if (reps >= REVIEW_EVERY_OTHER_REPS) {
-      const intervalDays = REVIEW_EVERY_OTHER_INTERVAL_DAYS * s.ease;
+      const intervalDays = Math.min(
+        REVIEW_EVERY_OTHER_INTERVAL_DAYS * ease,
+        MAX_INTERVAL_DAYS,
+      );
       return {
         status:
           intervalDays >= MASTERED_INTERVAL_DAYS ? "mastered" : "reviewing",
         intervalDays,
-        ease: clampEase(s.ease + 0.05),
+        ease: clampEase(ease + 0.05),
         stageReps: 0,
         consecutiveCorrect,
       };
@@ -724,17 +731,17 @@ function nextReviewingOnExact(
     return {
       status: "reviewing",
       intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
-      ease: s.ease,
+      ease,
       stageReps: reps,
       consecutiveCorrect,
     };
   }
 
-  const intervalDays = s.intervalDays * s.ease;
+  const intervalDays = Math.min(s.intervalDays * ease, MAX_INTERVAL_DAYS);
   return {
     status: intervalDays >= MASTERED_INTERVAL_DAYS ? "mastered" : "reviewing",
     intervalDays,
-    ease: clampEase(s.ease + 0.05),
+    ease: clampEase(ease + 0.05),
     stageReps: 0,
     consecutiveCorrect,
   };
@@ -749,6 +756,7 @@ function nextReviewingOnPass(
   MemorySchedule,
   "status" | "intervalDays" | "ease" | "stageReps" | "consecutiveCorrect"
 > {
+  const ease = clampEase(s.ease);
   const step = reviewingIntervalStep(s.intervalDays);
   const consecutiveCorrect = s.consecutiveCorrect + 1;
 
@@ -759,12 +767,15 @@ function nextReviewingOnPass(
       const intervalDays =
         step === 1
           ? REVIEW_EVERY_OTHER_INTERVAL_DAYS
-          : REVIEW_EVERY_OTHER_INTERVAL_DAYS * s.ease;
+          : Math.min(
+              REVIEW_EVERY_OTHER_INTERVAL_DAYS * ease,
+              MAX_INTERVAL_DAYS,
+            );
       return {
         status:
           intervalDays >= MASTERED_INTERVAL_DAYS ? "mastered" : "reviewing",
         intervalDays,
-        ease: s.ease,
+        ease,
         stageReps: 0,
         consecutiveCorrect,
       };
@@ -775,21 +786,21 @@ function nextReviewingOnPass(
         step === 1
           ? REVIEW_DAILY_INTERVAL_DAYS
           : REVIEW_EVERY_OTHER_INTERVAL_DAYS,
-      ease: s.ease,
+      ease,
       stageReps: reps,
       consecutiveCorrect,
     };
   }
 
-  const grown = s.intervalDays + (s.intervalDays * s.ease - s.intervalDays) / 2;
-  const intervalDays = Math.max(
-    Math.max(1, Math.round(s.intervalDays)) + 1,
-    Math.round(grown),
+  const grown = s.intervalDays + (s.intervalDays * ease - s.intervalDays) / 2;
+  const intervalDays = Math.min(
+    MAX_INTERVAL_DAYS,
+    Math.max(Math.max(1, Math.round(s.intervalDays)) + 1, Math.round(grown)),
   );
   return {
     status: intervalDays >= MASTERED_INTERVAL_DAYS ? "mastered" : "reviewing",
     intervalDays,
-    ease: s.ease,
+    ease,
     stageReps: 0,
     consecutiveCorrect,
   };
@@ -899,6 +910,10 @@ export function reviewingPathStartEase(
     !Number.isFinite(ease)
   ) {
     return ease;
+  }
+
+  if (intervalDays >= MAX_INTERVAL_DAYS && ease >= EASE_MAX - 1e-6) {
+    return EASE_START;
   }
 
   const key = `${intervalDays}\0${ease}`;
@@ -1049,6 +1064,7 @@ function scheduleVerseReviewMiss(
   r: ReviewInput,
   loss: number,
 ): MemorySchedule {
+  s = { ...s, ease: clampEase(s.ease) };
   const banked = bankedGoodReviews(s);
   const countsLapse = loss > CLOSE_REVIEW_LOSS;
   if (countsLapse && banked < loss && r.item !== "passage") {
@@ -1080,6 +1096,7 @@ function lapseReviewingToLearning(
 }
 
 function scheduleReviewing(s: MemorySchedule, r: ReviewInput): MemorySchedule {
+  s = { ...s, ease: clampEase(s.ease) };
   const isEarly = r.now < s.dueAt;
   const outcome = reviewGradeOutcome(r.quality, r.accuracy);
 

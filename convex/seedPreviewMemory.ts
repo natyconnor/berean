@@ -90,7 +90,7 @@ async function leaveDormantUnbackfilled(
     status: "reviewing",
     pieces: [],
     addsOnDay: 0,
-    ease: 2.3,
+    ease: 1.8,
     intervalDays: 2,
     dueAt: now,
     consecutiveCorrect: 4,
