@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/agent-check-on-stop.sh"
+            ],
+            "timeout": 600,
+            "statusMessage": "Running agent:check"
+          }
+        ]
+      }
+    ]
+  }
+}

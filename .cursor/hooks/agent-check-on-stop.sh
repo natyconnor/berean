@@ -26,11 +26,15 @@ emit_empty() {
 fail_with_followup() {
   local exit_code=$1
   local raw_output=$2
-  printf '%s' "$raw_output" | head -c 12000 | python3 -c '
+  # Prettier lists every unchanged file first and the failure comes last, so drop
+  # those lines and keep the end of the output.
+  printf '%s' "$raw_output" | python3 -c '
 import json, sys
 
 code = int(sys.argv[1])
-out = sys.stdin.read()
+raw = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+lines = [l for l in raw.splitlines() if not l.endswith("(unchanged)")]
+out = "\n".join(lines)[-12000:]
 msg = (
     "The repository **stop hook** ran `pnpm run agent:check` after your last "
     "turn because source files changed.\n\n"

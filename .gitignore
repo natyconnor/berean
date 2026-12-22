@@ -33,7 +33,9 @@ lerna-debug.log*
 !.cursor/hooks/
 !.cursor/hooks/**
 !.cursor/skills/
-.claude
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 .DS_Store
 *.suo
 *.ntvs*
