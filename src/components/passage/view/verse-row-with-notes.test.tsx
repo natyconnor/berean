@@ -73,7 +73,6 @@ function defaultProps() {
   return {
     verseNumber: 1,
     text: VERSE_TEXT,
-    viewMode: "compose" as const,
     selectedVerses: new Set<number>(),
     isInSelectionRange: false,
     isPassageSelection: false,
@@ -861,7 +860,6 @@ describe("VerseRowWithNotes – draft rings", () => {
   it("puts Edit draft on the pencil of a note with an edit draft", () => {
     renderVerseRow({
       ...defaultProps(),
-      viewMode: "read",
       openVerseKeys: new Set([1]),
       singleNotes: [SAVED_NOTE],
       chapterDrafts: [
@@ -872,5 +870,32 @@ describe("VerseRowWithNotes – draft rings", () => {
     expect(
       screen.getByRole("button", { name: "Edit draft" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("VerseRowWithNotes – open state", () => {
+  it("shows an opened group with its New note and Collapse bar", () => {
+    renderVerseRow({
+      ...defaultProps(),
+      openVerseKeys: new Set([1]),
+      singleNotes: [SAVED_NOTE],
+    });
+
+    expect(
+      screen.getByRole("button", { name: /New note/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Collapse/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks its row with the verse, where a drag-open starts", () => {
+    const { container } = renderVerseRow({
+      ...defaultProps(),
+      verseNumber: 7,
+      singleNotes: [SAVED_NOTE],
+    });
+
+    expect(container.querySelector('[data-verse-row="7"]')).not.toBeNull();
   });
 });

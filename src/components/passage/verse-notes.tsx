@@ -21,7 +21,6 @@ import {
   HoverEditButton,
   NoteContent,
 } from "@/components/notes/view/note-card-primitives";
-import { cn } from "@/lib/utils";
 import { NoteBubbleShell, type BubbleState } from "./view/note-bubble-shell";
 import {
   LAYOUT_CORRECTION_TRANSITION,
@@ -41,7 +40,6 @@ interface CurrentChapter {
 interface VerseNotesProps {
   notes: VerseNote[];
   isOpen: boolean;
-  viewMode?: "compose" | "read";
   isPill?: boolean;
   currentChapter?: CurrentChapter;
   editingNoteIds?: Set<Id<"notes">>;
@@ -75,7 +73,6 @@ interface VerseNotesProps {
 export const VerseNotes = memo(function VerseNotes({
   notes,
   isOpen,
-  viewMode = "compose",
   isPill = false,
   currentChapter,
   editingNoteIds,
@@ -113,20 +110,19 @@ export const VerseNotes = memo(function VerseNotes({
 
   if (notes.length === 0 && !isExitingLast) return null;
 
-  const isReadMode = viewMode === "read";
   const supportsInlineEditing = !!onSaveEdit && !!onCancelEdit;
   const hasEditsInGroup =
     supportsInlineEditing && editingNoteIds
       ? notes.some((note) => editingNoteIds.has(note.noteId))
       : false;
   const isEditingWithinGroup = hasEditsInGroup;
-  const shouldShowExpanded = isOpen || isReadMode || isEditingWithinGroup;
+  const shouldShowExpanded = isOpen || isEditingWithinGroup;
 
   const bubbleState: BubbleState = isExitingLast
     ? "expanded"
     : isPill && !isEditingWithinGroup
       ? "pill"
-      : shouldShowExpanded || isReadMode
+      : shouldShowExpanded
         ? "expanded"
         : "collapsed";
 
@@ -161,12 +157,12 @@ export const VerseNotes = memo(function VerseNotes({
       expanded={
         <div
           data-note-surface
-          className={isReadMode ? "space-y-3" : "min-h-[96px] space-y-1.5"}
+          className="min-h-[96px] space-y-1.5"
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
         >
-          {!isReadMode && visibleNotes.length > 0 && (
+          {visibleNotes.length > 0 && (
             <div className="flex items-center justify-between">
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -278,7 +274,6 @@ export const VerseNotes = memo(function VerseNotes({
                   <ExpandedBubble
                     note={note}
                     currentChapter={currentChapter}
-                    density={isReadMode ? "reading" : "default"}
                     hasEditDraft={editDraftNoteIds?.has(note.noteId) === true}
                     onEdit={() => onEdit(note.noteId)}
                     onDelete={() => requestRemove(note.noteId)}
@@ -398,50 +393,32 @@ export function VerseNotesPill({
 function ExpandedBubble({
   note,
   currentChapter,
-  density = "default",
   hasEditDraft = false,
   onEdit,
   onDelete,
 }: {
   note: VerseNote;
   currentChapter?: { book: string; chapter: number };
-  density?: "default" | "reading";
   hasEditDraft?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const isReading = density === "reading";
-
   return (
-    <div
-      className={cn(
-        isReading ? "rounded-xl px-4 py-3" : "rounded-lg px-3 py-2.5 text-sm",
-        "bg-card shadow-none cl-depth-3 cl-transition",
-        isReading && "group",
-      )}
-    >
+    <div className="rounded-lg px-3 py-2.5 text-sm bg-card shadow-none cl-depth-3 cl-transition">
       <div className="flex items-start justify-between gap-2">
         <NoteContent
           content={note.content}
           body={note.body}
-          density={density}
           currentChapter={currentChapter}
-          className={
-            isReading ? "min-w-0 flex-1 text-foreground" : "min-w-0 flex-1"
-          }
+          className="min-w-0 flex-1"
         />
         <NoteCardActions
           onEdit={onEdit}
           onDelete={onDelete}
           hasEditDraft={hasEditDraft}
-          reveal={hasEditDraft || !isReading ? "always" : "hover"}
         />
       </div>
-      <NoteTagList
-        tags={note.tags}
-        size={isReading ? "sm" : "xs"}
-        className="mt-2"
-      />
+      <NoteTagList tags={note.tags} size="xs" className="mt-2" />
     </div>
   );
 }

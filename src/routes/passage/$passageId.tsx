@@ -1,13 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PassagePage } from "@/components/routes/passage-page";
 
-type PassageSearchMode = "compose" | "read";
 type PassageSearchSource = "search";
 
 interface PassageSearchState {
   startVerse?: number;
   endVerse?: number;
-  mode?: PassageSearchMode;
   source?: PassageSearchSource;
 }
 
@@ -35,17 +33,12 @@ function validatePassageSearch(
       : hasRange
         ? startVerse
         : undefined;
-  const mode: PassageSearchMode | undefined =
-    search.mode === "compose" || search.mode === "read"
-      ? search.mode
-      : undefined;
   const source: PassageSearchSource | undefined =
     search.source === "search" ? "search" : undefined;
 
   return {
     startVerse: hasRange ? startVerse : undefined,
     endVerse,
-    mode,
     source,
   };
 }

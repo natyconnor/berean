@@ -177,7 +177,6 @@ export type ModeNavigateTarget =
       search: {
         startVerse?: number;
         endVerse?: number;
-        mode?: "compose" | "read";
         source?: "search";
       };
     }
@@ -220,7 +219,6 @@ function parsePositiveInt(value: string | null): number | undefined {
 function passageSearchFromParams(params: URLSearchParams): {
   startVerse?: number;
   endVerse?: number;
-  mode?: "compose" | "read";
   source?: "search";
 } {
   const startVerse = parsePositiveInt(params.get("startVerse"));
@@ -229,13 +227,9 @@ function passageSearchFromParams(params: URLSearchParams): {
     typeof startVerse === "number" && typeof endVerseCandidate === "number"
       ? Math.max(startVerse, endVerseCandidate)
       : startVerse;
-  const modeRaw = params.get("mode");
-  const mode =
-    modeRaw === "compose" || modeRaw === "read" ? modeRaw : undefined;
   const source = params.get("source") === "search" ? "search" : undefined;
   return {
     ...(startVerse !== undefined ? { startVerse, endVerse } : {}),
-    ...(mode ? { mode } : {}),
     ...(source ? { source } : {}),
   };
 }

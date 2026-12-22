@@ -19,14 +19,14 @@ import {
 } from "../../convex/onboarding";
 import { resolveTutorialStatus } from "../../convex/lib/tutorial";
 import {
-  READING_MIN_TOTAL_NOTES,
+  EXPAND_NOTES_MIN_TOTAL_NOTES,
   SEARCH_MIN_DISTINCT_TAGS,
   SEARCH_MIN_NOTES_TOTAL,
   SEARCH_MIN_NOTES_WITH_TAGS,
   STARTER_TAGS_MIN_TAGGED_NOTES,
   STUDY_MIN_NOTES,
   VERSE_LINKS_MIN_NOTES,
-  shouldRevealReadingMode,
+  shouldRevealExpandAllNotes,
   shouldRevealSearch,
   shouldRevealStarterTags,
   shouldRevealStudy,
@@ -343,12 +343,12 @@ describe("tutorial thresholds from the rollup", () => {
       false,
     );
     expect(shouldRevealSearch(await at(SEARCH_MIN_NOTES_TOTAL))).toBe(true);
-    expect(shouldRevealReadingMode(await at(READING_MIN_TOTAL_NOTES - 1))).toBe(
-      false,
-    );
-    expect(shouldRevealReadingMode(await at(READING_MIN_TOTAL_NOTES))).toBe(
-      true,
-    );
+    expect(
+      shouldRevealExpandAllNotes(await at(EXPAND_NOTES_MIN_TOTAL_NOTES - 1)),
+    ).toBe(false);
+    expect(
+      shouldRevealExpandAllNotes(await at(EXPAND_NOTES_MIN_TOTAL_NOTES)),
+    ).toBe(true);
   });
 
   it("gates starter tags on tagged notes and Search on distinct tags", async () => {

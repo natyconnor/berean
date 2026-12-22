@@ -43,14 +43,13 @@ const baseProps = {
   passageGridClass: "grid-cols-2",
   headerInnerClass: "",
   hasAnyNotes: false,
-  noteVisibility: "all" as const,
   chapterNotesCount: 0,
   maxNotesPerVerse: 0,
-  setViewModeWithNotesReset: vi.fn(),
-  setNoteVisibility: vi.fn(),
+  onToggleExpandAllNotes: vi.fn(),
   onToggleFocusMode: vi.fn(),
   onToggleSectionHeaders: vi.fn(),
   showSectionHeaders: false,
+  areAllNotesExpanded: false,
   isFocusMode: false,
 };
 
@@ -59,25 +58,16 @@ function renderHeader(
 ) {
   return render(
     <TooltipProvider delayDuration={0}>
-      <PassageViewHeader
-        {...baseProps}
-        effectiveViewMode="read"
-        isReadMode
-        {...overrides}
-      />
+      <PassageViewHeader {...baseProps} {...overrides} />
     </TooltipProvider>,
   );
 }
 
 describe("PassageViewHeader Memorize button", () => {
-  it("opens the Memorize dialog from Compose with Focus off or on", async () => {
+  it("opens the Memorize dialog with Focus off or on", async () => {
     const user = userEvent.setup();
     const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
-    const { rerender } = renderHeader({
-      effectiveViewMode: "compose",
-      isReadMode: false,
-      memorize,
-    });
+    const { rerender } = renderHeader({ memorize });
 
     const button = screen.getByRole("button", { name: "Memorize Mark 9" });
     await user.click(button);
@@ -86,13 +76,7 @@ describe("PassageViewHeader Memorize button", () => {
 
     rerender(
       <TooltipProvider delayDuration={0}>
-        <PassageViewHeader
-          {...baseProps}
-          effectiveViewMode="compose"
-          isReadMode={false}
-          isFocusMode
-          memorize={memorize}
-        />
+        <PassageViewHeader {...baseProps} isFocusMode memorize={memorize} />
       </TooltipProvider>,
     );
     await user.click(screen.getByRole("button", { name: "Memorize Mark 9" }));
@@ -106,60 +90,86 @@ describe("PassageViewHeader Memorize button", () => {
       title: "Mark 9",
       packId: "pack_1",
     });
-    renderHeader({
-      effectiveViewMode: "compose",
-      isReadMode: false,
-      isFocusMode: true,
-      memorize,
-    });
+    renderHeader({ isFocusMode: true, memorize });
 
     await user.click(screen.getByRole("button", { name: "Open Mark 9" }));
     expect(memorize.onOpenPack).toHaveBeenCalledWith("pack_1");
     expect(memorize.onMemorize).not.toHaveBeenCalled();
   });
 
-  it("keeps Memorize in Read mode even when Focus is on", () => {
+  it("keeps Memorize with every note expanded", () => {
     const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
-    renderHeader({ isFocusMode: true, memorize });
+    renderHeader({ areAllNotesExpanded: true, hasAnyNotes: true, memorize });
     expect(
       screen.getByRole("button", { name: "Memorize Mark 9" }),
     ).toBeInTheDocument();
   });
 });
 
+describe("PassageViewHeader Expand all button", () => {
+  it("is an action button that always shows and flips to Collapse all", () => {
+    const { rerender } = renderHeader();
+    const expand = screen.getByRole("button", { name: "Expand all notes" });
+    expect(expand).toHaveAttribute("aria-keyshortcuts", "E");
+    expect(expand).not.toHaveAttribute("aria-pressed");
+    expect(screen.queryByRole("switch", { name: /Expand/ })).toBeNull();
+
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <PassageViewHeader {...baseProps} areAllNotesExpanded />
+      </TooltipProvider>,
+    );
+    expect(
+      screen.getByRole("button", { name: "Collapse all notes" }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no verse-visibility filter", () => {
+    renderHeader({ hasAnyNotes: true, areAllNotesExpanded: true });
+    expect(
+      screen.queryByRole("button", { name: /All Verses|Noted/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("calls the toggle when clicked", async () => {
+    const user = userEvent.setup();
+    const onToggleExpandAllNotes = vi.fn();
+    renderHeader({ hasAnyNotes: true, onToggleExpandAllNotes });
+
+    await user.click(screen.getByRole("button", { name: "Expand all notes" }));
+    expect(onToggleExpandAllNotes).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no Compose or Read controls", () => {
+    renderHeader({ hasAnyNotes: true });
+    expect(
+      screen.queryByRole("button", { name: /Compose/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Read/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("PassageViewHeader accessibility and Focus tooltip", () => {
   it("names the Focus switch from its visible label", () => {
-    renderHeader({
-      effectiveViewMode: "compose",
-      isReadMode: false,
-    });
+    renderHeader();
 
     const focus = screen.getByRole("switch", { name: /^Focus/ });
     expect(focus).not.toHaveAttribute("aria-label");
     expect(screen.getByLabelText(/^Focus/)).toBe(focus);
   });
 
-  it("gives the verse-visibility buttons readable names in Read mode", () => {
-    renderHeader({
-      effectiveViewMode: "read",
-      isReadMode: true,
-      hasAnyNotes: true,
-    });
-
-    const allButton = screen.getByRole("button", { name: /All Verses/ });
-    const notedButton = screen.getByRole("button", { name: /Noted/ });
-    expect(allButton).toHaveAccessibleName("All Verses");
-    expect(notedButton).toHaveAccessibleName(/Noted, Only Verses with Notes/);
-  });
-
   it("shows the Focus tooltip on keyboard focus and dismisses it on Escape without toggling", async () => {
     const user = userEvent.setup();
-    renderHeader({
-      effectiveViewMode: "compose",
-      isReadMode: false,
-    });
+    renderHeader();
 
+    const expandButton = screen.getByRole("button", {
+      name: "Expand all notes",
+    });
     const focusSwitch = screen.getByRole("switch", { name: /Focus/ });
+    await user.tab();
+    expect(expandButton).toHaveFocus();
     await user.tab();
 
     expect(focusSwitch).toHaveFocus();
@@ -180,10 +190,7 @@ describe("PassageViewHeader accessibility and Focus tooltip", () => {
 
   it("dismisses a hovered Focus tooltip on Escape", async () => {
     const user = userEvent.setup();
-    renderHeader({
-      effectiveViewMode: "compose",
-      isReadMode: false,
-    });
+    renderHeader();
 
     await user.hover(screen.getByText("Focus"));
     expect(

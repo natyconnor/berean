@@ -52,8 +52,6 @@ function defaultOptions() {
   return {
     book: "Genesis",
     chapter: 1,
-    viewMode: "compose" as const,
-    setViewMode: vi.fn(),
     isFocusMode: false,
     singleVerseNotes: new Map(),
     passageNotesByAnchor: new Map(),
@@ -373,7 +371,7 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
   });
 });
 
-describe("usePassageNotesUiState view mode switch", () => {
+describe("usePassageNotesUiState expand all notes", () => {
   const passageNote: NoteWithRef = {
     noteId: "n1" as Id<"notes">,
     content: "",
@@ -386,33 +384,209 @@ describe("usePassageNotesUiState view mode switch", () => {
     },
     createdAt: 0,
   };
+  const verseNote: NoteWithRef = {
+    noteId: "v5" as Id<"notes">,
+    content: "",
+    tags: [],
+    verseRef: {
+      book: "Genesis",
+      chapter: 1,
+      startVerse: 5,
+      endVerse: 5,
+    },
+    createdAt: 0,
+  };
 
-  it("clears notes surface and calls setViewMode when switching with no dirty editors", () => {
-    const setViewMode = vi.fn();
+  it("collapseAllNotes closes open groups and clears the selection", () => {
     const { result } = renderHook(() =>
       usePassageNotesUiState({
         ...defaultOptions(),
-        setViewMode,
         passageNotesByAnchor: new Map([[1, [passageNote]]]),
+        singleVerseNotes: new Map([[5, [verseNote]]]),
       }),
     );
 
     act(() => {
       result.current.openPassageNotes(1);
+      result.current.openVerseNotes(5);
     });
     expect(result.current.openPassageKeys.has(1)).toBe(true);
+    expect(result.current.openVerseKeys.has(5)).toBe(true);
     expect(result.current.selectedVerses.size).toBeGreaterThan(0);
 
     act(() => {
-      result.current.setViewModeWithNotesReset("read");
+      result.current.collapseAllNotes();
     });
 
-    expect(setViewMode).toHaveBeenCalledWith("read");
     expect(result.current.openPassageKeys.size).toBe(0);
+    expect(result.current.openVerseKeys.size).toBe(0);
     expect(result.current.selectedVerses.size).toBe(0);
   });
 
-  it("switches Compose/Read with a dirty editor and no dialog, keeping the draft", () => {
+  // Passage 1–2 has no verse notes inside it; passage 3–6 holds verse 5's.
+  function renderChapterWithNotes(isFocusMode = false) {
+    const widePassage: NoteWithRef = {
+      ...passageNote,
+      noteId: "p3" as Id<"notes">,
+      verseRef: { ...passageNote.verseRef, startVerse: 3, endVerse: 6 },
+    };
+    const verse9: NoteWithRef = {
+      ...verseNote,
+      noteId: "v9" as Id<"notes">,
+      verseRef: { ...verseNote.verseRef, startVerse: 9, endVerse: 9 },
+    };
+    const passageNotesByAnchor = new Map([
+      [1, [passageNote]],
+      [3, [widePassage]],
+    ]);
+    const singleVerseNotes = new Map([
+      [5, [verseNote]],
+      [9, [verse9]],
+    ]);
+    return renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        isFocusMode,
+        passageNotesByAnchor,
+        singleVerseNotes,
+      }),
+    );
+  }
+
+  it("expandAllNotes opens every group as if each were clicked", () => {
+    const { result } = renderChapterWithNotes();
+    expect(result.current.areAllNotesExpanded).toBe(false);
+
+    act(() => {
+      result.current.expandAllNotes();
+    });
+
+    expect([...result.current.openVerseKeys].sort()).toEqual([5, 9]);
+    // An open passage would show verse 5's notes only as a pill.
+    expect([...result.current.openPassageKeys]).toEqual([1]);
+    expect(result.current.areAllNotesExpanded).toBe(true);
+  });
+
+  it("closes groups Expand all opened the usual ways", () => {
+    const { result } = renderChapterWithNotes();
+    act(() => {
+      result.current.expandAllNotes();
+    });
+
+    act(() => {
+      result.current.closeVerseNotes(9);
+    });
+    expect(result.current.areAllNotesExpanded).toBe(false);
+
+    act(() => {
+      result.current.handleClickAway();
+    });
+    expect(result.current.openVerseKeys.size).toBe(0);
+    expect(result.current.openPassageKeys.size).toBe(0);
+  });
+
+  it("has nothing to expand in a chapter with no notes", () => {
+    const { result } = renderHook(() =>
+      usePassageNotesUiState(defaultOptions()),
+    );
+    expect(result.current.areAllNotesExpanded).toBe(false);
+  });
+
+  it("openNotesInSpan opens the groups between two verses, either way round", () => {
+    const { result } = renderChapterWithNotes();
+
+    act(() => {
+      result.current.openNotesInSpan(6, 1);
+    });
+
+    expect([...result.current.openVerseKeys]).toEqual([5]);
+    expect([...result.current.openPassageKeys]).toEqual([1]);
+  });
+
+  it("openNotesInSpan opens nothing in focus mode", () => {
+    const { result } = renderChapterWithNotes(true);
+
+    act(() => {
+      result.current.openNotesInSpan(1, 9);
+    });
+
+    expect(result.current.openVerseKeys.size).toBe(0);
+    expect(result.current.openPassageKeys.size).toBe(0);
+  });
+
+  it("opens the note groups in a requested range once notes are ready", () => {
+    const outside: NoteWithRef = {
+      ...verseNote,
+      noteId: "v9" as Id<"notes">,
+      verseRef: { ...verseNote.verseRef, startVerse: 9, endVerse: 9 },
+    };
+    const { result, rerender } = renderHook(
+      ({ ready }: { ready: boolean }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          chapterNotesReady: ready,
+          openNotesInRange: { startVerse: 1, endVerse: 5 },
+          passageNotesByAnchor: new Map([[1, [passageNote]]]),
+          singleVerseNotes: new Map([
+            [5, [verseNote]],
+            [9, [outside]],
+          ]),
+        }),
+      { initialProps: { ready: false } },
+    );
+
+    expect(result.current.openVerseKeys.size).toBe(0);
+
+    rerender({ ready: true });
+
+    expect(result.current.openVerseKeys.has(5)).toBe(true);
+    expect(result.current.openVerseKeys.has(9)).toBe(false);
+    expect(result.current.openPassageKeys.has(1)).toBe(true);
+
+    act(() => {
+      result.current.closeVerseNotes(5);
+    });
+    rerender({ ready: true });
+    expect(result.current.openVerseKeys.has(5)).toBe(false);
+  });
+
+  it("opens only the verse group for a one-verse hit inside a passage", () => {
+    const widePassage: NoteWithRef = {
+      ...passageNote,
+      verseRef: { ...passageNote.verseRef, startVerse: 3, endVerse: 7 },
+    };
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        openNotesInRange: { startVerse: 5, endVerse: 5 },
+        passageNotesByAnchor: new Map([[3, [widePassage]]]),
+        singleVerseNotes: new Map([[5, [verseNote]]]),
+      }),
+    );
+
+    expect(result.current.openVerseKeys.has(5)).toBe(true);
+    expect(result.current.openPassageKeys.has(3)).toBe(false);
+  });
+
+  it("uses up a requested range that arrives in focus mode", () => {
+    const { result, rerender } = renderHook(
+      ({ focus }: { focus: boolean }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          isFocusMode: focus,
+          openNotesInRange: { startVerse: 5, endVerse: 5 },
+          singleVerseNotes: new Map([[5, [verseNote]]]),
+        }),
+      { initialProps: { focus: true } },
+    );
+
+    expect(result.current.openVerseKeys.has(5)).toBe(false);
+
+    rerender({ focus: false });
+    expect(result.current.openVerseKeys.has(5)).toBe(false);
+  });
+
+  it("collapses all notes with a dirty editor open, keeping the editor and its draft", () => {
     const key = newDraftClientKey("Genesis", 1, "new:1:1");
     writeLocalDraft(USER, {
       clientKey: key,
@@ -427,12 +601,8 @@ describe("usePassageNotesUiState view mode switch", () => {
       updatedAt: 1,
       synced: false,
     });
-    const setViewMode = vi.fn();
     const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        setViewMode,
-      }),
+      usePassageNotesUiState(defaultOptions()),
     );
 
     act(() => {
@@ -443,11 +613,10 @@ describe("usePassageNotesUiState view mode switch", () => {
       result.current.notifyEditorDirty(editorKey, true);
     });
     act(() => {
-      result.current.setViewModeWithNotesReset("read");
+      result.current.collapseAllNotes();
     });
 
-    expect(setViewMode).toHaveBeenCalledWith("read");
-    expect(result.current.openEditors.size).toBe(0);
+    expect(result.current.openEditors.has(editorKey)).toBe(true);
     expect(readLocalDraft(USER, key)?.body).toEqual(
       createPlainTextNoteBody("typed"),
     );
@@ -551,107 +720,7 @@ describe("usePassageNotesUiState single-verse click behavior", () => {
   });
 });
 
-describe("usePassageNotesUiState read-mode single-editor gate", () => {
-  function readModeOptions() {
-    return {
-      ...defaultOptions(),
-      viewMode: "read" as const,
-    };
-  }
-
-  it("allows opening an editor when none is active", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(readModeOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-
-    expect(result.current.openEditors.size).toBe(1);
-  });
-
-  it("silently replaces a clean editor when opening another", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(readModeOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    expect(result.current.openEditors.size).toBe(1);
-    const firstKey = Array.from(result.current.openEditors.keys())[0];
-
-    act(() => {
-      result.current.handleAddNote(2);
-    });
-    expect(result.current.openEditors.size).toBe(1);
-    expect(result.current.openEditors.has(firstKey)).toBe(false);
-  });
-
-  it("replaces a dirty editor with no dialog and keeps its draft", () => {
-    const key = newDraftClientKey("Genesis", 1, "new:1:1");
-    writeLocalDraft(USER, {
-      clientKey: key,
-      body: createPlainTextNoteBody("typed"),
-      tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
-      updatedAt: 1,
-      synced: false,
-    });
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(readModeOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    const firstKey = Array.from(result.current.openEditors.keys())[0];
-    act(() => {
-      result.current.notifyEditorDirty(firstKey, true);
-    });
-    act(() => {
-      result.current.handleAddNote(2);
-    });
-
-    expect(result.current.openEditors.has(firstKey)).toBe(false);
-    expect(result.current.openEditors.size).toBe(1);
-    const newKey = Array.from(result.current.openEditors.keys())[0];
-    expect(newKey).toContain("new:2:2");
-    expect(readLocalDraft(USER, key)?.body).toEqual(
-      createPlainTextNoteBody("typed"),
-    );
-  });
-
-  it("startEditingNote replaces a clean draft in read mode", () => {
-    const noteId = "n1" as Id<"notes">;
-    const verseRef = {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 3,
-      endVerse: 3,
-    };
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(readModeOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    expect(result.current.openEditors.size).toBe(1);
-
-    act(() => {
-      result.current.startEditingNote(noteId, verseRef, 3, false);
-    });
-    expect(result.current.openEditors.size).toBe(1);
-    expect(result.current.editingNoteIds.has(noteId)).toBe(true);
-  });
-
+describe("usePassageNotesUiState multiple editors", () => {
   it("keeps a note's editor open when Edit is clicked on it again", () => {
     const noteId = "n1" as Id<"notes">;
     const verseRef = {
@@ -661,7 +730,7 @@ describe("usePassageNotesUiState read-mode single-editor gate", () => {
       endVerse: 3,
     };
     const { result } = renderHook(() =>
-      usePassageNotesUiState(readModeOptions()),
+      usePassageNotesUiState(defaultOptions()),
     );
 
     act(() => {
@@ -674,7 +743,7 @@ describe("usePassageNotesUiState read-mode single-editor gate", () => {
     expect(result.current.openEditors.size).toBe(1);
   });
 
-  it("does not gate in compose mode — multiple editors allowed", () => {
+  it("allows multiple editors", () => {
     const { result } = renderHook(() =>
       usePassageNotesUiState(defaultOptions()),
     );
@@ -1765,7 +1834,7 @@ describe("persisted draft reload", () => {
     expect(opened.snapshot?.body).toBe("keep me");
   });
 
-  it("reopens a new-note draft when switching back to Compose", () => {
+  it("keeps a reopened new-note draft through Expand all and Collapse all", () => {
     const drafts: PersistableDraft[] = [
       {
         clientKey: "new/Genesis/1/new:1:1",
@@ -1781,28 +1850,21 @@ describe("persisted draft reload", () => {
         updatedAt: 10,
       },
     ];
-    const { result, rerender } = renderHook(
-      ({ viewMode }: { viewMode: "compose" | "read" }) =>
-        usePassageNotesUiState({
-          ...defaultOptions(),
-          viewMode,
-          chapterDrafts: drafts,
-        }),
-      { initialProps: { viewMode: "compose" as "compose" | "read" } },
+    const { result } = renderHook(() =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        chapterDrafts: drafts,
+      }),
     );
 
     expect(result.current.openEditors.get("new:1:1")?.kind).toBe("new");
 
     act(() => {
-      result.current.setViewModeWithNotesReset("read");
+      result.current.expandAllNotes();
     });
-    rerender({ viewMode: "read" });
-    expect(result.current.openEditors.size).toBe(0);
-
     act(() => {
-      result.current.setViewModeWithNotesReset("compose");
+      result.current.collapseAllNotes();
     });
-    rerender({ viewMode: "compose" });
 
     const reopened = result.current.openEditors.get("new:1:1");
     expect(reopened?.kind).toBe("new");
@@ -2170,31 +2232,6 @@ describe("persisted draft reload", () => {
     expect(result.current.openEditors.size).toBe(0);
 
     rerender({ chapterDrafts: johnUnfinishedDrafts(), ready: true });
-    expectJohnNewDraftsOpen(result);
-  });
-
-  it("opens every new-note draft when switching back from Read", () => {
-    const { result, rerender } = renderHook(
-      ({ viewMode }: { viewMode: "compose" | "read" }) =>
-        usePassageNotesUiState({
-          ...johnChapterOptions(),
-          viewMode,
-        }),
-      { initialProps: { viewMode: "compose" as "compose" | "read" } },
-    );
-
-    expectJohnNewDraftsOpen(result);
-
-    act(() => {
-      result.current.setViewModeWithNotesReset("read");
-    });
-    rerender({ viewMode: "read" });
-    expect(result.current.openEditors.size).toBe(0);
-
-    act(() => {
-      result.current.setViewModeWithNotesReset("compose");
-    });
-    rerender({ viewMode: "compose" });
     expectJohnNewDraftsOpen(result);
   });
 

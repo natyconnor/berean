@@ -35,12 +35,12 @@ export const SEARCH_MIN_NOTES_WITH_TAGS = 5;
 export const SEARCH_MIN_DISTINCT_TAGS = 2;
 
 /**
- * Library thresholds for revealing Reading Mode. Reading Mode is most useful
- * when there are several notes to review beside the passage text.
+ * Library thresholds for pointing out Expand (every note open). Expanding is
+ * most useful when there are several notes to review beside the passage text.
  */
-export const READING_MIN_TOTAL_NOTES = 12;
-export const READING_MIN_CHAPTER_NOTES = 5;
-export const READING_MIN_NOTES_PER_VERSE = 2;
+export const EXPAND_NOTES_MIN_TOTAL_NOTES = 12;
+export const EXPAND_NOTES_MIN_CHAPTER_NOTES = 5;
+export const EXPAND_NOTES_MIN_NOTES_PER_VERSE = 2;
 
 /**
  * Library snapshot returned by the onboarding status query. Counts are bounded
@@ -97,18 +97,18 @@ export function shouldRevealSearch(milestones: OnboardingMilestones): boolean {
 }
 
 /**
- * Was Wave 5 (Reading Mode) reached based on library state? Chapter-specific
+ * Was Wave 5 (Expand all notes) reached based on library state? Chapter-specific
  * checks live with the passage view because they depend on the current chapter.
  */
-export function shouldRevealReadingMode(
+export function shouldRevealExpandAllNotes(
   milestones: OnboardingMilestones,
   chapterContext?: { chapterNotesCount: number; maxNotesPerVerse: number },
 ): boolean {
-  if (milestones.notesCount >= READING_MIN_TOTAL_NOTES) return true;
+  if (milestones.notesCount >= EXPAND_NOTES_MIN_TOTAL_NOTES) return true;
   if (!chapterContext) return false;
-  if (chapterContext.chapterNotesCount >= READING_MIN_CHAPTER_NOTES)
+  if (chapterContext.chapterNotesCount >= EXPAND_NOTES_MIN_CHAPTER_NOTES)
     return true;
-  if (chapterContext.maxNotesPerVerse >= READING_MIN_NOTES_PER_VERSE) {
+  if (chapterContext.maxNotesPerVerse >= EXPAND_NOTES_MIN_NOTES_PER_VERSE) {
     return true;
   }
   return false;

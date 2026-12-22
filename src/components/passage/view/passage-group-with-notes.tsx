@@ -34,7 +34,7 @@ import {
   CROSSFADE_TRANSITION,
   retargetLayoutTransition,
 } from "../note-animation-config";
-import { passageColumnsClass } from "../passage-columns";
+import { PASSAGE_COLUMNS_CLASS } from "../passage-columns";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
@@ -72,7 +72,6 @@ interface PassageGroupWithNotesProps {
   }>;
   passageNotes: NoteWithRef[];
   singleNotesByVerse: Map<number, NoteWithRef[]>;
-  viewMode: "compose" | "read";
   currentChapter: CurrentChapter;
   highlightsByVerse: Map<number, HighlightRange[]>;
   onCreateHighlight?: (
@@ -172,7 +171,6 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
   verses,
   passageNotes,
   singleNotesByVerse,
-  viewMode,
   currentChapter,
   highlightsByVerse,
   onCreateHighlight,
@@ -290,8 +288,6 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
     [verses, visibleSingleNotesByVerse],
   );
 
-  const isReadMode = viewMode === "read";
-
   const focusDimStyle: CSSProperties | undefined = useMemo(() => {
     if (focusDistance === null) return undefined;
     if (focusDistance === 0) return { opacity: 1, filter: "none" };
@@ -308,7 +304,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
         data-retarget-owner={ownsRetarget ? "true" : "false"}
         className={cn(
           "grid items-start",
-          passageColumnsClass(isReadMode),
+          PASSAGE_COLUMNS_CLASS,
           "transition-[margin,opacity,filter] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] my-3",
           isFocusDimmed && "pointer-events-none",
         )}
@@ -429,7 +425,6 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                     notes={passageNotes}
                     isOpen={isPassageOpen}
                     isGlowing={false}
-                    viewMode={viewMode}
                     currentChapter={currentChapter}
                     editingNoteIds={editingNoteIds}
                     editDraftNoteIds={editDraftIds}

@@ -117,7 +117,7 @@ describe("StagedOnboardingProvider hint queue", () => {
           hintId={FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY}
           label="search"
         />
-        <HintProbe hintId={FEATURE_HINTS.READING_MODE_REVEAL} label="reading" />
+        <HintProbe hintId={FEATURE_HINTS.EXPAND_NOTES_REVEAL} label="reading" />
       </TestProvider>,
     );
 

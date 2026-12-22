@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  READING_MIN_CHAPTER_NOTES,
-  READING_MIN_NOTES_PER_VERSE,
-  READING_MIN_TOTAL_NOTES,
+  EXPAND_NOTES_MIN_CHAPTER_NOTES,
+  EXPAND_NOTES_MIN_NOTES_PER_VERSE,
+  EXPAND_NOTES_MIN_TOTAL_NOTES,
   SEARCH_MIN_DISTINCT_TAGS,
   SEARCH_MIN_NOTES_TOTAL,
   SEARCH_MIN_NOTES_WITH_TAGS,
   STARTER_TAGS_MIN_TAGGED_NOTES,
   STUDY_MIN_NOTES,
   VERSE_LINKS_MIN_NOTES,
-  shouldRevealReadingMode,
+  shouldRevealExpandAllNotes,
   shouldRevealSearch,
   shouldRevealStarterTags,
   shouldRevealStudy,
@@ -108,28 +108,28 @@ describe("staged onboarding thresholds", () => {
     ).toBe(false);
   });
 
-  it("reveals Reading Mode by library or current chapter density", () => {
+  it("reveals Expand by library or current chapter density", () => {
     expect(
-      shouldRevealReadingMode(
-        milestones({ notesCount: READING_MIN_TOTAL_NOTES }),
+      shouldRevealExpandAllNotes(
+        milestones({ notesCount: EXPAND_NOTES_MIN_TOTAL_NOTES }),
       ),
     ).toBe(true);
     expect(
-      shouldRevealReadingMode(milestones(), {
-        chapterNotesCount: READING_MIN_CHAPTER_NOTES,
+      shouldRevealExpandAllNotes(milestones(), {
+        chapterNotesCount: EXPAND_NOTES_MIN_CHAPTER_NOTES,
         maxNotesPerVerse: 0,
       }),
     ).toBe(true);
     expect(
-      shouldRevealReadingMode(milestones(), {
+      shouldRevealExpandAllNotes(milestones(), {
         chapterNotesCount: 0,
-        maxNotesPerVerse: READING_MIN_NOTES_PER_VERSE,
+        maxNotesPerVerse: EXPAND_NOTES_MIN_NOTES_PER_VERSE,
       }),
     ).toBe(true);
     expect(
-      shouldRevealReadingMode(milestones(), {
-        chapterNotesCount: READING_MIN_CHAPTER_NOTES - 1,
-        maxNotesPerVerse: READING_MIN_NOTES_PER_VERSE - 1,
+      shouldRevealExpandAllNotes(milestones(), {
+        chapterNotesCount: EXPAND_NOTES_MIN_CHAPTER_NOTES - 1,
+        maxNotesPerVerse: EXPAND_NOTES_MIN_NOTES_PER_VERSE - 1,
       }),
     ).toBe(false);
   });

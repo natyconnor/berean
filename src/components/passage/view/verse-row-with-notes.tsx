@@ -7,6 +7,7 @@ import {
 } from "framer-motion";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { VerseTextPane } from "./verse-text-pane";
+import { NOTES_COLUMN_ATTRIBUTE, VERSE_ROW_ATTRIBUTE } from "./drag-open-notes";
 import { VerseNotes } from "../verse-notes";
 import { PassageNotesBubble } from "../passage-notes-bubble";
 import { NoteEditor } from "@/components/notes/note-editor";
@@ -37,7 +38,7 @@ import type {
   VerseHeadingAtOffset,
 } from "@/lib/highlight-utils";
 import { LAYOUT_CORRECTION_TRANSITION } from "../note-animation-config";
-import { passageColumnsClass } from "../passage-columns";
+import { PASSAGE_COLUMNS_CLASS } from "../passage-columns";
 import { Heart } from "lucide-react";
 import { formatSpanTitle } from "@/lib/memorize-target";
 import type { PassageHeartControl } from "../verse-row";
@@ -125,7 +126,6 @@ export interface VerseRowWithNotesProps {
   verseNumber: number;
   text: string;
   midHeadings?: VerseHeadingAtOffset[];
-  viewMode?: "compose" | "read";
   currentChapter?: CurrentChapter;
 
   selectedVerses: Set<number>;
@@ -225,7 +225,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
   verseNumber,
   text,
   midHeadings,
-  viewMode = "compose",
   currentChapter,
   selectedVerses,
   isInSelectionRange,
@@ -287,7 +286,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
   const [isExitingSingleNote, setIsExitingSingleNote] = useState(false);
   const [isExitingPassageNote, setIsExitingPassageNote] = useState(false);
 
-  const isReadMode = viewMode === "read";
   const draftRing = draftRingKindForVerse(chapterDrafts ?? [], verseNumber);
   const editDraftIds = useMemo(
     () => editDraftNoteIds(chapterDrafts ?? []),
@@ -335,13 +333,9 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
     visibleSingleNotes.length > 0 && passageNotes.length > 0;
   const useSideBySide = hasBothNoteTypes && !isCreatingHere;
   const showVerseAsPill =
-    useSideBySide &&
-    isPassageOpen &&
-    (isVerseOpen || isReadMode || isEditingSingleHere);
+    useSideBySide && isPassageOpen && (isVerseOpen || isEditingSingleHere);
   const showPassageAsPill =
-    useSideBySide &&
-    !isPassageOpen &&
-    (isVerseOpen || isEditingSingleHere || isReadMode);
+    useSideBySide && !isPassageOpen && (isVerseOpen || isEditingSingleHere);
   const showPassageCompact =
     useSideBySide && !isPassageOpen && !showPassageAsPill;
 
@@ -402,7 +396,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
           notes={passageNotes}
           isOpen={isPassageOpen}
           isGlowing={isPassageRangeActive}
-          viewMode={viewMode}
           isPill={showPassageAsPill}
           compact={showPassageCompact}
           currentChapter={currentChapter}
@@ -445,10 +438,11 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
     // that a layout change in row N never triggers layout corrections in row M.
     <LayoutGroup id={`verse-row-${verseNumber}`}>
       <div
+        {...{ [VERSE_ROW_ATTRIBUTE]: verseNumber }}
         className={cn(
           "relative overflow-visible hover:z-30 focus-within:z-30",
           "grid items-start",
-          passageColumnsClass(isReadMode),
+          PASSAGE_COLUMNS_CLASS,
           isExpanded && "min-h-[240px]",
           "transition-[margin,opacity,filter] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
           isExpanded && "my-3",
@@ -515,7 +509,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
               isTarget: isFocusTarget,
             }}
             isExpanded={isExpanded}
-            density={isReadMode ? "reading" : "default"}
             onCollapseVerse={handleCollapseVerse}
             highlights={highlights}
             onCreateHighlight={onCreateHighlight}
@@ -545,6 +538,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
             useSideBySide ? "flex gap-2 items-start" : "space-y-1.5",
           )}
           {...(isAnyOpen ? { "data-notes-open": "" } : {})}
+          {...{ [NOTES_COLUMN_ATTRIBUTE]: "" }}
         >
           {visibleSingleNotes.length > 0 || isExitingSingleNote ? (
             <motion.div
@@ -558,7 +552,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
               <VerseNotes
                 notes={visibleSingleNotes}
                 isOpen={isVerseOpen}
-                viewMode={viewMode}
                 isPill={showVerseAsPill}
                 currentChapter={currentChapter}
                 editingNoteIds={editingNoteIds}
