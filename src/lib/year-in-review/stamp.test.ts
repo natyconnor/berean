@@ -10,7 +10,12 @@ import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { makeClock } from "./context";
 import { buildMemoryModel } from "./memory-stats";
 import { buildYearInReview, isEmptyYear } from "./model";
-import { stampInYear, stampedParts, widenCreatedAtRange } from "./stamp";
+import {
+  calendarDaysBetween,
+  stampInYear,
+  stampedParts,
+  widenCreatedAtRange,
+} from "./stamp";
 import type { YirInput, YirTry, YirVerseMemory } from "./types";
 import { zonedYearRange } from "./year-range";
 
@@ -59,6 +64,14 @@ function input(over: Partial<YirInput> = {}): YirInput {
     ...over,
   };
 }
+
+describe("calendarDaysBetween", () => {
+  it("parses YYYY-MM-DD at UTC midnight so a DST night is still one calendar day", () => {
+    expect(calendarDaysBetween("2026-03-07", "2026-03-08")).toBe(1);
+    expect(calendarDaysBetween("2026-03-07", "2026-03-09")).toBe(2);
+    expect(calendarDaysBetween("2026-01-01", "2026-01-01")).toBe(0);
+  });
+});
 
 describe("stampInYear", () => {
   it("keeps a California New Year's Eve try in 2026 from New York", () => {

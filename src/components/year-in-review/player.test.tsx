@@ -25,7 +25,36 @@ beforeEach(() => {
   );
 });
 
+describe("YearInReviewPlayer chrome", () => {
+  it("has no Storyboard, card notes, skipped count, or Share buttons", () => {
+    render(<YearInReviewPlayer model={withText} />);
+    expect(
+      screen.queryByRole("heading", { name: "Storyboard" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/cards,/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/skipped/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Share" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Share your year" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/of \d+/)).toBeInTheDocument();
+    expect(document.querySelector(".below")).toBeNull();
+    expect(document.querySelector(".foot")).toBeNull();
+  });
+});
+
 describe("YearInReviewPlayer deep links", () => {
+  it("opens the time-to-learn card from ?card=strength", () => {
+    expect(withText.cards.find((c) => c.id === "strength")?.shown).toBe(true);
+    render(<YearInReviewPlayer model={withText} initialCard="strength" />);
+    expect(shownCard()).toBe("strength");
+    expect(
+      screen.getByRole("heading", { name: "Average time to learn a verse" }),
+    ).toBeInTheDocument();
+  });
+
   it("opens a linked card once it joins the deck", () => {
     expect(withoutText.cards.find((c) => c.id === "page")?.shown).toBe(false);
     const { rerender } = render(

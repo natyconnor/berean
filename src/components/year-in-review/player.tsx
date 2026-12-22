@@ -5,15 +5,14 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { ACTS, type CardId } from "@/lib/year-in-review/cards";
-import type { CardStatus, YirModel } from "@/lib/year-in-review/model";
+import type { CardId } from "@/lib/year-in-review/cards";
+import type { YirModel } from "@/lib/year-in-review/model";
 import { CARD_COMPONENTS } from "./card-registry";
-import { CardNotes } from "./card-notes";
 import { StageContext, type StageApi } from "./stage-api";
 import { Tip, Toast, type TipHandle, type ToastHandle } from "./stage";
 
 const INTERACTIVE =
-  "button,textarea,input,canvas,a,label,.poembox,.wall,.cal,.swarm,.months,.sheet,.opts,.lanes,.cats";
+  "button,textarea,input,canvas,a,label,.poembox,.wall,.cal,.months,.sheet,.opts,.lanes,.cats";
 
 function useReducedMotion(): boolean {
   const [rm, setRm] = useState(
@@ -54,7 +53,6 @@ export function YearInReviewPlayer({
   // Until then the deck shows its first card.
   const [currentId, setCurrentId] = useState<string | undefined>(initialCard);
   const [visit, setVisit] = useState(0);
-  const [inspectId, setInspectId] = useState<CardId | null>(null);
   const index = Math.max(
     0,
     visible.findIndex((c) => c.id === currentId),
@@ -65,7 +63,6 @@ export function YearInReviewPlayer({
     const next = visible[Math.max(0, Math.min(visible.length - 1, i))];
     if (!next) return;
     tipRef.current?.hide();
-    setInspectId(null);
     setCurrentId(next.id);
     setVisit((v) => v + 1);
     onCardChange?.(next.id);
@@ -110,8 +107,6 @@ export function YearInReviewPlayer({
   };
 
   const Comp = current ? CARD_COMPONENTS[current.id] : null;
-  const inspected: CardStatus | undefined =
-    (inspectId && model.cards.find((c) => c.id === inspectId)) || current;
 
   return (
     <StageContext.Provider value={api}>
@@ -159,59 +154,7 @@ export function YearInReviewPlayer({
         >
           →
         </button>
-        <span>
-          · {visible.length} cards
-          {model.cards.length > visible.length
-            ? `, ${model.cards.length - visible.length} skipped`
-            : ""}
-        </span>
       </div>
-      <section className="below">
-        {inspected ? (
-          <CardNotes card={inspected} model={model} current={current} />
-        ) : null}
-        <div>
-          <h3 className="sbh">Storyboard</h3>
-          <div className="sb">
-            {ACTS.map((act, ai) => (
-              <div className="act" key={act}>
-                <h4>{act}</h4>
-                <ol>
-                  {model.cards
-                    .filter((c) => c.act === ai)
-                    .map((c) => {
-                      const vi = visible.findIndex((v) => v.id === c.id);
-                      return (
-                        <li key={c.id}>
-                          <button
-                            type="button"
-                            className={vi < 0 ? "skipped" : undefined}
-                            title={c.reason}
-                            aria-current={
-                              vi >= 0 && vi === index ? "true" : undefined
-                            }
-                            onClick={() =>
-                              vi < 0 ? setInspectId(c.id) : go(vi)
-                            }
-                          >
-                            <span>{c.title}</span>
-                            {vi < 0 ? (
-                              <em>skipped</em>
-                            ) : c.priority ? (
-                              <em>#{c.priority}</em>
-                            ) : c.share ? (
-                              <em>share</em>
-                            ) : null}
-                          </button>
-                        </li>
-                      );
-                    })}
-                </ol>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
     </StageContext.Provider>
   );
 }

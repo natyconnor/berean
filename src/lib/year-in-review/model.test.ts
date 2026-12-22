@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_MEMORY_CARDS } from "./cards";
 import { buildSampleInput } from "./fixture";
 import { buildYearInReview, isEmptyYear } from "./model";
-import type { YirInput } from "./types";
+import type { YirInput, YirTry, YirVerseMemory } from "./types";
 
 const shown = (input: YirInput) =>
   buildYearInReview(input)
@@ -65,6 +65,75 @@ describe("buildYearInReview", () => {
       shown: false,
       reason: "8 highlights, needs 10.",
     });
+  });
+
+  it("skips Average time to learn a verse when no verse was started and memorized", () => {
+    const input = buildSampleInput("memory", 2026);
+    input.memory = {
+      verses: input.memory.verses.map((v) => ({
+        ...v,
+        status: "learning" as const,
+        tries: v.tries.filter((t) => t.mode !== "review"),
+      })),
+      passages: [],
+    };
+    const model = buildYearInReview(input);
+    const strength = model.cards.find((c) => c.id === "strength");
+    expect(strength?.shown).toBe(false);
+    expect(strength?.reason).toMatch(/started and memorized/);
+    expect(model.memoryPicked).not.toContain("strength");
+    expect(model.timeToLearn.memorizedDays).toBeNull();
+  });
+
+  it("keeps the strength card id so ?card=strength still resolves", () => {
+    const model = buildYearInReview(buildSampleInput("full", 2026));
+    expect(model.cards.some((c) => c.id === "strength")).toBe(true);
+    expect(model.cards.find((c) => c.id === "strength")?.title).toBe(
+      "Average time to learn a verse",
+    );
+  });
+
+  it("shows only time to Memorized when nothing reached Mastered this year", () => {
+    const tryAt = (
+      date: string,
+      mode: YirTry["mode"],
+      stage: number,
+    ): YirTry => ({
+      t: Date.parse(`${date}T12:00:00.000Z`),
+      mode,
+      stage,
+      accuracy: 95,
+      localDate: date,
+      timeZone: "UTC",
+    });
+    const v: YirVerseMemory = {
+      id: "only-memo",
+      ref: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
+      status: "reviewing",
+      learnStage: 3,
+      intervalDays: 7,
+      lapses: 0,
+      createdAt: Date.UTC(2026, 0, 1),
+      tries: [
+        tryAt("2026-03-01", "learn", 0),
+        tryAt("2026-03-10", "learn", 3),
+        tryAt("2026-03-12", "review", 3),
+      ],
+    };
+    const model = buildYearInReview({
+      year: 2026,
+      timeZone: "UTC",
+      now: Date.UTC(2026, 11, 10),
+      notes: [],
+      links: [],
+      highlights: [],
+      hearts: [],
+      memory: { verses: [v], passages: [] },
+      texts: new Map(),
+    });
+    expect(model.timeToLearn.memorizedDays).toBe(9);
+    expect(model.timeToLearn.masteredDays).toBeNull();
+    expect(model.cards.find((c) => c.id === "strength")?.shown).toBe(true);
   });
 
   it("ignores activity outside the year", () => {

@@ -11,7 +11,7 @@ import {
   useStage,
   type CardProps,
 } from "./stage-api";
-import { Foot, ShareButton, Solo, Two } from "./stage";
+import { Foot, Solo, Two } from "./stage";
 
 function joinAnd(parts: string[]) {
   if (parts.length < 2) return parts.join("");
@@ -100,8 +100,8 @@ export function LineCard({ model }: CardProps) {
         <p className="eyebrow">Your note of the year</p>
         <p className="quote">“{excerptText(pick)}”</p>
         <p className="meta">{pick.meta}</p>
-        <div className="acts">
-          {only ? null : (
+        {only ? null : (
+          <div className="acts">
             <button
               type="button"
               className="btn"
@@ -112,9 +112,8 @@ export function LineCard({ model }: CardProps) {
             >
               Pick a different one
             </button>
-          )}
-          <ShareButton />
-        </div>
+          </div>
+        )}
       </Solo>
     );
   return (
@@ -368,9 +367,6 @@ export function VerseCard({ model }: CardProps) {
           <span key={e}>{e}</span>
         ))}
       </div>
-      <div className="acts" style={{ marginTop: 8 }}>
-        <ShareButton />
-      </div>
     </Solo>
   );
 }
@@ -517,7 +513,7 @@ export function LetterCard({ model }: CardProps) {
 
 /** Act 5: closing tiles for only what they used. */
 export function EndCard({ model }: CardProps) {
-  const { restart, toast } = useStage();
+  const { restart } = useStage();
   const t = model.totals;
   const tiles: [string, string][] = [];
   if (t.notes) tiles.push([fmt(t.notes), t.notes === 1 ? "note" : "notes"]);
@@ -562,16 +558,6 @@ export function EndCard({ model }: CardProps) {
           }}
         >
           Replay
-        </button>
-        <button
-          type="button"
-          className="btn pri"
-          onClick={(e) => {
-            stop(e);
-            toast("Sharing isn’t built yet. It’ll save this card as an image.");
-          }}
-        >
-          Share your year
         </button>
       </div>
     </Solo>

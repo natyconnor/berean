@@ -401,102 +401,6 @@
   border: 1px solid var(--line);
   background: var(--panel);
 }
-.yir .below {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
-  gap: 32px;
-  align-items: start;
-}
-.yir .det {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  border-radius: 12px;
-  padding: 18px 20px;
-}
-.yir .det h3 {
-  font: 500 22px/1.2 var(--serif);
-  margin: 0 0 12px;
-}
-.yir .det dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: 7.5em minmax(0, 1fr);
-  gap: 8px 14px;
-  font-size: 14px;
-}
-.yir .det dt {
-  color: var(--mut);
-}
-.yir .det dd {
-  margin: 0;
-}
-.yir .det table {
-  border-collapse: collapse;
-  font-size: 13px;
-  width: 100%;
-}
-.yir .det td {
-  padding: 3px 0;
-  border-top: 1px solid var(--line);
-  font-variant-numeric: tabular-nums;
-}
-.yir .det td + td {
-  text-align: right;
-}
-.yir .sbh {
-  font: 600 15px var(--sans);
-  margin: 0 0 10px;
-}
-.yir .sb {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13em, 1fr));
-  gap: 14px 24px;
-}
-.yir .act h4 {
-  margin: 0 0 4px;
-  font: 600 14px var(--sans);
-  color: var(--mut);
-}
-.yir .act ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 1px;
-}
-.yir .act button {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: none;
-  padding: 5px 8px;
-  border-radius: 6px;
-  font-size: 14px;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.yir .act button:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.yir .act button[aria-current="true"] {
-  background: var(--ink);
-  color: var(--bg);
-}
-.yir .act button.skipped {
-  color: var(--mut);
-  text-decoration: line-through;
-}
-.yir .act em {
-  font-style: normal;
-  color: var(--pr);
-  font-size: 13px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.yir .act button[aria-current="true"] em {
-  color: inherit;
-}
 .yir .small {
   font-size: 13px;
   color: var(--mut);
@@ -517,9 +421,6 @@
     aspect-ratio: 4 / 3;
     width: 100%;
     min-width: 0;
-  }
-  .yir .below {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 700px) {

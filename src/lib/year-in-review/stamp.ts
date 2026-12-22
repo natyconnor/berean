@@ -33,6 +33,15 @@ export function localDateInYear(localDate: string, year: number): boolean {
   return localDate >= `${year}-01-01` && localDate <= `${year}-12-31`;
 }
 
+/** Whole calendar days from `from` to `to` (`YYYY-MM-DD`), DST-safe. */
+export function calendarDaysBetween(from: string, to: string): number {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  return Math.round(
+    (Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / DAY_MS,
+  );
+}
+
 export function stampInYear(
   item: StampedInstant,
   year: number,
