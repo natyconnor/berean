@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 import {
+  LEARN_GUTTER_GAP_PX,
+  LEARN_GUTTER_PX,
   buildLearnGrid,
   learnGridMotion,
   learnSquareMetrics,
@@ -18,10 +20,10 @@ export function LearnCalendar({
   const [ref, { w, h }] = useSize<HTMLDivElement>();
   const grid = buildLearnGrid(memorizedDays, masteredDays);
   const motion = still ? null : learnGridMotion(grid);
-  const metrics =
-    w > 0 && h > 0
-      ? learnSquareMetrics(grid.cols, grid.rows, w, h)
-      : { size: 16, gap: 3, ringGap: 2, ring: 3.5, gutter: 28 };
+  const measured = w > 0 && h > 0;
+  const metrics = measured
+    ? learnSquareMetrics(grid.cols, grid.rows, w, h)
+    : null;
   return (
     <div
       ref={ref}
@@ -31,11 +33,17 @@ export function LearnCalendar({
         {
           "--cols": String(grid.cols),
           "--rows": String(grid.rows),
-          "--s": `${metrics.size}px`,
-          "--gap": `${metrics.gap}px`,
-          "--gutter": `${metrics.gutter}px`,
-          "--rg": `${metrics.ringGap}px`,
-          "--rt": `${metrics.ringGap + metrics.ring}px`,
+          "--gutter": `${LEARN_GUTTER_PX}px`,
+          "--gutter-gap": `${LEARN_GUTTER_GAP_PX}px`,
+          ...(metrics
+            ? {
+                "--s": `${metrics.size}px`,
+                "--gap": `${metrics.gap}px`,
+                "--rg": `${metrics.ringGap}px`,
+                "--rt": `${metrics.ringGap + metrics.ring}px`,
+                "--ring-spread": `${metrics.ringSpread}px`,
+              }
+            : {}),
         } as CSSProperties
       }
     >

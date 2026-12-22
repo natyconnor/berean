@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildLearnGrid,
+  learnGridUsedWidth,
   learnMilestones,
   learnSquareMetrics,
 } from "./learn-grid";
@@ -151,5 +152,30 @@ describe("learnSquareMetrics", () => {
     expect(m.gap).toBe(1);
     expect(m.ringGap).toBe(1);
     expect(m.ring).toBe(1.5);
+  });
+
+  it("fits 14-col and 28-col grids inside phone-to-desktop vis widths", () => {
+    const cases: [cols: number, rows: number, visW: number][] = [
+      [14, 7, 260],
+      [14, 7, 280],
+      [14, 7, 310],
+      [14, 7, 342],
+      [14, 7, 400],
+      [14, 7, 520],
+      [14, 7, 700],
+      [28, 11, 260],
+      [28, 11, 280],
+      [28, 11, 310],
+      [28, 14, 342],
+      [28, 11, 520],
+      [28, 11, 700],
+    ];
+    for (const [cols, rows, visW] of cases) {
+      const m = learnSquareMetrics(cols, rows, visW, 600);
+      expect(
+        learnGridUsedWidth(m, cols),
+        `${cols}×${rows} in ${visW}px`,
+      ).toBeLessThanOrEqual(visW);
+    }
   });
 });
