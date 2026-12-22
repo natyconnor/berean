@@ -6,6 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import type { CardId } from "@/lib/year-in-review/cards";
+import { STRENGTH_EXIT_MS } from "@/lib/year-in-review/learn-grid";
 import type { YirModel } from "@/lib/year-in-review/model";
 import { CARD_COMPONENTS } from "./card-registry";
 import { StageContext, type StageApi } from "./stage-api";
@@ -53,19 +54,41 @@ export function YearInReviewPlayer({
   // Until then the deck shows its first card.
   const [currentId, setCurrentId] = useState<string | undefined>(initialCard);
   const [visit, setVisit] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const leavingRef = useRef(false);
+  const leaveTimer = useRef(0);
   const index = Math.max(
     0,
     visible.findIndex((c) => c.id === currentId),
   );
   const current = visible[index];
 
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+
   const go = (i: number) => {
+    if (leavingRef.current) return;
     const next = visible[Math.max(0, Math.min(visible.length - 1, i))];
     if (!next) return;
+    const holdExit =
+      current?.id === "strength" && next.id !== "strength" && !reducedMotion;
+    const commit = () => {
+      tipRef.current?.hide();
+      setCurrentId(next.id);
+      setVisit((v) => v + 1);
+      onCardChange?.(next.id);
+    };
+    if (!holdExit) {
+      commit();
+      return;
+    }
+    leavingRef.current = true;
+    setLeaving(true);
     tipRef.current?.hide();
-    setCurrentId(next.id);
-    setVisit((v) => v + 1);
-    onCardChange?.(next.id);
+    leaveTimer.current = window.setTimeout(() => {
+      leavingRef.current = false;
+      setLeaving(false);
+      commit();
+    }, STRENGTH_EXIT_MS);
   };
 
   useEffect(() => {
@@ -126,7 +149,7 @@ export function YearInReviewPlayer({
           {current && Comp ? (
             <div
               key={`${current.id}-${visit}`}
-              className={`card t-${current.theme}`}
+              className={`card t-${current.theme}${leaving ? " leaving" : ""}`}
               data-card={current.id}
             >
               <Comp model={model} />

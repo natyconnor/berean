@@ -73,4 +73,69 @@ describe("StrengthCard", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("0 days")).not.toBeInTheDocument();
   });
+
+  it("puts the stats under the title and a Day 1 calendar in the vis", () => {
+    renderYirCard(StrengthCard, {
+      ...sample(),
+      timeToLearn: {
+        memorizedDays: 2,
+        masteredDays: 86,
+        memorizedCount: 4,
+        masteredCount: 2,
+      },
+    });
+    const heading = screen.getByRole("heading", {
+      name: "Average time to learn a verse",
+    });
+    const cal = document.querySelector(".learn-cal");
+    expect(cal).toHaveAttribute("aria-hidden", "true");
+    expect(
+      heading.compareDocumentPosition(cal ?? heading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("Day 1")).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-learn-day]")).toHaveLength(98);
+    expect(document.querySelector('[data-learn-day="2"]')).toHaveAttribute(
+      "data-learn-fill",
+      "memo",
+    );
+    expect(document.querySelector('[data-learn-day="2"]')).toHaveAttribute(
+      "data-learn-ring",
+      "memo",
+    );
+    expect(document.querySelector('[data-learn-day="3"]')).toHaveAttribute(
+      "data-learn-fill",
+      "mast",
+    );
+    expect(document.querySelector('[data-learn-day="86"]')).toHaveAttribute(
+      "data-learn-ring",
+      "mast",
+    );
+    expect(document.querySelector('[data-learn-day="87"]')).toHaveAttribute(
+      "data-learn-fill",
+      "unlit",
+    );
+  });
+
+  it("omits green squares when only Memorized is shown", () => {
+    renderYirCard(StrengthCard, {
+      ...sample(),
+      timeToLearn: {
+        memorizedDays: 12,
+        masteredDays: null,
+        memorizedCount: 3,
+        masteredCount: 0,
+      },
+    });
+    expect(document.querySelectorAll('[data-learn-fill="mast"]')).toHaveLength(
+      0,
+    );
+    expect(document.querySelector('[data-learn-day="12"]')).toHaveAttribute(
+      "data-learn-ring",
+      "memo",
+    );
+    expect(
+      screen.queryByRole("group", { name: /to Mastered/ }),
+    ).not.toBeInTheDocument();
+  });
 });

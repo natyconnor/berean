@@ -13,6 +13,7 @@ import {
   useStage,
   type CardProps,
 } from "./stage-api";
+import { LearnCalendar } from "./learn-calendar";
 import { CountUp, Foot, Two } from "./stage";
 
 type Brick = {
@@ -215,18 +216,31 @@ function LearnStat({
  * (and to Mastered when at least one verse reached it this year).
  */
 export function StrengthCard({ model }: CardProps) {
+  const { reducedMotion, anim } = useStage();
+  const still = reducedMotion || !anim;
   const { memorizedDays, masteredDays } = model.timeToLearn;
   if (memorizedDays === null) return null;
+  const stillCls = still ? " still" : "";
   return (
     <Two
-      txt={<h2>Average time to learn a verse</h2>}
+      txt={
+        <>
+          <h2 className={`learn-title${stillCls}`}>
+            Average time to learn a verse
+          </h2>
+          <div className={`learn${stillCls}`}>
+            <LearnStat days={memorizedDays} label="to Memorized" tone="memo" />
+            {masteredDays !== null ? (
+              <LearnStat days={masteredDays} label="to Mastered" tone="mast" />
+            ) : null}
+          </div>
+        </>
+      }
       vis={
-        <div className="learn">
-          <LearnStat days={memorizedDays} label="to Memorized" tone="memo" />
-          {masteredDays !== null ? (
-            <LearnStat days={masteredDays} label="to Mastered" tone="mast" />
-          ) : null}
-        </div>
+        <LearnCalendar
+          memorizedDays={memorizedDays}
+          masteredDays={masteredDays}
+        />
       }
     />
   );

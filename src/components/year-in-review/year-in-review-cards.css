@@ -427,14 +427,20 @@
 }
 
 /* Average time to learn a verse. */
+.yir .learn-title,
 .yir .learn {
-  flex: 1;
+  animation: learn-rise 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.yir .learn {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: flex-start;
   gap: clamp(28px, 4cqw, 48px);
-  min-height: 0;
+  animation-delay: 40ms;
+}
+.yir .learn-title.still,
+.yir .learn.still {
+  animation: none;
 }
 .yir .learn-stat .big.same-day {
   font-size: clamp(40px, 5.5cqw, 72px);
@@ -454,6 +460,172 @@
   height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
+}
+.yir .learn-cal {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-x: clip;
+  overflow-y: visible;
+  pointer-events: none;
+}
+.yir .learn-cal-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+}
+.yir .learn-day1 {
+  margin: 0 0 16px calc(var(--gutter) + 6px);
+  font-size: 12px;
+  line-height: 1;
+  color: var(--m);
+  animation: learn-fade-in 200ms ease-out both;
+}
+.yir .learn-cal-body {
+  display: grid;
+  grid-template-columns: var(--gutter) auto;
+  column-gap: 6px;
+  align-items: start;
+  max-width: 100%;
+}
+.yir .learn-cal-gutter {
+  display: grid;
+  grid-template-rows: repeat(var(--rows), var(--s));
+  row-gap: var(--gap);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--m);
+  font-variant-numeric: tabular-nums;
+  align-items: center;
+  justify-items: end;
+  animation: learn-fade-in 200ms ease-out both;
+}
+.yir .learn-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--s));
+  grid-template-rows: repeat(var(--rows), var(--s));
+  gap: var(--gap);
+}
+.yir .learn-sq {
+  position: relative;
+  width: var(--s);
+  height: var(--s);
+  border-radius: calc(var(--s) * 0.2);
+  background: color-mix(in srgb, var(--i) 8%, transparent);
+  opacity: 0;
+  transform: scale(0.92);
+  animation: learn-sq-appear 200ms cubic-bezier(0.2, 0.8, 0.2, 1)
+    var(--appear, 0ms) both;
+}
+.yir .learn-sq.memo,
+.yir .learn-sq.mast {
+  --lit: var(--memo);
+  animation:
+    learn-sq-appear 200ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--appear, 0ms) both,
+    learn-sq-light 220ms ease-out var(--light, 300ms) forwards;
+}
+.yir .learn-sq.mast {
+  --lit: var(--mast);
+}
+.yir .learn-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.8);
+  animation: learn-ring-in 200ms ease-out var(--ring, 450ms) both;
+  box-shadow:
+    0 0 0 var(--rg) var(--g),
+    0 0 0 var(--rt) var(--i);
+}
+.yir .learn-ring.mast {
+  box-shadow:
+    0 0 0 var(--rg) var(--g),
+    0 0 0 var(--rt) var(--mast);
+}
+.yir .learn-ring.both {
+  box-shadow:
+    0 0 0 var(--rg) var(--g),
+    0 0 0 var(--rt) var(--i),
+    0 0 0 calc(var(--rt) + var(--rg)) var(--g),
+    0 0 0 calc(var(--rt) * 2) var(--mast);
+}
+.yir .learn-cal.still .learn-sq,
+.yir .learn-cal.still .learn-ring,
+.yir .learn-cal.still .learn-day1,
+.yir .learn-cal.still .learn-cal-gutter {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+.yir .learn-cal.still .learn-sq.memo {
+  background: var(--memo);
+}
+.yir .learn-cal.still .learn-sq.mast {
+  background: var(--mast);
+}
+.yir .card.leaving .learn-title,
+.yir .card.leaving .learn {
+  animation: learn-fade-out 260ms ease-in both;
+}
+.yir .card.leaving .learn-sq.memo,
+.yir .card.leaving .learn-sq.mast {
+  animation: learn-sq-dim 120ms ease-in var(--exit, 0ms) both;
+}
+.yir .card.leaving .learn-ring {
+  animation: learn-fade-out 80ms ease-in both;
+}
+.yir .card.leaving .learn-sq.unlit,
+.yir .card.leaving .learn-day1,
+.yir .card.leaving .learn-cal-gutter {
+  animation: learn-fade-out 120ms ease-in 260ms both;
+}
+@keyframes learn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes learn-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes learn-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes learn-sq-appear {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes learn-sq-light {
+  from {
+    background: color-mix(in srgb, var(--i) 8%, transparent);
+  }
+  to {
+    background: var(--lit);
+  }
+}
+@keyframes learn-sq-dim {
+  to {
+    background: color-mix(in srgb, var(--i) 8%, transparent);
+  }
+}
+@keyframes learn-ring-in {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 /* Carried with you. */
@@ -771,6 +943,13 @@
   .yir .lanes {
     grid-template-columns: minmax(0, 1fr);
   }
+  .yir .card:has(.learn-cal) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .yir .learn-cal {
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .yir .wall.anim i,
@@ -778,9 +957,22 @@
   .yir .months.anim .stack i,
   .yir .sheet.anim mark,
   .yir .lad.anim i,
-  .yir .rank .rows.anim i {
+  .yir .rank .rows.anim i,
+  .yir .learn-title,
+  .yir .learn,
+  .yir .learn-sq,
+  .yir .learn-ring,
+  .yir .learn-day1,
+  .yir .learn-cal-gutter {
     animation: none;
     opacity: 1;
+    transform: none;
+  }
+  .yir .learn-sq.memo {
+    background: var(--memo);
+  }
+  .yir .learn-sq.mast {
+    background: var(--mast);
   }
   .yir .vol i,
   .yir .dow span {
