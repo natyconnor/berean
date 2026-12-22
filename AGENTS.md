@@ -25,7 +25,7 @@ Read the architecture doc before adding files or touching the backend, and `conv
 
 ## Validation
 
-Validation is required, not optional. A Cursor **stop hook** (`.cursor/hooks/agent-check-on-stop.sh`) also runs `pnpm run agent:check` automatically when source files changed and will loop the agent back with failures until checks pass.
+Validation is required, not optional. A **stop hook** also runs `pnpm run agent:check` automatically when source files changed and sends failures back to the agent. The check lives in `.cursor/hooks/agent-check-on-stop.sh`; Claude Code runs it through `.claude/hooks/agent-check-on-stop.sh`, which gives up after three failed attempts in a row.
 
 - Main post-change command: `pnpm run agent:check` (format → lint → typecheck → desktop check → tests related to changed files)
 - CI also runs: `format:check`, the full `test` suite, and `build` — run these when the change is broad or touches build/test paths
