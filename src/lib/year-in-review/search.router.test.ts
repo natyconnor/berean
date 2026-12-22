@@ -26,7 +26,7 @@ function pageSearch(href: string) {
 }
 
 describe("year in review search, as the page sees it", () => {
-  it("drops a bad year, so the page falls back to the current year", () => {
+  it("drops a bad year, so the page can fall back to the season default", () => {
     const search = pageSearch("/year-in-review?year=abc&card=heart");
     expect(search.year).toBeUndefined();
     expect(search.card).toBe("heart");

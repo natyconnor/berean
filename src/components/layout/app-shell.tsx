@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { FeedbackFab } from "@/components/feedback/feedback-fab";
 import { GRAIN_CONFIG } from "@/lib/candlelight-grain";
 import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
+import { YearInReviewLaunchModal } from "@/components/year-in-review/launch-modal";
 import { ModeDock } from "./mode-dock";
 import { TabBar } from "./tab-bar";
 import type { WebUpdate } from "./update-indicator";
@@ -67,6 +68,7 @@ function AppShellSurface({ children, webUpdate }: AppShellProps) {
       }
     >
       <TabBar webUpdate={webUpdate} />
+      <YearInReviewLaunchModal />
       <FeedbackFab />
       {/* Mode Dock is position:fixed and floats over content; pages add their own scroll padding. */}
       <div className="flex-1 overflow-hidden">{children}</div>

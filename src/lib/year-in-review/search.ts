@@ -1,7 +1,8 @@
 /**
  * Search params for `/year-in-review`.
  *
- * - `year`: the calendar year to recap (defaults to the current year).
+ * - `year`: the calendar year to recap (defaults to the active review year
+ *   in season, otherwise the newest Settings-eligible year).
  * - `sample=1`: render the built-in fixture instead of the signed-in data.
  * - `profile`: which fixture to use in sample mode.
  * - `card`: open on this card id (handy for screenshots and links).

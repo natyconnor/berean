@@ -1,20 +1,25 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
-import { getCurrentUserIdOrNull } from "./lib/auth";
+import { mutation, query } from "./_generated/server";
+import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { passageStatusValidator } from "./lib/passageValues";
 import {
+  dismissYearInReviewModal,
+  loadAvailableYears,
   loadYearHighlights,
+  loadYearInReviewState,
   loadYearLinks,
   loadYearMemory,
   loadYearNotes,
+  markYearInReviewOpened,
 } from "./lib/yearInReview";
 import { zonedYearRange } from "../src/lib/year-in-review/year-range";
 
 /**
- * Year in review preview (behind the `yearInReview` flag). Read-only: one
- * query per section, so one heavy section can't break the others. The client
- * passes the year and its IANA time zone; the year's bounds are local
- * midnights in that zone. Aggregation happens in `src/lib/year-in-review/`.
+ * Year in review. Card queries are one per section so one heavy section
+ * can't break the others. The client passes the year and its IANA time
+ * zone; the year's bounds are local midnights in that zone. Aggregation
+ * happens in `src/lib/year-in-review/`. Launch state lives on
+ * `userYearInReview`.
  */
 
 const yearArgs = { year: v.number(), timeZone: v.string() };
@@ -200,5 +205,63 @@ export const memory = query({
       viewerZone: args.timeZone,
       range: zonedYearRange(args.year, args.timeZone),
     });
+  },
+});
+
+const yearStateValue = v.object({
+  modalDismissed: v.boolean(),
+  opened: v.boolean(),
+});
+
+/**
+ * Completed/launched years with activity, newest first, capped at `maxYear`.
+ * Lightweight: years only, no note bodies or ESV text.
+ */
+export const availableYears = query({
+  args: { timeZone: v.string(), maxYear: v.number() },
+  returns: v.array(v.number()),
+  handler: async (ctx, args) => {
+    const userId = await getCurrentUserIdOrNull(ctx);
+    if (!userId) return [];
+    return await loadAvailableYears(ctx, userId, {
+      viewerZone: args.timeZone,
+      maxYear: args.maxYear,
+    });
+  },
+});
+
+/** Whether this account dismissed the launch pop-up or opened this year. */
+export const getYearState = query({
+  args: { year: v.number() },
+  returns: yearStateValue,
+  handler: async (ctx, args) => {
+    const userId = await getCurrentUserIdOrNull(ctx);
+    if (!userId) return { modalDismissed: false, opened: false };
+    return await loadYearInReviewState(ctx, userId, args.year);
+  },
+});
+
+/** Close the launch pop-up for `year` without opening the recap. */
+export const dismissModal = mutation({
+  args: { year: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await getCurrentUserId(ctx);
+    await dismissYearInReviewModal(ctx, userId, args.year, Date.now());
+    return null;
+  },
+});
+
+/**
+ * Mark `year` opened (and dismissed if it wasn't). Opening a past year
+ * does not change another year's row.
+ */
+export const markOpened = mutation({
+  args: { year: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await getCurrentUserId(ctx);
+    await markYearInReviewOpened(ctx, userId, args.year, Date.now());
+    return null;
   },
 });

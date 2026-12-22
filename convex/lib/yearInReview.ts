@@ -1,5 +1,6 @@
-import type { QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { bookIndex } from "../../src/lib/year-in-review/books";
 import type {
   YirHeart,
   YirHighlight,
@@ -491,4 +492,201 @@ export async function loadYearMemory(
     });
   }
   return { verses, passages };
+}
+
+function addActivityYear(
+  years: Set<number>,
+  localDate: string,
+  maxYear: number,
+) {
+  const year = Number(localDate.slice(0, 4));
+  if (Number.isInteger(year) && year <= maxYear) years.add(year);
+}
+
+/**
+ * Years `<= maxYear` with anything `isEmptyYear` would count: a note, a
+ * verse / @ link, a highlight, a heart, or a counted Memory try. Skips note
+ * bodies and ESV text.
+ */
+export async function loadAvailableYears(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  opts: { viewerZone: string; maxYear: number },
+): Promise<number[]> {
+  const years = new Set<number>();
+  const fallback = await stampFallbackZone(ctx, userId, opts.viewerZone);
+  const legacyZone = fallback === opts.viewerZone ? undefined : fallback;
+  const add = (row: {
+    createdAt: number;
+    localDate?: string;
+    timeZone?: string;
+  }) => {
+    addActivityYear(
+      years,
+      withStamp(row, legacyZone, opts.viewerZone).localDate,
+      opts.maxYear,
+    );
+  };
+
+  for (const n of await ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    add(n);
+  }
+
+  const loadRef = refLoader(ctx, userId);
+  for (const l of await ctx.db
+    .query("verseLinks")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    const [a, b] = await Promise.all([
+      loadRef(l.verseRefId1),
+      loadRef(l.verseRefId2),
+    ]);
+    if (!a || !b) continue;
+    if (bookIndex(a.book) < 0 || bookIndex(b.book) < 0) continue;
+    add({ createdAt: l._creationTime });
+  }
+
+  const anchors = new Map<string, Promise<YirRef[]>>();
+  for (const l of await ctx.db
+    .query("noteInlineVerseLinks")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    let pending = anchors.get(l.noteId);
+    if (!pending) {
+      pending = noteAnchors(ctx, userId, l.noteId, loadRef);
+      anchors.set(l.noteId, pending);
+    }
+    const [from, to] = await Promise.all([pending, loadRef(l.verseRefId)]);
+    const a = from[0];
+    if (!a || !to) continue;
+    if (
+      a.book === to.book &&
+      a.chapter === to.chapter &&
+      a.startVerse === to.startVerse
+    ) {
+      continue;
+    }
+    if (bookIndex(a.book) < 0 || bookIndex(to.book) < 0) continue;
+    add({ createdAt: l._creationTime });
+  }
+
+  for (const h of await ctx.db
+    .query("highlights")
+    .withIndex("by_userId_book_chapter", (q) => q.eq("userId", userId))
+    .collect()) {
+    add(h);
+  }
+
+  for (const h of await ctx.db
+    .query("savedVerses")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    if (!(await loadRef(h.verseRefId))) continue;
+    add(h);
+  }
+
+  const sinceByVerse = new Map<string, number>();
+  for (const vm of await ctx.db
+    .query("verseMemory")
+    .withIndex("by_userId_inMemory", (q) =>
+      q.eq("userId", userId).eq("inMemory", true),
+    )
+    .collect()) {
+    sinceByVerse.set(vm._id, vm.startedOverAt ?? 0);
+  }
+  for (const r of await ctx.db
+    .query("verseMemoryReviews")
+    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+    .collect()) {
+    if (r.holdSchedule) continue;
+    const since = sinceByVerse.get(r.verseMemoryId);
+    if (since === undefined || r.createdAt < since) continue;
+    add(r);
+  }
+
+  const sinceByPassage = new Map<string, number>();
+  for (const p of await ctx.db
+    .query("passageMemory")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    sinceByPassage.set(p._id, p.startedOverAt ?? 0);
+  }
+  for (const r of await ctx.db
+    .query("passageReviews")
+    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+    .collect()) {
+    const since = sinceByPassage.get(r.passageMemoryId);
+    if (since === undefined || r.createdAt < since) continue;
+    add(r);
+  }
+
+  return [...years].sort((a, b) => b - a);
+}
+
+async function loadYearInReviewRow(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  year: number,
+) {
+  return await ctx.db
+    .query("userYearInReview")
+    .withIndex("by_userId_year", (q) => q.eq("userId", userId).eq("year", year))
+    .first();
+}
+
+export async function loadYearInReviewState(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  year: number,
+): Promise<{ modalDismissed: boolean; opened: boolean }> {
+  const row = await loadYearInReviewRow(ctx, userId, year);
+  return {
+    modalDismissed: row?.modalDismissedAt !== undefined,
+    opened: row?.openedAt !== undefined,
+  };
+}
+
+export async function dismissYearInReviewModal(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  year: number,
+  now: number,
+): Promise<void> {
+  const row = await loadYearInReviewRow(ctx, userId, year);
+  if (row) {
+    if (row.modalDismissedAt === undefined) {
+      await ctx.db.patch(row._id, { modalDismissedAt: now });
+    }
+    return;
+  }
+  await ctx.db.insert("userYearInReview", {
+    userId,
+    year,
+    modalDismissedAt: now,
+  });
+}
+
+export async function markYearInReviewOpened(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  year: number,
+  now: number,
+): Promise<void> {
+  const row = await loadYearInReviewRow(ctx, userId, year);
+  if (row) {
+    const patch: { openedAt?: number; modalDismissedAt?: number } = {};
+    if (row.openedAt === undefined) patch.openedAt = now;
+    if (row.modalDismissedAt === undefined) patch.modalDismissedAt = now;
+    if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
+    return;
+  }
+  await ctx.db.insert("userYearInReview", {
+    userId,
+    year,
+    openedAt: now,
+    modalDismissedAt: now,
+  });
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,6 +48,9 @@ const mocks = vi.hoisted(() => ({
   setActiveTab: vi.fn(),
   signOut: vi.fn(),
   useLocation: vi.fn(() => ({ pathname: "/passage/John-1" })),
+  availableYears: undefined as number[] | undefined,
+  yearState: undefined as
+    { modalDismissed: boolean; opened: boolean } | undefined,
 }));
 let triggerResize: (() => void) | undefined;
 
@@ -65,13 +70,30 @@ vi.mock("@convex-dev/auth/react", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
-    <a href={to} {...props}>
+  Link: ({
+    children,
+    to,
+    search,
+    ...props
+  }: {
+    children: ReactNode;
+    to: string;
+    search?: { year?: number };
+  }) => (
+    <a
+      href={search?.year != null ? `${to}?year=${search.year}` : to}
+      {...props}
+    >
       {children}
     </a>
   ),
   useLocation: mocks.useLocation,
   useNavigate: () => mocks.navigate,
+}));
+
+vi.mock("@/components/year-in-review/use-year-in-review-access", () => ({
+  useAvailableYears: () => mocks.availableYears,
+  useYearInReviewState: () => mocks.yearState,
 }));
 
 vi.mock("./tab-item", () => ({
@@ -99,6 +121,10 @@ describe("TabBar", () => {
     mocks.setActiveTab.mockReset();
     mocks.signOut.mockReset();
     mocks.useLocation.mockReturnValue({ pathname: "/passage/John-1" });
+    mocks.availableYears = undefined;
+    mocks.yearState = undefined;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 13, 12));
     triggerResize = undefined;
     Object.defineProperty(window.navigator, "platform", {
       configurable: true,
@@ -115,6 +141,10 @@ describe("TabBar", () => {
         unobserve() {}
       },
     );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("gates the search toolbar button behind its reveal", () => {
@@ -219,6 +249,32 @@ describe("TabBar", () => {
       ]);
     });
 
+    it("keeps Year in Review between the update arrow and Settings", () => {
+      window.bereanDesktop = { isDesktop: true, platform: "darwin" };
+      mocks.availableYears = [2026];
+      mocks.yearState = { modalDismissed: false, opened: false };
+      render(
+        <StagedOnboardingTestProvider>
+          <TooltipProvider delayDuration={0}>
+            <TabBar webUpdate={webUpdate} />
+          </TooltipProvider>
+        </StagedOnboardingTestProvider>,
+      );
+
+      const actions = Array.from(
+        screen
+          .getByRole("toolbar", { name: "App actions" })
+          .querySelectorAll("a, button"),
+        (element) => element.getAttribute("aria-label"),
+      );
+      expect(actions.slice(0, 4)).toEqual([
+        "Open search workspace",
+        "Update ready",
+        "Your 2026 in the Word",
+        "Open settings",
+      ]);
+    });
+
     it("never shows on the website", () => {
       render(
         <TooltipProvider delayDuration={0}>
@@ -228,6 +284,99 @@ describe("TabBar", () => {
       expect(
         screen.queryByRole("button", { name: /^Update ready/ }),
       ).toBeNull();
+    });
+  });
+
+  describe("Year in Review icon", () => {
+    function renderBar() {
+      return render(
+        <StagedOnboardingTestProvider>
+          <TooltipProvider delayDuration={0}>
+            <TabBar />
+          </TooltipProvider>
+        </StagedOnboardingTestProvider>,
+      );
+    }
+
+    it("hides while years are loading and when the active year is empty", () => {
+      const loading = renderBar();
+      expect(
+        screen.queryByRole("link", { name: "Your 2026 in the Word" }),
+      ).toBeNull();
+      loading.unmount();
+
+      mocks.availableYears = [2025];
+      mocks.yearState = { modalDismissed: false, opened: false };
+      renderBar();
+      expect(
+        screen.queryByRole("link", { name: "Your 2026 in the Word" }),
+      ).toBeNull();
+    });
+
+    it("sits immediately left of Settings and glows until that year is opened", () => {
+      mocks.availableYears = [2026];
+      mocks.yearState = { modalDismissed: false, opened: false };
+      renderBar();
+      const actions = Array.from(
+        screen
+          .getByRole("toolbar", { name: "App actions" })
+          .querySelectorAll("a, button"),
+        (element) => element.getAttribute("aria-label"),
+      );
+      const yir = actions.indexOf("Your 2026 in the Word");
+      expect(yir).toBeGreaterThan(-1);
+      expect(actions[yir + 1]).toBe("Open settings");
+      const link = screen.getByRole("link", { name: "Your 2026 in the Word" });
+      expect(link).toHaveAttribute("href", "/year-in-review?year=2026");
+      expect(link.querySelector(".yir-breathe")).not.toBeNull();
+    });
+
+    it("drops the glow after the year is opened and underlines on the recap", () => {
+      mocks.availableYears = [2026];
+      mocks.yearState = { modalDismissed: true, opened: true };
+      const opened = renderBar();
+      const link = screen.getByRole("link", { name: "Your 2026 in the Word" });
+      expect(link.querySelector(".yir-breathe")).toBeNull();
+      expect(link).not.toHaveAttribute("aria-current", "page");
+      opened.unmount();
+
+      mocks.useLocation.mockReturnValue({ pathname: "/year-in-review" });
+      renderBar();
+      const current = screen.getByRole("link", {
+        name: "Your 2026 in the Word",
+      });
+      expect(current).toHaveAttribute("aria-current", "page");
+      expect(current.querySelector(".yir-breathe")).toBeNull();
+      expect(current.className).toMatch(/border-b-primary/);
+    });
+
+    it("keeps the active year glowing after a different year was opened", () => {
+      mocks.availableYears = [2026, 2025];
+      mocks.yearState = { modalDismissed: false, opened: false };
+      renderBar();
+      expect(
+        screen
+          .getByRole("link", { name: "Your 2026 in the Word" })
+          .querySelector(".yir-breathe"),
+      ).not.toBeNull();
+    });
+
+    it("hides on Jan 15 even when the year has activity", () => {
+      vi.setSystemTime(new Date(2027, 0, 15, 12));
+      mocks.availableYears = [2026];
+      mocks.yearState = { modalDismissed: false, opened: false };
+      renderBar();
+      expect(
+        screen.queryByRole("link", { name: "Your 2026 in the Word" }),
+      ).toBeNull();
+    });
+
+    it("keeps a still glow under prefers-reduced-motion", () => {
+      const css = readFileSync(resolve("src/index.css"), "utf8");
+      expect(css).toMatch(/@keyframes yir-breathe/);
+      expect(css).toMatch(
+        /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.yir-breathe \{[\s\S]*animation: none;[\s\S]*opacity: 1;[\s\S]*transform: scale\(1\);/,
+      );
     });
   });
 });
