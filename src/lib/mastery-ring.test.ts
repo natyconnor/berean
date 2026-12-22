@@ -7,6 +7,7 @@ import {
 } from "./mastery-ring";
 import {
   EASE_START,
+  exactReviewsUntilMastered,
   MASTERED_INTERVAL_DAYS,
   MAX_LEARN_STAGE,
   requiredRepsFor,
@@ -331,8 +332,16 @@ describe("memoryProgressFraction", () => {
     expectEqualReviewingShares(reviewingAt());
   });
 
+  it("R9: a fresh graduate is 8 exact reviews from mastered", () => {
+    expect(exactReviewsUntilMastered(reviewingAt())).toBe(8);
+    const path = pathToMastered(reviewingAt());
+    expect(path.length - 1).toBe(8);
+    expect(barOf(path[7])).toBeCloseTo(7 / 8, 10);
+    expect(barOf(path[8])).toBe(1);
+  });
+
   it("keeps a 1/total share on every exact through mastered at several eases", () => {
-    for (const ease of [1.3, EASE_START, 2.37, 2.8]) {
+    for (const ease of [1.3, EASE_START, 2.0]) {
       expectEqualReviewingShares(reviewingAt({ ease }));
     }
   });

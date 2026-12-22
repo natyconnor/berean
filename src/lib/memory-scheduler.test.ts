@@ -6,6 +6,7 @@ import {
   EASE_MIN,
   EASE_START,
   MASTERED_INTERVAL_DAYS,
+  MAX_INTERVAL_DAYS,
   MAX_LEARN_STAGE,
   MIN_LEARNING_LOCK_MS,
   requiredRepsFor,
@@ -399,19 +400,19 @@ describe("learning phase grades", () => {
 
 describe("reviewing phase grades", () => {
   it("exact multiplies interval by ease and bumps ease", () => {
-    const s = reviewing({ intervalDays: 5, ease: 2.3 });
+    const s = reviewing({ intervalDays: 5, ease: EASE_START });
     const next = scheduleNext(s, review({ quality: "exact" }));
-    expect(next.intervalDays).toBeCloseTo(5 * 2.3, 5);
-    expect(next.ease).toBeCloseTo(2.35, 5);
+    expect(next.intervalDays).toBeCloseTo(5 * EASE_START, 5);
+    expect(next.ease).toBeCloseTo(EASE_START + 0.05, 5);
     expect(next.consecutiveCorrect).toBe(4);
     expect(next.status).toBe("reviewing");
-    expect(next.dueAt).toBe(NOW + Math.round(5 * 2.3) * DAY_MS);
+    expect(next.dueAt).toBe(NOW + Math.round(5 * EASE_START) * DAY_MS);
   });
 
   it("60–84% on an off-path gap snaps to the path, then loses one step", () => {
     const s = reviewing({
       intervalDays: 16,
-      ease: 2.3,
+      ease: EASE_MAX,
       consecutiveCorrect: 9,
       stageReps: 0,
       lapses: 4,
@@ -421,28 +422,32 @@ describe("reviewing phase grades", () => {
       review({ quality: "close", accuracy: 70, mode: "review" }),
     );
     expect(next.status).toBe("reviewing");
-    expect(next.intervalDays).toBeCloseTo(4.6, 5);
-    expect(next.ease).toBeCloseTo(2.35, 5);
+    expect(next.intervalDays).toBeCloseTo(4.2, 5);
+    expect(next.ease).toBeCloseTo(EASE_MAX, 5);
     expect(next.stageReps).toBe(0);
-    expect(next.consecutiveCorrect).toBe(8);
+    expect(next.consecutiveCorrect).toBe(4);
     expect(next.lapses).toBe(4);
-    expect(next.dueAt).toBe(NOW + 5 * DAY_MS);
-    expect(reviewingBar(next)).toBeCloseTo(8 / 11, 5);
+    expect(next.dueAt).toBe(NOW + 4 * DAY_MS);
+    expect(reviewingBar(next)).toBeCloseTo(4 / 7, 5);
   });
 
   it("85–99% grows a 4-day gap about halfway vs a perfect recall", () => {
-    const s = reviewing({ intervalDays: 4, ease: 2.3, consecutiveCorrect: 3 });
+    const s = reviewing({
+      intervalDays: 4,
+      ease: EASE_START,
+      consecutiveCorrect: 3,
+    });
     const exact = scheduleNext(s, review({ quality: "exact", mode: "review" }));
     const pass = scheduleNext(
       s,
       review({ quality: "close", accuracy: 90, mode: "review" }),
     );
-    expect(exact.intervalDays).toBeCloseTo(9.2, 5);
-    expect(exact.ease).toBeCloseTo(2.35, 5);
-    expect(pass.intervalDays).toBe(7);
-    expect(pass.ease).toBeCloseTo(2.3, 5);
+    expect(exact.intervalDays).toBeCloseTo(4 * EASE_START, 5);
+    expect(exact.ease).toBeCloseTo(EASE_START + 0.05, 5);
+    expect(pass.intervalDays).toBe(6);
+    expect(pass.ease).toBeCloseTo(EASE_START, 5);
     expect(pass.status).toBe("reviewing");
-    expect(pass.dueAt).toBe(NOW + 7 * DAY_MS);
+    expect(pass.dueAt).toBe(NOW + 6 * DAY_MS);
   });
 
   it("isFromMemoryGraduationAttempt is only the last From Memory rep", () => {
@@ -454,7 +459,7 @@ describe("reviewing phase grades", () => {
   it("under 60% with two banked reviews drops a verse to Learning", () => {
     const s = reviewing({
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      ease: 2.3,
+      ease: EASE_START,
       lapses: 1,
       stageReps: 2,
     });
@@ -464,7 +469,7 @@ describe("reviewing phase grades", () => {
     );
     expect(next.intervalDays).toBe(0);
     expect(next.dueAt).toBe(NOW);
-    expect(next.ease).toBeCloseTo(2.1, 5);
+    expect(next.ease).toBeCloseTo(EASE_START - 0.2, 5);
     expect(next.lapses).toBe(2);
     expect(next.status).toBe("learning");
     expect(next.learnStage).toBe(REVIEW_LAPSE_LEARN_STAGE);
@@ -476,9 +481,9 @@ describe("reviewing phase grades", () => {
   it("treats accuracy 60–84% as a close miss even when quality is off", () => {
     const s = reviewing({
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      ease: 2.3,
-      stageReps: 2,
-      consecutiveCorrect: 2,
+      ease: EASE_START,
+      stageReps: 1,
+      consecutiveCorrect: 1,
     });
     const next = scheduleNext(
       s,
@@ -486,8 +491,8 @@ describe("reviewing phase grades", () => {
     );
     expect(next.status).toBe("reviewing");
     expect(next.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
-    expect(next.stageReps).toBe(1);
-    expect(next.ease).toBeCloseTo(2.3, 5);
+    expect(next.stageReps).toBe(0);
+    expect(next.ease).toBeCloseTo(EASE_START, 5);
     expect(next.lapses).toBe(0);
     expect(next.dueAt).toBe(NOW + DAY_MS);
   });
@@ -529,14 +534,16 @@ describe("post-graduation review ladder", () => {
       ),
     ).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
     expect(
-      nextExactReviewIntervalDays(reviewing({ intervalDays: 5, ease: 2.3 })),
-    ).toBeCloseTo(5 * 2.3);
+      nextExactReviewIntervalDays(
+        reviewing({ intervalDays: 5, ease: EASE_START }),
+      ),
+    ).toBeCloseTo(5 * EASE_START);
   });
 
   it("keeps a newly graduated verse daily for REVIEW_DAILY_REPS exacts", () => {
     let s = reviewing({
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      ease: 2.3,
+      ease: EASE_START,
       consecutiveCorrect: 0,
       stageReps: 0,
     });
@@ -544,19 +551,19 @@ describe("post-graduation review ladder", () => {
       s = exactAt(s, s.dueAt);
       expect(s.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
       expect(s.stageReps).toBe(i);
-      expect(s.ease).toBe(2.3);
+      expect(s.ease).toBe(EASE_START);
       expect(s.status).toBe("reviewing");
     }
     s = exactAt(s, s.dueAt);
     expect(s.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
     expect(s.stageReps).toBe(0);
-    expect(s.ease).toBe(2.3);
+    expect(s.ease).toBe(EASE_START);
   });
 
   it("then stays every other day for REVIEW_EVERY_OTHER_REPS exacts before growing", () => {
     let s = reviewing({
       intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
-      ease: 2.3,
+      ease: EASE_START,
       consecutiveCorrect: REVIEW_DAILY_REPS,
       stageReps: 0,
     });
@@ -564,36 +571,36 @@ describe("post-graduation review ladder", () => {
       s = exactAt(s, s.dueAt);
       expect(s.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
       expect(s.stageReps).toBe(i);
-      expect(s.ease).toBe(2.3);
+      expect(s.ease).toBe(EASE_START);
     }
     s = exactAt(s, s.dueAt);
     expect(s.intervalDays).toBeCloseTo(
-      REVIEW_EVERY_OTHER_INTERVAL_DAYS * 2.3,
+      REVIEW_EVERY_OTHER_INTERVAL_DAYS * EASE_START,
       5,
     );
-    expect(s.ease).toBeCloseTo(2.35, 5);
+    expect(s.ease).toBeCloseTo(EASE_START + 0.05, 5);
     expect(s.stageReps).toBe(0);
   });
 
   it("does not count a 60–84% recall toward the daily streak", () => {
     const s = reviewing({
       intervalDays: 1,
-      ease: 2.3,
-      consecutiveCorrect: 2,
-      stageReps: 2,
+      ease: EASE_START,
+      consecutiveCorrect: 1,
+      stageReps: 1,
     });
     const next = scheduleNext(
       s,
       review({ quality: "close", accuracy: 70, mode: "review" }),
     );
     expect(next.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
-    expect(next.stageReps).toBe(1);
-    expect(next.consecutiveCorrect).toBe(1);
-    expect(next.ease).toBe(2.3);
+    expect(next.stageReps).toBe(0);
+    expect(next.consecutiveCorrect).toBe(0);
+    expect(next.ease).toBe(EASE_START);
     expect(next.lapses).toBe(0);
     expect(next.status).toBe("reviewing");
     expect(next.dueAt).toBe(NOW + DAY_MS);
-    expect(reviewingBar(next)).toBeGreaterThan(0);
+    expect(reviewingBar(next)).toBe(0);
     expect(reviewingBar(next)).toBeLessThan(reviewingBar(s));
   });
 
@@ -637,25 +644,25 @@ describe("post-graduation review ladder", () => {
   it("counts an 85–99% recall toward the daily streak like an exact", () => {
     const s = reviewing({
       intervalDays: 1,
-      ease: 2.3,
-      consecutiveCorrect: 2,
-      stageReps: 2,
+      ease: EASE_START,
+      consecutiveCorrect: 1,
+      stageReps: 0,
     });
     const next = scheduleNext(
       s,
       review({ quality: "close", accuracy: 90, mode: "review" }),
     );
     expect(next.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
-    expect(next.stageReps).toBe(3);
-    expect(next.consecutiveCorrect).toBe(3);
-    expect(next.ease).toBe(2.3);
+    expect(next.stageReps).toBe(1);
+    expect(next.consecutiveCorrect).toBe(2);
+    expect(next.ease).toBe(EASE_START);
     expect(next.dueAt).toBe(NOW + DAY_MS);
   });
 
   it("promotes on an 85–99% daily streak with the next stage's full gap", () => {
     const s = reviewing({
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      ease: 2.3,
+      ease: EASE_START,
       consecutiveCorrect: 3,
       stageReps: REVIEW_DAILY_REPS - 1,
     });
@@ -665,14 +672,14 @@ describe("post-graduation review ladder", () => {
     );
     expect(next.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
     expect(next.stageReps).toBe(0);
-    expect(next.ease).toBe(2.3);
+    expect(next.ease).toBe(EASE_START);
     expect(next.status).toBe("reviewing");
   });
 
   it("promotes on an 85–99% every-other-day streak with the next stage's full gap", () => {
     const s = reviewing({
       intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
-      ease: 2.3,
+      ease: EASE_START,
       consecutiveCorrect: REVIEW_DAILY_REPS,
       stageReps: REVIEW_EVERY_OTHER_REPS - 1,
     });
@@ -681,10 +688,10 @@ describe("post-graduation review ladder", () => {
       review({ quality: "close", accuracy: 90, mode: "review" }),
     );
     expect(next.intervalDays).toBeCloseTo(
-      REVIEW_EVERY_OTHER_INTERVAL_DAYS * 2.3,
+      REVIEW_EVERY_OTHER_INTERVAL_DAYS * EASE_START,
       5,
     );
-    expect(next.ease).toBe(2.3);
+    expect(next.ease).toBe(EASE_START);
     expect(next.stageReps).toBe(0);
   });
 });
@@ -693,12 +700,12 @@ describe("early review boost (once per interval)", () => {
   it("first successful early review grows the interval from now", () => {
     const s = reviewing({
       intervalDays: 5,
-      ease: 2.3,
+      ease: EASE_START,
       dueAt: NOW + 2 * DAY_MS,
       earlyReviewApplied: false,
     });
     const next = scheduleNext(s, review({ quality: "exact" }));
-    expect(next.intervalDays).toBeCloseTo(5 * 2.3, 5);
+    expect(next.intervalDays).toBeCloseTo(5 * EASE_START, 5);
     expect(next.dueAt).toBeGreaterThan(NOW);
     expect(next.earlyReviewApplied).toBe(true);
   });
@@ -707,7 +714,7 @@ describe("early review boost (once per interval)", () => {
     const first = scheduleNext(
       reviewing({
         intervalDays: 5,
-        ease: 2.3,
+        ease: EASE_START,
         dueAt: NOW + 2 * DAY_MS,
         earlyReviewApplied: false,
       }),
@@ -728,7 +735,7 @@ describe("early review boost (once per interval)", () => {
     const afterEarly = scheduleNext(
       reviewing({
         intervalDays: 5,
-        ease: 2.3,
+        ease: EASE_START,
         dueAt: NOW + 2 * DAY_MS,
         earlyReviewApplied: false,
       }),
@@ -749,17 +756,17 @@ describe("early review boost (once per interval)", () => {
   it("applies a 60–84% loss even before the due date", () => {
     const s = reviewing({
       intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
-      ease: 2.3,
-      stageReps: 2,
-      consecutiveCorrect: 6,
+      ease: EASE_START,
+      stageReps: 1,
+      consecutiveCorrect: 3,
       dueAt: NOW + DAY_MS,
       earlyReviewApplied: false,
     });
     const first = scheduleNext(s, review({ quality: "close", accuracy: 70 }));
     expect(first.status).toBe("reviewing");
     expect(first.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
-    expect(first.stageReps).toBe(1);
-    expect(first.ease).toBe(2.3);
+    expect(first.stageReps).toBe(0);
+    expect(first.ease).toBe(EASE_START);
     expect(first.earlyReviewApplied).toBe(false);
     expect(first.dueAt).toBe(NOW + 2 * DAY_MS);
   });
@@ -767,13 +774,13 @@ describe("early review boost (once per interval)", () => {
   it("early 85–99% grows halfway and consumes the one-time boost", () => {
     const s = reviewing({
       intervalDays: 5,
-      ease: 2.3,
+      ease: EASE_START,
       dueAt: NOW + DAY_MS,
       earlyReviewApplied: false,
     });
     const next = scheduleNext(s, review({ quality: "close", accuracy: 88 }));
-    expect(next.intervalDays).toBe(8);
-    expect(next.ease).toBe(2.3);
+    expect(next.intervalDays).toBe(7);
+    expect(next.ease).toBe(EASE_START);
     expect(next.earlyReviewApplied).toBe(true);
   });
 
@@ -781,7 +788,7 @@ describe("early review boost (once per interval)", () => {
     const s = reviewing({
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
       stageReps: 1,
-      ease: 2.3,
+      ease: EASE_START,
       dueAt: NOW + DAY_MS,
       earlyReviewApplied: true,
       lapses: 0,
@@ -808,39 +815,39 @@ describe("reviewing score bands", () => {
   }> = [
     {
       name: "exact on daily stays daily and banks a rep",
-      schedule: { intervalDays: 1, stageReps: 1, consecutiveCorrect: 1 },
+      schedule: { intervalDays: 1, stageReps: 0, consecutiveCorrect: 0 },
       accuracy: 100,
       quality: "exact",
       expect: {
         status: "reviewing",
         intervalDays: 1,
-        stageReps: 2,
-        ease: 2.3,
+        stageReps: 1,
+        ease: EASE_START,
         dueAt: NOW + DAY_MS,
       },
     },
     {
       name: "85–99% on daily stays daily and banks a rep",
-      schedule: { intervalDays: 1, stageReps: 1, consecutiveCorrect: 1 },
+      schedule: { intervalDays: 1, stageReps: 0, consecutiveCorrect: 0 },
       accuracy: 85,
       expect: {
         status: "reviewing",
         intervalDays: 1,
-        stageReps: 2,
-        ease: 2.3,
+        stageReps: 1,
+        ease: EASE_START,
         dueAt: NOW + DAY_MS,
       },
     },
     {
       name: "60–84% on daily loses one rep and stays due tomorrow",
-      schedule: { intervalDays: 1, stageReps: 3, consecutiveCorrect: 3 },
+      schedule: { intervalDays: 1, stageReps: 1, consecutiveCorrect: 1 },
       accuracy: 60,
       expect: {
         status: "reviewing",
         intervalDays: 1,
-        stageReps: 2,
-        consecutiveCorrect: 2,
-        ease: 2.3,
+        stageReps: 0,
+        consecutiveCorrect: 0,
+        ease: EASE_START,
         lapses: 0,
         dueAt: NOW + DAY_MS,
       },
@@ -913,8 +920,14 @@ describe("keepReviewingSchedule", () => {
 describe("planVerseAttemptSchedule", () => {
   const dueDaily = reviewing({
     intervalDays: 1,
-    stageReps: 3,
-    consecutiveCorrect: 2,
+    stageReps: 1,
+    consecutiveCorrect: 1,
+    dueAt: NOW,
+  });
+  const threeBanked = reviewing({
+    intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
+    stageReps: 1,
+    consecutiveCorrect: 3,
     dueAt: NOW,
   });
 
@@ -942,8 +955,8 @@ describe("planVerseAttemptSchedule", () => {
         review({ ...grade, mode: "review", refresherUsed: true }),
       );
       expect(planned.patch).toBe(true);
-      expect(planned.next.stageReps).toBe(3);
-      expect(planned.next.consecutiveCorrect).toBe(2);
+      expect(planned.next.stageReps).toBe(1);
+      expect(planned.next.consecutiveCorrect).toBe(1);
       expect(planned.next.intervalDays).toBe(1);
       expect(planned.next.dueAt).toBe(NOW + DAY_MS);
     }
@@ -960,12 +973,12 @@ describe("planVerseAttemptSchedule", () => {
       }),
     );
     expect(close.next.status).toBe("reviewing");
-    expect(close.next.stageReps).toBe(2);
+    expect(close.next.stageReps).toBe(0);
     expect(close.next.intervalDays).toBe(1);
     expect(close.next.lapses).toBe(0);
 
     const lapse = planVerseAttemptSchedule(
-      dueDaily,
+      threeBanked,
       review({
         quality: "off",
         accuracy: 40,
@@ -974,7 +987,7 @@ describe("planVerseAttemptSchedule", () => {
       }),
     );
     expect(lapse.next.status).toBe("reviewing");
-    expect(lapse.next.intervalDays).toBe(1);
+    expect(lapse.next.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
     expect(lapse.next.stageReps).toBe(0);
     expect(lapse.next.lapses).toBe(1);
     expect(reviewingBar(lapse.next)).toBe(0);
@@ -1036,8 +1049,8 @@ describe("planVerseAttemptSchedule", () => {
 
   it("after a bad miss with two banked, a refresher pass lands at 0% Memorized", () => {
     const twoBanked = reviewing({
-      intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      stageReps: 2,
+      intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
+      stageReps: 0,
       consecutiveCorrect: 2,
       dueAt: NOW,
     });
@@ -1086,15 +1099,14 @@ describe("planVerseAttemptSchedule", () => {
 });
 
 describe("passage misses use the overall score and floor at Memorized", () => {
-  // Daily gap with three banked reviews, then every-other-day with none.
   const threeBanked = reviewing({
-    intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-    stageReps: 3,
+    intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
+    stageReps: 1,
     consecutiveCorrect: 3,
     lapses: 1,
   });
   const fourBanked = reviewing({
-    intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
+    intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS * EASE_START,
     stageReps: 0,
     consecutiveCorrect: 4,
     lapses: 1,
@@ -1136,8 +1148,8 @@ describe("passage misses use the overall score and floor at Memorized", () => {
     for (const accuracy of [60, 84]) {
       const next = scheduleNext(fourBanked, passageTry(accuracy));
       expect(next.status).toBe("reviewing");
-      expect(next.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
-      expect(next.stageReps).toBe(3);
+      expect(next.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
+      expect(next.stageReps).toBe(1);
       expect(next.lapses).toBe(1);
     }
   });
@@ -1213,7 +1225,7 @@ describe("passage misses use the overall score and floor at Memorized", () => {
 
 describe("counted misses on the exact review path", () => {
   const startEases = Array.from(
-    { length: 31 },
+    { length: 11 },
     (_, index) => (130 + index * 5) / 100,
   );
 
@@ -1274,7 +1286,7 @@ describe("counted misses on the exact review path", () => {
       );
       expect(firstMastered).toBeGreaterThan(3);
 
-      for (let index = 0; index < steps.length; index += 1) {
+      for (let index = 0; index < firstMastered; index += 1) {
         const banked =
           steps[index].status === "mastered" ? firstMastered : index;
         const state = { ...steps[index], lapses: 2 };
@@ -1325,7 +1337,7 @@ describe("counted misses on the exact review path", () => {
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
       stageReps: 0,
       consecutiveCorrect: 0,
-      ease: 2.3,
+      ease: EASE_START,
       lapses: 1,
     });
     const next = scheduleNext(
@@ -1335,28 +1347,23 @@ describe("counted misses on the exact review path", () => {
     expect(next.status).toBe("reviewing");
     expect(next.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
     expect(next.stageReps).toBe(0);
-    expect(next.ease).toBeCloseTo(2.3, 5);
+    expect(next.ease).toBeCloseTo(EASE_START, 5);
     expect(next.lapses).toBe(1);
     expect(next.dueAt).toBe(NOW + DAY_MS);
     expect(reviewingBar(next)).toBe(0);
   });
 
-  it("moves a mastered verse at ease 2.3 back to about 90.9%", () => {
+  it("moves a mastered verse back one exact-path step on Close", () => {
     let current = reviewing({
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      ease: 2.1,
+      ease: EASE_START,
       stageReps: 0,
       consecutiveCorrect: 0,
       status: "reviewing",
     });
     let previous = current;
     for (let guard = 0; guard < 40; guard += 1) {
-      if (
-        current.status === "mastered" &&
-        Math.abs(current.ease - 2.3) < 1e-9
-      ) {
-        break;
-      }
+      if (current.status === "mastered") break;
       previous = current;
       current = scheduleNext(
         current,
@@ -1369,7 +1376,8 @@ describe("counted misses on the exact review path", () => {
       );
     }
     expect(current.status).toBe("mastered");
-    expect(current.ease).toBeCloseTo(2.3, 5);
+    expect(current.intervalDays).toBe(MAX_INTERVAL_DAYS);
+    expect(current.ease).toBeCloseTo(2.05, 5);
 
     const next = scheduleNext(
       current,
@@ -1381,7 +1389,7 @@ describe("counted misses on the exact review path", () => {
     expect(next.stageReps).toBe(previous.stageReps);
     expect(next.lapses).toBe(0);
     expect(next.dueAt).toBe(dueAtInCalendarDays(NOW, next.intervalDays));
-    expect(reviewingBar(next)).toBeCloseTo(10 / 11, 5);
+    expect(reviewingBar(next)).toBeCloseTo(7 / 8, 5);
 
     let past = current;
     for (let extra = 0; extra < 2; extra += 1) {
@@ -1396,7 +1404,8 @@ describe("counted misses on the exact review path", () => {
       );
     }
     expect(past.status).toBe("mastered");
-    expect(past.intervalDays).toBeGreaterThan(current.intervalDays);
+    expect(past.intervalDays).toBe(MAX_INTERVAL_DAYS);
+    expect(past.ease).toBeCloseTo(EASE_MAX, 5);
     const fromPast = scheduleNext(
       past,
       review({ quality: "close", accuracy: 72, mode: "review" }),
@@ -1404,14 +1413,14 @@ describe("counted misses on the exact review path", () => {
     expect(fromPast.status).toBe("reviewing");
     expect(fromPast.intervalDays).toBeCloseTo(previous.intervalDays, 5);
     expect(fromPast.ease).toBeCloseTo(previous.ease, 5);
-    expect(reviewingBar(fromPast)).toBeCloseTo(10 / 11, 5);
+    expect(reviewingBar(fromPast)).toBeCloseTo(7 / 8, 5);
 
     const bad = scheduleNext(
       current,
       review({ quality: "off", accuracy: 40, mode: "review" }),
     );
     expect(bad.status).toBe("reviewing");
-    expect(reviewingBar(bad)).toBeCloseTo(8 / 11, 5);
+    expect(reviewingBar(bad)).toBeCloseTo(5 / 8, 5);
 
     const afterMissPass = planVerseAttemptSchedule(
       current,
@@ -1425,7 +1434,7 @@ describe("counted misses on the exact review path", () => {
       }),
     );
     expect(afterMissPass.next.status).toBe("reviewing");
-    expect(reviewingBar(afterMissPass.next)).toBeCloseTo(9 / 11, 5);
+    expect(reviewingBar(afterMissPass.next)).toBeCloseTo(6 / 8, 5);
   });
 });
 
@@ -1453,14 +1462,14 @@ describe("ease clamping", () => {
 
 describe("mastery threshold", () => {
   it("promotes to mastered once the interval reaches 30 days", () => {
-    const s = reviewing({ intervalDays: 15, ease: 2.3 });
+    const s = reviewing({ intervalDays: 15, ease: EASE_MAX });
     const next = scheduleNext(s, review({ quality: "exact" }));
-    expect(next.intervalDays).toBeGreaterThanOrEqual(MASTERED_INTERVAL_DAYS);
+    expect(next.intervalDays).toBe(MAX_INTERVAL_DAYS);
     expect(next.status).toBe("mastered");
   });
 
   it("keeps a verse reviewing while below the threshold", () => {
-    const s = reviewing({ intervalDays: 5, ease: 2.3 });
+    const s = reviewing({ intervalDays: 5, ease: EASE_START });
     const next = scheduleNext(s, review({ quality: "exact" }));
     expect(next.intervalDays).toBeLessThan(MASTERED_INTERVAL_DAYS);
     expect(next.status).toBe("reviewing");
@@ -1512,28 +1521,28 @@ describe("calendar due dates", () => {
   it("queues a multi-day interval at local midnight N days later", () => {
     const threePm = localMidnightUtc(NOW, tz) + 15 * 60 * 60 * 1000;
     const next = scheduleNext(
-      reviewing({ intervalDays: 7, ease: 1 }),
+      reviewing({ intervalDays: 7, ease: EASE_MIN }),
       review({ quality: "exact", now: threePm, tzOffsetMinutes: tz }),
     );
-    expect(next.dueAt).toBe(localMidnightUtc(threePm, tz) + 7 * DAY_MS);
+    expect(next.dueAt).toBe(localMidnightUtc(threePm, tz) + 9 * DAY_MS);
   });
 
   it("does not shift a multi-day due date by the 6-hour floor", () => {
     const elevenPm = localMidnightUtc(NOW, tz) + 23 * 60 * 60 * 1000;
     const next = scheduleNext(
-      reviewing({ intervalDays: 7, ease: 1 }),
+      reviewing({ intervalDays: 7, ease: EASE_MIN }),
       review({ quality: "exact", now: elevenPm, tzOffsetMinutes: tz }),
     );
-    expect(next.dueAt).toBe(localMidnightUtc(elevenPm, tz) + 7 * DAY_MS);
+    expect(next.dueAt).toBe(localMidnightUtc(elevenPm, tz) + 9 * DAY_MS);
     expect(next.dueAt - elevenPm).toBeGreaterThan(6 * 60 * 60 * 1000);
   });
 
   it("falls back to a rolling day when the timezone is unknown", () => {
     const next = scheduleNext(
-      reviewing({ intervalDays: 3, ease: 1 }),
+      reviewing({ intervalDays: 3, ease: EASE_MIN }),
       review({ quality: "exact" }),
     );
-    expect(next.dueAt).toBe(NOW + 3 * DAY_MS);
+    expect(next.dueAt).toBe(NOW + 4 * DAY_MS);
   });
 
   it("does not vary dueAt with accuracy (no fuzz)", () => {
@@ -1777,7 +1786,7 @@ describe("reviewingPathStartEase", () => {
   }
 
   it("recovers the path's starting ease on every growth step", () => {
-    for (const startEase of [1.3, EASE_START, 2.37, 2.8]) {
+    for (const startEase of [1.3, EASE_START, 2.0]) {
       let s = reviewing({
         intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
         ease: startEase,
@@ -1796,33 +1805,27 @@ describe("reviewingPathStartEase", () => {
     }
   });
 
-  it("recovers the starting ease after the verse is already mastered", () => {
-    for (const startEase of [1.3, 2.1, EASE_START, 2.5, 2.8]) {
-      let current = reviewing({
-        intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-        ease: startEase,
-        stageReps: 0,
-        consecutiveCorrect: 0,
-      });
-      let masteredSteps = 0;
-      while (masteredSteps < 3) {
-        current = scheduleNext(
-          current,
-          review({
-            quality: "exact",
-            accuracy: 100,
-            mode: "review",
-            now: current.dueAt,
-          }),
-        );
-        if (current.status === "mastered") {
-          masteredSteps += 1;
-          expect(
-            reviewingPathStartEase(current.intervalDays, current.ease),
-          ).toBeCloseTo(startEase, 8);
-        }
-      }
+  it("recovers the starting ease at first mastered", () => {
+    let current = reviewing({
+      intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
+      ease: EASE_START,
+      stageReps: 0,
+      consecutiveCorrect: 0,
+    });
+    while (current.status !== "mastered") {
+      current = scheduleNext(
+        current,
+        review({
+          quality: "exact",
+          accuracy: 100,
+          mode: "review",
+          now: current.dueAt,
+        }),
+      );
     }
+    expect(
+      reviewingPathStartEase(current.intervalDays, current.ease),
+    ).toBeCloseTo(EASE_START, 8);
   });
 
   it("returns the same value as the first call when called again", () => {
@@ -1831,9 +1834,9 @@ describe("reviewingPathStartEase", () => {
       [REVIEW_EVERY_OTHER_INTERVAL_DAYS, EASE_START],
       [2.6, 2.6],
       [3, 1.85],
-      [4.6, 2.35],
+      [4.6, 2.0],
       [5.2, EASE_START],
-      [7.3, 2.8],
+      [7.3, EASE_MAX],
       [29.9, 1.3],
       [0, EASE_START],
       [Number.NaN, EASE_START],
@@ -1870,6 +1873,281 @@ describe("reviewingPathStartEase", () => {
         Object.is(reviewingPathStartEase(intervalDays, ease), value),
       ),
     ).toBe(true);
+  });
+
+  it("recovers EASE_START at the 30-day cap once ease has reached EASE_MAX", () => {
+    expect(reviewingPathStartEase(MAX_INTERVAL_DAYS, EASE_MAX)).toBe(
+      EASE_START,
+    );
+    expect(reviewingPathStartEase(64, 2.5)).toBe(EASE_START);
+    expect(reviewingPathStartEase(MAX_INTERVAL_DAYS, 2.05)).toBeCloseTo(
+      EASE_START,
+      10,
+    );
+  });
+});
+
+describe("2+2 early reps, gentler ease, and 30-day cap (#541)", () => {
+  function exactAtDue(s: MemorySchedule): MemorySchedule {
+    return scheduleNext(
+      s,
+      review({ quality: "exact", accuracy: 100, mode: "review", now: s.dueAt }),
+    );
+  }
+
+  function closeAtDue(s: MemorySchedule, item?: ReviewInput["item"]) {
+    return scheduleNext(
+      s,
+      review({
+        quality: "close",
+        accuracy: 72,
+        mode: "review",
+        now: s.dueAt,
+        item,
+      }),
+    );
+  }
+
+  function lapseAtDue(s: MemorySchedule, item?: ReviewInput["item"]) {
+    return scheduleNext(
+      s,
+      review({
+        quality: "off",
+        accuracy: 40,
+        mode: "review",
+        now: s.dueAt,
+        item,
+      }),
+    );
+  }
+
+  function heldBadAtDue(s: MemorySchedule, item?: ReviewInput["item"]) {
+    return planVerseAttemptSchedule(
+      s,
+      review({
+        quality: "exact",
+        accuracy: 100,
+        mode: "review",
+        now: s.dueAt,
+        item,
+        refresherUsed: true,
+        heldMissAccuracy: 40,
+      }),
+    ).next;
+  }
+
+  function masteredAt(ease: number, intervalDays = MAX_INTERVAL_DAYS) {
+    return reviewing({
+      status: "mastered",
+      intervalDays,
+      ease,
+      stageReps: 0,
+      consecutiveCorrect: 8,
+      dueAt: NOW,
+    });
+  }
+
+  it("R1: all-exact path is 1, 1, 2, 2, 4, 7, 13, 25, 30 and masters on day 55", () => {
+    let s = reviewing({
+      intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
+      ease: EASE_START,
+      stageReps: 0,
+      consecutiveCorrect: 0,
+      dueAt: NOW + DAY_MS,
+    });
+    const rounded = [Math.round(s.intervalDays)];
+    let reviewDay = 0;
+    for (let i = 0; i < 8; i += 1) {
+      reviewDay = (s.dueAt - NOW) / DAY_MS;
+      s = exactAtDue(s);
+      rounded.push(Math.round(s.intervalDays));
+    }
+    expect(rounded).toEqual([1, 1, 2, 2, 4, 7, 13, 25, 30]);
+    expect(reviewDay).toBe(55);
+    expect(s.status).toBe("mastered");
+    expect(s.intervalDays).toBe(MAX_INTERVAL_DAYS);
+    expect(s.ease).toBeCloseTo(2.05, 5);
+    expect(exactReviewsUntilMastered(s)).toBe(0);
+  });
+
+  it("R2: Exact and Pass at 30d stay capped at both ease 2.05 and 2.10", () => {
+    for (const ease of [2.05, EASE_MAX]) {
+      const mastered = masteredAt(ease);
+      const exact = scheduleNext(
+        mastered,
+        review({ quality: "exact", accuracy: 100, mode: "review" }),
+      );
+      expect(exact.status).toBe("mastered");
+      expect(exact.intervalDays).toBe(MAX_INTERVAL_DAYS);
+      expect(exact.ease).toBeCloseTo(EASE_MAX, 10);
+
+      const pass = scheduleNext(
+        mastered,
+        review({ quality: "close", accuracy: 90, mode: "review" }),
+      );
+      expect(pass.status).toBe("mastered");
+      expect(pass.intervalDays).toBe(MAX_INTERVAL_DAYS);
+      expect(pass.ease).toBeCloseTo(ease, 5);
+    }
+  });
+
+  it("R3: Close, held-bad, and Lapse from 30d match at ease 2.05 and 2.10", () => {
+    const closeInterval = 24.675;
+    const heldBadInterval = 12.654;
+    const lapseInterval = 6.66;
+
+    for (const item of [undefined, "passage"] as const) {
+      for (const ease of [2.05, EASE_MAX]) {
+        const mastered = masteredAt(ease);
+        const close = closeAtDue(mastered, item);
+        expect(close.status).toBe("reviewing");
+        expect(close.intervalDays).toBeCloseTo(closeInterval, 3);
+        expect(Math.round(close.intervalDays)).toBe(25);
+
+        const heldBad = heldBadAtDue(mastered, item);
+        expect(heldBad.status).toBe("reviewing");
+        expect(heldBad.intervalDays).toBeCloseTo(heldBadInterval, 3);
+        expect(Math.round(heldBad.intervalDays)).toBe(13);
+
+        const lapse = lapseAtDue(mastered, item);
+        expect(lapse.status).toBe("reviewing");
+        expect(lapse.intervalDays).toBeCloseTo(lapseInterval, 2);
+        expect(Math.round(lapse.intervalDays)).toBe(7);
+      }
+    }
+
+    const passMastered = masteredAt(2);
+    const passClose = closeAtDue(passMastered);
+    expect(passClose.status).toBe("reviewing");
+    expect(passClose.intervalDays).toBeCloseTo(22.1445, 3);
+    expect(Math.round(passClose.intervalDays)).toBe(22);
+  });
+
+  it("R4: Pass at 25d caps at 30d, mastered, and leaves ease at 2.00", () => {
+    const s = reviewing({
+      intervalDays: 24.675,
+      ease: 2,
+      stageReps: 0,
+      consecutiveCorrect: 7,
+      dueAt: NOW,
+    });
+    const next = scheduleNext(
+      s,
+      review({ quality: "close", accuracy: 90, mode: "review" }),
+    );
+    expect(next.status).toBe("mastered");
+    expect(next.intervalDays).toBe(MAX_INTERVAL_DAYS);
+    expect(next.ease).toBeCloseTo(2, 5);
+  });
+
+  it("R5: a legacy 64d row at ease 2.50 clamps to 2.10 and 30d on review", () => {
+    const dueAt = NOW + 10 * DAY_MS;
+    const legacy = reviewing({
+      status: "mastered",
+      intervalDays: 64,
+      ease: 2.5,
+      dueAt,
+    });
+    expect(legacy.dueAt).toBe(dueAt);
+    expect(legacy.intervalDays).toBe(64);
+    expect(legacy.ease).toBe(2.5);
+
+    const exact = scheduleNext(
+      legacy,
+      review({ quality: "exact", accuracy: 100, mode: "review", now: dueAt }),
+    );
+    expect(exact.status).toBe("mastered");
+    expect(exact.intervalDays).toBe(MAX_INTERVAL_DAYS);
+    expect(exact.ease).toBe(EASE_MAX);
+
+    const pass = scheduleNext(
+      legacy,
+      review({
+        quality: "close",
+        accuracy: 90,
+        mode: "review",
+        now: dueAt,
+      }),
+    );
+    expect(pass.status).toBe("mastered");
+    expect(pass.intervalDays).toBe(MAX_INTERVAL_DAYS);
+    expect(pass.ease).toBe(EASE_MAX);
+  });
+
+  it("R6: legacy daily and every-other-day rows with stageReps 2 and 3 advance", () => {
+    for (const stageReps of [2, 3]) {
+      const daily = scheduleNext(
+        reviewing({
+          intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
+          ease: 2.3,
+          stageReps,
+          consecutiveCorrect: stageReps,
+          dueAt: NOW,
+        }),
+        review({ quality: "exact", accuracy: 100, mode: "review" }),
+      );
+      expect(daily.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
+      expect(daily.stageReps).toBe(0);
+      expect(daily.ease).toBe(EASE_MAX);
+      expect(daily.status).toBe("reviewing");
+
+      const everyOther = scheduleNext(
+        reviewing({
+          intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
+          ease: 2.3,
+          stageReps,
+          consecutiveCorrect: REVIEW_DAILY_REPS + stageReps,
+          dueAt: NOW,
+        }),
+        review({ quality: "exact", accuracy: 100, mode: "review" }),
+      );
+      expect(everyOther.intervalDays).toBeCloseTo(4.2, 5);
+      expect(everyOther.ease).toBe(EASE_MAX);
+      expect(everyOther.stageReps).toBe(0);
+      expect(everyOther.status).toBe("reviewing");
+    }
+  });
+
+  it("R7: a passage follows the same curve and floors a miss at Daily", () => {
+    let s = reviewing({
+      intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
+      ease: EASE_START,
+      stageReps: 0,
+      consecutiveCorrect: 0,
+      dueAt: NOW,
+    });
+    for (let i = 0; i < 8; i += 1) {
+      s = scheduleNext(
+        s,
+        review({
+          quality: "exact",
+          accuracy: 100,
+          mode: "review",
+          now: s.dueAt,
+          item: "passage",
+        }),
+      );
+    }
+    expect(s.status).toBe("mastered");
+    expect(s.intervalDays).toBe(MAX_INTERVAL_DAYS);
+
+    const empty = reviewing({
+      intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
+      stageReps: 0,
+      consecutiveCorrect: 0,
+    });
+    const lapse = scheduleNext(
+      empty,
+      review({
+        quality: "off",
+        accuracy: 20,
+        mode: "review",
+        item: "passage",
+      }),
+    );
+    expect(lapse.status).toBe("reviewing");
+    expect(lapse.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
+    expect(lapse.stageReps).toBe(0);
   });
 });
 
