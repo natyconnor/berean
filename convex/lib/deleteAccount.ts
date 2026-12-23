@@ -73,6 +73,13 @@ export async function deleteAllDataForUser(
   }
 
   for (const row of await ctx.db
+    .query("heldVerseAttempts")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  for (const row of await ctx.db
     .query("passageReviews")
     .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
     .collect()) {
@@ -188,6 +195,30 @@ export async function deleteAllDataForUser(
     .query("userMemoryStats")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  for (const row of await ctx.db
+    .query("studySessions")
+    .withIndex("by_userId_lastOpenedAt", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  for (const row of await ctx.db
+    .query("userYearInReview")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  for (const row of await ctx.db
+    .query("feedbackReports")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    if (row.screenshotId !== undefined) {
+      await ctx.storage.delete(row.screenshotId);
+    }
     await ctx.db.delete(row._id);
   }
 

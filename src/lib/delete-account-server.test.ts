@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+
+import type { Id } from "../../convex/_generated/dataModel";
+import { deleteAllDataForUser } from "../../convex/lib/deleteAccount";
+import schema from "../../convex/schema";
+import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+
+type AnyValidator = {
+  kind: string;
+  fields?: Record<string, unknown>;
+  members?: AnyValidator[];
+};
+
+function hasUserIdField(validator: AnyValidator): boolean {
+  if (validator.kind === "object") return "userId" in (validator.fields ?? {});
+  if (validator.kind === "union") {
+    return (validator.members ?? []).some(hasUserIdField);
+  }
+  return false;
+}
+
+/** Every table whose documents carry a `userId`, read from the live schema. */
+const USER_OWNED_TABLES = Object.entries(schema.tables)
+  .filter(([, table]) => hasUserIdField(table.validator))
+  .map(([name]) => name)
+  .sort();
+
+describe("deleteAllDataForUser", () => {
+  it("finds the user-owned tables in the schema", () => {
+    // Guards the sweep below against a schema-shape change that finds nothing.
+    expect(USER_OWNED_TABLES).toEqual(
+      expect.arrayContaining([
+        "notes",
+        "verseMemory",
+        "heldVerseAttempts",
+        "studySessions",
+        "feedbackReports",
+        "authAccounts",
+        "authSessions",
+      ]),
+    );
+  });
+
+  it.each(USER_OWNED_TABLES)(
+    "deletes the user's %s rows and leaves other users' rows",
+    async (tableName) => {
+      const { ctx, rows } = createFakeConvexCtx();
+      // Rows only need a userId here, whatever the table's full shape.
+      const db = ctx.db as unknown as {
+        insert: (table: string, doc: object) => Promise<string>;
+      };
+      const insert = (table: string, doc: object) => db.insert(table, doc);
+      const user = (await insert("users", {})) as Id<"users">;
+      const other = (await insert("users", {})) as Id<"users">;
+      await insert(tableName, { userId: user });
+      await insert(tableName, { userId: other });
+
+      await deleteAllDataForUser(ctx, user);
+
+      expect(rows(tableName).map((row) => row.userId)).toEqual([other]);
+      expect(rows("users").map((row) => row._id)).toEqual([other]);
+    },
+  );
+
+  it("deletes a feedback report's screenshot from storage", async () => {
+    const { ctx, deletedStorage } = createFakeConvexCtx();
+    const user = await ctx.db.insert("users", {});
+    await ctx.db.insert("feedbackReports", {
+      userId: user,
+      kind: "bug",
+      description: "Broken",
+      createdAt: 1,
+      screenshotId: "_storage:shot" as Id<"_storage">,
+    });
+    await ctx.db.insert("feedbackReports", {
+      userId: user,
+      kind: "feature",
+      description: "No screenshot",
+      createdAt: 2,
+    });
+
+    await deleteAllDataForUser(ctx, user);
+
+    expect(deletedStorage).toEqual(["_storage:shot"]);
+  });
+});
