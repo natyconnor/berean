@@ -48,6 +48,10 @@ vi.mock("@convex-dev/auth/react", () => ({
   }),
 }));
 
+vi.mock("@/components/year-in-review/use-year-in-review-access", () => ({
+  useAvailableYears: () => undefined,
+}));
+
 vi.mock("convex/react", () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
   useMutation: (reference: string) => {

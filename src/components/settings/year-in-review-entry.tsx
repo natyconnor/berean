@@ -1,37 +1,36 @@
 import { Link } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useYearHasActivity } from "@/components/year-in-review/use-year-in-review";
-import { useFeatureFlag } from "@/lib/feature-flags";
+import { ChevronRight, Sparkles } from "lucide-react";
+import { useAvailableYears } from "@/components/year-in-review/use-year-in-review-access";
+import { cn } from "@/lib/utils";
 
 /**
- * Settings link to Year in review. Hidden unless its flag is on
- * and this year has something to look back on.
+ * Year-round Settings list of eligible recaps. Hidden while years load and
+ * when none have activity.
  */
 export function YearInReviewEntry() {
-  const enabled = useFeatureFlag("yearInReview");
-  if (!enabled) return null;
-  return <EntryIfActive year={new Date().getFullYear()} />;
-}
-
-function EntryIfActive({ year }: { year: number }) {
-  const active = useYearHasActivity(year);
-  // Nothing shows while it loads, so the entry never flashes in and out.
-  if (!active) return null;
+  const years = useAvailableYears();
+  if (years === undefined || years.length === 0) return null;
   return (
-    <section className="rounded-lg border bg-card p-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="space-y-1">
-        <h2 className="text-sm font-semibold">Your {year} in the Word</h2>
-        <p className="text-xs text-muted-foreground">
-          Look back at this year’s notes, highlights and Memory practice.
-        </p>
+    <section className="rounded-lg border bg-card">
+      <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+        <Sparkles className="size-4 text-primary" aria-hidden />
+        <h2 className="text-sm font-semibold">Year in Review</h2>
       </div>
-      <Button size="sm" variant="outline" asChild>
-        <Link to="/year-in-review" search={{ year }}>
-          <Sparkles aria-hidden />
-          Open
+      {years.map((year, index) => (
+        <Link
+          key={year}
+          to="/year-in-review"
+          search={{ year }}
+          aria-label={`Your ${year} in the Word`}
+          className={cn(
+            "flex items-center justify-between border-t px-4 py-3 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            index === years.length - 1 && "rounded-b-lg",
+          )}
+        >
+          <span className="font-medium">{year}</span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
         </Link>
-      </Button>
+      ))}
     </section>
   );
 }

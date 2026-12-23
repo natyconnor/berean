@@ -7,11 +7,7 @@ import { toEsvQuery } from "../../../shared/esv-query";
 import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
-import {
-  buildYearInReview,
-  isEmptyYear,
-  type YirModel,
-} from "@/lib/year-in-review/model";
+import { buildYearInReview, type YirModel } from "@/lib/year-in-review/model";
 import type { SampleProfile } from "@/lib/year-in-review/search";
 import { verseKey, type YirInput } from "@/lib/year-in-review/types";
 
@@ -108,18 +104,6 @@ function useLiveYearInput(year: number): YirInput | null {
       texts: new Map(),
     };
   }, [notes, links, marks, memory, year, timeZone, now]);
-}
-
-/**
- * Whether the signed-in person has anything to look back on in `year`:
- * undefined while it loads.
- */
-export function useYearHasActivity(year: number): boolean | undefined {
-  const input = useLiveYearInput(year);
-  return useMemo(
-    () => (input ? !isEmptyYear(buildYearInReview(input)) : undefined),
-    [input],
-  );
 }
 
 /**

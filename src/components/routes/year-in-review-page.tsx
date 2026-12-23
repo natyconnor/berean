@@ -4,9 +4,12 @@ import {
   getRouteApi,
   useNavigate,
 } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
 import { useEffect } from "react";
+import { api } from "../../../convex/_generated/api";
 import type { CardId } from "@/lib/year-in-review/cards";
 import { isEmptyYear, type YirModel } from "@/lib/year-in-review/model";
+import { getDefaultReviewYear } from "@/lib/year-in-review/season";
 import {
   SAMPLE_PROFILES,
   type SampleProfile,
@@ -49,7 +52,7 @@ function useYearInReviewFonts() {
 
 export function YearInReviewPage() {
   const search = route.useSearch();
-  const year = search.year ?? new Date().getFullYear();
+  const year = search.year ?? getDefaultReviewYear(new Date());
   useYearInReviewFonts();
   if (search.sample === 1)
     return (
@@ -121,6 +124,11 @@ function LiveView({ year, card }: { year: number; card?: string }) {
   const { model, pendingChapters, textError, copyright } =
     useLiveYearInReview(year);
   const onCardChange = useCardInUrl();
+  const markOpened = useMutation(api.yearInReview.markOpened);
+  useEffect(() => {
+    if (!model || isEmptyYear(model)) return;
+    void markOpened({ year });
+  }, [model, year, markOpened]);
   // Nothing to look back on: back to Settings, where the entry lives.
   if (model && isEmptyYear(model)) return <Navigate to="/settings" replace />;
   const status = !model

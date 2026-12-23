@@ -43,7 +43,7 @@ function LabRow({ lab }: { lab: LabFlag }) {
 export function LabsSection() {
   const visible = useLabsVisible();
   const anyOn = useAnyLabOn();
-  if (!visible) return null;
+  if (LAB_FLAGS.length === 0 || !visible) return null;
   return (
     <section
       className="rounded-lg border bg-card p-5 space-y-4"

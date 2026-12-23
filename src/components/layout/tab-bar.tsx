@@ -19,6 +19,7 @@ import { shouldRevealSearch } from "@/lib/staged-onboarding-thresholds";
 import { useOptionalStagedOnboarding } from "@/components/tutorial/staged-onboarding-context";
 import { useFeatureHint } from "@/components/tutorial/use-feature-hint";
 import { FeatureCallout } from "@/components/tutorial/feature-callout";
+import { YearInReviewToolbarButton } from "@/components/year-in-review/toolbar-button";
 import { isBereanDesktop } from "@/lib/desktop-platform";
 import { UpdateIndicator, type WebUpdate } from "./update-indicator";
 import { HistoryButtons } from "./history-buttons";
@@ -42,6 +43,8 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
   const isSearchRoute = location.pathname === "/search";
   const isStudyRoute = location.pathname.startsWith("/study");
   const isSettingsRoute = location.pathname.startsWith("/settings");
+  const isYearInReviewRoute =
+    location.pathname.replace(/\/+$/, "") === "/year-in-review";
   const savedSearchState = readSearchWorkspaceState();
   const stagedOnboarding = useOptionalStagedOnboarding();
   const milestones = stagedOnboarding?.milestones;
@@ -168,6 +171,7 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
                   !isSearchRoute &&
                   !isStudyRoute &&
                   !isSettingsRoute &&
+                  !isYearInReviewRoute &&
                   tab.id === activeTabId
                 }
                 onActivate={() => setActiveTab(tab.id)}
@@ -268,6 +272,7 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
           </FeatureCallout>
         ) : null}
         {isBereanDesktop() ? <UpdateIndicator webUpdate={webUpdate} /> : null}
+        <YearInReviewToolbarButton />
         <div className="relative">
           {isSettingsRoute ? (
             <TooltipButton

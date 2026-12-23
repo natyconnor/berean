@@ -5,7 +5,7 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseYearInReviewSearch } from "@/lib/year-in-review/search";
 import type { YirInput } from "@/lib/year-in-review/types";
@@ -16,13 +16,18 @@ import {
 } from "@/test/yir-live-queries";
 import { YearInReviewPage } from "./year-in-review-page";
 
-const { useQueryMock } = vi.hoisted(() => ({ useQueryMock: vi.fn() }));
+const { useQueryMock, markOpenedMock } = vi.hoisted(() => ({
+  useQueryMock: vi.fn(),
+  markOpenedMock: vi.fn(),
+}));
 
 vi.mock("convex-helpers/react/cache", () => ({
   useQuery: (name: unknown) => useQueryMock(name) as unknown,
 }));
 vi.mock("convex/react", () => ({
   useAction: () => () => Promise.resolve([]),
+  useMutation: (reference: unknown) =>
+    reference === "yearInReview.markOpened" ? markOpenedMock : vi.fn(),
 }));
 vi.mock("../../../convex/_generated/api", async () => ({
   api: (await import("@/test/yir-live-queries")).YIR_QUERY_API,
@@ -59,6 +64,9 @@ function renderPage(input: YirInput) {
 
 describe("YearInReviewPage, live", () => {
   beforeEach(() => {
+    cleanup();
+    useQueryMock.mockReset();
+    markOpenedMock.mockReset();
     vi.stubGlobal(
       "matchMedia",
       vi.fn((query: string) => ({
@@ -72,8 +80,10 @@ describe("YearInReviewPage, live", () => {
     vi.setSystemTime(Date.UTC(YEAR, 11, 13));
   });
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
     useQueryMock.mockReset();
+    markOpenedMock.mockReset();
   });
 
   it("quietly sends a direct link to an empty year back to Settings", async () => {
@@ -85,6 +95,7 @@ describe("YearInReviewPage, live", () => {
     // Replaced, so Back doesn't return to the empty recap.
     expect(router.history.length).toBe(1);
     expect(document.querySelector(".card")).toBeNull();
+    expect(markOpenedMock).not.toHaveBeenCalled();
   });
 
   it("does not call the page a preview", async () => {
@@ -100,5 +111,54 @@ describe("YearInReviewPage, live", () => {
     const router = renderPage(heartsOnlyInput(YEAR));
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
     expect(router.state.location.pathname).toBe("/year-in-review");
+    expect(markOpenedMock).toHaveBeenCalledWith({ year: YEAR });
+  });
+
+  it("defaults a missing year to the active review year in early January", async () => {
+    vi.setSystemTime(new Date(2027, 0, 8, 12));
+    const rootRoute = createRootRoute();
+    useQueryMock.mockImplementation((name: unknown) =>
+      yirQueryResult(heartsOnlyInput(YEAR), name),
+    );
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([
+        createRoute({
+          getParentRoute: () => rootRoute,
+          path: "/year-in-review",
+          validateSearch: parseYearInReviewSearch,
+          component: YearInReviewPage,
+        }),
+      ]),
+      history: createMemoryHistory({ initialEntries: ["/year-in-review"] }),
+    });
+    render(<RouterProvider router={router} />);
+    expect(
+      await screen.findByRole("heading", { name: `Your ${YEAR} in the Word` }),
+    ).toBeInTheDocument();
+    expect(markOpenedMock).toHaveBeenCalledWith({ year: YEAR });
+  });
+
+  it("does not mark opened in sample mode", async () => {
+    const rootRoute = createRootRoute();
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([
+        createRoute({
+          getParentRoute: () => rootRoute,
+          path: "/year-in-review",
+          validateSearch: parseYearInReviewSearch,
+          component: YearInReviewPage,
+        }),
+      ]),
+      history: createMemoryHistory({
+        initialEntries: [`/year-in-review?year=${YEAR}&sample=1`],
+      }),
+    });
+    render(<RouterProvider router={router} />);
+    expect(
+      await screen.findByRole("heading", { name: `Your ${YEAR} in the Word` }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sample data, built in/)).toBeInTheDocument();
+    expect(useQueryMock).not.toHaveBeenCalled();
+    expect(markOpenedMock).not.toHaveBeenCalled();
   });
 });

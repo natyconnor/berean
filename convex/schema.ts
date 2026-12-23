@@ -580,6 +580,19 @@ export default defineSchema({
     previousCheckedInAt: v.optional(v.number()),
   }).index("by_userId_deviceId", ["userId", "deviceId"]),
 
+  /**
+   * Per-account Year in Review launch state. One row per user per year:
+   * dismissing the pop-up and opening the recap both sync across devices.
+   */
+  userYearInReview: defineTable({
+    userId: v.id("users"),
+    year: v.number(),
+    modalDismissedAt: v.optional(v.number()),
+    openedAt: v.optional(v.number()),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_year", ["userId", "year"]),
+
   /** Last zone a save or check-in sent. Absent until the first save or check-in. */
   userTimeState: defineTable({
     userId: v.id("users"),

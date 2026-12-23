@@ -10,18 +10,15 @@ import {
  * Feature flags for hiding in-progress surfaces.
  *
  * Every flag can be turned on at build time: `VITE_FEATURE_STUDY=true` or
- * `VITE_FEATURE_YEAR_IN_REVIEW=true` in `.env.local`. Flags listed in
- * `LAB_FLAGS` can also be turned on per browser from Settings → Labs. Labs
- * is hidden until someone opens any page with `?labs=1` (it then stays
- * visible in that browser), so only people who know about it find it.
+ * `1` in `.env.local`. Flags listed in `LAB_FLAGS` can also be turned on
+ * per browser from Settings → Labs. Labs is hidden until someone opens any
+ * page with `?labs=1` (it then stays visible in that browser), so only
+ * people who know about it find it.
  */
 const ENV_FLAGS = {
   study:
     import.meta.env.VITE_FEATURE_STUDY === "true" ||
     import.meta.env.VITE_FEATURE_STUDY === "1",
-  yearInReview:
-    import.meta.env.VITE_FEATURE_YEAR_IN_REVIEW === "true" ||
-    import.meta.env.VITE_FEATURE_YEAR_IN_REVIEW === "1",
 } as const;
 
 export type FeatureFlag = keyof typeof ENV_FLAGS;
@@ -33,14 +30,7 @@ export type LabFlag = {
 };
 
 /** Flags that can be switched on from Settings → Labs. */
-export const LAB_FLAGS: readonly LabFlag[] = [
-  {
-    flag: "yearInReview",
-    name: "Year in review",
-    description:
-      "A look back at this year’s notes, highlights and Memory practice.",
-  },
-];
+export const LAB_FLAGS: readonly LabFlag[] = [];
 
 const LABS_KEY = "berean:labs";
 const labKey = (flag: FeatureFlag) => `berean:labs:${flag}`;

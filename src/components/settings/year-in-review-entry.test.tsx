@@ -5,33 +5,16 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { YirInput } from "@/lib/year-in-review/types";
-import {
-  emptyYearInput,
-  heartsOnlyInput,
-  yirQueryResult,
-} from "@/test/yir-live-queries";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { YearInReviewEntry } from "./year-in-review-entry";
 
-const { useQueryMock } = vi.hoisted(() => ({ useQueryMock: vi.fn() }));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: unknown) => useQueryMock(name) as unknown,
+const { useAvailableYearsMock } = vi.hoisted(() => ({
+  useAvailableYearsMock: vi.fn(),
 }));
-vi.mock("convex/react", () => ({ useAction: () => vi.fn() }));
-vi.mock("../../../convex/_generated/api", async () => ({
-  api: (await import("@/test/yir-live-queries")).YIR_QUERY_API,
+
+vi.mock("@/components/year-in-review/use-year-in-review-access", () => ({
+  useAvailableYears: () => useAvailableYearsMock() as unknown,
 }));
-vi.mock("@/lib/feature-flags", () => ({ useFeatureFlag: () => true }));
-
-const YEAR = 2026;
-
-function serve(input: YirInput | null) {
-  useQueryMock.mockImplementation((name: unknown) =>
-    input ? yirQueryResult(input, name) : undefined,
-  );
-}
 
 async function renderEntry() {
   const router = createRouter({
@@ -42,43 +25,43 @@ async function renderEntry() {
   await router.load();
 }
 
-const ENTRY = { name: `Your ${YEAR} in the Word` };
-
 describe("YearInReviewEntry", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(YEAR, 11, 13));
-  });
   afterEach(() => {
-    vi.useRealTimers();
-    useQueryMock.mockReset();
+    useAvailableYearsMock.mockReset();
   });
 
-  it("isn't shown for a year with no activity", async () => {
-    serve(emptyYearInput(YEAR));
+  it("isn't shown while years are still loading", async () => {
+    useAvailableYearsMock.mockReturnValue(undefined);
     await renderEntry();
-    expect(screen.queryByRole("heading", ENTRY)).not.toBeInTheDocument();
-  });
-
-  it("isn't shown while the year is still loading", async () => {
-    serve(null);
-    await renderEntry();
-    expect(screen.queryByRole("heading", ENTRY)).not.toBeInTheDocument();
-  });
-
-  it("is shown for a year with only hearts", async () => {
-    serve(heartsOnlyInput(YEAR));
-    await renderEntry();
-    expect(await screen.findByRole("heading", ENTRY)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
-      "href",
-      `/year-in-review?year=${YEAR}`,
-    );
     expect(
-      screen.getByText(
-        "Look back at this year’s notes, highlights and Memory practice.",
-      ),
+      screen.queryByRole("heading", { name: "Year in Review" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("isn't shown when there are no eligible years", async () => {
+    useAvailableYearsMock.mockReturnValue([]);
+    await renderEntry();
+    expect(
+      screen.queryByRole("heading", { name: "Year in Review" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists eligible years newest first with recap links", async () => {
+    useAvailableYearsMock.mockReturnValue([2026, 2025]);
+    await renderEntry();
+    expect(
+      screen.getByRole("heading", { name: "Year in Review" }),
     ).toBeInTheDocument();
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+      "Your 2026 in the Word",
+      "Your 2025 in the Word",
+    ]);
+    expect(links[0]).toHaveAttribute("href", "/year-in-review?year=2026");
+    expect(links[1]).toHaveAttribute("href", "/year-in-review?year=2025");
     expect(screen.queryByText(/Preview/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: "Year in review" }),
+    ).not.toBeInTheDocument();
   });
 });

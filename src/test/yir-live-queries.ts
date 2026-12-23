@@ -11,6 +11,10 @@ export const YIR_QUERY_API = {
     links: "yearInReview.links",
     highlights: "yearInReview.highlights",
     memory: "yearInReview.memory",
+    availableYears: "yearInReview.availableYears",
+    getYearState: "yearInReview.getYearState",
+    dismissModal: "yearInReview.dismissModal",
+    markOpened: "yearInReview.markOpened",
   },
   esv: { getChaptersBatch: "esv.getChaptersBatch" },
 };
