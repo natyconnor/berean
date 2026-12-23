@@ -74,5 +74,11 @@ describe("YearInReviewEntry", () => {
       "href",
       `/year-in-review?year=${YEAR}`,
     );
+    expect(
+      screen.getByText(
+        "Look back at this year’s notes, highlights and Memory practice.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Preview/)).not.toBeInTheDocument();
   });
 });

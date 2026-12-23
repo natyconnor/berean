@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useStage, type PointerLike } from "./stage-api";
 
-/** Card building blocks: hover tip, toast, count-up, share, layouts. */
+/** Card building blocks: hover tip, toast, count-up, layouts. */
 
 export type TipHandle = {
   show: (e: PointerLike, content: ReactNode) => void;
@@ -104,29 +104,12 @@ export function CountUp({ value }: { value: number }) {
   return <>{(still ? value : shown).toLocaleString("en-US")}</>;
 }
 
-export function ShareButton() {
-  const { toast } = useStage();
-  return (
-    <button
-      type="button"
-      className="btn"
-      onClick={(e) => {
-        e.stopPropagation();
-        toast("Sharing isn’t built yet. It’ll save this card as an image.");
-      }}
-    >
-      Share
-    </button>
-  );
-}
-
-/** Footnote line; shareable cards get the Share stub on the right. */
+/** Footnote line. Renders nothing when empty so it doesn't take space. */
 export function Foot({ children }: { children?: ReactNode }) {
-  const { card } = useStage();
+  if (!children) return null;
   return (
     <p className="foot">
       <span>{children}</span>
-      {card.share ? <ShareButton /> : null}
     </p>
   );
 }

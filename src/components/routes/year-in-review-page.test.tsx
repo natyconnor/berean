@@ -87,6 +87,15 @@ describe("YearInReviewPage, live", () => {
     expect(document.querySelector(".card")).toBeNull();
   });
 
+  it("does not call the page a preview", async () => {
+    renderPage(heartsOnlyInput(YEAR));
+    await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
+    expect(screen.queryByText(/preview/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: `Your ${YEAR} in the Word` }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the deck for a year with only hearts", async () => {
     const router = renderPage(heartsOnlyInput(YEAR));
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());

@@ -20,17 +20,15 @@ import { buildLinkGraph, type LinkGraph } from "./links";
 import {
   buildLadder,
   buildMemoryModel,
+  buildTimeToLearn,
   climbSeries,
   findHardestWon,
-  holdSnapshots,
-  memorizedVerseCountForHold,
   refText,
-  reviewMonths,
   type ClimbPoint,
   type HardestWon,
-  type HoldSnapshot,
   type Ladder,
   type MemoryModel,
+  type TimeToLearn,
 } from "./memory-stats";
 import {
   buildCompass,
@@ -107,7 +105,7 @@ export type YirModel = {
   page: (MarkedPage & { lines: PageVerse[] | null }) | null;
   colors: ColorTile[][];
   memory: MemoryModel;
-  hold: HoldSnapshot[];
+  timeToLearn: TimeToLearn;
   climb: ClimbPoint[];
   hardest: HardestWon | null;
   ladder: Ladder;
@@ -183,7 +181,7 @@ export function buildYearInReview(input: YirInput): YirModel {
     : null;
   const colors = colorMonths(highlights, clock);
 
-  const hold = holdSnapshots(memory, clock, yearStart);
+  const timeToLearn = buildTimeToLearn(memory);
   const climb = climbSeries(memory, clock);
   const hardest = findHardestWon(memory, clock);
   const ladder = buildLadder(memory);
@@ -307,7 +305,7 @@ export function buildYearInReview(input: YirInput): YirModel {
     page,
     colors,
     memory,
-    hold,
+    timeToLearn,
     climb,
     hardest,
     ladder,
@@ -518,8 +516,6 @@ function cardStatuses(m: Partial): {
   const memorizedMonths = new Set(
     mem.memorized.map((x) => m.clock.month(x.memorizedAt)),
   ).size;
-  const holdVerses = memorizedVerseCountForHold(mem);
-  const holdMonths = reviewMonths(mem, m.clock);
   const noteMonths = m.compass.length;
   const noMemory = "Didn’t use Memory this year.";
 
@@ -630,11 +626,13 @@ function cardStatuses(m: Partial): {
       ],
     }),
     strength: () => ({
-      ok: holdVerses >= 5 && holdMonths >= 3,
-      reason: `${holdVerses} memorized verses with reviews in ${holdMonths} months, needs 5 in 3.`,
+      ok: m.timeToLearn.memorizedDays !== null,
+      reason: "No verse started and memorized this year.",
       numbers: [
-        ["Verses", holdVerses],
-        ["Review months", holdMonths],
+        ["To Memorized (days)", m.timeToLearn.memorizedDays ?? "—"],
+        ["To Mastered (days)", m.timeToLearn.masteredDays ?? "—"],
+        ["Verses", m.timeToLearn.memorizedCount],
+        ["Mastered", m.timeToLearn.masteredCount],
       ],
     }),
     clock: () => ({

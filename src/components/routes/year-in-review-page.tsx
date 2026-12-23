@@ -135,10 +135,6 @@ function LiveView({ year, card }: { year: number; card?: string }) {
       <header className="top">
         <div>
           <h1>Your {year} in the Word</h1>
-          <p>
-            A preview with your own notes, highlights and Memory. It only reads;
-            nothing here changes your data.
-          </p>
         </div>
         {status ? <p aria-live="polite">{status}</p> : null}
       </header>

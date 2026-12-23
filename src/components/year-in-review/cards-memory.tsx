@@ -1,10 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { compareBibleOrder } from "@/lib/year-in-review/books";
-import {
-  HOLD_BANDS,
-  HOLD_NOW,
-  HOLD_THEN,
-} from "@/lib/year-in-review/memory-history";
+import { timeToLearnPhrase } from "@/lib/year-in-review/memory-stats";
 import { monthStarts, MONTHS_LONG } from "@/lib/year-in-review/year-range";
 import {
   MONTHS,
@@ -17,6 +13,7 @@ import {
   useStage,
   type CardProps,
 } from "./stage-api";
+import { LearnCalendar } from "./learn-calendar";
 import { CountUp, Foot, Two } from "./stage";
 
 type Brick = {
@@ -181,214 +178,69 @@ export function HeartCard({ model }: CardProps) {
   );
 }
 
+function LearnStat({
+  days,
+  label,
+  tone,
+}: {
+  days: number;
+  label: string;
+  tone: "memo" | "mast";
+}) {
+  const phrase = timeToLearnPhrase(days);
+  return (
+    <div className="learn-stat" role="group" aria-label={`${phrase} ${label}`}>
+      <div
+        className={`big${days === 0 ? " same-day" : ""}`}
+        style={{ color: `var(--${tone})` }}
+        aria-hidden="true"
+      >
+        {days === 0 ? (
+          "the same day"
+        ) : (
+          <>
+            <CountUp value={days} /> {days === 1 ? "day" : "days"}
+          </>
+        )}
+      </div>
+      <p className="learn-lab" aria-hidden="true">
+        <i className="learn-dot" style={{ background: `var(--${tone})` }} />
+        {label}
+      </p>
+    </div>
+  );
+}
+
 /**
- * Act 3: how long verses can go between reviews, as a beeswarm by month.
- * Play steps through the year; the scrubber picks a month.
+ * Act 3: average local calendar days from first practice to Memorized
+ * (and to Mastered when at least one verse reached it this year).
  */
 export function StrengthCard({ model }: CardProps) {
-  const { tip, hideTip, reducedMotion } = useStage();
-  const hold = model.hold;
-  const lastMonth = Math.max(
-    0,
-    monthStarts(model.clock.year)
-      .slice(0, 12)
-      .filter((s) => s <= model.clock.today).length - 1,
-  );
-  const firstMonth = Math.max(
-    0,
-    hold.findIndex((s) => s.dots.length > 0),
-  );
-  const [month, setMonth] = useState(reducedMotion ? lastMonth : firstMonth);
-  const [playing, setPlaying] = useState(false);
-  const [ref, { w: W, h: H }] = useSize<HTMLDivElement>();
-  const auto = useRef(!reducedMotion);
-
-  useEffect(() => {
-    if (!auto.current) return;
-    auto.current = false;
-    const t = window.setTimeout(() => setPlaying(true), 500);
-    return () => window.clearTimeout(t);
-  }, []);
-  useEffect(() => {
-    if (!playing) return;
-    const t = window.setInterval(() => {
-      setMonth((m) => {
-        if (m >= lastMonth) {
-          setPlaying(false);
-          return m;
-        }
-        return m + 1;
-      });
-    }, 650);
-    return () => window.clearInterval(t);
-  }, [playing, lastMonth]);
-
-  const bands = HOLD_BANDS.length;
-  const cw = W / bands;
-  const base = H - 34;
-  // Biggest dot (up to 28px) that fits every month's fullest band.
-  const maxInBand = Math.max(1, ...hold.flatMap((s) => s.bandCounts));
-  const gp = 4;
-  let ds = 8;
-  for (let d = 28; d >= 8; d--) {
-    const per = Math.max(1, Math.floor((cw - 12 + gp) / (d + gp)));
-    if (Math.ceil(maxInBand / per) * (d + gp) <= base - 8) {
-      ds = d;
-      break;
-    }
-  }
-  const per = Math.max(1, Math.floor((cw - 12 + gp) / (ds + gp)));
-  const rowW = Math.min(per, maxInBand) * (ds + gp) - gp;
-
-  const ids: string[] = [];
-  const labels = new Map<string, string>();
-  for (const s of hold)
-    for (const d of s.dots)
-      if (!labels.has(d.id)) {
-        labels.set(d.id, d.label);
-        ids.push(d.id);
-      }
-  const snap = hold[month];
-  const slots = new Array<number>(bands).fill(0);
-  const pos = new Map<
-    string,
-    { left: number; top: number; status: string; gap: number }
-  >();
-  for (const d of snap?.dots ?? []) {
-    const sl = slots[d.band] ?? 0;
-    slots[d.band] = sl + 1;
-    const row = Math.floor(sl / per);
-    const ci = sl % per;
-    pos.set(d.id, {
-      left: d.band * cw + (cw - rowW) / 2 + ci * (ds + gp),
-      top: base - (row + 1) * (ds + gp),
-      status: d.status,
-      gap: d.gap,
-    });
-  }
-  const end = hold[lastMonth];
-  const start = hold[firstMonth];
-  const total = snap?.dots.length ?? 0;
-  const topBand =
-    snap && snap.topBand >= 0 ? HOLD_BANDS[snap.topBand]?.label : null;
-
+  const { reducedMotion, anim } = useStage();
+  const still = reducedMotion || !anim;
+  const { memorizedDays, masteredDays } = model.timeToLearn;
+  if (memorizedDays === null) return null;
+  const stillCls = still ? " still" : "";
   return (
     <Two
       txt={
         <>
-          <h2>
-            {end && end.topBand > 0
-              ? `Most of your verses can now go ${HOLD_NOW[end.topBand]} between reviews`
-              : "Most of your verses are still being learned"}
+          <h2 className={`learn-title${stillCls}`}>
+            Average time to learn a verse
           </h2>
-          <p className="sub">
-            {start && start.topBand >= 0 && firstMonth < lastMonth
-              ? `Back in ${MONTHS_LONG[firstMonth]}, most needed a review ${HOLD_THEN[start.topBand]}.`
-              : ""}
-          </p>
-          <div className="legend">
-            <span>
-              <i style={{ background: "var(--learn)" }} />
-              Learning
-            </span>
-            <span>
-              <i style={{ background: "var(--memo)" }} />
-              Memorized
-            </span>
-            <span>
-              <i style={{ background: "var(--mast)" }} />
-              Mastered
-            </span>
+          <div className={`learn${stillCls}`}>
+            <LearnStat days={memorizedDays} label="to Memorized" tone="memo" />
+            {masteredDays !== null ? (
+              <LearnStat days={masteredDays} label="to Mastered" tone="mast" />
+            ) : null}
           </div>
-          <p className="sub" style={{ color: "var(--i)" }}>
-            End of {MONTHS_LONG[month]}: {plural(total, "verse")}
-            {topBand
-              ? snap?.topBand === 0
-                ? ", most still in Learning"
-                : `, most at ${topBand}`
-              : ""}
-            .
-          </p>
-          <Foot />
         </>
       }
       vis={
-        <>
-          <div className="swarm" ref={ref} onMouseLeave={hideTip}>
-            {W > 0
-              ? ids.map((id) => {
-                  const p = pos.get(id);
-                  return (
-                    <div
-                      key={id}
-                      className="dot"
-                      style={{
-                        width: ds,
-                        height: ds,
-                        opacity: p ? 1 : 0,
-                        left: p ? p.left : (cw - ds) / 2,
-                        top: p ? p.top : base - ds,
-                        background: `var(--${p?.status ?? "learn"})`,
-                        transition: reducedMotion ? "none" : undefined,
-                      }}
-                      onMouseMove={(e) =>
-                        p &&
-                        tip(
-                          e,
-                          <>
-                            <b>{labels.get(id)}</b>
-                            <br />
-                            {p.gap === 0
-                              ? "Learning"
-                              : `Can go ${plural(p.gap, "day")} between reviews`}
-                          </>,
-                        )
-                      }
-                    />
-                  );
-                })
-              : null}
-            {HOLD_BANDS.map((b, i) => (
-              <div
-                key={b.label}
-                className="col"
-                style={{ left: i * cw, width: cw }}
-              >
-                {b.label}
-              </div>
-            ))}
-            <div className="base" style={{ top: base + 3 }} />
-          </div>
-          <div className="scrub">
-            <button
-              type="button"
-              className="btn"
-              onClick={(e) => {
-                stop(e);
-                if (playing) setPlaying(false);
-                else {
-                  if (month >= lastMonth) setMonth(firstMonth);
-                  setPlaying(true);
-                }
-              }}
-            >
-              {playing ? "Pause" : "Play"}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={lastMonth}
-              value={month}
-              aria-label="Month"
-              onClick={stop}
-              onChange={(e) => {
-                setPlaying(false);
-                setMonth(Number(e.target.value));
-              }}
-            />
-            <b>{MONTHS[month]}</b>
-          </div>
-        </>
+        <LearnCalendar
+          memorizedDays={memorizedDays}
+          masteredDays={masteredDays}
+        />
       }
     />
   );

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { renderYirCard } from "@/test/render-yir-card";
-import { ReciteCard, WordCard } from "./cards-reflect";
+import { EndCard, ReciteCard, VerseCard, WordCard } from "./cards-reflect";
 
 const WHY = "One you know by heart";
 
@@ -42,6 +42,26 @@ describe("ReciteCard", () => {
       "Can you still say Romans 8:28?",
     );
     expect(screen.queryByText(WHY)).not.toBeInTheDocument();
+  });
+});
+
+describe("share stubs", () => {
+  it("keeps Replay on the last card and hides Share your year", () => {
+    renderYirCard(EndCard, buildYearInReview(buildSampleInput("full", 2026)));
+    expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Share your year" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Share" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not put a Share button on the verse of the year", () => {
+    renderYirCard(VerseCard, buildYearInReview(buildSampleInput("full", 2026)));
+    expect(
+      screen.queryByRole("button", { name: "Share" }),
+    ).not.toBeInTheDocument();
   });
 });
 

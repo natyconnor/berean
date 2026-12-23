@@ -1,15 +1,7 @@
 import { compareBibleOrder } from "./books";
 import type { YirClock } from "./context";
 import { refLabel } from "./links";
-import {
-  buildVerseHistory,
-  gapDaysAt,
-  holdBand,
-  HOLD_BANDS,
-  statusAt,
-  type MemoryStatusAt,
-  type VerseHistory,
-} from "./memory-history";
+import { buildVerseHistory, type VerseHistory } from "./memory-history";
 import { countWords } from "./notes";
 import {
   verseKey,
@@ -18,8 +10,7 @@ import {
   type YirTexts,
   type YirVerseMemory,
 } from "./types";
-import { stampInYear, stampedParts } from "./stamp";
-import { monthStarts } from "./year-range";
+import { calendarDaysBetween, stampInYear, stampedParts } from "./stamp";
 
 /** A verse's ESV text (all verses of its range), or null while loading. */
 export function refText(
@@ -270,83 +261,46 @@ export function buildMemoryModel(
   };
 }
 
-/** End of a month (last instant), clamped to `now`. */
-export function monthEndAt(clock: YirClock, month: number, yearStart: number) {
-  const starts = monthStarts(clock.year);
-  const endDay = (starts[month + 1] ?? clock.days) - 1;
-  // Day-of-year → instant: count whole days from the local year start.
-  const at = yearStart + (endDay + 1) * 86_400_000 - 1;
-  return Math.min(at, clock.now);
-}
-
-export type HoldSnapshot = {
-  month: number;
-  dots: {
-    id: string;
-    label: string;
-    band: number;
-    status: MemoryStatusAt;
-    gap: number;
-  }[];
-  bandCounts: number[];
-  /** Band with the most verses. */
-  topBand: number;
+export type TimeToLearn = {
+  memorizedDays: number | null;
+  masteredDays: number | null;
+  memorizedCount: number;
+  masteredCount: number;
 };
 
-/** Where every active verse sat at the end of each month. */
-export function holdSnapshots(
-  model: MemoryModel,
-  clock: YirClock,
-  yearStart: number,
-): HoldSnapshot[] {
-  const out: HoldSnapshot[] = [];
-  for (let m = 0; m < 12; m++) {
-    const at = monthEndAt(clock, m, yearStart);
-    const dots: HoldSnapshot["dots"] = [];
-    const counts = new Array<number>(HOLD_BANDS.length).fill(0);
-    for (const h of model.activeVerses) {
-      const gap = gapDaysAt(h, at);
-      const status = statusAt(h, at);
-      if (gap === null || status === null) continue;
-      const band = holdBand(gap);
-      counts[band] = (counts[band] ?? 0) + 1;
-      dots.push({
-        id: h.verse.id,
-        label: refLabel(h.verse.ref),
-        band,
-        status,
-        gap,
-      });
-    }
-    const max = Math.max(...counts);
-    out.push({
-      month: m,
-      dots,
-      bandCounts: counts,
-      topBand: max > 0 ? counts.indexOf(max) : -1,
-    });
-  }
-  return out;
+function averageRoundedDays(spans: number[]): number | null {
+  if (spans.length === 0) return null;
+  return Math.round(spans.reduce((s, d) => s + d, 0) / spans.length);
 }
 
-/** Distinct months with Review tries among Memorized verses. */
-export function reviewMonths(model: MemoryModel, clock: YirClock): number {
-  const months = new Set<number>();
+/** Average local calendar days from first practice to Memorized / Mastered. */
+export function buildTimeToLearn(model: MemoryModel): TimeToLearn {
+  const memoSpans: number[] = [];
+  const mastSpans: number[] = [];
   for (const h of model.histories) {
-    if (h.verse.status !== "reviewing" && h.verse.status !== "mastered")
-      continue;
-    for (const t of h.verse.tries) {
-      if (t.mode === "review" && tryInYear(t, clock))
-        months.add(clock.month(t.t));
+    if (!h.startedThisYear || h.firstTryDate === null) continue;
+    if (h.memorizedThisYear && h.memorizedDate !== null) {
+      const days = calendarDaysBetween(h.firstTryDate, h.memorizedDate);
+      if (days >= 0) memoSpans.push(days);
+    }
+    if (h.masteredThisYear && h.masteredDate !== null) {
+      const days = calendarDaysBetween(h.firstTryDate, h.masteredDate);
+      if (days >= 0) mastSpans.push(days);
     }
   }
-  return months.size;
+  return {
+    memorizedDays: averageRoundedDays(memoSpans),
+    masteredDays: averageRoundedDays(mastSpans),
+    memorizedCount: memoSpans.length,
+    masteredCount: mastSpans.length,
+  };
 }
 
-export function memorizedVerseCountForHold(model: MemoryModel): number {
-  return model.activeVerses.filter(
-    (h) => h.verse.status === "reviewing" || h.verse.status === "mastered",
-  ).length;
+/** Visible phrasing for a rounded whole-day average. */
+export function timeToLearnPhrase(days: number): string {
+  if (days <= 0) return "the same day";
+  if (days === 1) return "1 day";
+  return `${days} days`;
 }
 
 export type ClimbPoint = { day: number; memorized: number; mastered: number };

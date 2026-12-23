@@ -1,18 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { makeClock } from "./context";
-import {
-  buildVerseHistory,
-  gapDaysAt,
-  holdBand,
-  statusAt,
-} from "./memory-history";
+import { buildVerseHistory } from "./memory-history";
 import {
   buildLadder,
   buildMemoryModel,
+  buildTimeToLearn,
   climbSeries,
   findHardestWon,
   longestStreak,
+  timeToLearnPhrase,
 } from "./memory-stats";
+import { calendarDaysBetween } from "./stamp";
 import type { YirTry, YirVerseMemory } from "./types";
 
 const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 10));
@@ -45,8 +43,21 @@ function verse(
   };
 }
 
+function stamped(
+  date: string,
+  over: Partial<YirTry> & Pick<YirTry, "mode" | "stage">,
+): YirTry {
+  return {
+    t: Date.parse(`${date}T20:00:00.000Z`),
+    accuracy: 95,
+    localDate: date,
+    timeZone: "UTC",
+    ...over,
+  };
+}
+
 describe("buildVerseHistory", () => {
-  it("dates Memorized at the first counted Review try", () => {
+  it("dates Memorized at the graduating From-memory Learn try, not a later Review", () => {
     const h = buildVerseHistory(
       verse({
         tries: [
@@ -59,13 +70,22 @@ describe("buildVerseHistory", () => {
       }),
       clock,
     );
-    expect(h.memorizedAt).toBe(day(14));
-    expect(h.memorizedSource).toBe("review");
+    expect(h.memorizedAt).toBe(day(12));
+    expect(h.memorizedSource).toBe("learn");
     expect(h.memorizedThisYear).toBe(true);
     expect(h.startedThisYear).toBe(true);
   });
 
-  it("falls back to the last Learn try at From memory", () => {
+  it("falls back to the first counted Review try when there is no stage-3 Learn try", () => {
+    const h = buildVerseHistory(
+      verse({ tries: [learn(10, 0), learn(11, 2), review(14)] }),
+      clock,
+    );
+    expect(h.memorizedAt).toBe(day(14));
+    expect(h.memorizedSource).toBe("review");
+  });
+
+  it("uses the last From-memory Learn try when already Memorized with no Review", () => {
     const h = buildVerseHistory(
       verse({
         tries: [
@@ -77,7 +97,7 @@ describe("buildVerseHistory", () => {
       clock,
     );
     expect(h.memorizedAt).toBe(day(11));
-    expect(h.memorizedSource).toBe("learn-fallback");
+    expect(h.memorizedSource).toBe("learn");
   });
 
   it("doesn't count a verse memorized before the year", () => {
@@ -95,13 +115,14 @@ describe("buildVerseHistory", () => {
 
   it("leaves a verse still learning unmemorized", () => {
     const h = buildVerseHistory(
-      verse({ status: "learning", tries: [learn(300, 0), learn(301, 1)] }),
+      verse({
+        status: "learning",
+        tries: [learn(300, 0), learn(301, 1), learn(302, 3)],
+      }),
       clock,
     );
     expect(h.memorizedAt).toBeNull();
-    expect(gapDaysAt(h, day(302))).toBe(0);
-    expect(statusAt(h, day(302))).toBe("learn");
-    expect(statusAt(h, day(200))).toBeNull();
+    expect(h.memorizedThisYear).toBe(false);
   });
 
   it("estimates Mastered where the review gap first reached 30 days", () => {
@@ -121,11 +142,7 @@ describe("buildVerseHistory", () => {
       clock,
     );
     expect(h.masteredAt).toBe(day(25));
-    expect(statusAt(h, day(24))).toBe("memo");
-    expect(statusAt(h, day(30))).toBe("mast");
-    expect(gapDaysAt(h, day(50))).toBe(35);
-    // After the latest try, the current interval stands in for the next gap.
-    expect(gapDaysAt(h, day(120))).toBe(60);
+    expect(h.masteredThisYear).toBe(true);
   });
 
   it("only gives Mastered to verses Mastered now", () => {
@@ -134,13 +151,144 @@ describe("buildVerseHistory", () => {
       clock,
     );
     expect(h.masteredAt).toBeNull();
+    expect(h.masteredThisYear).toBe(false);
   });
 });
 
-it("holdBand buckets gaps", () => {
-  expect([0, 1, 6, 7, 14, 30, 59, 60, 200].map(holdBand)).toEqual([
-    0, 1, 1, 2, 3, 4, 4, 5, 5,
-  ]);
+describe("calendar day math", () => {
+  it("counts whole local dates via UTC midnight, so DST cannot shift the span", () => {
+    // 2026-03-08 is the US spring-forward. Elapsed hours 7→9 March are not 48.
+    expect(calendarDaysBetween("2026-03-07", "2026-03-09")).toBe(2);
+    expect(calendarDaysBetween("2026-11-01", "2026-11-01")).toBe(0);
+    expect(calendarDaysBetween("2026-01-01", "2026-01-02")).toBe(1);
+  });
+});
+
+describe("time to learn", () => {
+  const tokyo = "Asia/Tokyo";
+  const ny = "America/New_York";
+
+  function modelOf(verses: YirVerseMemory[], zone = "UTC") {
+    return buildMemoryModel(
+      { verses, passages: [] },
+      new Map(),
+      makeClock(2026, zone, Date.UTC(2026, 11, 10)),
+    );
+  }
+
+  it("averages local calendar days from first practice to the graduating Learn try", () => {
+    const v = verse({
+      tries: [
+        stamped("2026-01-01", { mode: "learn", stage: 0 }),
+        stamped("2026-01-10", { mode: "learn", stage: 3 }),
+        stamped("2026-01-20", { mode: "review", stage: 3 }),
+      ],
+    });
+    const ttl = buildTimeToLearn(modelOf([v]));
+    expect(ttl).toEqual({
+      memorizedDays: 9,
+      masteredDays: null,
+      memorizedCount: 1,
+      masteredCount: 0,
+    });
+  });
+
+  it("uses the try's local date, not the viewer's zone", () => {
+    const v = verse({
+      tries: [
+        stamped("2026-01-01", {
+          mode: "learn",
+          stage: 0,
+          timeZone: tokyo,
+          t: Date.parse("2025-12-31T16:00:00.000Z"),
+        }),
+        stamped("2026-01-15", {
+          mode: "learn",
+          stage: 3,
+          timeZone: tokyo,
+          t: Date.parse("2026-01-14T16:00:00.000Z"),
+        }),
+      ],
+    });
+    const ttl = buildTimeToLearn(modelOf([v], ny));
+    expect(ttl.memorizedDays).toBe(14);
+  });
+
+  it("rounds 0.4 down to the same day and 0.6 up to 1 day", () => {
+    const zeros = [1, 2, 3, 4].map((n) =>
+      verse({
+        id: `z${n}`,
+        tries: [
+          stamped("2026-01-01", { mode: "learn", stage: 0 }),
+          stamped("2026-01-01", { mode: "learn", stage: 3 }),
+        ],
+      }),
+    );
+    const two = verse({
+      id: "two",
+      tries: [
+        stamped("2026-01-01", { mode: "learn", stage: 0 }),
+        stamped("2026-01-03", { mode: "learn", stage: 3 }),
+      ],
+    });
+    const three = verse({
+      id: "three",
+      tries: [
+        stamped("2026-01-01", { mode: "learn", stage: 0 }),
+        stamped("2026-01-04", { mode: "learn", stage: 3 }),
+      ],
+    });
+    expect(buildTimeToLearn(modelOf([...zeros, two])).memorizedDays).toBe(0);
+    expect(buildTimeToLearn(modelOf([...zeros, three])).memorizedDays).toBe(1);
+  });
+
+  it("skips verses that were not started this year", () => {
+    const v = verse({
+      lastTryBeforeYearAt: Date.UTC(2025, 11, 1),
+      tries: [
+        stamped("2026-02-01", { mode: "learn", stage: 3 }),
+        stamped("2026-02-10", { mode: "review", stage: 3 }),
+      ],
+    });
+    expect(buildTimeToLearn(modelOf([v])).memorizedDays).toBeNull();
+  });
+
+  it("includes Mastered only for verses started and mastered this year", () => {
+    const mastered = verse({
+      id: "mast",
+      status: "mastered",
+      intervalDays: 40,
+      tries: [
+        stamped("2026-01-01", { mode: "learn", stage: 0 }),
+        stamped("2026-01-05", { mode: "learn", stage: 3 }),
+        stamped("2026-01-06", { mode: "review", stage: 3 }),
+        stamped("2026-02-10", { mode: "review", stage: 3 }),
+      ],
+    });
+    const memoOnly = verse({
+      id: "memo",
+      status: "reviewing",
+      tries: [
+        stamped("2026-01-01", { mode: "learn", stage: 0 }),
+        stamped("2026-01-03", { mode: "learn", stage: 3 }),
+        stamped("2026-01-04", { mode: "review", stage: 3 }),
+      ],
+    });
+    const ttl = buildTimeToLearn(modelOf([mastered, memoOnly]));
+    expect(ttl.memorizedCount).toBe(2);
+    expect(ttl.masteredCount).toBe(1);
+    expect(ttl.memorizedDays).not.toBeNull();
+    expect(ttl.masteredDays).not.toBeNull();
+  });
+});
+
+describe("timeToLearnPhrase", () => {
+  it("reads 0 as the same day, 1 as 1 day, and 2+ as N days", () => {
+    expect(timeToLearnPhrase(0)).toBe("the same day");
+    expect(timeToLearnPhrase(1)).toBe("1 day");
+    expect(timeToLearnPhrase(2)).toBe("2 days");
+    expect(timeToLearnPhrase(12)).toBe("12 days");
+  });
 });
 
 describe("memory aggregates", () => {
@@ -193,11 +341,11 @@ describe("memory aggregates", () => {
     expect(hw?.lastStrong).toBe(2);
   });
 
-  it("builds the climb and the ladder", () => {
+  it("builds the climb from the graduating Learn try", () => {
     const climb = climbSeries(model, clock);
-    expect(climb[3]?.memorized).toBe(0);
-    expect(climb[4]?.memorized).toBe(1);
-    expect(climb[102]?.memorized).toBe(2);
+    expect(climb[2]?.memorized).toBe(0);
+    expect(climb[3]?.memorized).toBe(1);
+    expect(climb[101]?.memorized).toBe(2);
     expect(climb.at(-1)?.mastered).toBe(1);
     const ladder = buildLadder(model);
     expect(ladder.rungs.map((r) => r.count)).toEqual([2, 2, 2, 2, 2, 1]);
