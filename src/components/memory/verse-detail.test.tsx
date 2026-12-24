@@ -9,7 +9,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   REFRESH_MENU_LABEL,
   REFRESH_START_ERROR,
@@ -17,8 +16,11 @@ import {
   START_OVER_MENU_LABEL,
   STARTED_OVER_LABEL,
 } from "@/lib/memory-copy";
-import { DAY_MS } from "@/lib/memory-scheduler";
+import { DAY_MS, initialSchedule } from "@/lib/memory-scheduler";
+import { convexMock } from "@/test/convex-mock";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
 import { VerseMemoryMenu } from "./memory-restart-menu";
 import { VerseDetailBody, type VerseDetailData } from "./verse-detail";
 
@@ -29,10 +31,10 @@ const mocks = vi.hoisted(() => ({
   locationState: {},
   openSheet: vi.fn(),
   navigate: vi.fn(),
-  startOver: vi.fn(),
-  stopMemorizing: vi.fn(),
-  getPassage: vi.fn(),
 }));
+
+const startOver = convexMock.mutation(api.verseMemory.startOver);
+const getPassage = convexMock.action(api.esv.getPassage);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
@@ -55,32 +57,8 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) =>
-    name === "verseMemory.startOver" ? mocks.startOver : mocks.stopMemorizing,
-  useAction: () => mocks.getPassage,
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => undefined,
-  usePaginatedQuery: () => ({
-    results: [],
-    status: "Exhausted",
-    loadMore: () => {},
-  }),
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: { getPassage: "esv.getPassage" },
-    packs: { listMine: "packs.listMine", addVerse: "packs.addVerse" },
-    verseMemory: {
-      verseDetail: "verseMemory.verseDetail",
-      startOver: "verseMemory.startOver",
-      stopMemorizing: "verseMemory.stopMemorizing",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("./memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: mocks.openSheet }),
@@ -137,15 +115,13 @@ function renderBody(
   data: VerseDetailData,
   extras: { now?: number; timeZone?: string } = {},
 ) {
-  return render(
-    <TooltipProvider>
-      <VerseDetailBody
-        detail={data}
-        now={extras.now ?? NOW}
-        returnTo={RETURN_TO}
-        timeZone={extras.timeZone ?? "UTC"}
-      />
-    </TooltipProvider>,
+  return renderWithProviders(
+    <VerseDetailBody
+      detail={data}
+      now={extras.now ?? NOW}
+      returnTo={RETURN_TO}
+      timeZone={extras.timeZone ?? "UTC"}
+    />,
   );
 }
 
@@ -155,10 +131,6 @@ const JARGON =
 describe("VerseDetailBody", () => {
   beforeEach(() => {
     mocks.openSheet.mockReset();
-    mocks.startOver.mockReset();
-    mocks.stopMemorizing.mockReset();
-    mocks.startOver.mockResolvedValue({});
-    mocks.stopMemorizing.mockResolvedValue(null);
   });
 
   it("shows plain facts and no scheduler jargon", () => {
@@ -437,10 +409,7 @@ async function openStartOverConfirm() {
 
 describe("VerseMemoryMenu", () => {
   beforeEach(() => {
-    mocks.startOver.mockReset();
-    mocks.stopMemorizing.mockReset();
-    mocks.startOver.mockResolvedValue({});
-    mocks.stopMemorizing.mockResolvedValue(null);
+    startOver.mockResolvedValue(initialSchedule(NOW));
   });
 
   it("hides Start over on a New verse with nothing done", async () => {
@@ -515,7 +484,7 @@ describe("VerseMemoryMenu", () => {
   });
 
   it("keeps the confirm open and shows the error when Start over fails", async () => {
-    mocks.startOver.mockRejectedValueOnce(new Error("offline"));
+    startOver.mockRejectedValueOnce(new Error("offline"));
     renderMenu();
     await openStartOverConfirm();
     await userEvent.click(screen.getByRole("button", { name: "Start over" }));
@@ -553,11 +522,9 @@ describe("VerseMemoryMenu Refresh", () => {
   beforeEach(() => {
     sessionStorage.clear();
     mocks.locationState = {};
-    mocks.startOver.mockClear();
     mocks.navigate.mockReset();
     mocks.navigate.mockResolvedValue(undefined);
-    mocks.getPassage.mockReset();
-    mocks.getPassage.mockResolvedValue(ROMANS_8);
+    getPassage.mockResolvedValue(ROMANS_8);
   });
 
   it.each([
@@ -625,7 +592,7 @@ describe("VerseMemoryMenu Refresh", () => {
   });
 
   it("shows the error in place when the refresher can't start, then retries", async () => {
-    mocks.getPassage.mockRejectedValueOnce(new Error("offline"));
+    getPassage.mockRejectedValueOnce(new Error("offline"));
     renderMenu();
     await openMenu();
     await userEvent.click(refreshItem()!);
@@ -633,7 +600,7 @@ describe("VerseMemoryMenu Refresh", () => {
       REFRESH_START_ERROR,
     );
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.startOver).not.toHaveBeenCalled();
+    expect(startOver).not.toHaveBeenCalled();
 
     await openMenu();
     await userEvent.click(refreshItem()!);

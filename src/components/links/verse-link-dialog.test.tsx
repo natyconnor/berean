@@ -1,15 +1,18 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock } from "@/test/convex-mock";
+import { renderWithProviders } from "@/test/render-with-providers";
+
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { VerseLinkDialog } from "./verse-link-dialog";
 
-const mutationMock = vi.fn();
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
-vi.mock("convex/react", () => ({
-  useMutation: () => mutationMock,
-}));
+const findOrCreateRef = convexMock.mutation(api.verseRefs.findOrCreate);
+const createLink = convexMock.mutation(api.verseLinks.create);
 
 const sourceRef = {
   book: "John",
@@ -19,17 +22,15 @@ const sourceRef = {
 };
 
 function renderDialog() {
-  return render(
-    <TooltipProvider delayDuration={0}>
-      <VerseLinkDialog open onOpenChange={() => {}} sourceRef={sourceRef} />
-    </TooltipProvider>,
+  return renderWithProviders(
+    <VerseLinkDialog open onOpenChange={() => {}} sourceRef={sourceRef} />,
   );
 }
 
 describe("VerseLinkDialog", () => {
   beforeEach(() => {
-    mutationMock.mockReset();
-    mutationMock.mockResolvedValue("ref-id");
+    findOrCreateRef.mockResolvedValue("ref-id" as Id<"verseRefs">);
+    createLink.mockResolvedValue("link-id" as Id<"verseLinks">);
   });
 
   it.each(["John 3:0", "John 3:5-3"])("does not save %s", async (input) => {
@@ -40,7 +41,8 @@ describe("VerseLinkDialog", () => {
     await user.click(screen.getByRole("button", { name: /create link/i }));
 
     expect(screen.getByText(/enter a valid reference/i)).toBeInTheDocument();
-    expect(mutationMock).not.toHaveBeenCalled();
+    expect(findOrCreateRef).not.toHaveBeenCalled();
+    expect(createLink).not.toHaveBeenCalled();
   });
 
   it("saves a valid reference", async () => {
@@ -50,6 +52,7 @@ describe("VerseLinkDialog", () => {
     await user.type(screen.getByPlaceholderText(/target verse/i), "John 3:16");
     await user.click(screen.getByRole("button", { name: /create link/i }));
 
-    expect(mutationMock).toHaveBeenCalled();
+    expect(findOrCreateRef).toHaveBeenCalled();
+    expect(createLink).toHaveBeenCalled();
   });
 });

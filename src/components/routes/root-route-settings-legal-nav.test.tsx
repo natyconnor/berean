@@ -15,40 +15,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RootRouteComponent } from "@/components/routes/root-route-component";
 import { useTutorial } from "@/components/tutorial/tutorial-context";
 import { useTabs } from "@/lib/use-tabs";
+import {
+  convexMock,
+  useConvexAuth,
+  useConvexConnectionState,
+} from "@/test/convex-mock";
+import { onboardingStatus } from "@/test/fixtures";
+import { api } from "../../../convex/_generated/api";
 import { canonicalRedirectHref } from "../../../shared/http-routes";
 
-const { authState } = vi.hoisted(() => ({
-  authState: { isAuthenticated: true, isLoading: false },
-}));
-
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => authState,
-  useMutation: () => vi.fn(),
-  useConvexConnectionState: () => ({
-    isWebSocketConnected: false,
-    hasInflightRequests: false,
-  }),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => ({
-    mainTutorialCompletedAt: 1,
-    advancedSearchTutorialCompletedAt: 1,
-    focusModeTutorialCompletedAt: 1,
-    categoryColors: {},
-    milestones: {
-      notesCount: 0,
-      taggedNotesCount: 0,
-      distinctTagCount: 0,
-      heartsCount: 0,
-      hasInlineVerseLink: false,
-      hasExplicitVerseLink: false,
-      starterTagCount: 0,
-      customTagCount: 0,
-    },
-    hints: [],
-  }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/hooks/use-dismiss-splash", () => ({
   useDismissSplashBackdrop: () => undefined,
@@ -202,8 +179,13 @@ describe("Settings to legal page navigation", () => {
   const loggedProviderErrors: string[] = [];
 
   beforeEach(() => {
-    authState.isAuthenticated = true;
-    authState.isLoading = false;
+    useConvexConnectionState.mockReturnValue({
+      isWebSocketConnected: false,
+      hasInflightRequests: false,
+    });
+    convexMock
+      .query(api.onboarding.getOnboardingStatus)
+      .mockReturnValue(onboardingStatus());
     loggedProviderErrors.length = 0;
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       for (const arg of args) {
@@ -324,7 +306,7 @@ describe("Settings to legal page navigation", () => {
   });
 
   it("serves /license signed out without the login page", async () => {
-    authState.isAuthenticated = false;
+    useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
     const seenBoundaryErrors: string[] = [];
     const router = createTestRouter("/license", () => {
       seenBoundaryErrors.push("provider");

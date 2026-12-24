@@ -1,11 +1,16 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { convexMock } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { SearchWorkspace } from "./search-workspace";
 
 const openTabMock = vi.fn();
 const selectNoteMock = vi.fn();
-const useQueryMock = vi.fn<(...args: unknown[]) => unknown>();
+const listCatalog = convexMock.query(api.tags.listCatalog);
+const searchWorkspace = convexMock.query(api.notes.searchWorkspace);
 
 vi.mock("framer-motion", () => ({
   motion: {
@@ -18,20 +23,7 @@ vi.mock("framer-motion", () => ({
   },
 }));
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (...args: unknown[]) => useQueryMock(...args),
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    tags: {
-      listCatalog: "api.tags.listCatalog",
-    },
-    notes: {
-      searchWorkspace: "api.notes.searchWorkspace",
-    },
-  },
-}));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({
@@ -93,64 +85,35 @@ describe("SearchWorkspace", () => {
   beforeEach(() => {
     openTabMock.mockReset();
     selectNoteMock.mockReset();
-    useQueryMock.mockReset();
   });
 
   it("groups matching notes by reference and jumps to the referenced passage", () => {
-    useQueryMock.mockImplementation((reference: unknown) => {
-      if (reference === "api.tags.listCatalog") {
-        return [{ tag: "love" }];
-      }
-      if (reference === "api.notes.searchWorkspace") {
-        return [
-          {
-            noteId: "note-1",
-            content: "Beloved children of God",
-            body: null,
-            tags: ["love"],
-            createdAt: 1,
-            updatedAt: 1,
-            verseRefs: [
-              {
-                book: "John",
-                chapter: 3,
-                startVerse: 16,
-                endVerse: 17,
-              },
-            ],
-            primaryRef: {
-              book: "John",
-              chapter: 3,
-              startVerse: 16,
-              endVerse: 17,
-            },
-          },
-          {
-            noteId: "note-2",
-            content: "Beloved and sent",
-            body: null,
-            tags: ["love"],
-            createdAt: 2,
-            updatedAt: 2,
-            verseRefs: [
-              {
-                book: "John",
-                chapter: 3,
-                startVerse: 16,
-                endVerse: 17,
-              },
-            ],
-            primaryRef: {
-              book: "John",
-              chapter: 3,
-              startVerse: 16,
-              endVerse: 17,
-            },
-          },
-        ];
-      }
-      return undefined;
-    });
+    const john316 = { book: "John", chapter: 3, startVerse: 16, endVerse: 17 };
+    listCatalog.mockReturnValue([
+      { tag: "love", label: "love", source: "custom", lastUsedAt: 1 },
+    ]);
+    searchWorkspace.mockReturnValue([
+      {
+        noteId: "note-1" as Id<"notes">,
+        content: "Beloved children of God",
+        body: null,
+        tags: ["love"],
+        createdAt: 1,
+        updatedAt: 1,
+        verseRefs: [john316],
+        primaryRef: john316,
+      },
+      {
+        noteId: "note-2" as Id<"notes">,
+        content: "Beloved and sent",
+        body: null,
+        tags: ["love"],
+        createdAt: 2,
+        updatedAt: 2,
+        verseRefs: [john316],
+        primaryRef: john316,
+      },
+    ]);
 
     render(<SearchWorkspace search={{ q: "beloved", mode: "any" }} />);
 
@@ -178,26 +141,20 @@ describe("SearchWorkspace", () => {
   });
 
   it("selects a note when a result card is clicked", () => {
-    useQueryMock.mockImplementation((reference: unknown) => {
-      if (reference === "api.tags.listCatalog") {
-        return [];
-      }
-      if (reference === "api.notes.searchWorkspace") {
-        return [
-          {
-            noteId: "note-9",
-            content: "Beloved example",
-            body: null,
-            tags: [],
-            createdAt: 1,
-            updatedAt: 1,
-            verseRefs: [],
-            primaryRef: null,
-          },
-        ];
-      }
-      return undefined;
-    });
+    listCatalog.mockReturnValue([]);
+    searchWorkspace.mockReturnValue([
+      {
+        noteId: "note-9" as Id<"notes">,
+        content: "Beloved example",
+        body: null,
+        tags: [],
+        createdAt: 1,
+        updatedAt: 1,
+        verseRefs: [],
+        // Null for a note with no verses, though the inferred type omits it.
+        primaryRef: null as never,
+      },
+    ]);
 
     render(<SearchWorkspace search={{ q: "beloved", mode: "any" }} />);
 

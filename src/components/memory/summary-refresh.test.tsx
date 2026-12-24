@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryHistory,
@@ -20,7 +20,6 @@ import {
 } from "@/components/memory/practice/practice-board";
 import { TodaySessionSummary } from "@/components/memory/practice/today-session-summary";
 import { ReviewSummary } from "@/components/memory/review-summary";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { useSummaryRefreshExit } from "@/components/memory/use-start-verse-refresh";
 import {
@@ -34,35 +33,18 @@ import {
   averageReviewAccuracy,
   type ReviewSessionAttempt,
 } from "@/lib/review-session-attempts";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { esvChapter, passageView } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { EsvChapterData } from "../../../shared/esv-api";
 
-const { mutationMocks, getPassageMock, fetchChaptersBatchMock, queryResults } =
-  vi.hoisted(() => ({
-    mutationMocks: new Map<string, ReturnType<typeof vi.fn>>(),
-    getPassageMock: vi.fn(),
-    fetchChaptersBatchMock: vi.fn(),
-    queryResults: new Map<string, unknown>(),
-  }));
+const getPassage = convexMock.action(api.esv.getPassage);
+const getChaptersBatch = convexMock.action(api.esv.getChaptersBatch);
 
-function mutationMock(name: string) {
-  const existing = mutationMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutationMocks.set(name, created);
-  return created;
-}
-
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutationMock(name),
-  useAction: (name: string) =>
-    name === "esv.getChaptersBatch" ? fetchChaptersBatchMock : getPassageMock,
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args?: unknown) =>
-    args === "skip" ? undefined : queryResults.get(name),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 // Refresh's first First letters step letters the first half of each hinted
 // verse, so its hint is predictable here (the random pick is unit-tested).
@@ -75,43 +57,12 @@ vi.mock("@/components/memory/packs/add-to-pack", () => ({
   AddToPack: () => null,
 }));
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getChaptersBatch: "esv.getChaptersBatch",
-      getPassage: "esv.getPassage",
-    },
-    packs: { recordUnifiedReview: "packs.recordUnifiedReview" },
-    passageMemory: {
-      getForPack: "passageMemory.getForPack",
-      recordAttempt: "passageMemory.recordAttempt",
-      holdAttempt: "passageMemory.holdAttempt",
-      applyHeldAttempt: "passageMemory.applyHeldAttempt",
-      notePracticeRecital: "passageMemory.notePracticeRecital",
-      markCelebrated: "passageMemory.markCelebrated",
-    },
-    savedVerses: {
-      listAll: "savedVerses.listAll",
-      listRecordingIds: "savedVerses.listRecordingIds",
-    },
-    verseMemory: {
-      recordAttempt: "verseMemory.recordAttempt",
-      holdAttempt: "verseMemory.holdAttempt",
-      applyHeldAttempt: "verseMemory.applyHeldAttempt",
-    },
-  },
-}));
-
 const VERSE_ONE = "The Lord is my shepherd; I shall not want.";
-const psalm23: EsvChapterData = {
-  canonical: "Psalm 23",
-  copyright: "test",
-  verses: [
-    { number: 1, text: VERSE_ONE },
-    { number: 2, text: "He makes me lie down in green pastures." },
-    { number: 3, text: "He restores my soul." },
-  ],
-};
+const psalm23 = esvChapter("Psalm 23", [
+  VERSE_ONE,
+  "He makes me lie down in green pastures.",
+  "He restores my soul.",
+]);
 
 function ref(startVerse: number, book = "Psalms", chapter = 23) {
   return { book, chapter, startVerse, endVerse: startVerse };
@@ -166,13 +117,7 @@ const onContinue = vi.fn();
 
 /** Review and day summaries, and the refresher a summary Refresh opens. */
 function renderApp(initial: "/memory/review" | "/memory/today") {
-  const root = createRootRoute({
-    component: () => (
-      <TooltipProvider delayDuration={0}>
-        <Outlet />
-      </TooltipProvider>
-    ),
-  });
+  const root = createRootRoute({ component: Outlet });
   const review = createRoute({
     getParentRoute: () => root,
     path: "/memory/review",
@@ -234,7 +179,7 @@ function renderApp(initial: "/memory/review" | "/memory/today") {
     routeTree: root.addChildren([review, today, practice]),
     history: createMemoryHistory({ initialEntries: [initial] }),
   });
-  render(<RouterProvider router={router} />);
+  renderWithProviders(<RouterProvider router={router} />);
   return router;
 }
 
@@ -245,11 +190,7 @@ function renderSummary(element: ReactNode) {
     routeTree: root,
     history: createMemoryHistory({ initialEntries: ["/memory/review"] }),
   });
-  render(
-    <TooltipProvider delayDuration={0}>
-      <RouterProvider router={router} />
-    </TooltipProvider>,
-  );
+  renderWithProviders(<RouterProvider router={router} />);
 }
 
 function rows() {
@@ -282,17 +223,15 @@ async function openRefresher() {
 }
 
 function expectNothingSaved() {
-  expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-  expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
-  expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
+  const { recordAttempt, holdAttempt, applyHeldAttempt } = api.verseMemory;
+  expect(convexMock.mutation(recordAttempt)).not.toHaveBeenCalled();
+  expect(convexMock.mutation(holdAttempt)).not.toHaveBeenCalled();
+  expect(convexMock.mutation(applyHeldAttempt)).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
-  mutationMocks.clear();
-  queryResults.clear();
-  queryResults.set("savedVerses.listRecordingIds", []);
-  getPassageMock.mockReset();
-  getPassageMock.mockResolvedValue(psalm23);
+  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
+  getPassage.mockResolvedValue(psalm23);
   onDone.mockReset();
   onContinue.mockReset();
   sessionStorage.clear();
@@ -321,7 +260,7 @@ describe("Summary Refresh (S9, R21)", () => {
 
   it("keeps the summary and blocks a second start while the text loads, then shows the error and retries", async () => {
     let fail: (error: Error) => void = () => {};
-    getPassageMock.mockReturnValueOnce(
+    getPassage.mockReturnValueOnce(
       new Promise((_, reject) => {
         fail = reject;
       }),
@@ -333,7 +272,7 @@ describe("Summary Refresh (S9, R21)", () => {
     const before = rowsText();
     await userEvent.click(button);
     await userEvent.click(button);
-    expect(getPassageMock).toHaveBeenCalledTimes(1);
+    expect(getPassage).toHaveBeenCalledTimes(1);
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(rowsText()).toEqual(before);
@@ -357,7 +296,7 @@ describe("Summary Refresh (S9, R21)", () => {
   });
 
   it("cannot start without verse text", async () => {
-    getPassageMock.mockResolvedValue({
+    getPassage.mockResolvedValue({
       ...psalm23,
       verses: [{ number: 1, text: "  " }],
     });
@@ -667,46 +606,29 @@ describe("Today passage summary Refresh (S16, R51)", () => {
   ];
 
   function view(): PassageView {
-    const now = getSessionNow();
-    return {
-      _id: "passage_1" as Id<"passageMemory">,
+    const pieces = members.map((member, index) => ({
+      index,
+      ...member,
+      sectionIndex: 0,
+      attachment: "solid" as const,
+      learnStage: 3,
+      stageReps: 0,
+    }));
+    return passageView(pieces, {
       packId: PACK_ID,
       status: "reviewing",
-      pieces: members.map((member, index) => ({
-        index,
-        ...member,
-        sectionIndex: 0,
-        attachment: "solid" as const,
-        learnStage: 3,
-        stageReps: 0,
-      })),
-      addsOnDay: 0,
-      ease: 2.3,
       intervalDays: 1,
-      dueAt: now + DAY,
-      consecutiveCorrect: 0,
-      lapses: 0,
-      stageReps: 0,
-      needsCelebration: false,
-      createdAt: now,
-      updatedAt: now,
+      dueAt: getSessionNow() + DAY,
       remainingIntroduces: 0,
       frontierIndex: 2,
-      rehearsalStartIndex: 0,
       ropePieceIndexes: [0, 1],
       // Nothing shaky: the summary Refresh hints every verse.
       shakyVerses: [],
-    };
+    });
   }
 
   function renderToday() {
-    const root = createRootRoute({
-      component: () => (
-        <TooltipProvider delayDuration={0}>
-          <Outlet />
-        </TooltipProvider>
-      ),
-    });
+    const root = createRootRoute({ component: Outlet });
     const today = createRoute({
       getParentRoute: () => root,
       path: "/memory/today",
@@ -742,7 +664,7 @@ describe("Today passage summary Refresh (S16, R51)", () => {
       routeTree: root.addChildren([today, practice]),
       history: createMemoryHistory({ initialEntries: ["/memory/today"] }),
     });
-    render(<RouterProvider router={router} />);
+    renderWithProviders(<RouterProvider router={router} />);
     return router;
   }
 
@@ -752,12 +674,12 @@ describe("Today passage summary Refresh (S16, R51)", () => {
   }
 
   beforeEach(() => {
-    fetchChaptersBatchMock.mockReset();
-    fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
+    getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
   });
 
   it("says so in place when the passage can't start, and can retry (R34)", async () => {
-    fetchChaptersBatchMock.mockRejectedValueOnce(new Error("offline"));
+    getChaptersBatch.mockRejectedValueOnce(new Error("offline"));
     const router = renderToday();
     const button = await screen.findByRole("button", {
       name: "Refresh Shepherd Psalm",
@@ -821,10 +743,9 @@ describe("Today passage summary Refresh (S16, R51)", () => {
         screen.getByRole("button", { name: "Refresh Shepherd Psalm" }),
       ).toHaveFocus(),
     );
-    expect(mutationMock("passageMemory.recordAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("passageMemory.holdAttempt")).not.toHaveBeenCalled();
-    expect(
-      mutationMock("passageMemory.applyHeldAttempt"),
-    ).not.toHaveBeenCalled();
+    const { recordAttempt, holdAttempt, applyHeldAttempt } = api.passageMemory;
+    expect(convexMock.mutation(recordAttempt)).not.toHaveBeenCalled();
+    expect(convexMock.mutation(holdAttempt)).not.toHaveBeenCalled();
+    expect(convexMock.mutation(applyHeldAttempt)).not.toHaveBeenCalled();
   });
 });

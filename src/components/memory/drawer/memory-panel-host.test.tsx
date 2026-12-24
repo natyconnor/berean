@@ -1,32 +1,29 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import type { VerseDetailData } from "@/components/memory/verse-detail";
 import { DAY_MS } from "@/lib/memory-scheduler";
+import { convexMock, LOADING, pageOf } from "@/test/convex-mock";
+import { packGoal, passageGoal, todayModel } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { MemoryPanelHost, MemoryPanelPage } from "./memory-panel-host";
 
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 
 const mocks = vi.hoisted(() => ({
   locationState: {},
-  queryResults: new Map<string, unknown>(),
-  mutations: new Map<string, ReturnType<typeof vi.fn>>(),
   navigate: vi.fn(),
   canGoBack: false,
   toastSuccess: vi.fn(),
 }));
 
-function mutation(name: string) {
-  let fn = mocks.mutations.get(name);
-  if (!fn) {
-    fn = vi.fn().mockResolvedValue(null);
-    mocks.mutations.set(name, fn);
-  }
-  return fn;
-}
+const today = convexMock.query(api.memoryHome.today);
+const stopMemorizing = convexMock.mutation(api.verseMemory.stopMemorizing);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
@@ -50,44 +47,8 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutation(name),
-  useAction: () => vi.fn(),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) =>
-    args === "skip" ? undefined : mocks.queryResults.get(name),
-  usePaginatedQuery: () => ({
-    results: [],
-    status: "Exhausted",
-    loadMore: () => {},
-  }),
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    esv: { getPassage: "esv.getPassage" },
-    memoryHome: { today: "memoryHome.today" },
-    packs: {
-      get: "packs.get",
-      listMine: "packs.listMine",
-      addVerse: "packs.addVerse",
-    },
-    passageMemory: { ensureDueBackfill: "passageMemory.ensureDueBackfill" },
-    savedVerses: { listAll: "savedVerses.listAll" },
-    verseMemory: {
-      listLibrary: "verseMemory.listLibrary",
-      verseDetail: "verseMemory.verseDetail",
-      startOver: "verseMemory.startOver",
-      stopMemorizing: "verseMemory.stopMemorizing",
-      memoryStatus: "verseMemory.memoryStatus",
-      memoryStats: "verseMemory.memoryStats",
-      reviewActivity: "verseMemory.reviewActivity",
-      reviewForecast: "verseMemory.reviewForecast",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/components/memory/memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: vi.fn() }),
@@ -95,6 +56,7 @@ vi.mock("@/components/memory/memorize/memorize-context", () => ({
 
 vi.mock("@/hooks/use-live-now", () => ({
   useLiveNow: () => NOW,
+  getSessionNow: () => NOW,
 }));
 
 vi.mock("@/lib/viewer-timezone", () => ({
@@ -105,70 +67,31 @@ vi.mock("sonner", () => ({
   toast: { success: mocks.toastSuccess, error: vi.fn() },
 }));
 
-const TODAY = {
+const TODAY = todayModel({
   state: "work",
   counts: { learningVerses: 1, passageSessions: 1, reviews: 2 },
-  doneToday: { learningSteps: 0, reviews: 0 },
-  startedToday: false,
-  nextReviewAt: null,
   hasAnythingMemorized: true,
   totalInMemory: 12,
   statusCounts: { learning: 4, memorized: 8, mastered: 0 },
   goals: [
-    {
-      kind: "passage",
-      packId: "psalm16",
-      title: "Psalm 16",
-      verseCount: 11,
-      learnedVerses: 4,
-      pieceStates: [
-        { verses: 4, state: "learned", today: false },
-        { verses: 2, state: "learning", today: true },
-        { verses: 5, state: "upNext", today: false },
-      ],
-      status: "building",
-      hasWorkToday: true,
+    passageGoal(NOW, {
       todayStep: {
         label:
           "Day 1 of 3 for verses 5–6: read them, then type them with first letters",
         ladderDay: 1,
       },
-      masteryFraction: 0,
-      nextDueAt: NOW,
-      createdAt: NOW - 10 * DAY_MS,
       lastActivityAt: NOW - 60_000,
       lastPracticedAt: NOW - 60_000,
-    },
-    {
-      kind: "pack",
-      packId: "merced",
-      title: "Merced Team",
-      verseCount: 9,
-      learned: 5,
-      learning: 2,
-      upNext: 2,
-      mastered: 0,
-      masteryFraction: 0.22,
-      reviewsDue: [
-        { verseRefId: "luke", label: "Luke 9:23–24" },
-        { verseRefId: "matt", label: "Matthew 6:33" },
-      ],
-      learningToday: 0,
-      reviewTogether: false,
-      hasWorkToday: true,
-      nextDueAt: NOW,
-      createdAt: NOW - 30 * DAY_MS,
-      lastActivityAt: NOW - DAY_MS,
-      lastPracticedAt: NOW - DAY_MS,
+    }),
+    packGoal(NOW, {
       memberLabels: ["Luke 9:23–24", "Matthew 6:33", "Romans 12:2"],
-    },
+    }),
   ],
-  emptyPacks: [],
-};
+});
 
-const VERSE_REF_ID = "j97xyz_9-Q";
+const VERSE_REF_ID = "j97xyz_9-Q" as Id<"verseRefs">;
 
-const VERSE_DETAIL = {
+const VERSE_DETAIL: VerseDetailData = {
   verseRefId: VERSE_REF_ID,
   book: "Romans",
   chapter: 8,
@@ -201,22 +124,20 @@ const VERSE_DETAIL = {
 };
 
 function renderHost(panel: string | undefined, from?: "verses") {
-  return render(
-    <TooltipProvider>
-      <MemoryPanelHost panel={panel} from={from} />
-    </TooltipProvider>,
-  );
+  return renderWithProviders(<MemoryPanelHost panel={panel} from={from} />);
 }
+
+beforeEach(() => {
+  mocks.navigate.mockReset();
+  mocks.canGoBack = false;
+  convexMock.query(api.verseMemory.verseDetail).mockReturnValue(VERSE_DETAIL);
+});
 
 describe("MemoryPanelHost", () => {
   beforeEach(() => {
-    mocks.queryResults.clear();
-    mocks.mutations.clear();
-    mocks.navigate.mockReset();
     mocks.toastSuccess.mockReset();
-    mocks.canGoBack = false;
-    mocks.queryResults.set("memoryHome.today", TODAY);
-    mocks.queryResults.set("verseMemory.verseDetail", VERSE_DETAIL);
+    today.mockReturnValue(TODAY);
+    convexMock.query(api.verseMemory.listLibrary).mockReturnValue(pageOf([]));
   });
 
   it("hands focus back to what opened it when it closes", async () => {
@@ -228,11 +149,7 @@ describe("MemoryPanelHost", () => {
 
     const { rerender } = renderHost("verses");
     expect(screen.getByRole("heading", { name: "Your verses" })).toHaveFocus();
-    rerender(
-      <TooltipProvider>
-        <MemoryPanelHost panel={undefined} from={undefined} />
-      </TooltipProvider>,
-    );
+    rerender(<MemoryPanelHost panel={undefined} from={undefined} />);
 
     await waitFor(() => expect(opener).toHaveFocus());
     opener.remove();
@@ -276,7 +193,7 @@ describe("MemoryPanelHost", () => {
   });
 
   it("sends a pack with learning and reviews to its scoped Today session", () => {
-    mocks.queryResults.set("memoryHome.today", {
+    today.mockReturnValue({
       ...TODAY,
       goals: TODAY.goals.map((goal) =>
         goal.kind === "pack" ? { ...goal, learningToday: 1 } : goal,
@@ -294,7 +211,7 @@ describe("MemoryPanelHost", () => {
   });
 
   it("offers Practice on a pack with nothing due", () => {
-    mocks.queryResults.set("memoryHome.today", {
+    today.mockReturnValue({
       ...TODAY,
       goals: TODAY.goals.map((goal) =>
         goal.kind === "pack"
@@ -327,6 +244,13 @@ describe("MemoryPanelHost", () => {
   });
 
   it("closes with × and Esc by replacing the entry with plain Today", async () => {
+    convexMock
+      .mutation(api.passageMemory.ensureDueBackfill)
+      .mockResolvedValue(null);
+    convexMock.query(api.verseMemory.memoryStats).mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.memoryStatus).mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.reviewActivity).mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.reviewForecast).mockReturnValue(LOADING);
     renderHost("progress");
     expect(
       screen.getByRole("dialog", { name: "Your progress" }),
@@ -351,11 +275,7 @@ describe("MemoryPanelHost", () => {
   it("shows ‹ Your verses after a swap and focuses the new title", () => {
     const { rerender } = renderHost("verses");
 
-    rerender(
-      <TooltipProvider>
-        <MemoryPanelHost panel={`verse:${VERSE_REF_ID}`} from="verses" />
-      </TooltipProvider>,
-    );
+    rerender(<MemoryPanelHost panel={`verse:${VERSE_REF_ID}`} from="verses" />);
 
     const dialog = screen.getByRole("dialog", { name: "Romans 8:28" });
     expect(
@@ -388,6 +308,7 @@ describe("MemoryPanelHost", () => {
   });
 
   it("confirms Stop memorizing, then goes back to Your verses", async () => {
+    stopMemorizing.mockResolvedValue(null);
     renderHost(`verse:${VERSE_REF_ID}`, "verses");
 
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
@@ -406,9 +327,7 @@ describe("MemoryPanelHost", () => {
     );
 
     await waitFor(() =>
-      expect(
-        mocks.mutations.get("verseMemory.stopMemorizing"),
-      ).toHaveBeenCalledWith(
+      expect(stopMemorizing).toHaveBeenCalledWith(
         expect.objectContaining({ verseRefId: VERSE_REF_ID }),
       ),
     );
@@ -425,21 +344,12 @@ describe("MemoryPanelHost", () => {
 });
 
 describe("MemoryPanelPage", () => {
-  beforeEach(() => {
-    mocks.queryResults.clear();
-    mocks.navigate.mockReset();
-    mocks.canGoBack = false;
-    mocks.queryResults.set("verseMemory.verseDetail", VERSE_DETAIL);
-  });
-
   it("shows verse not found for a junk id", () => {
-    render(
-      <TooltipProvider>
-        <MemoryPanelPage
-          panel={{ kind: "verse", verseRefId: "xyz" }}
-          from={undefined}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <MemoryPanelPage
+        panel={{ kind: "verse", verseRefId: "xyz" }}
+        from={undefined}
+      />,
     );
 
     expect(
@@ -456,13 +366,11 @@ describe("MemoryPanelPage", () => {
   });
 
   it("links back to Your verses and returns sessions to the page", () => {
-    render(
-      <TooltipProvider>
-        <MemoryPanelPage
-          panel={{ kind: "verse", verseRefId: VERSE_REF_ID }}
-          from="verses"
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <MemoryPanelPage
+        panel={{ kind: "verse", verseRefId: VERSE_REF_ID }}
+        from="verses"
+      />,
     );
 
     expect(
@@ -483,13 +391,11 @@ describe("MemoryPanelPage", () => {
   it("goes to plain Today for ‹ Today, even with history", async () => {
     mocks.canGoBack = true;
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
-    render(
-      <TooltipProvider>
-        <MemoryPanelPage
-          panel={{ kind: "verse", verseRefId: VERSE_REF_ID }}
-          from={undefined}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <MemoryPanelPage
+        panel={{ kind: "verse", verseRefId: VERSE_REF_ID }}
+        from={undefined}
+      />,
     );
 
     const link = screen.getByRole("link", { name: "Back to Today" });
@@ -503,13 +409,11 @@ describe("MemoryPanelPage", () => {
   it("goes to the Your verses page for ‹ Your verses", async () => {
     mocks.canGoBack = true;
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
-    render(
-      <TooltipProvider>
-        <MemoryPanelPage
-          panel={{ kind: "verse", verseRefId: VERSE_REF_ID }}
-          from="verses"
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <MemoryPanelPage
+        panel={{ kind: "verse", verseRefId: VERSE_REF_ID }}
+        from="verses"
+      />,
     );
 
     await userEvent.click(

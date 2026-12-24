@@ -1,12 +1,21 @@
 import type { ReactNode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import {
+  duePassage,
+  dueVerse,
+  inMemoryVerse,
+  memoryStats,
+  passageView,
+} from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+
+import { api } from "../../../convex/_generated/api";
 import { verseRefKey } from "../../../shared/verse-ref-key";
 import type { EsvChapterData } from "../../../shared/esv-api";
-
 import { MemoryTodayPage } from "./memory-today-page";
 
 const NOW = Date.UTC(2026, 9, 12, 18);
@@ -16,24 +25,13 @@ type TodaySearch = {
   return?: string;
 };
 
-const {
-  frozenResults,
-  liveResults,
-  search,
-  navigate,
-  queryResults,
-  getPassageMock,
-} = vi.hoisted(() => {
+const { search, navigate } = vi.hoisted(() => {
   const search: { current: TodaySearch } = { current: { return: "/memory" } };
-  return {
-    frozenResults: new Map<string, unknown>(),
-    liveResults: new Map<string, unknown>(),
-    search,
-    navigate: vi.fn(),
-    queryResults: new Map<string, unknown>(),
-    getPassageMock: vi.fn(),
-  };
+  return { search, navigate: vi.fn() };
 });
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/routes/memory/today", () => ({
   Route: { useSearch: () => search.current },
@@ -48,37 +46,16 @@ vi.mock("@/hooks/use-memory-back", () => ({
   }),
 }));
 
-vi.mock("@/hooks/use-live-now", () => ({
+vi.mock("@/hooks/use-live-now", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-live-now")>()),
   useLiveNow: () => NOW,
   getSessionNow: () => NOW,
-  withViewerTimeZone: <T extends object>(args: T) => ({
-    ...args,
-    timeZone: "UTC",
-  }),
 }));
 
 vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
   useLeftoverHeldAttemptsReady: () => true,
   useApplyLeftoverHeldAttempts: () => {},
   resetApplyLeftoverHeldAttemptsForTests: () => {},
-}));
-
-vi.mock("@/hooks/use-frozen-query", () => ({
-  useFrozenQuery: (name: string, args: unknown) =>
-    args === "skip" ? undefined : frozenResults.get(name),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args?: unknown) =>
-    args === "skip"
-      ? undefined
-      : (liveResults.get(name) ?? queryResults.get(name)),
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: () => vi.fn(),
-  useAction: (name: string) =>
-    name === "esv.getPassage" ? getPassageMock : vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -102,35 +79,6 @@ vi.mock("@/components/memory/passage/passage-session", () => ({
   ),
 }));
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getChaptersBatch: "esv.getChaptersBatch",
-      getPassage: "esv.getPassage",
-    },
-    packs: {
-      get: "packs.get",
-      resolveMembers: "packs.resolveMembers",
-      recordUnifiedReview: "packs.recordUnifiedReview",
-    },
-    verseMemory: {
-      learnQueue: "verseMemory.learnQueue",
-      dueQueue: "verseMemory.dueQueue",
-      memoryStats: "verseMemory.memoryStats",
-      recordAttempt: "verseMemory.recordAttempt",
-    },
-    passageMemory: {
-      dueForLearning: "passageMemory.dueForLearning",
-      getForPack: "passageMemory.getForPack",
-      recordAttempt: "passageMemory.recordAttempt",
-    },
-    savedVerses: {
-      listAll: "savedVerses.listAll",
-      listRecordingIds: "savedVerses.listRecordingIds",
-    },
-  },
-}));
-
 function chapter(
   canonical: string,
   number: number,
@@ -139,40 +87,8 @@ function chapter(
   return { canonical, copyright: "test", verses: [{ number, text }] };
 }
 
-function inMemory(id: string, book: string, chapterNo: number, verse: number) {
-  return {
-    verseRefId: id,
-    book,
-    chapter: chapterNo,
-    startVerse: verse,
-    endVerse: verse,
-    memory: {
-      status: "learning" as const,
-      learnStage: 1,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: NOW,
-      consecutiveCorrect: 0,
-      lapses: 0,
-    },
-    packIds: [],
-  };
-}
-
-function dueVerse(id: string, book: string, chapterNo: number, verse: number) {
-  return {
-    kind: "verse" as const,
-    verseRefId: id,
-    book,
-    chapter: chapterNo,
-    startVerse: verse,
-    endVerse: verse,
-    learnStage: 3,
-    status: "reviewing" as const,
-    dueAt: NOW - 1000,
-  };
-}
+const LEARNING = { status: "learning", learnStage: 1, dueAt: NOW } as const;
+const DUE = { dueAt: NOW - 1000 };
 
 function queueRow(label: string): HTMLElement {
   const rail = screen.getByRole("region", { name: "Today's queue" });
@@ -189,68 +105,66 @@ function railRefs(pattern: RegExp): string[] {
 }
 
 function setToday() {
-  frozenResults.set("passageMemory.dueForLearning", [
-    { packId: "psalm16", packName: "Psalm 16", dueAt: NOW - 10 },
-  ]);
-  frozenResults.set("verseMemory.learnQueue", [
-    inMemory("gen1_1", "Genesis", 1, 1),
-    inMemory("ps8_2", "Psalms", 8, 2),
-    inMemory("lk9_23", "Luke", 9, 23),
-  ]);
-  frozenResults.set("verseMemory.dueQueue", [
-    dueVerse("is40_31", "Isaiah", 40, 31),
-    dueVerse("mt6_33", "Matthew", 6, 33),
-    dueVerse("jn11_35", "John", 11, 35),
-  ]);
-  frozenResults.set("verseMemory.memoryStats", {
-    new: 0,
-    learning: 3,
-    reviewing: 3,
-    mastered: 0,
-    total: 6,
-    due: 3,
-    learningDue: 3,
-  });
-  liveResults.set("passageMemory.getForPack", { _id: "passage_1" });
-  liveResults.set("passageMemory.dueForLearning", [
-    { packId: "psalm16", packName: "Psalm 16", dueAt: NOW - 10 },
-  ]);
-  queryResults.set("savedVerses.listRecordingIds", []);
+  convexMock
+    .query(api.passageMemory.dueForLearning)
+    .mockReturnValue([duePassage("psalm16", "Psalm 16", NOW - 10)]);
+  convexMock
+    .query(api.verseMemory.learnQueue)
+    .mockReturnValue([
+      inMemoryVerse("Genesis", 1, 1, LEARNING),
+      inMemoryVerse("Psalms", 8, 2, LEARNING),
+      inMemoryVerse("Luke", 9, 23, LEARNING),
+    ]);
+  convexMock
+    .query(api.verseMemory.dueQueue)
+    .mockReturnValue([
+      dueVerse("Isaiah", 40, 31, DUE),
+      dueVerse("Matthew", 6, 33, DUE),
+      dueVerse("John", 11, 35, DUE),
+    ]);
+  convexMock.query(api.verseMemory.memoryStats).mockReturnValue(
+    memoryStats({
+      learning: 3,
+      reviewing: 3,
+      total: 6,
+      due: 3,
+      learningDue: 3,
+    }),
+  );
+  convexMock
+    .query(api.passageMemory.getForPack)
+    .mockReturnValue(passageView([]));
+  convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);
+  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
 }
 
 describe("Memory Today queue panel", () => {
   beforeEach(() => {
-    frozenResults.clear();
-    liveResults.clear();
-    queryResults.clear();
     localStorage.clear();
     navigate.mockReset();
     search.current = { return: "/memory" };
-    getPassageMock.mockReset();
-    getPassageMock.mockImplementation(({ query }: { query: string }) =>
-      Promise.resolve(
-        query === "Genesis 1"
-          ? chapter("Genesis 1", 1, "In the beginning, God created.")
-          : query === "Psalm 8"
-            ? chapter("Psalm 8", 2, "Out of the mouth of babies.")
-            : query === "Luke 9"
-              ? chapter("Luke 9", 23, "If anyone would come after me.")
-              : query === "Isaiah 40"
-                ? chapter("Isaiah 40", 31, "They who wait for the Lord.")
-                : query === "Matthew 6"
-                  ? chapter("Matthew 6", 33, "Seek first the kingdom.")
-                  : chapter("John 11", 35, "Jesus wept."),
-      ),
-    );
+    convexMock
+      .action(api.esv.getPassage)
+      .mockImplementation(({ query }) =>
+        Promise.resolve(
+          query === "Genesis 1"
+            ? chapter("Genesis 1", 1, "In the beginning, God created.")
+            : query === "Psalm 8"
+              ? chapter("Psalm 8", 2, "Out of the mouth of babies.")
+              : query === "Luke 9"
+                ? chapter("Luke 9", 23, "If anyone would come after me.")
+                : query === "Isaiah 40"
+                  ? chapter("Isaiah 40", 31, "They who wait for the Lord.")
+                  : query === "Matthew 6"
+                    ? chapter("Matthew 6", 33, "Seek first the kingdom.")
+                    : chapter("John 11", 35, "Jesus wept."),
+        ),
+      );
     setToday();
   });
 
   it("keeps the grouped Today queue when a verse opens from the queue", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <MemoryTodayPage />
-      </TooltipProvider>,
-    );
+    renderWithProviders(<MemoryTodayPage />);
 
     expect(screen.getByTestId("passage-session")).toBeInTheDocument();
     await userEvent.click(
@@ -293,11 +207,7 @@ describe("Memory Today queue panel", () => {
         endVerse: 2,
       }),
     };
-    render(
-      <TooltipProvider delayDuration={0}>
-        <MemoryTodayPage />
-      </TooltipProvider>,
-    );
+    renderWithProviders(<MemoryTodayPage />);
 
     await waitFor(() => {
       expect(screen.getByText("Learning")).toBeInTheDocument();

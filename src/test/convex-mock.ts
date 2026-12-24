@@ -31,8 +31,10 @@
  *   fails the test even if the component catches the error.
  * - A `mockImplementation` for a query runs on every render. Return the same
  *   object each time, as Convex does, or effects that depend on it will loop.
+ * - A paginated query returns `pageOf(items)`. `convexMock.loadMore` is the
+ *   `loadMore` every paginated query hands out.
  * - "No export is defined on the mock" means a component uses a Convex hook
- *   this file lacks, such as `usePaginatedQuery`. Add the hook here.
+ *   this file lacks. Add the hook here.
  */
 import { cleanup } from "@testing-library/react";
 import {
@@ -40,11 +42,17 @@ import {
   type FunctionArgs,
   type FunctionReference,
   type FunctionReturnType,
+  type PaginationResult,
 } from "convex/server";
 import { afterEach, beforeEach, vi, type Mock } from "vitest";
 
 /** Return this from a query that has no result yet. */
 export const LOADING = Symbol("loading");
+
+/** A paginated query's result. `isDone: false` leaves more to load. */
+export function pageOf<T>(items: T[], isDone = true): PaginationResult<T> {
+  return { page: items, isDone, continueCursor: "" };
+}
 
 type Query = FunctionReference<"query">;
 type Mutation = FunctionReference<"mutation">;
@@ -114,13 +122,16 @@ export const convexMock = {
   mutation: <F extends Mutation>(ref: F) =>
     mockFor("mutation", ref) as AsyncMock<F>,
   action: <F extends Action>(ref: F) => mockFor("action", ref) as AsyncMock<F>,
-  /** What `useQuery` last got for this query: its args, or `"skip"`. */
+  /** What the hook last got for this query: its args, or `"skip"`. */
   lastQueryArgs: (ref: Query): unknown => lastQueryArgs.get(nameOf(ref)),
+  loadMore: vi.fn<(numItems: number) => void>(),
 };
 
 beforeEach(() => {
   for (const mock of mocks.values()) mock.mockReset();
+  convexMock.loadMore.mockReset();
   useConvexAuth.mockReset();
+  useConvexConnectionState.mockReset();
   lastQueryArgs.clear();
   mistakes.clear();
 });
@@ -140,6 +151,29 @@ export function useQuery(ref: Query, args: unknown = {}): unknown {
   const result = runQuery(ref, args);
   return result === LOADING ? undefined : result;
 }
+
+export function usePaginatedQuery(
+  ref: Query,
+  args: unknown,
+  { initialNumItems }: { initialNumItems: number },
+) {
+  const { loadMore } = convexMock;
+  lastQueryArgs.set(nameOf(ref), args);
+  const result =
+    args === "skip"
+      ? LOADING
+      : (runQuery(ref, {
+          ...(args as object),
+          paginationOpts: { numItems: initialNumItems, cursor: null },
+        }) as PaginationResult<unknown> | typeof LOADING);
+  if (result === LOADING) {
+    return { results: NO_RESULTS, status: "LoadingFirstPage", loadMore };
+  }
+  const status = result.isDone ? "Exhausted" : "CanLoadMore";
+  return { results: result.page, status, loadMore };
+}
+
+const NO_RESULTS: unknown[] = [];
 
 export const useMutation = (ref: Mutation) => mockFor("mutation", ref);
 
@@ -164,4 +198,10 @@ export const useConvex = () => client;
 export const useConvexAuth = vi.fn(() => ({
   isAuthenticated: true,
   isLoading: false,
+}));
+
+/** Connected and idle, unless the test says otherwise in the same way. */
+export const useConvexConnectionState = vi.fn(() => ({
+  isWebSocketConnected: true,
+  hasInflightRequests: false,
 }));

@@ -1,25 +1,30 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LegalPageLayout } from "@/components/legal/legal-page-layout";
 import { STORAGE_KEY as TABS_STORAGE_KEY } from "@/lib/tab-context-internal";
+import { useConvexAuth } from "@/test/convex-mock";
 
-const { authState, routerState, navigate } = vi.hoisted(() => ({
-  authState: { isAuthenticated: false, isLoading: false },
+const { routerState, navigate } = vi.hoisted(() => ({
   routerState: { canGoBack: false },
   navigate: vi.fn(),
 }));
 
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => authState,
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useCanGoBack: () => routerState.canGoBack,
   useNavigate: () => navigate,
 }));
 
+function signIn(isAuthenticated: boolean) {
+  useConvexAuth.mockReturnValue({ isAuthenticated, isLoading: false });
+}
+
+beforeEach(() => {
+  signIn(false);
+});
+
 afterEach(() => {
-  authState.isAuthenticated = false;
   routerState.canGoBack = false;
   navigate.mockReset();
   localStorage.clear();
@@ -32,7 +37,7 @@ function clickBack() {
 
 describe("LegalPageLayout ← Back", () => {
   it("goes back through history when there is some", () => {
-    authState.isAuthenticated = true;
+    signIn(true);
     routerState.canGoBack = true;
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
 
@@ -44,7 +49,7 @@ describe("LegalPageLayout ← Back", () => {
   });
 
   it("goes into the app at the first open tab when signed in with no history", () => {
-    authState.isAuthenticated = true;
+    signIn(true);
     localStorage.setItem(
       TABS_STORAGE_KEY,
       JSON.stringify([{ id: "t1", passageId: "Romans-8", label: "Romans 8" }]),

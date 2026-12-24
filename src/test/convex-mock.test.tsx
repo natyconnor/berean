@@ -1,5 +1,8 @@
 import { renderHook } from "@testing-library/react";
-import { useQuery as useCachedQuery } from "convex-helpers/react/cache";
+import {
+  usePaginatedQuery,
+  useQuery as useCachedQuery,
+} from "convex-helpers/react/cache";
 import {
   useAction,
   useConvex,
@@ -10,7 +13,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { api } from "../../convex/_generated/api";
-import { convexMock, LOADING, takeMistakes } from "./convex-mock";
+import { convexMock, LOADING, pageOf, takeMistakes } from "./convex-mock";
 import { memoryStats } from "./fixtures";
 
 vi.mock("convex/react", () => import("./convex-mock"));
@@ -73,6 +76,28 @@ describe("convexMock queries", () => {
     expect(
       convexMock.query(api.verseMemory.memoryStats),
     ).not.toHaveBeenCalled();
+  });
+});
+
+describe("convexMock paginated queries", () => {
+  const listHearted = convexMock.query(api.savedVerses.listHearted);
+  const usePage = () =>
+    usePaginatedQuery(api.savedVerses.listHearted, {}, { initialNumItems: 5 });
+
+  it.each<{ result: ReturnType<typeof listHearted>; status: string }>([
+    { result: LOADING, status: "LoadingFirstPage" },
+    { result: pageOf([], false), status: "CanLoadMore" },
+    { result: pageOf([]), status: "Exhausted" },
+  ])("reports $status", ({ result, status }) => {
+    listHearted.mockReturnValue(result);
+    const { result: hook } = renderHook(usePage);
+    expect(hook.current).toMatchObject({ results: [], status });
+    expect(listHearted).toHaveBeenCalledWith({
+      paginationOpts: { numItems: 5, cursor: null },
+    });
+    expect(convexMock.lastQueryArgs(api.savedVerses.listHearted)).toEqual({});
+    hook.current.loadMore(5);
+    expect(convexMock.loadMore).toHaveBeenCalledWith(5);
   });
 });
 

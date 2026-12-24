@@ -1,25 +1,33 @@
 import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RootRouteComponent } from "@/components/routes/root-route-component";
+import {
+  convexMock,
+  useConvexAuth,
+  useConvexConnectionState,
+} from "@/test/convex-mock";
+import { onboardingStatus } from "@/test/fixtures";
+import { api } from "../../../convex/_generated/api";
 
-const {
-  authState,
-  locationState,
-  queryState,
-  ensureNoteMilestones,
-  versionState,
-  loginPaints,
-} = vi.hoisted(() => ({
+const { locationState, versionState, loginPaints } = vi.hoisted(() => ({
   loginPaints: [] as string[],
-  authState: { isAuthenticated: false, isLoading: false },
   locationState: { pathname: "/privacy", searchStr: "" },
-  queryState: { notesRollupMissing: false },
-  ensureNoteMilestones: vi.fn(() => Promise.resolve(null)),
   versionState: {
     latestVersion: null as { buildId: string; appVersion: string } | null,
   },
 }));
+
+const authState = { isAuthenticated: false, isLoading: false };
+const getOnboardingStatus = convexMock.query(
+  api.onboarding.getOnboardingStatus,
+);
+const ensureNoteMilestones = convexMock.mutation(
+  api.onboarding.ensureNoteMilestones,
+);
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", async () => {
   const React = await import("react");
@@ -46,38 +54,6 @@ vi.mock("@tanstack/react-router", async () => {
     }),
   };
 });
-
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => authState,
-  useMutation: () => ensureNoteMilestones,
-  useConvexConnectionState: () => ({
-    isWebSocketConnected: false,
-    hasInflightRequests: false,
-  }),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () =>
-    queryState.notesRollupMissing
-      ? null
-      : {
-          mainTutorialCompletedAt: 1,
-          advancedSearchTutorialCompletedAt: 1,
-          focusModeTutorialCompletedAt: 1,
-          categoryColors: {},
-          milestones: {
-            notesCount: 0,
-            taggedNotesCount: 0,
-            distinctTagCount: 0,
-            heartsCount: 0,
-            hasInlineVerseLink: false,
-            hasExplicitVerseLink: false,
-            starterTagCount: 0,
-            customTagCount: 0,
-          },
-          hints: [],
-        },
-}));
 
 vi.mock("@/hooks/use-dismiss-splash", () => ({
   useDismissSplashBackdrop: () => undefined,
@@ -139,13 +115,21 @@ vi.mock("@/components/tutorial/staged-onboarding-provider", () => ({
   StagedOnboardingProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
+beforeEach(() => {
+  useConvexAuth.mockReturnValue(authState);
+  useConvexConnectionState.mockReturnValue({
+    isWebSocketConnected: false,
+    hasInflightRequests: false,
+  });
+  getOnboardingStatus.mockReturnValue(onboardingStatus());
+  ensureNoteMilestones.mockResolvedValue(null);
+});
+
 afterEach(() => {
   authState.isAuthenticated = false;
   authState.isLoading = false;
   locationState.pathname = "/privacy";
   locationState.searchStr = "";
-  queryState.notesRollupMissing = false;
-  ensureNoteMilestones.mockClear();
   versionState.latestVersion = null;
   loginPaints.length = 0;
   sessionStorage.clear();
@@ -226,13 +210,13 @@ describe("RootRouteComponent legal navigation", () => {
   it("waits for the note totals row and asks the server to build it", () => {
     authState.isAuthenticated = true;
     locationState.pathname = "/passage/John-1";
-    queryState.notesRollupMissing = true;
+    getOnboardingStatus.mockReturnValue(null);
     const { rerender } = render(<RootRouteComponent />);
 
     expect(screen.queryByTestId("app-shell")).not.toBeInTheDocument();
     expect(ensureNoteMilestones).toHaveBeenCalledTimes(1);
 
-    queryState.notesRollupMissing = false;
+    getOnboardingStatus.mockReturnValue(onboardingStatus());
     rerender(<RootRouteComponent />);
     expect(screen.getByTestId("app-shell")).toBeInTheDocument();
     expect(ensureNoteMilestones).toHaveBeenCalledTimes(1);
@@ -262,7 +246,7 @@ describe("RootRouteComponent home page", () => {
   it("keeps a signed-in website visitor on the landing page without waiting on onboarding", () => {
     authState.isAuthenticated = true;
     locationState.pathname = "/";
-    queryState.notesRollupMissing = true;
+    getOnboardingStatus.mockReturnValue(null);
     render(<RootRouteComponent />);
 
     expect(screen.getByTestId("login-page")).toHaveTextContent("Enter Berean");

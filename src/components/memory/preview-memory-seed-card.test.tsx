@@ -3,21 +3,16 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { convexMock } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
 import { PreviewMemorySeedCard } from "./preview-memory-seed-card";
 
-const seedPreviewMemoryMock = vi.fn();
+const seedPreviewMemoryMock = convexMock.mutation(
+  api.seedPreviewMemory.seedPreviewMemory,
+);
 
-vi.mock("convex/react", () => ({
-  useMutation: () => seedPreviewMemoryMock,
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    seedPreviewMemory: {
-      seedPreviewMemory: "api.seedPreviewMemory.seedPreviewMemory",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("framer-motion", () => ({
   useReducedMotion: () => true,
@@ -65,14 +60,13 @@ const sampleSummary = {
       name: "Sample · Psalm 1 (start passage)",
       description: "Eligible scope pack with no passage row yet.",
       howToTry: "Open this pack → Learn as a passage.",
-      role: "readyToStart",
+      role: "readyToStart" as const,
     },
   ],
 };
 
 describe("PreviewMemorySeedCard", () => {
   beforeEach(() => {
-    seedPreviewMemoryMock.mockReset();
     seedPreviewMemoryMock.mockResolvedValue(sampleSummary);
   });
 

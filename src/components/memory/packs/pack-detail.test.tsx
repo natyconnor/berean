@@ -1,13 +1,14 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   MemoryPanelHost,
   MemoryPanelPage,
 } from "@/components/memory/drawer/memory-panel-host";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import type { PassageView } from "@/components/memory/passage/passage-session-types";
 import { memoryProgressFraction } from "@/lib/mastery-ring";
 import {
   dismissLearnPackForToday,
@@ -22,16 +23,23 @@ import {
   STARTED_OVER_LABEL,
   startOverPassageBody,
 } from "@/lib/memory-copy";
-import type {
-  GoalPackInput,
-  GoalPassageInput,
-  GoalVerseInput,
-} from "@/lib/memory-goals";
-import { DAY_MS, isDueForReview, isReviewPhase } from "@/lib/memory-scheduler";
+import type { GoalVerseInput } from "@/lib/memory-goals";
+import {
+  DAY_MS,
+  initialSchedule,
+  isDueForReview,
+  isReviewPhase,
+} from "@/lib/memory-scheduler";
 import { buildTodayModel } from "@/lib/memory-today";
 import { packUpNextAcrossPacks } from "@/lib/pack-pacing";
 import { localDayIndex } from "@/lib/passage-frontier";
 import type { PassagePiece } from "@/lib/passage-pieces";
+import { convexMock, LOADING, pageOf } from "@/test/convex-mock";
+import { esvChapter, packMember, packRow, passageView } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Monday, Oct 12, 2026. */
@@ -39,24 +47,47 @@ const NOW = Date.UTC(2026, 9, 12, 18);
 
 const mocks = vi.hoisted(() => ({
   locationState: {},
-  queryResults: new Map<string, unknown>(),
-  queryByArgs: new Map<string, (args: unknown) => unknown>(),
-  queryCalls: [] as Array<[string, unknown]>,
-  mutations: new Map<string, ReturnType<typeof vi.fn>>(),
   navigate: vi.fn(),
   startPassage: vi.fn(),
   toast: vi.fn(),
   toastSuccess: vi.fn(),
-  getPassage: vi.fn(),
 }));
 
-function mutation(name: string) {
-  let fn = mocks.mutations.get(name);
-  if (!fn) {
-    fn = vi.fn().mockResolvedValue(null);
-    mocks.mutations.set(name, fn);
+const getPack = convexMock.query(api.packs.get);
+const resolveMembers = convexMock.query(api.packs.resolveMembers);
+const getForPack = convexMock.query(api.passageMemory.getForPack);
+
+const getPassage = convexMock.action(api.esv.getPassage);
+const getChaptersBatch = convexMock.action(api.esv.getChaptersBatch);
+
+const touch = convexMock.mutation(api.packs.touch);
+const addVerse = convexMock.mutation(api.packs.addVerse);
+const removeVerse = convexMock.mutation(api.packs.removeVerse);
+const restoreVerse = convexMock.mutation(api.packs.restoreVerse);
+const reorder = convexMock.mutation(api.packs.reorder);
+const rename = convexMock.mutation(api.packs.rename);
+const removePack = convexMock.mutation(api.packs.remove);
+const stopMemorizing = convexMock.mutation(api.packs.stopMemorizing);
+const setUnifiedReview = convexMock.mutation(api.packs.setUnifiedReview);
+const startOverPassage = convexMock.mutation(api.passageMemory.startOver);
+const startOverVerse = convexMock.mutation(api.verseMemory.startOver);
+
+/** Opening the page marks the pack opened; nothing else may run. */
+function expectNothingWritten() {
+  for (const write of [
+    addVerse,
+    removeVerse,
+    restoreVerse,
+    reorder,
+    rename,
+    removePack,
+    stopMemorizing,
+    setUnifiedReview,
+    startOverPassage,
+    startOverVerse,
+  ]) {
+    expect(write).not.toHaveBeenCalled();
   }
-  return fn;
 }
 
 vi.mock("@tanstack/react-router", () => ({
@@ -81,62 +112,8 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutation(name),
-  useAction: () => mocks.getPassage,
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) => {
-    mocks.queryCalls.push([name, args]);
-    if (args === "skip") return undefined;
-    const byArgs = mocks.queryByArgs.get(name);
-    return byArgs ? byArgs(args) : mocks.queryResults.get(name);
-  },
-  usePaginatedQuery: () => ({
-    results: [],
-    status: "Exhausted",
-    loadMore: () => {},
-  }),
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getPassage: "esv.getPassage",
-      getChaptersBatch: "esv.getChaptersBatch",
-    },
-    memoryHome: { today: "memoryHome.today" },
-    packs: {
-      get: "packs.get",
-      resolveMembers: "packs.resolveMembers",
-      touch: "packs.touch",
-      stopMemorizing: "packs.stopMemorizing",
-      remove: "packs.remove",
-      setUnifiedReview: "packs.setUnifiedReview",
-      listMine: "packs.listMine",
-      addVerse: "packs.addVerse",
-      rename: "packs.rename",
-      removeVerse: "packs.removeVerse",
-      restoreVerse: "packs.restoreVerse",
-      reorder: "packs.reorder",
-    },
-    passageMemory: {
-      getForPack: "passageMemory.getForPack",
-      ensureDueBackfill: "passageMemory.ensureDueBackfill",
-      startOver: "passageMemory.startOver",
-    },
-    savedVerses: {
-      listForChapter: "savedVerses.listForChapter",
-      listHearted: "savedVerses.listHearted",
-    },
-    verseMemory: {
-      verseDetail: "verseMemory.verseDetail",
-      stopMemorizing: "verseMemory.stopMemorizing",
-      startOver: "verseMemory.startOver",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/hooks/use-esv-reference", () => ({
   useEsvReference: (ref: { startVerse: number; endVerse: number } | null) => ({
@@ -173,7 +150,10 @@ vi.mock("@/components/memory/memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: vi.fn() }),
 }));
 
-vi.mock("@/hooks/use-live-now", () => ({ useLiveNow: () => NOW }));
+vi.mock("@/hooks/use-live-now", () => ({
+  useLiveNow: () => NOW,
+  getSessionNow: () => NOW,
+}));
 
 vi.mock("@/lib/viewer-timezone", () => ({
   getViewerTimeZone: () => "UTC",
@@ -201,30 +181,38 @@ function scopeFor(chapter: number) {
   };
 }
 
-const PACKS: Record<string, unknown> = {
-  psalm16x: {
-    _id: "psalm16x",
+/** `Verse 1 text.`, `Verse 2 text.` and so on. */
+function verseTexts(count: number) {
+  return Array.from(
+    { length: count },
+    (_, index) => `Verse ${index + 1} text.`,
+  );
+}
+
+type Pack = ReturnType<typeof packRow>;
+type Member = ReturnType<typeof packMember>;
+type ChapterResults = FunctionReturnType<typeof api.esv.getChaptersBatch>;
+
+const PACKS: Record<string, Pack | undefined> = {
+  psalm16x: packRow("psalm16x", {
     name: "Psalm 16",
     kind: "scope",
     scope: scopeFor(16),
     createdAt: NOW - 10 * DAY_MS,
     lastOpenedAt: NOW - DAY_MS,
-  },
-  mercedxx: {
-    _id: "mercedxx",
+  }),
+  mercedxx: packRow("mercedxx", {
     name: "Merced Team",
-    kind: "custom",
     createdAt: Date.UTC(2026, 8, 12, 12),
     lastOpenedAt: NOW - DAY_MS,
-  },
-  psalm23x: {
-    _id: "psalm23x",
+  }),
+  psalm23x: packRow("psalm23x", {
     name: "Psalm 23",
     kind: "scope",
     scope: scopeFor(23),
     createdAt: NOW - 40 * DAY_MS,
     lastOpenedAt: NOW - DAY_MS,
-  },
+  }),
 };
 
 function piece(
@@ -249,51 +237,39 @@ function piece(
   };
 }
 
-function passageView(extra: Record<string, unknown> = {}) {
-  return {
-    _id: "pm1",
-    packId: "psalm16x",
-    status: "building",
-    pieces: [
+function psalm16Passage(extra: Partial<PassageView> = {}) {
+  return passageView(
+    [
       piece(0, 1, 4, "solid"),
       piece(1, 5, 6, "unreached"),
       piece(2, 7, 11, "unreached"),
     ],
-    addsOnDay: 0,
-    ease: 2.5,
-    intervalDays: 0,
-    dueAt: NOW,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    stageReps: 0,
-    createdAt: NOW - 10 * DAY_MS,
-    updatedAt: NOW - DAY_MS,
-    remainingIntroduces: 5,
-    frontierIndex: 1,
-    rehearsalStartIndex: 0,
-    ropePieceIndexes: [0],
-    ...extra,
-  };
+    {
+      _id: "pm1" as Id<"passageMemory">,
+      packId: "psalm16x" as Id<"packs">,
+      ease: 2.5,
+      dueAt: NOW,
+      createdAt: NOW - 10 * DAY_MS,
+      updatedAt: NOW - DAY_MS,
+      frontierIndex: 1,
+      ropePieceIndexes: [0],
+      ...extra,
+    },
+  );
 }
 
-function member(verseRefId: string, extra: Record<string, unknown> = {}) {
-  return {
-    verseRefId,
-    book: "Luke",
-    chapter: 9,
-    startVerse: 23,
-    endVerse: 24,
+function member(id: string, extra: Partial<Member> = {}) {
+  return packMember("Luke", 9, [23, 24], {
+    verseRefId: id as Id<"verseRefs">,
     status: "reviewing",
     learnStage: 3,
-    stageReps: 0,
     ease: 2.5,
     intervalDays: 6.6,
     consecutiveCorrect: 3,
-    lapses: 0,
     dueAt: NOW - HOUR_MS,
     isDue: true,
     ...extra,
-  };
+  });
 }
 
 const MERCED_MEMBERS = [
@@ -339,40 +315,32 @@ const PSALM_23_MEMBERS = [
   }),
 ];
 
-let passages: Record<string, unknown> = {};
-let membersByPack: Record<string, unknown> = {};
-
-type FixtureMember = GoalVerseInput & { isDue?: boolean };
-type FixturePack = GoalPackInput & {
-  _id: string;
-  unifiedReviewEnabled?: boolean;
-};
+let packsById = PACKS;
+let passages: Record<string, PassageView | undefined> = {};
+let membersByPack: Record<string, Member[] | undefined> = {};
 
 /**
  * `memoryHome.today` over the same fixtures the pack page reads, built the
  * way `loadTodayModel` builds it.
  */
-function todayFixture(args: unknown) {
-  const { now, tzOffsetMinutes } = args as {
-    now: number;
-    tzOffsetMinutes: number;
-  };
-  const getPack = mocks.queryByArgs.get("packs.get");
-  const packs = Object.keys(PACKS)
-    .map((id) => getPack?.({ id }) as FixturePack | null)
-    .filter((pack): pack is FixturePack => pack != null)
-    .map((pack) => ({
-      ...pack,
-      members: (membersByPack[pack._id] ?? []) as FixtureMember[],
-    }));
-  const verses = new Map<string, GoalVerseInput>();
+function todayFixture({
+  now,
+  tzOffsetMinutes,
+}: {
+  now: number;
+  tzOffsetMinutes: number;
+}) {
+  const packs = Object.values(packsById)
+    .filter((pack) => pack !== undefined)
+    .map((pack) => ({ ...pack, members: membersByPack[pack._id] ?? [] }));
+  const verses = new Map<string, GoalVerseInput<Id<"verseRefs">>>();
   for (const pack of packs) {
     for (const member of pack.members) {
       verses.set(member.verseRefId, { ...member, createdAt: pack.createdAt });
     }
   }
   const passageInputs = packs.flatMap((pack) => {
-    const row = passages[pack._id] as GoalPassageInput | null | undefined;
+    const row = passages[pack._id];
     return row ? [{ ...row, packId: pack._id, title: pack.name }] : [];
   });
   const passagePackIds = new Set(passageInputs.map((row) => row.packId));
@@ -422,59 +390,57 @@ function todayFixture(args: unknown) {
 }
 
 function renderHost(panel: string, from?: "verses") {
-  return render(
-    <TooltipProvider>
-      <MemoryPanelHost panel={panel} from={from} />
-    </TooltipProvider>,
-  );
+  return renderWithProviders(<MemoryPanelHost panel={panel} from={from} />);
 }
 
 beforeEach(() => {
-  mocks.queryResults.clear();
-  mocks.queryByArgs.clear();
-  mocks.queryCalls.length = 0;
-  mocks.mutations.clear();
   mocks.navigate.mockReset();
   mocks.startPassage.mockReset();
   mocks.startPassage.mockResolvedValue(undefined);
   mocks.toast.mockReset();
   mocks.toastSuccess.mockReset();
-  passages = { psalm16x: passageView() };
+  packsById = PACKS;
+  passages = { psalm16x: psalm16Passage() };
   membersByPack = {
     psalm16x: [],
     mercedxx: MERCED_MEMBERS,
     psalm23x: PSALM_23_MEMBERS,
   };
-  mocks.queryByArgs.set(
-    "packs.get",
-    (args) => PACKS[(args as { id: string }).id] ?? null,
-  );
-  mocks.queryByArgs.set(
-    "packs.resolveMembers",
-    (args) => membersByPack[(args as { id: string }).id] ?? [],
-  );
-  mocks.queryByArgs.set(
-    "passageMemory.getForPack",
-    (args) => passages[(args as { packId: string }).packId] ?? null,
-  );
-  mocks.queryByArgs.set("memoryHome.today", todayFixture);
-  mocks.queryResults.set("savedVerses.listForChapter", [
+  getPack.mockImplementation(({ id }) => packsById[id] ?? null);
+  resolveMembers.mockImplementation(({ id }) => membersByPack[id] ?? []);
+  getForPack.mockImplementation(({ packId }) => passages[packId] ?? null);
+  convexMock.query(api.memoryHome.today).mockImplementation(todayFixture);
+  convexMock.query(api.savedVerses.listHearted).mockReturnValue(pageOf([]));
+  convexMock.query(api.savedVerses.listForChapter).mockReturnValue([
     {
-      verseRefId: "heart-ps16",
+      _id: "saved-ps16" as Id<"savedVerses">,
+      verseRefId: "heart-ps16" as Id<"verseRefs">,
       book: "Psalms",
       chapter: 16,
       startVerse: 1,
       endVerse: 11,
-      passageMemoryId: "pm1",
+      createdAt: NOW,
+      stopsMemorizing: true,
+      passageMemoryId: "pm1" as Id<"passageMemory">,
     },
     {
-      verseRefId: "heart-ps16-8",
+      _id: "saved-ps16-8" as Id<"savedVerses">,
+      verseRefId: "heart-ps16-8" as Id<"verseRefs">,
       book: "Psalms",
       chapter: 16,
       startVerse: 8,
       endVerse: 8,
+      createdAt: NOW,
+      stopsMemorizing: false,
     },
   ]);
+  touch.mockResolvedValue(null);
+  addVerse.mockResolvedValue(null);
+  restoreVerse.mockResolvedValue(null);
+  rename.mockResolvedValue(null);
+  removePack.mockResolvedValue(null);
+  stopMemorizing.mockResolvedValue(null);
+  setUnifiedReview.mockResolvedValue(null);
 });
 
 describe("PackDetail for a passage", () => {
@@ -528,7 +494,7 @@ describe("PackDetail for a passage", () => {
 
   it("says which memorized verses came from before the passage", () => {
     passages = {
-      psalm16x: passageView({
+      psalm16x: psalm16Passage({
         pieces: [
           piece(0, 1, 4, "solid"),
           piece(1, 5, 6, "solid", { carriedOver: true }),
@@ -549,7 +515,7 @@ describe("PackDetail for a passage", () => {
 
   it("waits with Up next tomorrow once today's verses are in", () => {
     passages = {
-      psalm16x: passageView({
+      psalm16x: psalm16Passage({
         pieces: [
           piece(0, 1, 4, "solid"),
           piece(1, 5, 6, "learning", {
@@ -572,7 +538,7 @@ describe("PackDetail for a passage", () => {
 
   it("reviews a memorized passage that is due", () => {
     passages = {
-      psalm16x: passageView({
+      psalm16x: psalm16Passage({
         status: "reviewing",
         pieces: [piece(0, 1, 11, "solid")],
         intervalDays: 6.6,
@@ -622,7 +588,7 @@ describe("PackDetail for a passage", () => {
     );
 
     await waitFor(() =>
-      expect(mocks.mutations.get("packs.stopMemorizing")).toHaveBeenCalledWith(
+      expect(stopMemorizing).toHaveBeenCalledWith(
         expect.objectContaining({ id: "psalm16x" }),
       ),
     );
@@ -729,11 +695,11 @@ describe("PackDetail for a pack", () => {
     );
 
     await waitFor(() =>
-      expect(mocks.mutations.get("packs.remove")).toHaveBeenCalledWith({
+      expect(removePack).toHaveBeenCalledWith({
         id: "mercedxx",
       }),
     );
-    expect(mocks.mutations.get("packs.stopMemorizing")).not.toHaveBeenCalled();
+    expect(stopMemorizing).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenLastCalledWith({
         href: "/memory?panel=verses",
@@ -771,9 +737,11 @@ describe("PackDetail for a pack", () => {
     );
 
     await waitFor(() =>
-      expect(
-        mocks.mutations.get("packs.setUnifiedReview"),
-      ).toHaveBeenCalledWith({ id: "psalm23x", enabled: true, now: NOW }),
+      expect(setUnifiedReview).toHaveBeenCalledWith({
+        id: "psalm23x",
+        enabled: true,
+        now: NOW,
+      }),
     );
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenLastCalledWith({
@@ -792,59 +760,47 @@ describe("PackDetail for a pack", () => {
 
 describe("PackDetail on its full page", () => {
   it("shows Not found for a junk pack id without querying packs.get", () => {
-    render(
-      <TooltipProvider>
-        <MemoryPanelPage
-          panel={{ kind: "pack", packId: "xyz" }}
-          from={undefined}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <MemoryPanelPage
+        panel={{ kind: "pack", packId: "xyz" }}
+        from={undefined}
+      />,
     );
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Not found" }),
     ).toBeInTheDocument();
-    expect(mocks.queryCalls).toContainEqual(["packs.get", "skip"]);
-    expect(
-      mocks.queryCalls.filter(
-        ([name, args]) => name === "packs.get" && args !== "skip",
-      ),
-    ).toHaveLength(0);
+    expect(convexMock.lastQueryArgs(api.packs.get)).toBe("skip");
+    expect(getPack).not.toHaveBeenCalled();
   });
 
   it("shows Not found for a document-shaped junk pack id without throwing", () => {
-    render(
-      <TooltipProvider>
-        <MemoryPanelPage
-          panel={{ kind: "pack", packId: "abcdefgh" }}
-          from={undefined}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <MemoryPanelPage
+        panel={{ kind: "pack", packId: "abcdefgh" }}
+        from={undefined}
+      />,
     );
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Not found" }),
     ).toBeInTheDocument();
-    expect(mocks.queryCalls).toContainEqual(["packs.get", { id: "abcdefgh" }]);
-    expect(mocks.queryCalls).toContainEqual([
-      "packs.resolveMembers",
+    expect(getPack).toHaveBeenCalledWith({ id: "abcdefgh" });
+    expect(resolveMembers).toHaveBeenCalledWith(
       expect.objectContaining({ id: "abcdefgh" }),
-    ]);
-    expect(mocks.queryCalls).toContainEqual([
-      "passageMemory.getForPack",
+    );
+    expect(getForPack).toHaveBeenCalledWith(
       expect.objectContaining({ packId: "abcdefgh" }),
-    ]);
-    expect(mutation("packs.touch")).not.toHaveBeenCalled();
+    );
+    expect(touch).not.toHaveBeenCalled();
   });
 
   it("returns sessions to the page and links back to Your verses", () => {
-    render(
-      <TooltipProvider>
-        <MemoryPanelPage
-          panel={{ kind: "pack", packId: "mercedxx" }}
-          from="verses"
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <MemoryPanelPage
+        panel={{ kind: "pack", packId: "mercedxx" }}
+        from="verses"
+      />,
     );
 
     expect(
@@ -882,7 +838,7 @@ describe("PackDetail editing a pack", () => {
     expect(
       screen.getByRole("dialog", { name: "Merced Team" }),
     ).toBeInTheDocument();
-    expect(mocks.mutations.get("packs.rename")).not.toHaveBeenCalled();
+    expect(rename).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Rename" }));
     await userEvent.clear(screen.getByRole("textbox", { name: "Name" }));
@@ -890,7 +846,7 @@ describe("PackDetail editing a pack", () => {
       screen.getByRole("textbox", { name: "Name" }),
       "Merced Crew{Enter}",
     );
-    expect(mocks.mutations.get("packs.rename")).toHaveBeenCalledWith({
+    expect(rename).toHaveBeenCalledWith({
       id: "mercedxx",
       name: "Merced Crew",
     });
@@ -906,7 +862,7 @@ describe("PackDetail editing a pack", () => {
     await userEvent.clear(screen.getByRole("textbox", { name: "Name" }));
     await userEvent.keyboard("{Enter}");
 
-    expect(mocks.mutations.get("packs.rename")).not.toHaveBeenCalled();
+    expect(rename).not.toHaveBeenCalled();
     expect(
       screen.getByRole("dialog", { name: "Merced Team" }),
     ).toBeInTheDocument();
@@ -916,24 +872,19 @@ describe("PackDetail editing a pack", () => {
     // Like the server: the saved order is what resolveMembers returns next,
     // and each save finishes when the test says so.
     const saves: Array<() => void> = [];
-    mocks.mutations.set(
-      "packs.reorder",
-      vi.fn(({ orderedVerseRefIds }: { orderedVerseRefIds: string[] }) => {
-        membersByPack = {
-          ...membersByPack,
-          mercedxx: orderedVerseRefIds.map((id) =>
-            MERCED_MEMBERS.find((member) => member.verseRefId === id),
-          ),
-        };
-        return new Promise<null>((resolve) => saves.push(() => resolve(null)));
-      }),
-    );
+    reorder.mockImplementation(({ orderedVerseRefIds }) => {
+      membersByPack = {
+        ...membersByPack,
+        mercedxx: orderedVerseRefIds.flatMap((id) =>
+          MERCED_MEMBERS.filter((member) => member.verseRefId === id),
+        ),
+      };
+      return new Promise((resolve) => saves.push(() => resolve(null)));
+    });
     const host = () => (
-      <TooltipProvider>
-        <MemoryPanelHost panel="pack:mercedxx" from={undefined} />
-      </TooltipProvider>
+      <MemoryPanelHost panel="pack:mercedxx" from={undefined} />
     );
-    const view = render(host());
+    const view = renderWithProviders(host());
     expect(rowNames()).toEqual(["Luke 9:23–24", "Joshua 1:9", "Isaiah 41:10"]);
 
     await userEvent.click(
@@ -945,7 +896,7 @@ describe("PackDetail editing a pack", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
 
     expect(rowNames()).toEqual(["Joshua 1:9", "Luke 9:23–24", "Isaiah 41:10"]);
-    expect(mocks.mutations.get("packs.reorder")).toHaveBeenCalledWith({
+    expect(reorder).toHaveBeenCalledWith({
       id: "mercedxx",
       orderedVerseRefIds: ["josh", "luke", "isa"],
     });
@@ -969,7 +920,7 @@ describe("PackDetail editing a pack", () => {
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Move up" }),
     );
-    expect(mocks.mutations.get("packs.reorder")).toHaveBeenLastCalledWith({
+    expect(reorder).toHaveBeenLastCalledWith({
       id: "mercedxx",
       orderedVerseRefIds: ["josh", "isa", "luke"],
     });
@@ -979,13 +930,13 @@ describe("PackDetail editing a pack", () => {
   });
 
   it("removes a verse with an Undo that puts it back at its old place", async () => {
-    mutation("packs.removeVerse").mockResolvedValue(1);
+    removeVerse.mockResolvedValue(1);
     renderHost("pack:mercedxx");
 
     await userEvent.click(
       screen.getByRole("button", { name: "Remove Joshua 1:9" }),
     );
-    expect(mocks.mutations.get("packs.removeVerse")).toHaveBeenCalledWith({
+    expect(removeVerse).toHaveBeenCalledWith({
       id: "mercedxx",
       verseRefId: "josh",
     });
@@ -998,7 +949,7 @@ describe("PackDetail editing a pack", () => {
     expect(options.action.label).toBe("Undo");
 
     options.action.onClick();
-    expect(mocks.mutations.get("packs.restoreVerse")).toHaveBeenCalledWith({
+    expect(restoreVerse).toHaveBeenCalledWith({
       id: "mercedxx",
       verseRefId: "josh",
       order: 1,
@@ -1022,7 +973,7 @@ describe("PackDetail editing a pack", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Add John 14:27" }),
     );
-    expect(mocks.mutations.get("packs.addVerse")).toHaveBeenCalledWith({
+    expect(addVerse).toHaveBeenCalledWith({
       id: "mercedxx",
       book: "John",
       chapter: 14,
@@ -1081,8 +1032,8 @@ async function openMenuItem(name: string, item: string | RegExp) {
 describe("PackDetail Start over", () => {
   beforeEach(() => {
     localStorage.clear();
-    mutation("passageMemory.startOver").mockResolvedValue({});
-    mutation("verseMemory.startOver").mockResolvedValue({});
+    startOverPassage.mockResolvedValue(psalm16Passage());
+    startOverVerse.mockResolvedValue(initialSchedule(NOW));
   });
 
   it("hides Start over on a whole pack and on a passage with nothing reached", async () => {
@@ -1102,7 +1053,7 @@ describe("PackDetail Start over", () => {
     packView.unmount();
 
     passages = {
-      psalm16x: passageView({
+      psalm16x: psalm16Passage({
         pieces: [
           piece(0, 1, 4, "unreached"),
           piece(1, 5, 6, "unreached"),
@@ -1140,10 +1091,10 @@ describe("PackDetail Start over", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       STARTED_OVER_LABEL,
     );
-    expect(mocks.mutations.get("passageMemory.startOver")).toHaveBeenCalledWith(
+    expect(startOverPassage).toHaveBeenCalledWith(
       expect.objectContaining({ packId: "psalm16x" }),
     );
-    expect(mocks.mutations.get("verseMemory.startOver")).not.toHaveBeenCalled();
+    expect(startOverVerse).not.toHaveBeenCalled();
     expect(screen.queryByText("Undo")).not.toBeInTheDocument();
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
@@ -1257,12 +1208,10 @@ describe("PackDetail Start over", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Start over" }));
     expect(await screen.findByText(STARTED_OVER_LABEL)).toBeInTheDocument();
-    expect(mocks.mutations.get("verseMemory.startOver")).toHaveBeenCalledWith(
+    expect(startOverVerse).toHaveBeenCalledWith(
       expect.objectContaining({ verseRefId: "luke" }),
     );
-    expect(
-      mocks.mutations.get("passageMemory.startOver"),
-    ).not.toHaveBeenCalled();
+    expect(startOverPassage).not.toHaveBeenCalled();
     expect(
       screen.getByText("Learning · tomorrow: fill in the blanks"),
     ).toBeInTheDocument();
@@ -1347,9 +1296,7 @@ describe("PackDetail Start over", () => {
   });
 
   it("keeps the confirm open when Start over fails", async () => {
-    mutation("passageMemory.startOver").mockRejectedValueOnce(
-      new Error("offline"),
-    );
+    startOverPassage.mockRejectedValueOnce(new Error("offline"));
     renderHost("pack:psalm16x");
     await openMenuItem("More actions", new RegExp(START_OVER_MENU_LABEL));
     await userEvent.click(screen.getByRole("button", { name: "Start over" }));
@@ -1368,9 +1315,7 @@ describe("PackDetail Start over", () => {
     onTestFinished(() => clock.mockRestore());
     const dayKey = learnDismissDayKey(Date.now());
     dismissLearnPackForToday("psalm16x", dayKey);
-    mutation("passageMemory.startOver").mockRejectedValueOnce(
-      new Error("offline"),
-    );
+    startOverPassage.mockRejectedValueOnce(new Error("offline"));
     renderHost("pack:psalm16x");
     await openMenuItem("More actions", new RegExp(START_OVER_MENU_LABEL));
     await userEvent.click(screen.getByRole("button", { name: "Start over" }));
@@ -1407,16 +1352,8 @@ describe("PackDetail row Refresh", () => {
   beforeEach(() => {
     sessionStorage.clear();
     mocks.locationState = {};
-    mocks.getPassage.mockReset();
-    mocks.getPassage.mockImplementation(({ query }: { query: string }) =>
-      Promise.resolve({
-        canonical: query,
-        copyright: "ESV",
-        verses: Array.from({ length: 41 }, (_, index) => ({
-          number: index + 1,
-          text: `Verse ${index + 1} text.`,
-        })),
-      }),
+    getPassage.mockImplementation(({ query }) =>
+      Promise.resolve(esvChapter(query, verseTexts(41))),
     );
     mocks.navigate.mockResolvedValue(undefined);
   });
@@ -1509,10 +1446,12 @@ describe("PackDetail row Refresh", () => {
   });
 
   it("hides Refresh on every row of a Review together pack, due or not", async () => {
-    mocks.queryByArgs.set("packs.get", (args) => {
-      const pack = PACKS[(args as { id: string }).id];
-      return pack ? { ...pack, unifiedReviewEnabled: true } : null;
-    });
+    packsById = Object.fromEntries(
+      Object.entries(PACKS).map(([id, pack]) => [
+        id,
+        pack && { ...pack, unifiedReviewEnabled: true },
+      ]),
+    );
     const together = renderHost("pack:psalm23x");
     // Psalm 23:1–3 is not due; Psalm 23:4–6 is due.
     for (const reference of ["Psalm 23:1–3", "Psalm 23:4–6"]) {
@@ -1523,10 +1462,7 @@ describe("PackDetail row Refresh", () => {
     }
     together.unmount();
 
-    mocks.queryByArgs.set(
-      "packs.get",
-      (args) => PACKS[(args as { id: string }).id] ?? null,
-    );
+    packsById = PACKS;
     renderHost("pack:psalm23x");
     for (const reference of ["Psalm 23:1–3", "Psalm 23:4–6"]) {
       const items = await openRow(reference);
@@ -1577,7 +1513,7 @@ describe("PackDetail row Refresh", () => {
   });
 
   it("shows the error inside the row when the refresher can't start", async () => {
-    mocks.getPassage.mockRejectedValueOnce(new Error("offline"));
+    getPassage.mockRejectedValueOnce(new Error("offline"));
     renderHost("pack:psalm23x");
     await openRow("Psalm 23:1–3");
     await userEvent.click(
@@ -1591,7 +1527,7 @@ describe("PackDetail row Refresh", () => {
       }),
     ).toBeInTheDocument();
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.mutations.get("verseMemory.startOver")).not.toHaveBeenCalled();
+    expect(startOverVerse).not.toHaveBeenCalled();
   });
 });
 
@@ -1601,18 +1537,11 @@ describe("PackDetail passage Refresh (S13)", () => {
     piece(1, 5, 6, "solid"),
     piece(2, 7, 11, "solid"),
   ];
-  const psalm16 = {
-    canonical: "Psalm 16",
-    copyright: "ESV",
-    verses: Array.from({ length: 11 }, (_, index) => ({
-      number: index + 1,
-      text: `Verse ${index + 1} text.`,
-    })),
-  };
+  const psalm16 = esvChapter("Psalm 16", verseTexts(11));
 
-  function memorized(extra: Record<string, unknown> = {}) {
+  function memorized(extra: Partial<PassageView> = {}) {
     passages = {
-      psalm16x: passageView({
+      psalm16x: psalm16Passage({
         status: "reviewing",
         pieces: memorizedPieces(),
         intervalDays: 4,
@@ -1627,8 +1556,7 @@ describe("PackDetail passage Refresh (S13)", () => {
   beforeEach(() => {
     sessionStorage.clear();
     mocks.locationState = {};
-    mocks.getPassage.mockReset();
-    mocks.getPassage.mockResolvedValue([{ chapter: 16, data: psalm16 }]);
+    getChaptersBatch.mockResolvedValue([{ chapter: 16, data: psalm16 }]);
     mocks.navigate.mockResolvedValue(undefined);
   });
 
@@ -1643,7 +1571,7 @@ describe("PackDetail passage Refresh (S13)", () => {
     return new URL(arg.href, "https://app.test");
   }
 
-  it.each([
+  it.each<[string, Partial<PassageView>]>([
     ["due Memorized", {}],
     ["not-due Memorized", { dueAt: NOW + 3 * DAY_MS }],
     ["due Mastered", { status: "mastered", intervalDays: 40 }],
@@ -1671,7 +1599,7 @@ describe("PackDetail passage Refresh (S13)", () => {
   it("hides Refresh on a Learning passage with nothing reached", async () => {
     // Nothing reached (R28): neither Refresh nor Start over.
     passages = {
-      psalm16x: passageView({
+      psalm16x: psalm16Passage({
         pieces: [
           piece(0, 1, 4, "unreached"),
           piece(1, 5, 6, "unreached"),
@@ -1695,7 +1623,7 @@ describe("PackDetail passage Refresh (S13)", () => {
   });
 
   it("flashes no Refresh while the passage is still loading", () => {
-    mocks.queryByArgs.set("passageMemory.getForPack", () => undefined);
+    getForPack.mockReturnValue(LOADING);
     renderHost("pack:psalm16x");
     expect(
       screen.queryByRole("button", { name: "More actions" }),
@@ -1734,7 +1662,7 @@ describe("PackDetail passage Refresh (S13)", () => {
       screen.getByRole("menuitem", { name: REFRESH_MENU_LABEL }),
     );
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
-    expect(mocks.getPassage).toHaveBeenCalledWith({
+    expect(getChaptersBatch).toHaveBeenCalledWith({
       book: "Psalms",
       chapters: [16],
     });
@@ -1745,7 +1673,7 @@ describe("PackDetail passage Refresh (S13)", () => {
       reviewReturn ?? "/memory/psalm16x",
     );
     expect(mocks.navigate.mock.calls[0]?.[0]).not.toHaveProperty("state");
-    expect(mutation("passageMemory.startOver")).not.toHaveBeenCalled();
+    expect(startOverPassage).not.toHaveBeenCalled();
   });
 
   async function chooseRefresh() {
@@ -1758,7 +1686,7 @@ describe("PackDetail passage Refresh (S13)", () => {
   it("says so in place when the text can't load (R34), keeps focus on •••, and can retry", async () => {
     memorized();
     let fail: (error: Error) => void = () => {};
-    mocks.getPassage.mockReturnValueOnce(
+    getChaptersBatch.mockReturnValueOnce(
       new Promise((_, reject) => {
         fail = reject;
       }),
@@ -1789,10 +1717,7 @@ describe("PackDetail passage Refresh (S13)", () => {
       screen.getByRole("heading", { level: 2, name: "Psalm 16" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Review / })).toBe(reviewLink);
-    for (const [name, fn] of mocks.mutations) {
-      // Opening the page marks it opened; nothing else may run.
-      if (name !== "packs.touch") expect(fn).not.toHaveBeenCalled();
-    }
+    expectNothingWritten();
 
     await chooseRefresh();
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
@@ -1805,7 +1730,7 @@ describe("PackDetail passage Refresh (S13)", () => {
 
   it("opens nothing when the passage has no text", async () => {
     memorized();
-    mocks.getPassage.mockResolvedValueOnce([
+    getChaptersBatch.mockResolvedValueOnce([
       { chapter: 16, data: { ...psalm16, verses: [] } },
     ]);
     renderHost("pack:psalm16x");
@@ -1819,8 +1744,8 @@ describe("PackDetail passage Refresh (S13)", () => {
 
   it("starts once while the text loads, busy on the ••• button", async () => {
     memorized();
-    let resolve: (value: unknown) => void = () => {};
-    mocks.getPassage.mockReturnValueOnce(
+    let resolve: (chapters: ChapterResults) => void = () => {};
+    getChaptersBatch.mockReturnValueOnce(
       new Promise((done) => {
         resolve = done;
       }),
@@ -1842,7 +1767,7 @@ describe("PackDetail passage Refresh (S13)", () => {
     if (again) await userEvent.click(again);
     resolve([{ chapter: 16, data: psalm16 }]);
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
-    expect(mocks.getPassage).toHaveBeenCalledTimes(1);
+    expect(getChaptersBatch).toHaveBeenCalledTimes(1);
   });
 
   it("focuses ••• on return from its Refresh", async () => {
@@ -1870,24 +1795,16 @@ describe("PackDetail passage Refresh (S13)", () => {
 describe("PackDetail Learning passage Refresh (S14)", () => {
   // Verses 1–4 and 5–6 have text; 7–11 don't, so a launch that loaded more
   // than the learned verses would fail.
-  const learnedText = {
-    canonical: "Psalm 16",
-    copyright: "ESV",
-    verses: Array.from({ length: 6 }, (_, index) => ({
-      number: index + 1,
-      text: `Verse ${index + 1} text.`,
-    })),
-  };
+  const learnedText = esvChapter("Psalm 16", verseTexts(6));
 
   function learning(pieces: PassagePiece[]) {
-    passages = { psalm16x: passageView({ pieces }) };
+    passages = { psalm16x: psalm16Passage({ pieces }) };
   }
 
   beforeEach(() => {
     sessionStorage.clear();
     mocks.locationState = {};
-    mocks.getPassage.mockReset();
-    mocks.getPassage.mockResolvedValue([{ chapter: 16, data: learnedText }]);
+    getChaptersBatch.mockResolvedValue([{ chapter: 16, data: learnedText }]);
     mocks.navigate.mockResolvedValue(undefined);
   });
 
@@ -1907,13 +1824,6 @@ describe("PackDetail Learning passage Refresh (S14)", () => {
   function navigatedHref() {
     const [arg] = mocks.navigate.mock.calls[0] as [{ href: string }];
     return new URL(arg.href, "https://app.test");
-  }
-
-  function expectNothingWritten() {
-    for (const [name, fn] of mocks.mutations) {
-      // Opening the page marks it opened; nothing else may run.
-      if (name !== "packs.touch") expect(fn).not.toHaveBeenCalled();
-    }
   }
 
   it.each([
@@ -1983,7 +1893,7 @@ describe("PackDetail Learning passage Refresh (S14)", () => {
       );
       await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
       // Only the learned verses' text loads: 7–11 have none, and it opens.
-      expect(mocks.getPassage).toHaveBeenCalledWith({
+      expect(getChaptersBatch).toHaveBeenCalledWith({
         book: "Psalms",
         chapters: [16],
       });
@@ -1998,7 +1908,7 @@ describe("PackDetail Learning passage Refresh (S14)", () => {
 
   it("can't start when a learned verse has no text", async () => {
     // Verse 5–6 is learned, but its text is missing.
-    mocks.getPassage.mockResolvedValue([
+    getChaptersBatch.mockResolvedValue([
       {
         chapter: 16,
         data: { ...learnedText, verses: learnedText.verses.slice(0, 4) },

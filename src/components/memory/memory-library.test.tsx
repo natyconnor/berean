@@ -1,39 +1,27 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "@/lib/memory-scheduler";
+import { convexMock, LOADING, pageOf } from "@/test/convex-mock";
+import { todayModel } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { MemoryLibrary } from "./memory-library";
 
 // Tue Oct 13 2026, 09:00 in Los Angeles.
 const NOW = Date.UTC(2026, 9, 13, 16, 0);
 
-const mocks = vi.hoisted(() => {
-  const state: {
-    paginatedArgs: unknown[];
-    results: unknown[];
-    today: unknown;
-    openSheet: ReturnType<typeof vi.fn>;
-  } = { paginatedArgs: [], results: [], today: undefined, openSheet: vi.fn() };
-  return state;
-});
+const mocks = vi.hoisted(() => ({ openSheet: vi.fn() }));
 
-vi.mock("convex-helpers/react/cache", () => ({
-  usePaginatedQuery: (_query: unknown, args: unknown) => {
-    mocks.paginatedArgs.push(args);
-    return { results: mocks.results, status: "Exhausted", loadMore: vi.fn() };
-  },
-  useQuery: () => mocks.today,
-}));
+const listLibrary = convexMock.query(api.verseMemory.listLibrary);
+const today = convexMock.query(api.memoryHome.today);
+const lastLibraryArgs = () =>
+  convexMock.lastQueryArgs(api.verseMemory.listLibrary);
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    verseMemory: { listLibrary: "verseMemory.listLibrary" },
-    memoryHome: { today: "memoryHome.today" },
-  },
-}));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/viewer-timezone", () => ({
   getViewerTimeZone: () => "America/Los_Angeles",
@@ -75,12 +63,12 @@ function row(
     learnStage?: number;
     dueAt?: number;
     lastReviewedAt?: number;
-    packs?: { packId: string; name: string; kind: "pack" | "passage" }[];
+    packs?: { packId: Id<"packs">; name: string; kind: "pack" | "passage" }[];
   } = {},
 ) {
   return {
-    verseMemoryId: `vm_${verse}`,
-    verseRefId: `vr_${verse}`,
+    verseMemoryId: `vm_${verse}` as Id<"verseMemory">,
+    verseRefId: `vr_${verse}` as Id<"verseRefs">,
     book: "Psalms",
     chapter: 23,
     startVerse: verse,
@@ -96,14 +84,6 @@ function row(
   };
 }
 
-function today(counts: {
-  learningVerses: number;
-  passageSessions: number;
-  reviews: number;
-}) {
-  return { counts };
-}
-
 function renderLibrary() {
   const handlers = {
     onOpenVerse: vi.fn(),
@@ -111,19 +91,19 @@ function renderLibrary() {
     onReviewVerse: vi.fn(),
     onPracticeVerse: vi.fn(),
   };
-  render(
-    <TooltipProvider delayDuration={0}>
-      <MemoryLibrary now={NOW} returnTo="/memory/verses" {...handlers} />
-    </TooltipProvider>,
+  renderWithProviders(
+    <MemoryLibrary now={NOW} returnTo="/memory/verses" {...handlers} />,
   );
   return handlers;
 }
 
+beforeEach(() => {
+  listLibrary.mockReturnValue(pageOf([]));
+  today.mockReturnValue(LOADING);
+});
+
 describe("MemoryLibrary filters", () => {
   beforeEach(() => {
-    mocks.paginatedArgs = [];
-    mocks.results = [];
-    mocks.today = undefined;
     mocks.openSheet.mockReset();
   });
 
@@ -156,14 +136,14 @@ describe("MemoryLibrary filters", () => {
       [...filters.querySelectorAll("button")].map((b) => b.textContent),
     ).toEqual(["All", "Due today", "Learning", "Memorized", "Mastered"]);
     expect(screen.queryByText("Not started")).not.toBeInTheDocument();
-    expect(mocks.paginatedArgs.at(-1)).toEqual({ view: "all" });
+    expect(lastLibraryArgs()).toEqual({ view: "all" });
   });
 
   it("reads the Due today view with today's clock", async () => {
     renderLibrary();
 
     await userEvent.click(screen.getByRole("button", { name: "Due today" }));
-    expect(mocks.paginatedArgs.at(-1)).toEqual({ view: "due", now: NOW });
+    expect(lastLibraryArgs()).toEqual({ view: "due", now: NOW });
   });
 
   it("says nothing is due today, with no extra button", async () => {
@@ -178,11 +158,12 @@ describe("MemoryLibrary filters", () => {
   });
 
   it("celebrates today's work once everything due is done, and can show all", async () => {
-    mocks.today = {
-      counts: { learningVerses: 0, passageSessions: 0, reviews: 0 },
-      doneToday: { learningSteps: 11, reviews: 6 },
-      nextReviewAt: NOW + DAY_MS,
-    };
+    today.mockReturnValue(
+      todayModel({
+        doneToday: { learningSteps: 11, reviews: 6 },
+        nextReviewAt: NOW + DAY_MS,
+      }),
+    );
     renderLibrary();
     await userEvent.click(screen.getByRole("button", { name: "Due today" }));
 
@@ -197,7 +178,7 @@ describe("MemoryLibrary filters", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Show all your verses" }),
     );
-    expect(mocks.paginatedArgs.at(-1)).toEqual({ view: "all" });
+    expect(lastLibraryArgs()).toEqual({ view: "all" });
   });
 
   it.each([
@@ -216,7 +197,7 @@ describe("MemoryLibrary filters", () => {
 
     await userEvent.click(screen.getByRole("button", { name: label }));
 
-    expect(mocks.paginatedArgs.at(-1)).toEqual({ view });
+    expect(lastLibraryArgs()).toEqual({ view });
     expect(screen.getByRole("button", { name: label })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -239,23 +220,19 @@ describe("MemoryLibrary filters", () => {
 });
 
 describe("MemoryLibrary rows", () => {
-  beforeEach(() => {
-    mocks.paginatedArgs = [];
-    mocks.results = [];
-    mocks.today = undefined;
-  });
-
   it("shows status, next step, and a Today chip, with one quiet action", async () => {
-    mocks.results = [
-      row(1, "learning", { learnStage: 2 }),
-      row(2, "reviewing"),
-      row(3, "learning", {
-        learnStage: 1,
-        dueAt: NOW + MIN_LEARNING_LOCK_MS,
-        lastReviewedAt: NOW,
-      }),
-      row(4, "mastered", { dueAt: NOW + 2 * DAY_MS }),
-    ];
+    listLibrary.mockReturnValue(
+      pageOf([
+        row(1, "learning", { learnStage: 2 }),
+        row(2, "reviewing"),
+        row(3, "learning", {
+          learnStage: 1,
+          dueAt: NOW + MIN_LEARNING_LOCK_MS,
+          lastReviewedAt: NOW,
+        }),
+        row(4, "mastered", { dueAt: NOW + 2 * DAY_MS }),
+      ]),
+    );
     const handlers = renderLibrary();
 
     const [learning, due, waiting, mastered] = screen.getAllByRole("listitem");
@@ -301,7 +278,7 @@ describe("MemoryLibrary rows", () => {
   });
 
   it("opens verse detail with Enter", async () => {
-    mocks.results = [row(2, "reviewing")];
+    listLibrary.mockReturnValue(pageOf([row(2, "reviewing")]));
     const handlers = renderLibrary();
 
     screen.getByRole("button", { name: /^Psalm 23:2/ }).focus();
@@ -310,11 +287,14 @@ describe("MemoryLibrary rows", () => {
   });
 
   it("does everything due today in one session", async () => {
-    mocks.results = [
-      row(1, "learning", { learnStage: 2 }),
-      row(2, "reviewing"),
-    ];
-    mocks.today = today({ learningVerses: 1, passageSessions: 0, reviews: 1 });
+    listLibrary.mockReturnValue(
+      pageOf([row(1, "learning", { learnStage: 2 }), row(2, "reviewing")]),
+    );
+    today.mockReturnValue(
+      todayModel({
+        counts: { learningVerses: 1, passageSessions: 0, reviews: 1 },
+      }),
+    );
     renderLibrary();
     await userEvent.click(screen.getByRole("button", { name: "Due today" }));
 
@@ -324,8 +304,14 @@ describe("MemoryLibrary rows", () => {
   });
 
   it("says Review all when only reviews are due", async () => {
-    mocks.results = [row(2, "reviewing"), row(5, "reviewing")];
-    mocks.today = today({ learningVerses: 0, passageSessions: 0, reviews: 2 });
+    listLibrary.mockReturnValue(
+      pageOf([row(2, "reviewing"), row(5, "reviewing")]),
+    );
+    today.mockReturnValue(
+      todayModel({
+        counts: { learningVerses: 0, passageSessions: 0, reviews: 2 },
+      }),
+    );
     renderLibrary();
     await userEvent.click(screen.getByRole("button", { name: "Due today" }));
 
@@ -335,8 +321,12 @@ describe("MemoryLibrary rows", () => {
   });
 
   it("keeps the bulk button to the Due today filter", async () => {
-    mocks.results = [row(2, "reviewing")];
-    mocks.today = today({ learningVerses: 0, passageSessions: 0, reviews: 1 });
+    listLibrary.mockReturnValue(pageOf([row(2, "reviewing")]));
+    today.mockReturnValue(
+      todayModel({
+        counts: { learningVerses: 0, passageSessions: 0, reviews: 1 },
+      }),
+    );
     renderLibrary();
 
     await userEvent.click(screen.getByRole("button", { name: "Due today" }));
@@ -350,15 +340,19 @@ describe("MemoryLibrary rows", () => {
   });
 
   it("names the first pack a verse is in and counts the rest", () => {
-    mocks.results = [
-      row(1, "reviewing", {
-        packs: [
-          { packId: "mix", name: "Sample · Mix", kind: "pack" },
-          { packId: "psalm23", name: "Psalm 23", kind: "passage" },
-        ],
-      }),
-      row(2, "reviewing"),
-    ];
+    const mix = "mix" as Id<"packs">;
+    const psalm23 = "psalm23" as Id<"packs">;
+    listLibrary.mockReturnValue(
+      pageOf([
+        row(1, "reviewing", {
+          packs: [
+            { packId: mix, name: "Sample · Mix", kind: "pack" },
+            { packId: psalm23, name: "Psalm 23", kind: "passage" },
+          ],
+        }),
+        row(2, "reviewing"),
+      ]),
+    );
     renderLibrary();
 
     const [inPacks, onItsOwn] = screen.getAllByRole("listitem");
