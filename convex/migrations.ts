@@ -310,6 +310,92 @@ export const freezeScopePacks = internalMutation({
   },
 });
 
+/**
+ * Clear the retired `packs.unifiedReviewEnabled` flag so the field can leave
+ * the schema. Self-schedules through the packs table; safe to run twice.
+ * Done when a run from the start reports `totalCleared` 0.
+ */
+export const clearUnifiedReviewFlag = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+    scannedSoFar: v.optional(v.number()),
+    clearedSoFar: v.optional(v.number()),
+  },
+  returns: v.object({
+    totalScanned: v.number(),
+    totalCleared: v.number(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("packs")
+      .paginate({
+        cursor: args.cursor ?? null,
+        numItems: args.batchSize ?? DEFAULT_BACKFILL_BATCH_SIZE,
+      });
+
+    let cleared = 0;
+    for (const pack of page) {
+      if (pack.unifiedReviewEnabled === undefined) continue;
+      await ctx.db.patch(pack._id, { unifiedReviewEnabled: undefined });
+      cleared += 1;
+    }
+    const totalScanned = (args.scannedSoFar ?? 0) + page.length;
+    const totalCleared = (args.clearedSoFar ?? 0) + cleared;
+
+    if (isDone) {
+      console.log("clearUnifiedReviewFlag done", {
+        totalScanned,
+        totalCleared,
+      });
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.clearUnifiedReviewFlag,
+        {
+          cursor: continueCursor,
+          batchSize: args.batchSize,
+          scannedSoFar: totalScanned,
+          clearedSoFar: totalCleared,
+        },
+      );
+    }
+
+    return { totalScanned, totalCleared, isDone };
+  },
+});
+
+/**
+ * Empty the retired `gospelParallels` table so it can leave the schema.
+ * Self-schedules until no rows are left; safe to run twice.
+ */
+export const deleteGospelParallels = internalMutation({
+  args: {
+    batchSize: v.optional(v.number()),
+    deletedSoFar: v.optional(v.number()),
+  },
+  returns: v.object({ totalDeleted: v.number(), isDone: v.boolean() }),
+  handler: async (ctx, args) => {
+    const batchSize = args.batchSize ?? DEFAULT_BACKFILL_BATCH_SIZE;
+    const rows = await ctx.db.query("gospelParallels").take(batchSize);
+    for (const row of rows) await ctx.db.delete(row._id);
+
+    const totalDeleted = (args.deletedSoFar ?? 0) + rows.length;
+    const isDone = rows.length < batchSize;
+    if (isDone) {
+      console.log("deleteGospelParallels done", { totalDeleted });
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.deleteGospelParallels,
+        { batchSize: args.batchSize, deletedSoFar: totalDeleted },
+      );
+    }
+    return { totalDeleted, isDone };
+  },
+});
+
 const noteMilestonesTotalsValidator = v.object({
   usersBuilt: v.number(),
   usersSkipped: v.number(),

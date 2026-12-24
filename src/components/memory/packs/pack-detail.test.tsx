@@ -27,7 +27,7 @@ import type {
   GoalPassageInput,
   GoalVerseInput,
 } from "@/lib/memory-goals";
-import { DAY_MS, isDueForReview, isReviewPhase } from "@/lib/memory-scheduler";
+import { DAY_MS } from "@/lib/memory-scheduler";
 import { buildTodayModel } from "@/lib/memory-today";
 import { packUpNextAcrossPacks } from "@/lib/pack-pacing";
 import { localDayIndex } from "@/lib/passage-frontier";
@@ -113,7 +113,6 @@ vi.mock("../../../../convex/_generated/api", () => ({
       touch: "packs.touch",
       stopMemorizing: "packs.stopMemorizing",
       remove: "packs.remove",
-      setUnifiedReview: "packs.setUnifiedReview",
       listMine: "packs.listMine",
       addVerse: "packs.addVerse",
       rename: "packs.rename",
@@ -343,10 +342,7 @@ let passages: Record<string, unknown> = {};
 let membersByPack: Record<string, unknown> = {};
 
 type FixtureMember = GoalVerseInput & { isDue?: boolean };
-type FixturePack = GoalPackInput & {
-  _id: string;
-  unifiedReviewEnabled?: boolean;
-};
+type FixturePack = GoalPackInput & { _id: string };
 
 /**
  * `memoryHome.today` over the same fixtures the pack page reads, built the
@@ -375,10 +371,6 @@ function todayFixture(args: unknown) {
     const row = passages[pack._id] as GoalPassageInput | null | undefined;
     return row ? [{ ...row, packId: pack._id, title: pack.name }] : [];
   });
-  const passagePackIds = new Set(passageInputs.map((row) => row.packId));
-  const together = packs.filter(
-    (pack) => pack.unifiedReviewEnabled && !passagePackIds.has(pack._id),
-  );
   const upNext = packUpNextAcrossPacks(
     packs.map((pack) => ({
       packId: pack._id,
@@ -400,22 +392,6 @@ function todayFixture(args: unknown) {
     passages: passageInputs,
     upNextByPackId: upNext.byPackId,
     upNextVerseRefIds: upNext.members.map((member) => member.verseRefId),
-    reviewTogether: new Map(
-      together.map((pack) => {
-        const inReview = pack.members.every((m) => isReviewPhase(m.status));
-        const due = pack.members
-          .filter((m) => isDueForReview(m, now))
-          .map((m) => m.dueAt);
-        return [pack._id, inReview && due.length > 0 ? Math.min(...due) : null];
-      }),
-    ),
-    reviewTogetherVerseRefIds: new Set(
-      together.flatMap((pack) =>
-        pack.members
-          .filter((m) => isReviewPhase(m.status))
-          .map((m) => m.verseRefId),
-      ),
-    ),
     verseLogs: [],
     passageLogs: [],
   });
@@ -600,11 +576,6 @@ describe("PackDetail for a passage", () => {
     renderHost("pack:psalm16x");
 
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(
-      screen.queryByRole("menuitemcheckbox", {
-        name: /Review together as one recitation/,
-      }),
-    ).not.toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Stop memorizing" }),
     );
@@ -752,34 +723,6 @@ describe("PackDetail for a pack", () => {
       screen.getByRole("button", { name: "Learn it as a passage" }),
     );
     expect(mocks.startPassage).toHaveBeenCalledTimes(1);
-  });
-
-  it("turns on Review together from the ⋯ menu and goes to recite", async () => {
-    renderHost("pack:psalm23x");
-
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    await userEvent.click(
-      await screen.findByRole("menuitemcheckbox", {
-        name: "Review together as one recitation",
-      }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: "Review Psalm 23 together?",
-    });
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "Turn on and recite" }),
-    );
-
-    await waitFor(() =>
-      expect(
-        mocks.mutations.get("packs.setUnifiedReview"),
-      ).toHaveBeenCalledWith({ id: "psalm23x", enabled: true, now: NOW }),
-    );
-    await waitFor(() =>
-      expect(mocks.navigate).toHaveBeenLastCalledWith({
-        href: "/memory/psalm23x/review?return=%2Fmemory%2Fpsalm23x",
-      }),
-    );
   });
 
   it("says so when the pack is gone", () => {
@@ -1508,26 +1451,9 @@ describe("PackDetail row Refresh", () => {
     expect(href.searchParams.get("refresh")).toBe("1");
   });
 
-  it("hides Refresh on every row of a Review together pack, due or not", async () => {
-    mocks.queryByArgs.set("packs.get", (args) => {
-      const pack = PACKS[(args as { id: string }).id];
-      return pack ? { ...pack, unifiedReviewEnabled: true } : null;
-    });
-    const together = renderHost("pack:psalm23x");
-    // Psalm 23:1–3 is not due; Psalm 23:4–6 is due.
-    for (const reference of ["Psalm 23:1–3", "Psalm 23:4–6"]) {
-      const items = await openRow(reference);
-      expect(items).not.toContain(REFRESH_MENU_LABEL);
-      expect(items).toEqual([expect.stringContaining(START_OVER_MENU_LABEL)]);
-      await userEvent.keyboard("{Escape}");
-    }
-    together.unmount();
-
-    mocks.queryByArgs.set(
-      "packs.get",
-      (args) => PACKS[(args as { id: string }).id] ?? null,
-    );
+  it("offers Refresh on every row of a legacy chapter pack, due or not", async () => {
     renderHost("pack:psalm23x");
+    // Psalm 23:1–3 is not due; Psalm 23:4–6 is due.
     for (const reference of ["Psalm 23:1–3", "Psalm 23:4–6"]) {
       const items = await openRow(reference);
       expect(items[0]).toBe(REFRESH_MENU_LABEL);

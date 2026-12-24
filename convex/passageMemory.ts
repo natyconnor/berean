@@ -4,7 +4,6 @@ import { ConvexError, v } from "convex/values";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { acceptedStampFor, stampArgValidators } from "./lib/dayStamp";
 import {
-  deletePassageAndReviews,
   findPassageByPackId,
   insertPassageMemory,
   insertPassageReview,
@@ -124,9 +123,8 @@ export const recentReviews = query({
  * freezes client-supplied pieces (seeded from the in-Memory members' progress;
  * a pack with `passageRange` has only members inside it, and its pieces must
  * cover it exactly), writes one passage heart per chapter over the pieces'
- * verses, absorbs standalone verse items inside the passage, and clears
- * unified recitation. Never unhearts anything. Does not run on pack open
- * alone.
+ * verses, and absorbs standalone verse items inside the passage. Never
+ * unhearts anything. Does not run on pack open alone.
  */
 export const start = mutation({
   args: {
@@ -192,7 +190,6 @@ export const start = mutation({
       pieces: args.pieces,
       hearts: members.map(memberToHeart),
       scope: pack.scope,
-      unifiedEnabled: pack.unifiedReviewEnabled === true,
       memberSchedules: members.map(memberToSchedule),
       now,
       tzOffsetMinutes: args.tzOffsetMinutes,
@@ -212,8 +209,6 @@ export const start = mutation({
         args.timeZone,
       );
     }
-
-    await ctx.db.patch(pack._id, { unifiedReviewEnabled: false });
 
     const row = await insertPassageMemory(ctx, {
       userId,
@@ -236,21 +231,6 @@ export const start = mutation({
     }
 
     return toPassageView(row, args.now, args.tzOffsetMinutes, args.timeZone);
-  },
-});
-
-/**
- * Removes the passage overlay and its progress. Its passage hearts stay as
- * plain range hearts. Pack UX reverts to a verse collection.
- */
-export const stop = mutation({
-  args: { packId: v.id("packs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const row = await requirePassageForPack(ctx, args.packId, userId);
-    await deletePassageAndReviews(ctx, row);
-    return null;
   },
 });
 
@@ -584,20 +564,6 @@ export const markCelebrated = mutation({
     const userId = await getCurrentUserId(ctx);
     const row = await requirePassageForPack(ctx, args.packId, userId);
     await markPassageCelebrated(ctx, row, Date.now());
-    return null;
-  },
-});
-
-export const dismissMigrationBanner = mutation({
-  args: { packId: v.id("packs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const row = await requirePassageForPack(ctx, args.packId, userId);
-    await patchPassageMemory(ctx, row._id, {
-      migrationBannerDismissed: true,
-      updatedAt: Date.now(),
-    });
     return null;
   },
 });

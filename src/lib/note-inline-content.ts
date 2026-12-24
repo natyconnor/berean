@@ -73,15 +73,6 @@ export function createPlainTextNoteBody(text: string): NoteBody {
   });
 }
 
-export function isNoteBody(value: unknown): value is NoteBody {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const candidate = value as Partial<NoteBody>;
-  return candidate.version === 1 && Array.isArray(candidate.segments);
-}
-
 export function normalizeNoteBody(
   body: NoteBody | null | undefined,
   fallbackText = "",

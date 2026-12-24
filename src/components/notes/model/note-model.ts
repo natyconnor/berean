@@ -56,27 +56,6 @@ export function buildChapterScopedNotes(
   return notes.sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function buildNotesByVerseRange(
-  chapterNotes: ChapterNoteEntry[] | undefined,
-): Map<string, NoteWithRef[]> {
-  const map = new Map<string, NoteWithRef[]>();
-  if (!chapterNotes) return map;
-
-  for (const entry of chapterNotes) {
-    if (isChapterEntry(entry)) continue;
-    const ref = entry.verseRef;
-    const key = `${ref.startVerse}-${ref.endVerse}`;
-    const existing = map.get(key) ?? [];
-    for (const note of entry.notes) {
-      if (!existing.some((n) => n.noteId === note._id)) {
-        existing.push(toNoteWithRef(note, ref));
-      }
-    }
-    map.set(key, existing);
-  }
-  return map;
-}
-
 export function buildSingleVerseNotes(
   chapterNotes: ChapterNoteEntry[] | undefined,
 ): Map<number, NoteWithRef[]> {

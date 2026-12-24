@@ -58,7 +58,6 @@ import {
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { EsvChapterData } from "../../../../shared/esv-api";
 import { verseRefKey } from "../../../../shared/verse-ref-key";
-import { ReviewResultRows } from "@/components/memory/review-summary";
 
 import {
   PracticeBoard,
@@ -132,9 +131,6 @@ vi.mock("../../../../convex/_generated/api", () => ({
       getChaptersBatch: "esv.getChaptersBatch",
       getPassage: "esv.getPassage",
     },
-    packs: {
-      recordUnifiedReview: "packs.recordUnifiedReview",
-    },
     passageMemory: {
       getForPack: "passageMemory.getForPack",
       recordAttempt: "passageMemory.recordAttempt",
@@ -189,6 +185,7 @@ const compositeVerse: PracticeVerse = {
   composite: {
     packId: PACK_ID,
     members: [span(1, 1), span(2, 2)],
+    passageStatus: "reviewing",
   },
 };
 
@@ -222,23 +219,19 @@ describe("PracticeBoard composite recitation", () => {
     fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
     getPassageMock.mockReset();
     getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("packs.recordUnifiedReview").mockResolvedValue({
-      schedule: {
-        status: "reviewing",
-        learnStage: 3,
-        stageReps: 0,
-        ease: 2.35,
-        intervalDays: 2.3,
-        dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
-        consecutiveCorrect: 2,
-        lapses: 0,
-        earlyReviewApplied: false,
-      },
-      members: [],
+    mutationMock("passageMemory.recordAttempt").mockResolvedValue({
+      status: "reviewing",
+      stageReps: 0,
+      ease: 2.35,
+      intervalDays: 2.3,
+      dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
+      consecutiveCorrect: 2,
+      lapses: 0,
+      earlyReviewApplied: false,
     });
   });
 
-  it("recites the pack as one card and grades it through recordUnifiedReview", async () => {
+  it("recites the passage as one card and grades it through passageMemory", async () => {
     const { container } = renderComposite();
 
     // Verse numbers are never typed: the concatenated text is the answer.
@@ -272,23 +265,20 @@ describe("PracticeBoard composite recitation", () => {
 
     await userEvent.click(check);
 
-    const recordUnified = mutationMock("packs.recordUnifiedReview");
+    const recordPassage = mutationMock("passageMemory.recordAttempt");
     await waitFor(() => {
-      expect(recordUnified).toHaveBeenCalledTimes(1);
+      expect(recordPassage).toHaveBeenCalledTimes(1);
     });
-    const [args] = recordUnified.mock.calls[0] as [
-      { id: string; quality: string; accuracy: number; wordCount: number },
+    const [args] = recordPassage.mock.calls[0] as [
+      { packId: string; kind: string; quality: string; accuracy: number },
     ];
-    expect(args.id).toBe(PACK_ID);
+    expect(args.packId).toBe(PACK_ID);
+    expect(args.kind).toBe("review");
     expect(args.quality).toBe("exact");
     expect(args.accuracy).toBe(100);
-    // The whole passage drives the long-verse rep curve, not one span: 9
-    // words from the first unit plus 8 from the second.
-    expect(args.wordCount).toBe(17);
 
     // The composite grade never touches the per-verse mutation.
     expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("passageMemory.recordAttempt")).not.toHaveBeenCalled();
 
     // The headline leads; the percentage is quiet text under it.
     expect(await screen.findByText("Perfect!")).toBeVisible();
@@ -310,8 +300,8 @@ describe("PracticeBoard composite recitation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows a failed pack save and resends the same try", async () => {
-    const record = mutationMock("packs.recordUnifiedReview");
+  it("shows a failed passage save and resends the same try", async () => {
+    const record = mutationMock("passageMemory.recordAttempt");
     record.mockRejectedValueOnce(new Error("offline"));
     renderComposite();
     await userEvent.click(await screen.findByLabelText("Your recited passage"));
@@ -356,79 +346,7 @@ describe("PracticeBoard composite recitation", () => {
     expect(screen.getByTestId("confetti-burst")).toBeInTheDocument();
   });
 
-  it("grades a reviewing passage through passageMemory, not unified review", async () => {
-    mutationMock("passageMemory.recordAttempt").mockResolvedValue({
-      status: "reviewing",
-      stageReps: 0,
-      ease: 2.35,
-      intervalDays: 2.3,
-      dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
-      consecutiveCorrect: 2,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[
-            {
-              ...compositeVerse,
-              composite: {
-                ...compositeVerse.composite!,
-                passageStatus: "reviewing",
-              },
-            },
-          ]}
-          scopeLabel="Psalm 23"
-          onExit={() => {}}
-          remainingDue={0}
-        />
-      </TooltipProvider>,
-    );
-
-    const answer = await screen.findByLabelText("Your recited passage");
-    await userEvent.click(answer);
-    await userEvent.paste(`${PASSAGE_ONE} ${PASSAGE_TWO}`);
-    const check = screen.getByRole("button", { name: /Check answer/ });
-    await waitFor(() => {
-      expect(check).toBeEnabled();
-    });
-    await userEvent.click(check);
-
-    const recordPassage = mutationMock("passageMemory.recordAttempt");
-    await waitFor(() => {
-      expect(recordPassage).toHaveBeenCalledTimes(1);
-    });
-    const [args] = recordPassage.mock.calls[0] as [
-      { packId: string; kind: string; quality: string; accuracy: number },
-    ];
-    expect(args.packId).toBe(PACK_ID);
-    expect(args.kind).toBe("review");
-    expect(args.quality).toBe("exact");
-    expect(mutationMock("packs.recordUnifiedReview")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-  });
-
   describe("in Today's queue", () => {
-    const passageReview: PracticeVerse = {
-      ...compositeVerse,
-      composite: { ...compositeVerse.composite!, passageStatus: "reviewing" },
-    };
-
-    beforeEach(() => {
-      mutationMock("passageMemory.recordAttempt").mockResolvedValue({
-        status: "reviewing",
-        stageReps: 0,
-        ease: 2.35,
-        intervalDays: 2.3,
-        dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
-        consecutiveCorrect: 2,
-        lapses: 0,
-        earlyReviewApplied: false,
-      });
-    });
-
     async function reciteAndContinue(
       onComplete: () => void,
       rest: PracticeVerse[] = [],
@@ -437,7 +355,7 @@ describe("PracticeBoard composite recitation", () => {
         <TooltipProvider delayDuration={0}>
           <PracticeBoard
             kind="review"
-            verses={[passageReview, ...rest]}
+            verses={[compositeVerse, ...rest]}
             scopeLabel="Today"
             onExit={() => {}}
             onComplete={onComplete}
@@ -523,7 +441,7 @@ describe("PracticeBoard composite recitation", () => {
     expect(screen.getByText(/^Next review /)).toBeInTheDocument();
     expect(screen.queryByLabelText("Your recited passage")).toBeNull();
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
-    expect(mutationMock("packs.recordUnifiedReview")).not.toHaveBeenCalled();
+    expect(mutationMock("passageMemory.recordAttempt")).not.toHaveBeenCalled();
   });
 
   it("offers retry when the composite passage fails to load", async () => {
@@ -539,208 +457,6 @@ describe("PracticeBoard composite recitation", () => {
     expect(
       await screen.findByLabelText("Your recited passage"),
     ).toBeInTheDocument();
-  });
-
-  it("shows each pack verse's bar and next review after a bad miss, with no refresher", async () => {
-    const now = getSessionNow();
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[
-            {
-              ...compositeVerse,
-              composite: {
-                packId: PACK_ID,
-                members: [span(1, 1), span(2, 2)],
-                memberSchedules: [
-                  {
-                    status: "reviewing",
-                    learnStage: 3,
-                    stageReps: 1,
-                    dueAt: now,
-                    ease: 2.3,
-                    intervalDays: 1,
-                    consecutiveCorrect: 1,
-                    lapses: 0,
-                    earlyReviewApplied: false,
-                  },
-                  {
-                    status: "reviewing",
-                    learnStage: 3,
-                    stageReps: 1,
-                    dueAt: now,
-                    ease: 2.3,
-                    intervalDays: 2,
-                    consecutiveCorrect: 3,
-                    lapses: 0,
-                    earlyReviewApplied: false,
-                  },
-                ],
-              },
-            },
-          ]}
-          scopeLabel="Psalm 23"
-          onExit={() => {}}
-          remainingDue={0}
-        />
-      </TooltipProvider>,
-    );
-    const answer = await screen.findByLabelText("Your recited passage");
-    await userEvent.click(answer);
-    await userEvent.paste("nope");
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(
-      await screen.findByText("You still need some work on this one."),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getAllByLabelText(/Learning journey: Fill in the blanks/).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByLabelText(/Progress to mastered: Memorized · 0%/).length,
-    ).toBeGreaterThan(0);
-    // The first verse had too few reviews banked, so it lapsed.
-    const members = (text: string | RegExp) =>
-      screen
-        .getAllByText(text)
-        .map((line) => line.closest("li")?.querySelector("p")?.textContent)
-        .filter(Boolean);
-    expect(members(LEARN_AGAIN_LINE)).toEqual(["Psalm 23:1"]);
-    expect(members(/^Next review /)).toEqual(["Psalm 23:2"]);
-    expect(screen.queryByText(/struggling/)).toBeNull();
-    expect(screen.queryByText(/reps/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Refresher used/)).not.toBeInTheDocument();
-  });
-
-  it("gives a lapsed pack verse one learned percent on its result bar, summary row and learn page (#395)", async () => {
-    // Matthew 6:33 stands in for verse 1: 19 words, so Challenge 0 is 42%.
-    // The pack's 27 words would read 46%, and no word count 40%.
-    const longVerse =
-      "But seek first the kingdom of God and his righteousness, and all these things will be added to you.";
-    const chapter: EsvChapterData = {
-      ...psalm23,
-      verses: [{ number: 1, text: longVerse }, psalm23.verses[1]],
-    };
-    fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: chapter }]);
-    getPassageMock.mockResolvedValue(chapter);
-    const now = getSessionNow();
-    const memberSchedule = {
-      status: "reviewing" as const,
-      learnStage: 3,
-      stageReps: 0,
-      dueAt: now,
-      ease: 2.3,
-      intervalDays: 1,
-      consecutiveCorrect: 1,
-      lapses: 0,
-      earlyReviewApplied: false,
-    };
-    const onRunStateChange =
-      vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
-    const board = render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[
-            {
-              ...compositeVerse,
-              composite: {
-                packId: PACK_ID,
-                members: [span(1, 1), span(2, 2)],
-                memberSchedules: [memberSchedule, memberSchedule],
-              },
-            },
-          ]}
-          scopeLabel="Psalm 23"
-          onExit={() => {}}
-          remainingDue={0}
-          onRunStateChange={onRunStateChange}
-        />
-      </TooltipProvider>,
-    );
-    const answer = await screen.findByLabelText("Your recited passage");
-    await userEvent.click(answer);
-    await userEvent.paste("nope");
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(
-      await screen.findByText("You still need some work on this one."),
-    ).toBeVisible();
-
-    // Result card: verse 1's member bar.
-    const resultRow = screen
-      .getAllByText("Psalm 23:1")
-      .map((label) => label.closest("li"))
-      .find((li) => li?.querySelector("[data-journey-track]"));
-    expect(
-      within(resultRow as HTMLElement).getByLabelText(/^Learning journey: /),
-    ).toHaveAttribute(
-      "aria-label",
-      "Learning journey: Fill in the blanks · 42%",
-    );
-
-    // Summary row, from the attempts the board recorded.
-    const attempts = [...(onRunStateChange.mock.lastCall?.[0].attempts ?? [])];
-    const lapsed = attempts[0]?.schedule;
-    expect(lapsed).toMatchObject({
-      status: "learning",
-      learnStage: REVIEW_LAPSE_LEARN_STAGE,
-      stageReps: 0,
-    });
-    board.unmount();
-    const summary = render(
-      <TooltipProvider delayDuration={0}>
-        <ReviewResultRows
-          attempts={attempts}
-          summary={{
-            kind: "review",
-            attempts,
-            averageAccuracy: null,
-            remaining: 0,
-            doneLabel: "Done",
-            canContinue: false,
-          }}
-        />
-      </TooltipProvider>,
-    );
-    const summaryRow = screen.getByText("Psalm 23:1").closest("li");
-    expect(
-      within(summaryRow as HTMLElement).getByLabelText(/^Learning journey: /),
-    ).toHaveAttribute(
-      "aria-label",
-      "Learning journey: Fill in the blanks · 42%",
-    );
-    summary.unmount();
-
-    // Its own learn page with the same schedule.
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[
-            {
-              verseRefId: "vr_ps23_1" as PracticeVerse["verseRefId"],
-              reference: span(1, 1),
-              ...memberSchedule,
-              ...lapsed,
-            },
-          ]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-    await waitFor(() => {
-      const labels = screen
-        .getAllByLabelText(/^Learning journey: /)
-        .map((bar) => bar.getAttribute("aria-label"));
-      expect(labels).toEqual([
-        "Learning journey: Fill in the blanks · 42%",
-        "Learning journey: Fill in the blanks · 42%",
-      ]);
-    });
   });
 });
 

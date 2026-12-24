@@ -164,7 +164,6 @@ const PACK_GOAL = {
     { verseRefId: "b", label: "Matthew 6:33" },
   ],
   learningToday: 0,
-  reviewTogether: false,
   hasWorkToday: true,
   nextDueAt: MONDAY_OCT_12_2026,
   createdAt: MONDAY_OCT_12_2026 - 30 * DAY_MS,

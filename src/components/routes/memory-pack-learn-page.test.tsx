@@ -72,7 +72,6 @@ vi.mock("../../../convex/_generated/api", () => ({
     esv: { getChaptersBatch: "esv.getChaptersBatch", getPassage: "esv.get" },
     packs: {
       get: "packs.get",
-      recordUnifiedReview: "packs.recordUnifiedReview",
       resolveMembers: "packs.resolveMembers",
     },
     savedVerses: { listRecordingIds: "savedVerses.listRecordingIds" },

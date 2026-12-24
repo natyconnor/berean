@@ -1,12 +1,7 @@
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { loadInMemoryVerseMemoryByRef } from "./verseMemory";
-import {
-  dueUnifiedPackDueAt,
-  loadPassageMemoryByUser,
-  loadUnifiedReviewPacks,
-  unifiedReviewPhaseVerseRefIds,
-} from "./packs";
+import { loadPassageMemoryByUser } from "./packs";
 import { loadPackUpNext } from "./packUpNext";
 import {
   localDayStart,
@@ -17,7 +12,7 @@ import { buildTodayModel, type TodayModel } from "../../src/lib/memory-today";
 
 export type TodayModelValue = TodayModel<Id<"packs">, Id<"verseRefs">>;
 
-/** Bound on each of today's log reads; a pack recitation logs one row per verse. */
+/** Bound on each of today's log reads. */
 const MAX_TODAY_LOGS = 2000;
 
 /** Every in-Memory verse joined to its reference. */
@@ -68,8 +63,8 @@ function verseRefIdsByPack(
 
 /**
  * Everything Today shows, for one user. Reads go through indexes only; the
- * derivation is `buildTodayModel`. Up next and packs reviewed together reuse
- * the same helpers as `learnQueue` and `memoryStats`, so counts agree.
+ * derivation is `buildTodayModel`. Up next reuses the same helper as
+ * `learnQueue` and `memoryStats`, so counts agree.
  */
 export async function loadTodayModel(
   ctx: QueryCtx,
@@ -140,11 +135,6 @@ export async function loadTodayModel(
     },
   );
 
-  const unifiedPacks = await loadUnifiedReviewPacks(
-    ctx,
-    userId,
-    new Set(passageRows.map((row) => row.packId)),
-  );
   const packVerseIds = verseRefIdsByPack(packVerses);
 
   return buildTodayModel({
@@ -161,13 +151,6 @@ export async function loadTodayModel(
     passages,
     upNextByPackId: upNext.byPackId,
     upNextVerseRefIds: upNext.members.map((member) => member.verseRefId),
-    reviewTogether: new Map(
-      unifiedPacks.map(({ pack, members }) => [
-        pack._id,
-        dueUnifiedPackDueAt(members, now),
-      ]),
-    ),
-    reviewTogetherVerseRefIds: unifiedReviewPhaseVerseRefIds(unifiedPacks),
     verseLogs: verseLogs.map((log) => ({
       verseRefId: log.verseRefId,
       mode: log.mode,

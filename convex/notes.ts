@@ -13,11 +13,7 @@ import {
   noteBodyValue,
   type NoteBodyInput,
 } from "./lib/noteContent";
-import {
-  noteSummaryValue,
-  verseRefSummaryValue,
-  type NoteSummary,
-} from "./lib/publicValues";
+import { verseRefSummaryValue } from "./lib/publicValues";
 import { recordNoteChange } from "./lib/onboarding";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
@@ -56,17 +52,6 @@ function isVerseRefForUser(
   userId: Id<"users">,
 ): ref is Doc<"verseRefs"> {
   return !!ref && ref.userId === userId;
-}
-
-function toNoteSummary(note: Doc<"notes">): NoteSummary {
-  return {
-    _id: note._id,
-    content: note.content,
-    ...(note.body ? { body: note.body } : {}),
-    tags: note.tags,
-    createdAt: note.createdAt,
-    updatedAt: note.updatedAt,
-  };
 }
 
 function assertValidInlineVerseRefs(body: NoteBodyInput) {
@@ -124,65 +109,6 @@ async function syncInlineVerseLinksForNote(
     });
   }
 }
-
-export const getById = query({
-  args: { id: v.id("notes") },
-  returns: v.union(noteSummaryValue, v.null()),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return null;
-    const note = await ctx.db.get(args.id);
-    if (!note) return null;
-    if (note.userId !== userId) return null;
-    return toNoteSummary(note);
-  },
-});
-
-export const search = query({
-  args: {
-    query: v.optional(v.string()),
-    tags: v.optional(v.array(v.string())),
-    matchMode: v.optional(v.union(v.literal("any"), v.literal("all"))),
-    limit: v.optional(v.number()),
-  },
-  returns: v.array(noteSummaryValue),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-
-    const queryText = args.query?.trim() ?? "";
-    const selectedTags = normalizeTags(args.tags ?? []);
-    const matchMode = args.matchMode ?? "any";
-    const limit = resolveSearchLimit(args.limit);
-    const searchWindow = Math.min(
-      Math.max(limit * SEARCH_WINDOW_MULTIPLIER, DEFAULT_SEARCH_LIMIT),
-      MAX_SEARCH_WINDOW,
-    );
-
-    if (queryText.length < 2 && selectedTags.length === 0) {
-      return [];
-    }
-
-    const baseResults =
-      queryText.length >= 2
-        ? await ctx.db
-            .query("notes")
-            .withSearchIndex("search_content", (search) =>
-              search.search("content", queryText).eq("userId", userId),
-            )
-            .take(searchWindow)
-        : await ctx.db
-            .query("notes")
-            .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .order("desc")
-            .take(searchWindow);
-
-    return baseResults
-      .filter((note) => matchesTagFilters(note.tags, selectedTags, matchMode))
-      .slice(0, limit)
-      .map(toNoteSummary);
-  },
-});
 
 export const searchWorkspace = query({
   args: {
@@ -300,26 +226,6 @@ export const searchWorkspace = query({
         primaryRef: verseRefs[0] ?? null,
       };
     });
-  },
-});
-
-export const allTags = query({
-  args: {},
-  returns: v.array(v.string()),
-  handler: async (ctx) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-    const notes = await ctx.db
-      .query("notes")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .collect();
-    const tagSet = new Set<string>();
-    for (const note of notes) {
-      for (const tag of note.tags) {
-        tagSet.add(tag);
-      }
-    }
-    return Array.from(tagSet).sort();
   },
 });
 

@@ -7,7 +7,6 @@ import {
   notePassageDismissedDueBadge,
   notePassageDueBadgeAfterSave,
   notePracticeBoardDueBadge,
-  noteUnifiedReviewDueBadgeItem,
   noteVerseDueBadgeAfterSave,
   passageCountsInDueBadge,
   resetDueBadgeSession,
@@ -159,7 +158,7 @@ describe("noteDueBadgeItem", () => {
     expect(getDueBadgeSessionDelta()).toBe(-1);
   });
 
-  it("F9: the primitive still records +1 for a member verse", () => {
+  it("records +1 for an item that joins the count", () => {
     noteDueBadgeItem({
       key: "verse:v1",
       countedBefore: false,
@@ -341,100 +340,10 @@ describe("notePassageDueBadgeAfterSave / dismiss", () => {
   });
 });
 
-function dueLearningMember(verseRefId: string) {
-  return {
-    verseRefId,
-    schedule: { ...learning({ dueAt: NOW }), lastReviewedAt: NOW },
-  };
-}
-
-describe("noteUnifiedReviewDueBadgeItem", () => {
-  it("F9 success: −1 when the pack is no longer review-due", () => {
-    noteUnifiedReviewDueBadgeItem(
-      "pack1",
-      reviewing(),
-      reviewing({ dueAt: NOW + DAY_MS, intervalDays: 1 }),
-      NOW,
-      [
-        {
-          verseRefId: "v1",
-          schedule: {
-            ...reviewing({ dueAt: NOW + DAY_MS, intervalDays: 1 }),
-            lastReviewedAt: NOW,
-          },
-        },
-        {
-          verseRefId: "v2",
-          schedule: {
-            ...reviewing({ dueAt: NOW + DAY_MS, intervalDays: 1 }),
-            lastReviewedAt: NOW,
-          },
-        },
-      ],
-    );
-    expect(getDueBadgeSessionDelta()).toBe(-1);
-  });
-
-  it("F9 miss: −1 for the pack and +1 for each due learning member", () => {
-    const members = [
-      dueLearningMember("v1"),
-      dueLearningMember("v2"),
-      dueLearningMember("v3"),
-    ];
-    noteUnifiedReviewDueBadgeItem(
-      "pack1",
-      reviewing(),
-      learning(),
-      NOW,
-      members,
-    );
-    expect(getDueBadgeSessionDelta()).toBe(2);
-  });
-
-  it("F9 miss: repeating the same save does not double count", () => {
-    const members = [dueLearningMember("v1"), dueLearningMember("v2")];
-    noteUnifiedReviewDueBadgeItem(
-      "pack1",
-      reviewing(),
-      learning(),
-      NOW,
-      members,
-    );
-    noteUnifiedReviewDueBadgeItem(
-      "pack1",
-      reviewing(),
-      learning(),
-      NOW,
-      members,
-    );
-    expect(getDueBadgeSessionDelta()).toBe(1);
-  });
-
-  it("F12 reset clears unified miss increments", () => {
-    noteUnifiedReviewDueBadgeItem("pack1", reviewing(), learning(), NOW, [
-      dueLearningMember("v1"),
-      dueLearningMember("v2"),
-    ]);
-    expect(getDueBadgeSessionDelta()).toBe(1);
-    resetDueBadgeSession();
-    expect(getDueBadgeSessionDelta()).toBe(0);
-  });
-
-  it("does not note a pack that stays review-due", () => {
-    noteUnifiedReviewDueBadgeItem("pack1", reviewing(), reviewing(), NOW, [
-      {
-        verseRefId: "v1",
-        schedule: { ...reviewing(), lastReviewedAt: NOW },
-      },
-    ]);
-    expect(getDueBadgeSessionDelta()).toBe(0);
-  });
-});
-
 describe("notePracticeBoardDueBadge", () => {
-  it("uses the unified key for a pack recitation", () => {
+  it("counts a passage recitation apart from its verses", () => {
     notePracticeBoardDueBadge({
-      unifiedPackId: "pack1",
+      passagePackId: "pack1",
       verseRefId: "v1",
       before: reviewing(),
       after: reviewing({ dueAt: NOW + DAY_MS }),

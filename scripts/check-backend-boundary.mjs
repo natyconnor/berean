@@ -36,7 +36,6 @@ const FORBIDDEN_PACKAGES = [
   /^lucide-react$/,
   /^radix-ui$/,
   /^sonner$/,
-  /^cmdk$/,
   /^html-to-image$/,
 ];
 const FORBIDDEN_DIRS = ["src/components/", "src/hooks/", "src/routes/"];

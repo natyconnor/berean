@@ -120,8 +120,6 @@ function input(extra: Partial<GoalsInput> = {}): GoalsInput {
     packs: [],
     passages: [],
     upNextByPackId: new Map(),
-    reviewTogether: new Map(),
-    reviewTogetherVerseRefIds: new Set(),
     ...extra,
   };
 }
@@ -463,7 +461,6 @@ describe("buildGoalCards: packs", () => {
       masteryFraction: 0,
       reviewsDue: [],
       learningToday: 2,
-      reviewTogether: false,
       hasWorkToday: true,
       nextDueAt: NOW - HOUR_MS,
       memberLabels: ["Romans 8:28", "Romans 12:1–2", "Romans 5:8"],
@@ -551,55 +548,6 @@ describe("buildGoalCards: packs", () => {
     expect(goals.map((goal) => `${goal.kind}:${goal.title}`)).toEqual([
       "verse:Romans 8:1",
     ]);
-  });
-
-  it("reviews a pack recited together only when the recitation is due", () => {
-    const members = [
-      verse(
-        "a",
-        { chapter: 8, startVerse: 1 },
-        { status: "reviewing", intervalDays: 2, dueAt: NOW - HOUR_MS },
-      ),
-      verse(
-        "b",
-        { chapter: 8, startVerse: 2 },
-        { status: "reviewing", intervalDays: 2, dueAt: NOW + DAY_MS },
-      ),
-    ];
-    const base = input({
-      verses: members,
-      packs: [customPack("together", ["a", "b"]), customPack("plain", ["a"])],
-      reviewTogetherVerseRefIds: new Set(["a", "b"]),
-    });
-
-    const due = buildGoalCards({
-      ...base,
-      reviewTogether: new Map([["together", NOW - HOUR_MS]]),
-    });
-    const together = due.find(
-      (goal): goal is PackGoalCard =>
-        goal.kind === "pack" && goal.packId === "together",
-    );
-    const plain = due.find(
-      (goal): goal is PackGoalCard =>
-        goal.kind === "pack" && goal.packId === "plain",
-    );
-    expect(together?.reviewTogether).toBe(true);
-    expect(together?.reviewsDue.map((review) => review.verseRefId)).toEqual([
-      "a",
-    ]);
-    expect(plain?.reviewsDue).toEqual([]);
-
-    const notDue = buildGoalCards({
-      ...base,
-      reviewTogether: new Map([["together", null]]),
-    });
-    const waiting = notDue.find(
-      (goal): goal is PackGoalCard =>
-        goal.kind === "pack" && goal.packId === "together",
-    );
-    expect(waiting?.reviewsDue).toEqual([]);
-    expect(waiting?.hasWorkToday).toBe(false);
   });
 
   it("skips packs with no verses in Memory and passage packs", () => {

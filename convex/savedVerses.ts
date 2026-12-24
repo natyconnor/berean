@@ -3,12 +3,8 @@ import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import { findOrCreateVerseRefId, findVerseRefId } from "./lib/verseRefs";
-import {
-  heartSpanIfAbsent,
-  loadUserHeartSpans,
-  unheartByVerseRefId,
-} from "./lib/savedVerses";
+import { findOrCreateVerseRefId } from "./lib/verseRefs";
+import { heartSpanIfAbsent, unheartByVerseRefId } from "./lib/savedVerses";
 import {
   loadActivePassageHearts,
   loadNotMemorizingHearts,
@@ -29,9 +25,6 @@ import { loadPassageHeartInfo } from "./lib/passageMemory";
 import { passageHeartInfoValidator } from "./lib/passageValues";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
 import {
-  exactSpanMatch,
-  HEART_MANY_CHUNK,
-  overlappingSpans,
   spansLosingCoverage,
   type VerseSpan,
 } from "../src/lib/hearted-verse-coverage";
@@ -307,38 +300,6 @@ export const listAll = query({
   },
 });
 
-/**
- * One hearted row with its memory join, for a single exact span. Memory
- * sessions read `verseMemory.getInMemory` instead.
- */
-export const getHearted = query({
-  args: {
-    book: v.string(),
-    chapter: v.number(),
-    startVerse: v.number(),
-    endVerse: v.number(),
-  },
-  returns: v.union(savedVerseListItem, v.null()),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) {
-      return null;
-    }
-
-    const verseRefId = await findVerseRefId(ctx, userId, args);
-    if (!verseRefId) {
-      return null;
-    }
-
-    const saved = await findSavedVerse(ctx, userId, verseRefId);
-    if (!saved) {
-      return null;
-    }
-
-    return await toListItem(ctx, saved, userId);
-  },
-});
-
 /** See `HeartListItem` in `convex/lib/heartList.ts`. */
 const heartListItem = v.object({
   savedVerseId: v.id("savedVerses"),
@@ -471,79 +432,5 @@ export const toggle = mutation({
     // Hearting only saves; it never starts memorizing.
     await heartSpanIfAbsent(ctx, userId, span, Date.now());
     return "added" as const;
-  },
-});
-
-const heartManySpan = v.object({
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-});
-
-export const heartMany = mutation({
-  args: {
-    spans: v.array(heartManySpan),
-    now: v.number(),
-  },
-  returns: v.object({
-    added: v.number(),
-    skippedExact: v.number(),
-    skippedOverlap: v.number(),
-    skippedInvalid: v.number(),
-  }),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-
-    if (args.spans.length > HEART_MANY_CHUNK) {
-      throw new Error(
-        `heartMany accepts at most ${HEART_MANY_CHUNK} spans per call.`,
-      );
-    }
-
-    if (args.spans.length === 0) {
-      return {
-        added: 0,
-        skippedExact: 0,
-        skippedOverlap: 0,
-        skippedInvalid: 0,
-      };
-    }
-
-    const userHearts = await loadUserHeartSpans(ctx, userId);
-    const now = Date.now();
-    let added = 0;
-    let skippedExact = 0;
-    let skippedOverlap = 0;
-    let skippedInvalid = 0;
-
-    for (const span of args.spans) {
-      const boundsError = getVerseRefBoundsErrorMessage(span);
-      if (boundsError) {
-        skippedInvalid += 1;
-        continue;
-      }
-
-      if (exactSpanMatch(span, userHearts)) {
-        skippedExact += 1;
-        continue;
-      }
-
-      if (overlappingSpans(span, userHearts).length > 0) {
-        skippedOverlap += 1;
-        continue;
-      }
-
-      const result = await heartSpanIfAbsent(ctx, userId, span, now);
-      if (result === "exists") {
-        skippedExact += 1;
-        continue;
-      }
-
-      userHearts.push(span);
-      added += 1;
-    }
-
-    return { added, skippedExact, skippedOverlap, skippedInvalid };
   },
 });

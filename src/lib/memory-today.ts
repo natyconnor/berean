@@ -26,7 +26,7 @@ export interface TodayCounts {
   learningVerses: number;
   /** Building passages with a learning session today. */
   passageSessions: number;
-  /** Due reviews: verses, packs reviewed together, and passages (`memoryStats.due`). */
+  /** Due reviews: verses and passages (`memoryStats.due`). */
   reviews: number;
 }
 
@@ -188,21 +188,13 @@ export function buildTodayModel<P extends string, V extends string>(
 
   for (const verse of verses) {
     if (isDueForLearning(verse, now)) learningOpen += 1;
-    if (
-      isDueForReview(verse, now) &&
-      !input.reviewTogetherVerseRefIds.has(verse.verseRefId)
-    ) {
-      verseReviews += 1;
-    }
+    if (isDueForReview(verse, now)) verseReviews += 1;
     if (verse.status === "reviewing") statusCounts.memorized += 1;
     else if (verse.status === "mastered") statusCounts.mastered += 1;
     else statusCounts.learning += 1;
     if (verse.status !== "new") scheduled.push(verse.dueAt);
   }
 
-  const togetherReviews = [...input.reviewTogether.values()].filter(
-    (dueAt) => dueAt !== null,
-  ).length;
   const counts: TodayCounts = {
     learningVerses: learningOpen + input.upNextVerseRefIds.length,
     passageSessions: passageGoals.filter(
@@ -210,7 +202,6 @@ export function buildTodayModel<P extends string, V extends string>(
     ).length,
     reviews:
       verseReviews +
-      togetherReviews +
       passageGoals.filter(
         (goal) => goal.status !== "building" && goal.hasWorkToday,
       ).length,

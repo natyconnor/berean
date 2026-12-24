@@ -61,7 +61,6 @@ const packGoalValidator = v.object({
     v.object({ verseRefId: v.id("verseRefs"), label: v.string() }),
   ),
   learningToday: v.number(),
-  reviewTogether: v.boolean(),
   hasWorkToday: v.boolean(),
   nextDueAt: nullableNumber,
   createdAt: v.number(),

@@ -562,11 +562,3 @@ export function reducePassageSession(
 
   return { ...state, now, pendingMutation: undefined };
 }
-
-/** True when a sixth introduce would exceed {@link PASSAGE_MAX_ADDS_PER_DAY}. */
-export function introduceWouldExceedBudget(
-  state: PassageSessionState,
-  now: number = state.now,
-): boolean {
-  return remainingIn(state, now) <= 0;
-}

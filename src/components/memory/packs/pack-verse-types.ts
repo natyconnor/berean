@@ -1,6 +1,5 @@
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { MemoryStatus } from "@/lib/memory-scheduler";
-import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
 
 export interface PackableVerse {
   verseRefId?: Id<"verseRefs">;
@@ -18,7 +17,3 @@ export type HeartedVerse = PackableVerse & {
     lastReviewedAt?: number;
   };
 };
-
-export function packVerseKey(verse: PackableVerse): string {
-  return formatVerseRefTitle(verse);
-}

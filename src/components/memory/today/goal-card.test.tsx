@@ -73,7 +73,6 @@ function pack(overrides: Partial<PackGoalCard> = {}): TodayGoal {
       label,
     })),
     learningToday: 0,
-    reviewTogether: false,
     hasWorkToday: true,
     nextDueAt: NOW,
     createdAt: NOW - 30 * DAY_MS,

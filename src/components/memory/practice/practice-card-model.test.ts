@@ -47,7 +47,6 @@ function checkedAction(
     checked: COUNTED_TRY,
     now: NOW,
     preview: SCHEDULE,
-    packMemberResults: null,
     saveNow: NOW,
     ...overrides,
   };
@@ -106,20 +105,6 @@ describe("practiceCardReducer", () => {
     );
   });
 
-  it("keeps pack member rows unless Check sends new ones", () => {
-    const row = {
-      reference: { book: "Psalms", chapter: 23, startVerse: 1, endVerse: 1 },
-      from: { learnStage: 3 },
-      next: SCHEDULE,
-      wordCount: 10,
-    };
-    const first = run(checkedAction({ packMemberResults: [row] }));
-    expect(first.packMemberResults).toEqual([row]);
-    expect(
-      practiceCardReducer(first, checkedAction()).packMemberResults,
-    ).toEqual([row]);
-  });
-
   it("clears the try on reset but remembers what counted and what was held", () => {
     const state = run(
       { type: "typed", answer: "nope", staleNow: false },
@@ -134,7 +119,6 @@ describe("practiceCardReducer", () => {
       saveError: null,
       nextSchedule: null,
       saveNow: null,
-      packMemberResults: [],
       staleCue: "off",
       heldMissPreview: SCHEDULE,
       countedToday: true,

@@ -76,8 +76,6 @@ function input(extra: Partial<TodayInput> = {}): TodayInput {
     passages: [],
     upNextByPackId: new Map(),
     upNextVerseRefIds: [],
-    reviewTogether: new Map(),
-    reviewTogetherVerseRefIds: new Set(),
     verseLogs: [],
     passageLogs: [],
     ...extra,
@@ -219,7 +217,7 @@ describe("buildTodayModel: counts", () => {
             intervalDays: 2,
             dueAt: NOW - HOUR_MS,
           }),
-          verse("together", 5, {
+          verse("inPack", 5, {
             status: "reviewing",
             intervalDays: 2,
             dueAt: NOW - HOUR_MS,
@@ -235,14 +233,12 @@ describe("buildTodayModel: counts", () => {
             packId: "pack",
             name: "Pack",
             kind: "custom",
-            verseRefIds: ["upNext", "together"],
+            verseRefIds: ["upNext", "inPack"],
             createdAt: NOW,
           },
         ],
         upNextByPackId: new Map([["pack", ["upNext"]]]),
         upNextVerseRefIds: ["upNext"],
-        reviewTogether: new Map([["pack", NOW - HOUR_MS]]),
-        reviewTogetherVerseRefIds: new Set(["together"]),
         passages: [
           {
             packId: "psalm16",
@@ -277,7 +273,7 @@ describe("buildTodayModel: counts", () => {
       // "open" plus the Up-next verse.
       learningVerses: 2,
       passageSessions: 1,
-      // "due", the pack recited together, and Psalm 1.
+      // "due", "inPack", and Psalm 1.
       reviews: 3,
     });
     expect(model.statusCounts).toEqual({

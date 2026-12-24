@@ -18,17 +18,6 @@ export async function getCurrentUser(
   return user;
 }
 
-export async function getCurrentUserOrNull(
-  ctx: QueryCtx | MutationCtx,
-): Promise<Doc<"users"> | null> {
-  const userId = await getAuthUserId(ctx);
-  if (!userId) {
-    return null;
-  }
-
-  return await ctx.db.get(userId);
-}
-
 /**
  * The signed-in user, for mutations. A sign-in token outlives a deleted
  * account, so this also checks that the `users` row still exists: a late write
