@@ -7,8 +7,15 @@ adding files or touching `convex/`. Backend rules are in
 
 Berean is a Bible study app. You read ESV passages, write notes anchored to
 verses, and memorize verses and passages. It is a React 19 single-page app
-(Vite, React Compiler, TanStack Router) on a Convex backend, with a thin
+(Vite, TanStack Router) on a Convex backend, with a thin
 Electron shell for desktop.
+
+React Compiler is **not** enabled, so `useMemo`, `useCallback` and `memo` calls
+do real work. Don't remove existing ones as cleanup: some keep effects from
+re-running (`InlineVerseEditor` rebuilds its content when `onChange` changes).
+Turning the compiler on is a behavior change, not a config tweak. It caches
+values read during render, such as `readSearchWorkspaceState()` in `TabBar`,
+which would then go stale.
 
 ## Map
 
