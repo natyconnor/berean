@@ -260,7 +260,6 @@ describe("freezeScopePacksForUser", () => {
     const populated = await insertPack(fake, "Romans 8", {
       scope: chapterScope("Romans", 8),
       presetId: "romans-8",
-      unifiedReviewEnabled: true,
     });
     const emptyEligible = await insertPack(fake, "Psalm 1", {
       scope: chapterScope("Psalms", 1),
@@ -292,7 +291,6 @@ describe("freezeScopePacksForUser", () => {
     expect(frozen.kind).toBe("custom");
     expect(frozen.scope).toBeUndefined();
     expect(frozen.presetId).toBeUndefined();
-    expect(frozen.unifiedReviewEnabled).toBeUndefined();
     expect(fake.rows("packVerses")).toHaveLength(1);
   });
 

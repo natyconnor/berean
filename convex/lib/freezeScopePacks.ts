@@ -92,7 +92,6 @@ export async function freezeScopePacksForUser(
       scope: undefined,
       passageRange: undefined,
       presetId: undefined,
-      unifiedReviewEnabled: undefined,
     });
     counts.packsFrozen += 1;
   }
