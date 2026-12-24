@@ -21,9 +21,9 @@ import { readUserTimeState } from "./dayStamp";
  * shapes in `src/lib/year-in-review/types.ts`, filtered to `[start, end)`
  * and to activity after any Start over; the pure builders do the rest.
  *
- * Each `loadYear*` reads the table and a `toYir*` turns rows into those
- * shapes. The nightly stats job (`lib/yearStats.ts`) passes the same `toYir*`
- * a page of rows at a time, so both count the same things.
+ * Each `loadYear*` reads the table and a `toYearInReview*` turns rows into
+ * those shapes. The nightly stats job (`lib/yearStats.ts`) passes the same
+ * `toYearInReview*` a page of rows at a time, so both count the same things.
  *
  * Tables without a fitting index are read in full for the user and filtered
  * here (notes, verseLinks, noteInlineVerseLinks, highlights, passageMemory).
@@ -106,10 +106,10 @@ export async function loadYearNotes(
     .query("notes")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect();
-  return await toYirNotes(ctx, userId, bound, rows);
+  return await toYearInReviewNotes(ctx, userId, bound, rows);
 }
 
-export async function toYirNotes(
+export async function toYearInReviewNotes(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
@@ -151,8 +151,8 @@ export async function loadYearLinks(
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect();
   return [
-    ...(await toYirVerseLinks(ctx, userId, bound, verseLinks)),
-    ...(await toYirInlineLinks(ctx, userId, bound, inline)),
+    ...(await toYearInReviewVerseLinks(ctx, userId, bound, verseLinks)),
+    ...(await toYearInReviewInlineLinks(ctx, userId, bound, inline)),
   ];
 }
 
@@ -173,7 +173,7 @@ async function linkPlacer(
   };
 }
 
-export async function toYirVerseLinks(
+export async function toYearInReviewVerseLinks(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
@@ -205,7 +205,7 @@ export async function toYirVerseLinks(
 }
 
 /** An @ link inside a note joins the note's anchor verse to the linked verse. */
-export async function toYirInlineLinks(
+export async function toYearInReviewInlineLinks(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
@@ -267,12 +267,17 @@ export async function loadYearHighlights(
     )
     .collect();
   return {
-    highlights: await toYirHighlights(ctx, userId, bound, highlightRows),
-    hearts: await toYirHearts(ctx, userId, bound, heartRows),
+    highlights: await toYearInReviewHighlights(
+      ctx,
+      userId,
+      bound,
+      highlightRows,
+    ),
+    hearts: await toYearInReviewHearts(ctx, userId, bound, heartRows),
   };
 }
 
-export async function toYirHighlights(
+export async function toYearInReviewHighlights(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
@@ -302,7 +307,7 @@ export async function toYirHighlights(
   return out;
 }
 
-export async function toYirHearts(
+export async function toYearInReviewHearts(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
@@ -453,8 +458,14 @@ export async function loadYearMemory(
     )
     .collect();
   return {
-    verses: await toYirVerses(ctx, userId, bound, verseRows, verseReviews),
-    passages: await toYirPassages(
+    verses: await toYearInReviewVerses(
+      ctx,
+      userId,
+      bound,
+      verseRows,
+      verseReviews,
+    ),
+    passages: await toYearInReviewPassages(
       ctx,
       userId,
       bound,
@@ -465,7 +476,7 @@ export async function loadYearMemory(
 }
 
 /** `reviews`: the year's tries of these `rows`, oldest first. */
-export async function toYirVerses(
+export async function toYearInReviewVerses(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
@@ -537,7 +548,7 @@ export async function toYirVerses(
 }
 
 /** `reviews`: the year's tries of these `rows`, oldest first. */
-export async function toYirPassages(
+export async function toYearInReviewPassages(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,

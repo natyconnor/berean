@@ -14,13 +14,13 @@ import type { YirInput } from "../../src/lib/year-in-review/types";
 import { zonedYearRange } from "../../src/lib/year-in-review/year-range";
 import { readUserTimeState } from "./dayStamp";
 import {
-  toYirHearts,
-  toYirHighlights,
-  toYirInlineLinks,
-  toYirNotes,
-  toYirPassages,
-  toYirVerseLinks,
-  toYirVerses,
+  toYearInReviewHearts,
+  toYearInReviewHighlights,
+  toYearInReviewInlineLinks,
+  toYearInReviewNotes,
+  toYearInReviewPassages,
+  toYearInReviewVerseLinks,
+  toYearInReviewVerses,
   type YearBound,
 } from "./yearInReview";
 import {
@@ -122,7 +122,7 @@ export async function readYearPage(
         )
         .paginate(pageOpts);
       return page(result, {
-        notes: await toYirNotes(ctx, userId, bound, result.page),
+        notes: await toYearInReviewNotes(ctx, userId, bound, result.page),
       });
     }
     case "verseLinks": {
@@ -136,7 +136,7 @@ export async function readYearPage(
         )
         .paginate(pageOpts);
       return page(result, {
-        links: await toYirVerseLinks(ctx, userId, bound, result.page),
+        links: await toYearInReviewVerseLinks(ctx, userId, bound, result.page),
       });
     }
     case "noteInlineVerseLinks": {
@@ -150,7 +150,7 @@ export async function readYearPage(
         )
         .paginate(pageOpts);
       return page(result, {
-        links: await toYirInlineLinks(ctx, userId, bound, result.page),
+        links: await toYearInReviewInlineLinks(ctx, userId, bound, result.page),
       });
     }
     case "highlights": {
@@ -161,7 +161,12 @@ export async function readYearPage(
         )
         .paginate(pageOpts);
       return page(result, {
-        highlights: await toYirHighlights(ctx, userId, bound, result.page),
+        highlights: await toYearInReviewHighlights(
+          ctx,
+          userId,
+          bound,
+          result.page,
+        ),
       });
     }
     case "savedVerses": {
@@ -172,7 +177,7 @@ export async function readYearPage(
         )
         .paginate(pageOpts);
       return page(result, {
-        hearts: await toYirHearts(ctx, userId, bound, result.page),
+        hearts: await toYearInReviewHearts(ctx, userId, bound, result.page),
       });
     }
     case "verseMemory": {
@@ -196,7 +201,7 @@ export async function readYearPage(
         ),
       );
       return page(result, {
-        verses: await toYirVerses(
+        verses: await toYearInReviewVerses(
           ctx,
           userId,
           bound,
@@ -224,7 +229,13 @@ export async function readYearPage(
         .filter((r) => r.createdAt >= start && r.createdAt < end)
         .sort((a, b) => a.createdAt - b.createdAt);
       return page(result, {
-        passages: await toYirPassages(ctx, userId, bound, result.page, inYear),
+        passages: await toYearInReviewPassages(
+          ctx,
+          userId,
+          bound,
+          result.page,
+          inYear,
+        ),
       });
     }
   }

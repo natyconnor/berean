@@ -126,7 +126,7 @@ row yet is hidden.
 - **Missing years** are built by `migrations:backfillYearStats` after each
   deploy. It never rebuilds an existing row.
 - **Same counts as the recap.** The job uses the recap's own row mapping
-  (`toYir*` in `lib/yearInReview.ts`) and `buildYearInReview`. To add a stat,
+  (`toYearInReview*` in `lib/yearInReview.ts`) and `buildYearInReview`. To add a stat,
   extend `yearStatsFields` (as optional, since old rows lack it) and
   `yearStatsFrom`.
 - **Emptied years.** Opening a listed year with nothing left calls
