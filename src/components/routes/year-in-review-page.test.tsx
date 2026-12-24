@@ -16,18 +16,22 @@ import {
 } from "@/test/yir-live-queries";
 import { YearInReviewPage } from "./year-in-review-page";
 
-const { useQueryMock, markOpenedMock } = vi.hoisted(() => ({
+const { useQueryMock, markOpenedMock, recheckYearMock } = vi.hoisted(() => ({
   useQueryMock: vi.fn(),
   markOpenedMock: vi.fn(),
+  recheckYearMock: vi.fn(),
 }));
+const MUTATIONS: Record<string, unknown> = {
+  "yearInReview.markOpened": markOpenedMock,
+  "yearInReview.recheckYear": recheckYearMock,
+};
 
 vi.mock("convex-helpers/react/cache", () => ({
   useQuery: (name: unknown) => useQueryMock(name) as unknown,
 }));
 vi.mock("convex/react", () => ({
   useAction: () => () => Promise.resolve([]),
-  useMutation: (reference: unknown) =>
-    reference === "yearInReview.markOpened" ? markOpenedMock : vi.fn(),
+  useMutation: (reference: string) => MUTATIONS[reference] ?? vi.fn(),
 }));
 vi.mock("../../../convex/_generated/api", async () => ({
   api: (await import("@/test/yir-live-queries")).YIR_QUERY_API,
@@ -67,6 +71,7 @@ describe("YearInReviewPage, live", () => {
     cleanup();
     useQueryMock.mockReset();
     markOpenedMock.mockReset();
+    recheckYearMock.mockReset();
     vi.stubGlobal(
       "matchMedia",
       vi.fn((query: string) => ({
@@ -96,6 +101,8 @@ describe("YearInReviewPage, live", () => {
     expect(router.history.length).toBe(1);
     expect(document.querySelector(".card")).toBeNull();
     expect(markOpenedMock).not.toHaveBeenCalled();
+    // So a year emptied by deletes drops off the list.
+    expect(recheckYearMock).toHaveBeenCalledWith({ year: YEAR });
   });
 
   it("does not call the page a preview", async () => {
@@ -112,6 +119,7 @@ describe("YearInReviewPage, live", () => {
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
     expect(router.state.location.pathname).toBe("/year-in-review");
     expect(markOpenedMock).toHaveBeenCalledWith({ year: YEAR });
+    expect(recheckYearMock).not.toHaveBeenCalled();
   });
 
   it("defaults a missing year to the active review year in early January", async () => {

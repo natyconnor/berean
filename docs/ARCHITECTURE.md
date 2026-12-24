@@ -31,7 +31,7 @@ Electron shell for desktop.
 | `src/components/legal/`, `feedback/`, `error-fallbacks/`, `dev/`, `theme-test/` | Legal pages, feedback button, root error UI, dev log, theme test page.                                                                                                                                                                     |
 | `src/components/ui/`                                                            | shadcn/ui primitives (`components.json`). Feature-free.                                                                                                                                                                                    |
 | `src/hooks/`                                                                    | Hooks. Some are generic (`use-media-query`, `use-debounced-value`); many are older memory and ESV hooks (see "Where new code goes").                                                                                                       |
-| `src/lib/`                                                                      | Mostly pure TypeScript domain logic with colocated `*.test.ts`. About 45 of these modules also run on the Convex server. A few React context files live here too (`tab-context.tsx`, `theme-provider.tsx`, `use-tabs.ts`, `use-theme.ts`). |
+| `src/lib/`                                                                      | Mostly pure TypeScript domain logic with colocated `*.test.ts`. About 60 of these modules also run on the Convex server. A few React context files live here too (`tab-context.tsx`, `theme-provider.tsx`, `use-tabs.ts`, `use-theme.ts`). |
 | `src/test/`                                                                     | Vitest setup and layout-test helpers.                                                                                                                                                                                                      |
 | `src/content/`, `src/themes/`                                                   | Legal page text; theme definitions.                                                                                                                                                                                                        |
 | `shared/`                                                                       | Plain TS used by the web app, Convex, `vite.config.ts`, `middleware.ts` and `electron/`: verse ref shapes, ESV parsing, routes, memory presets, build id.                                                                                  |
@@ -52,10 +52,10 @@ Electron shell for desktop.
 | `shared/`, and every `src/lib` module that `convex/` or `shared/` imports, directly or through another module | **Both** browser and Convex                    |
 | `shared/` modules imported by `vite.config.ts`, `middleware.ts`, `electron/`                                  | Node build, Vercel edge, Electron main process |
 
-The backend graph is larger than `convex/`. Convex functions import about 45
+The backend graph is larger than `convex/`. Convex functions import about 60
 pure modules from `src/lib` (the memory scheduler, `day-time`, the `passage-*`,
 `memorize-*` and `pack-*` helpers, `hearted-verse-coverage`, `memory-today`,
-`verse-ref-utils`, `bible-books`, and more). Those modules run on the server.
+the `year-in-review/` builders, `verse-ref-utils`, `bible-books`, and more). Those modules run on the server.
 
 **How to tell if a module is in the backend graph:** run
 `node scripts/check-backend-boundary.mjs --list`. It prints every `src/` file

@@ -15,6 +15,7 @@ export const YIR_QUERY_API = {
     getYearState: "yearInReview.getYearState",
     dismissModal: "yearInReview.dismissModal",
     markOpened: "yearInReview.markOpened",
+    recheckYear: "yearInReview.recheckYear",
   },
   esv: { getChaptersBatch: "esv.getChaptersBatch" },
 };

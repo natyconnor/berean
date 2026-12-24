@@ -52,6 +52,13 @@ export function createFakeConvexCtx(): FakeConvexCtx {
       }
       return Promise.resolve();
     },
+    replace: (id: string, doc: Record<string, unknown>) => {
+      const row = table(tableOf(id)).get(id);
+      if (!row) return Promise.reject(new Error(`Missing document ${id}`));
+      const { _id, _creationTime } = row;
+      table(tableOf(id)).set(id, { ...doc, _id, _creationTime });
+      return Promise.resolve();
+    },
     delete: (id: string) => {
       table(tableOf(id)).delete(id);
       return Promise.resolve();
