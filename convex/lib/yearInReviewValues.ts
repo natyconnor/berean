@@ -107,6 +107,8 @@ export const passageValue = v.object({
   intervalDays: v.number(),
   createdAt: v.number(),
   memorizedAt: v.optional(v.number()),
+  memorizedLocalDate: v.optional(v.string()),
+  memorizedTimeZone: v.optional(v.string()),
   tries: v.array(
     v.object({
       t: v.number(),

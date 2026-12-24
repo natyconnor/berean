@@ -15,6 +15,20 @@ export function refLabel(ref: YirRef): string {
   return single ? `${head} ${verses}` : `${head}${verses}`;
 }
 
+/** "Romans 8:28" for one verse. */
+export function verseLabel(v: {
+  book: string;
+  chapter: number;
+  verse: number;
+}): string {
+  return refLabel({
+    book: v.book,
+    chapter: v.chapter,
+    startVerse: v.verse,
+    endVerse: v.verse,
+  });
+}
+
 export type GraphLink = {
   /** Canon index of each end. */
   a: number;

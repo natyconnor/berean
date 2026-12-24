@@ -40,11 +40,8 @@ describe("localParts", () => {
 });
 
 describe("makeClock", () => {
-  it("clamps today to the year and places other years outside it", () => {
-    const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 10));
-    expect(clock.today).toBe(343);
-    expect(clock.day(Date.UTC(2025, 5, 1))).toBe(-1);
-    expect(clock.day(Date.UTC(2027, 0, 2))).toBe(365);
+  it("clamps today to the year", () => {
+    expect(makeClock(2026, "UTC", Date.UTC(2026, 11, 10)).today).toBe(343);
     expect(makeClock(2025, "UTC", Date.UTC(2026, 0, 5)).today).toBe(364);
   });
 });

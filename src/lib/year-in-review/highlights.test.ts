@@ -9,6 +9,8 @@ import {
 } from "./highlights";
 import { verseKey, type YirHighlight } from "./types";
 
+const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 1));
+
 const text23 = [
   "The LORD is my shepherd; I shall not want.",
   "He makes me lie down in green pastures. He leads me beside still waters.",
@@ -64,7 +66,7 @@ describe("phrases and pages", () => {
   ];
 
   it("orders phrases in Bible order", () => {
-    expect(buildPhrases(list, texts).map((p) => p.id)).toEqual([
+    expect(buildPhrases(list, texts, clock).map((p) => p.id)).toEqual([
       "h2",
       "h3",
       "h4",
@@ -84,7 +86,7 @@ describe("phrases and pages", () => {
 
   it("splits the page into highlighted runs with their dates", () => {
     const page = findMarkedPage(list);
-    const verses = page ? pageSegments(page, list, texts) : null;
+    const verses = page ? pageSegments(page, list, texts, clock) : null;
     expect(verses).toHaveLength(3);
     expect(verses?.[1]?.segments).toEqual([
       { text: "He makes me lie down in green pastures. " },
@@ -92,16 +94,14 @@ describe("phrases and pages", () => {
         text: "He leads me beside still waters.",
         color: "pink",
         highlightId: "h4",
-        createdAt: list[3]?.createdAt,
+        // Aug 7.
+        day: 218,
       },
     ]);
   });
 
   it("stacks tiles by month in the order made", () => {
-    const months = colorMonths(
-      list,
-      makeClock(2026, "UTC", Date.UTC(2026, 11, 1)),
-    );
+    const months = colorMonths(list, clock);
     expect(months[7]?.map((t) => t.id)).toEqual(["h3", "h4"]);
     expect(months.filter((m) => m.length).length).toBe(3);
   });

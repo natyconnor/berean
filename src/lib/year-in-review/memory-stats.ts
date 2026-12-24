@@ -10,7 +10,12 @@ import {
   type YirTexts,
   type YirVerseMemory,
 } from "./types";
-import { calendarDaysBetween, stampInYear, stampedParts } from "./stamp";
+import {
+  calendarDaysBetween,
+  stampInYear,
+  stampLocalDate,
+  stampedParts,
+} from "./stamp";
 
 /** A verse's ESV text (all verses of its range), or null while loading. */
 export function refText(
@@ -35,6 +40,8 @@ export type MemorizedVerse = {
   text: string | null;
   words: number;
   memorizedAt: number;
+  /** Day-of-year it was memorized, by its stamp. */
+  memorizedDay: number;
   mastered: boolean;
   history: VerseHistory;
 };
@@ -43,6 +50,8 @@ export type MemorizedPassage = {
   id: string;
   name: string;
   memorizedAt: number;
+  /** Day-of-year it was memorized, by its stamp. */
+  memorizedDay: number;
   words: number;
   text: string | null;
   mastered: boolean;
@@ -123,9 +132,11 @@ export function longestStreak(on: readonly boolean[]): {
   return { len: best, start: bestStart };
 }
 
-function inYear(clock: YirClock, ts: number): boolean {
-  const d = clock.day(ts);
-  return d >= 0 && d < clock.days;
+/** Day-of-year of a local date: -1 before the year, `clock.days` after it. */
+function dayOfDate(localDate: string, clock: YirClock): number {
+  const p = stampedParts({ localDate }, clock.timeZone);
+  if (p.year === clock.year) return p.dayOfYear;
+  return p.year < clock.year ? -1 : clock.days;
 }
 
 function tryInYear(
@@ -145,48 +156,61 @@ export function buildMemoryModel(
   for (const v of memory.verses) textById.set(v.id, refText(v.ref, texts));
 
   const memorized: MemorizedVerse[] = histories
-    .filter((h) => h.memorizedThisYear && h.memorizedAt !== null)
-    .map((h) => {
+    .flatMap((h) => {
+      if (!h.memorizedThisYear) return [];
+      if (h.memorizedAt === null || h.memorizedDate === null) return [];
       const v = h.verse;
       const text = textById.get(v.id) ?? null;
-      return {
-        id: v.id,
-        label: refLabel(v.ref),
-        book: v.ref.book,
-        chapter: v.ref.chapter,
-        verse: v.ref.startVerse,
-        text,
-        words: wordsOf(text),
-        memorizedAt: h.memorizedAt ?? 0,
-        mastered: v.status === "mastered",
-        history: h,
-      };
+      return [
+        {
+          id: v.id,
+          label: refLabel(v.ref),
+          book: v.ref.book,
+          chapter: v.ref.chapter,
+          verse: v.ref.startVerse,
+          text,
+          words: wordsOf(text),
+          memorizedAt: h.memorizedAt,
+          memorizedDay: dayOfDate(h.memorizedDate, clock),
+          mastered: v.status === "mastered",
+          history: h,
+        },
+      ];
     })
     .sort(compareBibleOrder);
 
-  const passages: MemorizedPassage[] = memory.passages
-    .filter(
-      (p) =>
-        p.status !== "building" &&
-        p.memorizedAt !== undefined &&
-        inYear(clock, p.memorizedAt),
-    )
-    .map((p) => {
-      const text = passageText(p, texts);
-      const verses = p.pieces.reduce(
-        (s, x) => s + x.endVerse - x.startVerse + 1,
-        0,
-      );
-      return {
+  const passages: MemorizedPassage[] = memory.passages.flatMap((p) => {
+    if (p.status === "building" || p.memorizedAt === undefined) return [];
+    const memorizedDay = dayOfDate(
+      stampLocalDate(
+        {
+          t: p.memorizedAt,
+          localDate: p.memorizedLocalDate,
+          timeZone: p.memorizedTimeZone,
+        },
+        clock.timeZone,
+      ),
+      clock,
+    );
+    if (memorizedDay < 0 || memorizedDay >= clock.days) return [];
+    const text = passageText(p, texts);
+    const verses = p.pieces.reduce(
+      (s, x) => s + x.endVerse - x.startVerse + 1,
+      0,
+    );
+    return [
+      {
         id: p.id,
         name: p.name,
-        memorizedAt: p.memorizedAt ?? 0,
+        memorizedAt: p.memorizedAt,
+        memorizedDay,
         words: text ? countWords(text) : verses * DEFAULT_VERSE_WORDS,
         text,
         mastered: p.status === "mastered",
         ...passageLabelRef(p),
-      };
-    });
+      },
+    ];
+  });
 
   const tries: Try[] = [];
   for (const v of memory.verses) {
@@ -307,11 +331,19 @@ export type ClimbPoint = { day: number; memorized: number; mastered: number };
 
 /** Daily totals of verses Memorized (and Mastered) this year. */
 export function climbSeries(model: MemoryModel, clock: YirClock): ClimbPoint[] {
-  const memoDays = model.memorized.map((m) => clock.day(m.memorizedAt));
-  const mastDays = model.memorized
-    .filter((m) => m.history.masteredAt !== null)
-    .map((m) => Math.max(0, clock.day(m.history.masteredAt ?? 0)));
-  const last = Math.max(0, clock.today);
+  const memoDays = model.memorized.map((m) => m.memorizedDay);
+  const mastDays = model.memorized.flatMap((m) =>
+    m.history.masteredDate === null
+      ? []
+      : [Math.max(0, dayOfDate(m.history.masteredDate, clock))],
+  );
+  // A stamp from a zone ahead of the viewer's can be later than their today.
+  const last = Math.max(
+    0,
+    clock.today,
+    ...memoDays,
+    ...mastDays.filter((d) => d < clock.days),
+  );
   const out: ClimbPoint[] = [];
   for (let d = 0; d <= last; d++) {
     out.push({
@@ -326,7 +358,9 @@ export function climbSeries(model: MemoryModel, clock: YirClock): ClimbPoint[] {
 export type HardestWon = {
   verse: YirVerseMemory;
   label: string;
-  tries: { t: number; accuracy: number; mode: string }[];
+  /** `day` is the day-of-year, by the try's stamp. */
+  tries: { day: number; accuracy: number; mode: string }[];
+  /** The try it was memorized on, or -1 if that was before this year. */
   memorizedIndex: number;
   slips: number;
   mastered: boolean;
@@ -368,8 +402,14 @@ export function findHardestWon(
     best = {
       verse: v,
       label: refLabel(v.ref),
-      tries: tries.map((t) => ({ t: t.t, accuracy: t.accuracy, mode: t.mode })),
-      memorizedIndex: tries.findIndex((t) => t.t >= (h.memorizedAt ?? 0)),
+      tries: tries.map((t) => ({
+        day: stampedParts(t, clock.timeZone).dayOfYear,
+        accuracy: t.accuracy,
+        mode: t.mode,
+      })),
+      memorizedIndex: h.memorizedThisYear
+        ? tries.findIndex((t) => t.t >= (h.memorizedAt ?? 0))
+        : -1,
       slips,
       mastered: v.status === "mastered",
       lastStrong,

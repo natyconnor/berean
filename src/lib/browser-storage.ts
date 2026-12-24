@@ -37,15 +37,20 @@ export function readStorageItem(area: StorageArea, key: string): string | null {
   }
 }
 
+/** False when the write was dropped, for callers that tell the user. */
 export function writeStorageItem(
   area: StorageArea,
   key: string,
   value: string,
-): void {
+): boolean {
   try {
-    getStorage(area)?.setItem(key, value);
+    const storage = getStorage(area);
+    if (!storage) return false;
+    storage.setItem(key, value);
+    return true;
   } catch {
     // Quota or private mode: the write is dropped.
+    return false;
   }
 }
 

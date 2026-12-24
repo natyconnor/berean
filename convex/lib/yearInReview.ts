@@ -423,6 +423,53 @@ function tryStamp<
   };
 }
 
+/**
+ * When a passage was memorized: the try that completed it, or for passages
+ * from before the "by heart" moment existed, the first Review. The same
+ * answer whichever year is being viewed, so a passage counts in one year.
+ */
+async function passageMemorized(
+  ctx: QueryCtx,
+  p: Doc<"passageMemory">,
+): Promise<{
+  createdAt: number;
+  localDate?: string;
+  timeZone?: string;
+} | null> {
+  if (p.status === "building") return null;
+  const since = p.startedOverAt ?? 0;
+  const celebratedAt = p.celebrationPendingAt ?? p.celebratedAt;
+  if (celebratedAt === undefined) {
+    const tries = await ctx.db
+      .query("passageReviews")
+      .withIndex("by_packId", (q) => q.eq("packId", p.packId))
+      .collect();
+    // A late save's row is newer than its try, so compare when they happened.
+    let first: Doc<"passageReviews"> | null = null;
+    for (const r of tries) {
+      if (r.passageMemoryId !== p._id || r.kind !== "review") continue;
+      if (r.createdAt < since) continue;
+      if (!first || r.createdAt < first.createdAt) first = r;
+    }
+    return first;
+  }
+  if (celebratedAt < since) return null;
+  // The moment has no stamp and can be shown days late; the last try before
+  // it is the one that completed the passage.
+  const completing = await ctx.db
+    .query("passageReviews")
+    .withIndex("by_userId_createdAt", (q) =>
+      q
+        .eq("userId", p.userId)
+        .gte("createdAt", since)
+        .lte("createdAt", celebratedAt),
+    )
+    .order("desc")
+    .filter((q) => q.eq(q.field("passageMemoryId"), p._id))
+    .first();
+  return completing ?? { createdAt: celebratedAt };
+}
+
 export async function loadYearMemory(
   ctx: QueryCtx,
   userId: Id<"users">,
@@ -576,11 +623,9 @@ export async function toYearInReviewPassages(
         };
       })
       .filter((t) => localDateInYear(t.localDate, bound.year));
-    const firstReview = tries.find((t) => t.kind === "review")?.t;
-    const memorizedAt =
-      p.status === "building"
-        ? undefined
-        : (p.celebrationPendingAt ?? p.celebratedAt ?? firstReview);
+    const memorized = await passageMemorized(ctx, p);
+    const memorizedStamp =
+      memorized && withStamp(memorized, legacyZone, bound.viewerZone);
     passages.push({
       id: p._id,
       name: pack.name,
@@ -593,8 +638,12 @@ export async function toYearInReviewPassages(
       })),
       intervalDays: p.intervalDays,
       createdAt: p.createdAt,
-      ...(memorizedAt !== undefined && memorizedAt >= since
-        ? { memorizedAt }
+      ...(memorized && memorizedStamp
+        ? {
+            memorizedAt: memorized.createdAt,
+            memorizedLocalDate: memorizedStamp.localDate,
+            memorizedTimeZone: memorizedStamp.timeZone,
+          }
         : {}),
       tries,
     });

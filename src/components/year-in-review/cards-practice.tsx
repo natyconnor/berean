@@ -200,7 +200,8 @@ export function HardCard({ model }: CardProps) {
   const [ref, { w: W, h: H }] = useSize<HTMLDivElement>();
   if (!hard) return null;
   const T = hard.tries;
-  const mi = Math.max(0, hard.memorizedIndex);
+  // -1 when memorized before this year: no marker, and every try is a review.
+  const mi = hard.memorizedIndex;
   const l = 44;
   const r = 12;
   const t = 12;
@@ -209,7 +210,7 @@ export function HardCard({ model }: CardProps) {
   const Y = (a: number) => t + (1 - a / 100) * (H - t - b);
   const isSlip = (i: number) =>
     i > mi && (T[i]?.mode ?? "") === "review" && (T[i]?.accuracy ?? 100) < 60;
-  const memAt = T[mi]?.t;
+  const memDay = T[mi]?.day;
   return (
     <Two
       txt={
@@ -273,7 +274,7 @@ export function HardCard({ model }: CardProps) {
                   </text>
                 </g>
               ))}
-              {memAt ? (
+              {memDay !== undefined ? (
                 <>
                   <line
                     x1={X(mi)}
@@ -290,7 +291,7 @@ export function HardCard({ model }: CardProps) {
                     textAnchor={X(mi) > W * 0.7 ? "end" : "start"}
                     dx={X(mi) > W * 0.7 ? -16 : 0}
                   >
-                    Memorized {dateLabel(model, memAt)}
+                    Memorized {dateLabel(model, memDay)}
                   </text>
                 </>
               ) : null}
@@ -324,7 +325,7 @@ export function HardCard({ model }: CardProps) {
                       tip(
                         e,
                         <>
-                          <b>Try {i + 1}</b> · {dateLabel(model, x.t)}
+                          <b>Try {i + 1}</b> · {dateLabel(model, x.day)}
                           <br />
                           {Math.round(x.accuracy)}%
                           {isSlip(i) ? " · a slip" : ""}
@@ -369,8 +370,7 @@ export function RhythmCard({ model }: CardProps) {
   const starts = monthStarts(year);
   const today = model.clock.today;
   const { len, start } = mem.streak;
-  const day = (d: number) =>
-    dateLabel(model, model.yearStart + d * 86_400_000 + 43_200_000);
+  const day = (d: number) => dateLabel(model, d);
   return (
     <Two
       txt={
@@ -409,7 +409,8 @@ export function RhythmCard({ model }: CardProps) {
             for (let d = 0; d < n; d++) {
               const i = s + d;
               const v = mem.dayCounts[i] ?? 0;
-              const future = i > today;
+              // Practice stamped in a zone ahead of here can be past today.
+              const future = i > today && v === 0;
               const st = len > 1 && i >= start && i < start + len;
               cells.push(
                 <i

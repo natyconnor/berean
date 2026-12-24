@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { displayBookName } from "@/lib/bible-books";
+import { formatBookChapter } from "@/lib/bible-books";
 import { BOOK_STATS, NT_START } from "@/lib/year-in-review/books";
 import {
   homeIsSpread,
@@ -341,12 +341,12 @@ export function HomeCard({ model }: CardProps) {
   const { tip, hideTip, reducedMotion } = useStage();
   const [ref, { w: W, h: H }] = useSize<HTMLDivElement>();
   if (!home) return null;
-  const title = `${displayBookName(home.book)} ${home.chapter}`;
+  const title = formatBookChapter(home.book, home.chapter);
   const spread = homeIsSpread(home);
   const chapterRows = (n: number): RankRow[] =>
     home.topChapters.slice(0, n).map((c) => ({
       key: `${c.book}|${c.chapter}`,
-      label: `${displayBookName(c.book)} ${c.chapter}`,
+      label: formatBookChapter(c.book, c.chapter),
       count: c.count,
     }));
   const bookRows = (n: number): RankRow[] =>
@@ -354,10 +354,7 @@ export function HomeCard({ model }: CardProps) {
       .slice(0, n)
       .map((b) => ({ key: b.book, label: b.book, count: b.count }));
   const firstDay = home.lanes[0]?.events[0]?.day ?? 0;
-  const dayText = dateLabel(
-    model,
-    model.yearStart + firstDay * 86_400_000 + 43_200_000,
-  );
+  const dayText = dateLabel(model, firstDay);
   const txt = (
     <>
       <div
