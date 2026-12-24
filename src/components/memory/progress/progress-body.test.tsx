@@ -1,26 +1,25 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import type { TodayGoal, TodayModelResult } from "@/hooks/use-today-model";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import { DAY_MS } from "@/lib/memory-scheduler";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { memoryStats } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { ProgressBody } from "./progress-body";
 
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 
-const mocks = vi.hoisted(() => ({
-  queryResults: new Map<string, unknown>(),
-  queryArgs: new Map<string, unknown>(),
-  navigate: vi.fn(),
-}));
-
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => mocks.navigate,
+  useNavigate: () => vi.fn(),
   Link: ({
     to,
     children,
@@ -35,29 +34,8 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: () => vi.fn().mockResolvedValue(null),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) => {
-    mocks.queryArgs.set(name, args);
-    return args === "skip" ? undefined : mocks.queryResults.get(name);
-  },
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    memoryHome: { today: "memoryHome.today" },
-    passageMemory: { ensureDueBackfill: "passageMemory.ensureDueBackfill" },
-    verseMemory: {
-      memoryStatus: "verseMemory.memoryStatus",
-      memoryStats: "verseMemory.memoryStats",
-      reviewActivity: "verseMemory.reviewActivity",
-      reviewForecast: "verseMemory.reviewForecast",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/hooks/use-live-now", () => ({
   useLiveNow: () => NOW,
@@ -79,7 +57,10 @@ const EMPTY_ACTIVITY = {
   })),
 };
 
-const TODAY_BASE = {
+const today = convexMock.query(api.memoryHome.today);
+const getMemoryStats = convexMock.query(api.verseMemory.memoryStats);
+
+const TODAY_BASE: TodayModelResult = {
   state: "work",
   counts: { learningVerses: 1, passageSessions: 0, reviews: 0 },
   doneToday: { learningSteps: 0, reviews: 0 },
@@ -88,12 +69,13 @@ const TODAY_BASE = {
   hasAnythingMemorized: false,
   totalInMemory: 0,
   statusCounts: { learning: 0, memorized: 0, mastered: 0 },
-  goals: [] as unknown[],
+  goals: [],
+  emptyPacks: [],
 };
 
-const VERSE_GOAL = {
+const VERSE_GOAL: TodayGoal = {
   kind: "verse",
-  verseRefId: "john316",
+  verseRefId: "john316" as Id<"verseRefs">,
   title: "John 3:16",
   book: "John",
   chapter: 3,
@@ -110,19 +92,17 @@ const VERSE_GOAL = {
   lastPracticedAt: null,
 };
 
-function renderBody() {
-  return render(
-    <TooltipProvider>
-      <ProgressBody />
-    </TooltipProvider>,
-  );
-}
-
 describe("ProgressBody", () => {
   beforeEach(() => {
-    mocks.queryResults.clear();
-    mocks.queryResults.set("verseMemory.reviewActivity", EMPTY_ACTIVITY);
-    mocks.queryResults.set("verseMemory.memoryStatus", {
+    convexMock
+      .mutation(api.passageMemory.ensureDueBackfill)
+      .mockResolvedValue(null);
+    getMemoryStats.mockReturnValue(memoryStats({ learning: 1, total: 1 }));
+    convexMock.query(api.verseMemory.reviewForecast).mockReturnValue(LOADING);
+    convexMock
+      .query(api.verseMemory.reviewActivity)
+      .mockReturnValue(EMPTY_ACTIVITY);
+    convexMock.query(api.verseMemory.memoryStatus).mockReturnValue({
       new: 0,
       learning: 1,
       reviewing: 0,
@@ -136,14 +116,14 @@ describe("ProgressBody", () => {
   });
 
   it("shows KPIs, goal rows and chart placeholders when goals exist but there's no practice yet", () => {
-    mocks.queryResults.set("memoryHome.today", {
+    today.mockReturnValue({
       ...TODAY_BASE,
       totalInMemory: 1,
       statusCounts: { learning: 1, memorized: 0, mastered: 0 },
       goals: [VERSE_GOAL],
     });
 
-    renderBody();
+    renderWithProviders(<ProgressBody />);
 
     expect(
       screen.queryByText(
@@ -169,9 +149,9 @@ describe("ProgressBody", () => {
   });
 
   it("shows the empty state when nothing has been started", () => {
-    mocks.queryResults.set("memoryHome.today", TODAY_BASE);
+    today.mockReturnValue(TODAY_BASE);
 
-    renderBody();
+    renderWithProviders(<ProgressBody />);
 
     expect(
       screen.getByText(
@@ -186,18 +166,16 @@ describe("ProgressBody", () => {
   });
 
   it("leaves passages set aside today out of due today", () => {
-    mocks.queryResults.set("memoryHome.today", TODAY_BASE);
-    renderBody();
-    expect(mocks.queryArgs.get("verseMemory.memoryStats")).toMatchObject({
-      now: NOW,
-      dismissedPackIds: undefined,
-    });
+    today.mockReturnValue(TODAY_BASE);
+    renderWithProviders(<ProgressBody />);
+    expect(getMemoryStats).toHaveBeenLastCalledWith(
+      expect.objectContaining({ now: NOW, dismissedPackIds: undefined }),
+    );
 
     act(() => dismissLearnPackForToday("psalm16", learnDismissDayKey(NOW)));
 
-    expect(mocks.queryArgs.get("verseMemory.memoryStats")).toMatchObject({
-      now: NOW,
-      dismissedPackIds: ["psalm16"],
-    });
+    expect(getMemoryStats).toHaveBeenLastCalledWith(
+      expect.objectContaining({ now: NOW, dismissedPackIds: ["psalm16"] }),
+    );
   });
 });

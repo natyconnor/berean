@@ -3,79 +3,52 @@ import { ConvexError } from "convex/values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolveMemorizeTarget } from "@/lib/memorize-target";
-import type { EsvChapterData } from "../../shared/esv-api";
+import { convexMock } from "@/test/convex-mock";
+import { esvChapter, passageView } from "@/test/fixtures";
 
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import {
   memorizeStartHref,
   overlapErrorMessage,
   useMemorizeStart,
 } from "./use-memorize-start";
 
-const { mutationMocks, fetchChaptersBatchMock, convexQueryMock } = vi.hoisted(
-  () => ({
-    mutationMocks: new Map<string, ReturnType<typeof vi.fn>>(),
-    fetchChaptersBatchMock: vi.fn(),
-    convexQueryMock: vi.fn(),
-  }),
-);
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
-function mutationMock(name: string) {
-  const existing = mutationMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutationMocks.set(name, created);
-  return created;
-}
+const memorize = convexMock.mutation(api.verseMemory.memorize);
+const createAndMemorize = convexMock.mutation(api.packs.createAndMemorize);
+const createPack = convexMock.mutation(api.packs.create);
+const startPreset = convexMock.mutation(api.packs.startPreset);
+const startPassage = convexMock.mutation(api.passageMemory.start);
+const fetchChaptersBatchMock = convexMock.action(api.esv.getChaptersBatch);
+const memorizeStatus = convexMock.query(api.verseMemory.memorizeStatus);
+const getForPack = convexMock.query(api.passageMemory.getForPack);
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutationMock(name),
-  useAction: () => fetchChaptersBatchMock,
-  useConvex: () => ({ query: convexQueryMock }),
-}));
+const REF_1 = "ref1" as Id<"verseRefs">;
 
-vi.mock("../../convex/_generated/api", () => ({
-  api: {
-    esv: { getChaptersBatch: "esv.getChaptersBatch" },
-    packs: {
-      create: "packs.create",
-      createAndMemorize: "packs.createAndMemorize",
-      startPreset: "packs.startPreset",
-    },
-    passageMemory: {
-      getForPack: "passageMemory.getForPack",
-      start: "passageMemory.start",
-    },
-    verseMemory: {
-      memorize: "verseMemory.memorize",
-      memorizeStatus: "verseMemory.memorizeStatus",
-    },
-  },
-}));
-
-function psalmChapter(verseCount: number): EsvChapterData {
-  return {
-    canonical: "Psalm 1",
-    copyright: "ESV",
-    verses: Array.from({ length: verseCount }, (_, index) => ({
-      number: index + 1,
-      text: `Verse ${index + 1} of the psalm.`,
-    })),
-  };
+function psalmChapter(verseCount: number) {
+  return esvChapter(
+    "Psalm 1",
+    Array.from(
+      { length: verseCount },
+      (_, index) => `Verse ${index + 1} of the psalm.`,
+    ),
+  );
 }
 
 beforeEach(() => {
-  mutationMocks.clear();
-  fetchChaptersBatchMock.mockReset();
-  convexQueryMock.mockReset();
+  memorizeStatus.mockReturnValue({ state: "none", allHearted: false });
+  startPassage.mockResolvedValue(passageView([]));
   sessionStorage.clear();
 });
 
 describe("useMemorizeStart", () => {
   it("memorizes a verse on its own", async () => {
-    mutationMock("verseMemory.memorize").mockResolvedValue({
+    memorize.mockResolvedValue({
       added: 1,
       alreadyMemorizing: 0,
-      verseRefIds: ["ref1"],
+      verseRefIds: [REF_1],
     });
     const { result } = renderHook(() => useMemorizeStart());
     const resolved = resolveMemorizeTarget({
@@ -88,7 +61,7 @@ describe("useMemorizeStart", () => {
       outcome = await result.current.start(resolved);
     });
 
-    expect(mutationMock("verseMemory.memorize")).toHaveBeenCalledWith({
+    expect(memorize).toHaveBeenCalledWith({
       spans: [{ book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 }],
       now: expect.any(Number) as number,
     });
@@ -104,10 +77,10 @@ describe("useMemorizeStart", () => {
   });
 
   it("reports a verse that was already being memorized", async () => {
-    mutationMock("verseMemory.memorize").mockResolvedValue({
+    memorize.mockResolvedValue({
       added: 0,
       alreadyMemorizing: 1,
-      verseRefIds: ["ref1"],
+      verseRefIds: [REF_1],
     });
     const { result } = renderHook(() => useMemorizeStart());
     const resolved = resolveMemorizeTarget({
@@ -123,8 +96,8 @@ describe("useMemorizeStart", () => {
   });
 
   it("creates a pack named by the user, or by its title", async () => {
-    mutationMock("packs.createAndMemorize").mockResolvedValue({
-      packId: "pack1",
+    createAndMemorize.mockResolvedValue({
+      packId: "pack1" as Id<"packs">,
     });
     const { result } = renderHook(() => useMemorizeStart());
     const spans = [1, 3, 5, 7].map((verse) => ({
@@ -144,7 +117,7 @@ describe("useMemorizeStart", () => {
         alreadyMemorizing: false,
       });
     });
-    expect(mutationMock("packs.createAndMemorize")).toHaveBeenLastCalledWith({
+    expect(createAndMemorize).toHaveBeenLastCalledWith({
       name: "Team verses",
       spans,
       now: expect.any(Number) as number,
@@ -153,17 +126,17 @@ describe("useMemorizeStart", () => {
     await act(async () => {
       await result.current.start(resolved, { name: "   " });
     });
-    expect(mutationMock("packs.createAndMemorize")).toHaveBeenLastCalledWith(
+    expect(createAndMemorize).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: "4 verses" }),
     );
   });
 
   it("starts a preset passage from ESV pieces", async () => {
-    mutationMock("packs.startPreset").mockResolvedValue({
-      packId: "pack23",
+    startPreset.mockResolvedValue({
+      packId: "pack23" as Id<"packs">,
       created: true,
     });
-    convexQueryMock.mockResolvedValue(null);
+    getForPack.mockReturnValue(null);
     fetchChaptersBatchMock.mockResolvedValue([
       { chapter: 23, data: psalmChapter(6) },
     ]);
@@ -184,28 +157,25 @@ describe("useMemorizeStart", () => {
       });
     });
 
-    expect(mutationMock("packs.startPreset")).toHaveBeenCalledWith({
+    expect(startPreset).toHaveBeenCalledWith({
       presetId: "psalm-23",
     });
-    expect(mutationMock("packs.create")).not.toHaveBeenCalled();
-    expect(convexQueryMock).toHaveBeenCalledWith(
-      "passageMemory.getForPack",
+    expect(createPack).not.toHaveBeenCalled();
+    expect(getForPack).toHaveBeenCalledWith(
       expect.objectContaining({ packId: "pack23" }),
     );
     expect(fetchChaptersBatchMock).toHaveBeenCalledWith({
       book: "Psalms",
       chapters: [23],
     });
-    const [startArgs] = mutationMock("passageMemory.start").mock.calls[0] as [
-      { packId: string; pieces: unknown[] },
-    ];
+    const [startArgs] = startPassage.mock.calls[0];
     expect(startArgs.packId).toBe("pack23");
     expect(startArgs.pieces.length).toBeGreaterThan(0);
   });
 
   it("starts a partial-chapter passage keyed by its range", async () => {
-    mutationMock("packs.create").mockResolvedValue("packPhil");
-    convexQueryMock.mockResolvedValue(null);
+    createPack.mockResolvedValue("packPhil" as Id<"packs">);
+    getForPack.mockReturnValue(null);
     fetchChaptersBatchMock.mockResolvedValue([
       { chapter: 2, data: psalmChapter(30) },
     ]);
@@ -223,7 +193,7 @@ describe("useMemorizeStart", () => {
       });
     });
 
-    expect(mutationMock("packs.create")).toHaveBeenCalledWith({
+    expect(createPack).toHaveBeenCalledWith({
       name: "Philippians 2:1\u201311",
       kind: "scope",
       scope: {
@@ -242,12 +212,7 @@ describe("useMemorizeStart", () => {
         endVerse: 11,
       },
     });
-    const [startArgs] = mutationMock("passageMemory.start").mock.calls[0] as [
-      {
-        packId: string;
-        pieces: { chapter: number; startVerse: number; endVerse: number }[];
-      },
-    ];
+    const [startArgs] = startPassage.mock.calls[0];
     expect(startArgs.packId).toBe("packPhil");
     expect(startArgs.pieces[0]?.startVerse).toBe(1);
     expect(startArgs.pieces.at(-1)?.endVerse).toBe(11);
@@ -255,10 +220,10 @@ describe("useMemorizeStart", () => {
   });
 
   it("memorizes a passage that groups into one piece as one verse card", async () => {
-    mutationMock("verseMemory.memorize").mockResolvedValue({
+    memorize.mockResolvedValue({
       added: 1,
       alreadyMemorizing: 0,
-      verseRefIds: ["ref23"],
+      verseRefIds: ["ref23" as Id<"verseRefs">],
     });
     fetchChaptersBatchMock.mockResolvedValue([
       {
@@ -292,16 +257,16 @@ describe("useMemorizeStart", () => {
         asOneCard: true,
       });
     });
-    expect(mutationMock("packs.create")).not.toHaveBeenCalled();
-    expect(mutationMock("passageMemory.start")).not.toHaveBeenCalled();
+    expect(createPack).not.toHaveBeenCalled();
+    expect(startPassage).not.toHaveBeenCalled();
   });
 
   it("starts a range preset from its own pack", async () => {
-    mutationMock("packs.startPreset").mockResolvedValue({
-      packId: "packHymn",
+    startPreset.mockResolvedValue({
+      packId: "packHymn" as Id<"packs">,
       created: true,
     });
-    convexQueryMock.mockResolvedValue(null);
+    getForPack.mockReturnValue(null);
     fetchChaptersBatchMock.mockResolvedValue([
       { chapter: 2, data: psalmChapter(30) },
     ]);
@@ -316,20 +281,18 @@ describe("useMemorizeStart", () => {
       await result.current.start(resolved);
     });
 
-    expect(mutationMock("packs.startPreset")).toHaveBeenCalledWith({
+    expect(startPreset).toHaveBeenCalledWith({
       presetId: "philippians-2-5-11",
     });
-    expect(mutationMock("packs.create")).not.toHaveBeenCalled();
-    const [startArgs] = mutationMock("passageMemory.start").mock.calls[0] as [
-      { pieces: { startVerse: number; endVerse: number }[] },
-    ];
+    expect(createPack).not.toHaveBeenCalled();
+    const [startArgs] = startPassage.mock.calls[0];
     expect(startArgs.pieces[0]?.startVerse).toBe(5);
     expect(startArgs.pieces.at(-1)?.endVerse).toBe(11);
   });
 
   it("reuses a scope pack whose passage already started", async () => {
-    mutationMock("packs.create").mockResolvedValue("pack5");
-    convexQueryMock.mockResolvedValue({ _id: "passage5" });
+    createPack.mockResolvedValue("pack5" as Id<"packs">);
+    getForPack.mockReturnValue(passageView([]));
     const { result } = renderHook(() => useMemorizeStart());
     const resolved = resolveMemorizeTarget({
       kind: "chapters",
@@ -346,7 +309,7 @@ describe("useMemorizeStart", () => {
       });
     });
 
-    expect(mutationMock("packs.create")).toHaveBeenCalledWith({
+    expect(createPack).toHaveBeenCalledWith({
       name: "Matthew 5\u20137",
       kind: "scope",
       scope: {
@@ -357,22 +320,16 @@ describe("useMemorizeStart", () => {
       },
     });
     expect(fetchChaptersBatchMock).not.toHaveBeenCalled();
-    expect(mutationMock("passageMemory.start")).not.toHaveBeenCalled();
+    expect(startPassage).not.toHaveBeenCalled();
   });
 
   it("rejects a passage that overlaps one being memorized before any pack exists", async () => {
-    convexQueryMock.mockImplementation((name: string) =>
-      Promise.resolve(
-        name === "verseMemory.memorizeStatus"
-          ? {
-              state: "overlaps",
-              title: "More than conquerors",
-              destination: { kind: "pack", packId: "pack828" },
-              allHearted: false,
-            }
-          : null,
-      ),
-    );
+    memorizeStatus.mockReturnValue({
+      state: "overlaps",
+      title: "More than conquerors",
+      destination: { kind: "pack", packId: "pack828" as Id<"packs"> },
+      allHearted: false,
+    });
     const { result } = renderHook(() => useMemorizeStart());
     const resolved = resolveMemorizeTarget({
       kind: "chapters",
@@ -386,17 +343,17 @@ describe("useMemorizeStart", () => {
         "This overlaps More than conquerors, which you're memorizing. Stop it first to memorize Romans 8.",
       );
     });
-    expect(convexQueryMock).toHaveBeenCalledWith("verseMemory.memorizeStatus", {
+    expect(memorizeStatus).toHaveBeenCalledWith({
       spans: [{ book: "Romans", chapter: 8, startVerse: 1, endVerse: 39 }],
     });
-    expect(mutationMock("packs.create")).not.toHaveBeenCalled();
-    expect(mutationMock("packs.startPreset")).not.toHaveBeenCalled();
-    expect(mutationMock("passageMemory.start")).not.toHaveBeenCalled();
+    expect(createPack).not.toHaveBeenCalled();
+    expect(startPreset).not.toHaveBeenCalled();
+    expect(startPassage).not.toHaveBeenCalled();
     expect(fetchChaptersBatchMock).not.toHaveBeenCalled();
   });
 
   it("rejects invalid targets and server errors", async () => {
-    mutationMock("verseMemory.memorize").mockRejectedValue(new Error("down"));
+    memorize.mockRejectedValue(new Error("down"));
     const { result } = renderHook(() => useMemorizeStart());
 
     await act(async () => {
@@ -426,10 +383,10 @@ describe("useMemorizeStart", () => {
   });
 
   it("starts once when called twice in a row", async () => {
-    mutationMock("verseMemory.memorize").mockResolvedValue({
+    memorize.mockResolvedValue({
       added: 1,
       alreadyMemorizing: 0,
-      verseRefIds: ["ref1"],
+      verseRefIds: [REF_1],
     });
     const { result } = renderHook(() => useMemorizeStart());
     const resolved = resolveMemorizeTarget({
@@ -444,7 +401,7 @@ describe("useMemorizeStart", () => {
       ]);
     });
 
-    expect(mutationMock("verseMemory.memorize")).toHaveBeenCalledTimes(1);
+    expect(memorize).toHaveBeenCalledTimes(1);
   });
 });
 

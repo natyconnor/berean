@@ -1,22 +1,16 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { EsvChapterData } from "../../shared/esv-api";
+import { convexMock } from "@/test/convex-mock";
+import { esvChapter } from "@/test/fixtures";
+
+import { api } from "../../convex/_generated/api";
 import type { VerseSpan } from "../../shared/verse-ref";
 import { useEsvCompositePassage } from "./use-esv-composite-passage";
 
-const { fetchChaptersBatchMock, cache } = vi.hoisted(() => ({
-  fetchChaptersBatchMock: vi.fn(),
-  cache: new Map<string, unknown>(),
-}));
+const { cache } = vi.hoisted(() => ({ cache: new Map<string, unknown>() }));
 
-vi.mock("convex/react", () => ({
-  useAction: () => fetchChaptersBatchMock,
-}));
-
-vi.mock("../../convex/_generated/api", () => ({
-  api: { esv: { getChaptersBatch: "getChaptersBatch" } },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/esv-passage-cache", () => ({
   getCachedPassage: (query: string) => cache.get(query) ?? null,
@@ -25,20 +19,14 @@ vi.mock("@/lib/esv-passage-cache", () => ({
   },
 }));
 
-function chapter(verses: Array<[number, string]>): EsvChapterData {
-  return {
-    canonical: "test",
-    copyright: "test",
-    verses: verses.map(([number, text]) => ({ number, text })),
-  };
-}
+const fetchChaptersBatchMock = convexMock.action(api.esv.getChaptersBatch);
 
-const psalm23 = chapter([
-  [1, "The Lord is my shepherd; I shall not want."],
-  [2, "He makes me lie down in green pastures."],
-  [3, "He restores my soul."],
+const psalm23 = esvChapter("Psalm 23", [
+  "The Lord is my shepherd; I shall not want.",
+  "He makes me lie down in green pastures.",
+  "He restores my soul.",
 ]);
-const psalm24 = chapter([[1, "The earth is the Lord's."]]);
+const psalm24 = esvChapter("Psalm 24", ["The earth is the Lord's."]);
 
 function span(
   chapterNumber: number,
@@ -56,7 +44,6 @@ function span(
 describe("useEsvCompositePassage", () => {
   beforeEach(() => {
     cache.clear();
-    fetchChaptersBatchMock.mockReset();
     fetchChaptersBatchMock.mockResolvedValue([
       { chapter: 23, data: psalm23 },
       { chapter: 24, data: psalm24 },

@@ -42,7 +42,13 @@ Run the full `pnpm test` when the change is risky or broad, or the user asks for
 
 Tests live next to the code they cover as `*.test.ts(x)`; vitest picks them up under `src/` and `shared/`. Node 24 is the supported version (`.nvmrc`, same as CI). Node 25 also works: `vite.config.ts` passes `--no-webstorage` to test workers there.
 
-The `*.layout.test.tsx` suites measure real CSS in headless Chrome and skip when Chrome isn't found at a Linux path. CI runs them; set `CHROME_PATH` to run them locally. See `src/test/find-chrome.ts` for why macOS isn't auto-detected.
+Component and hook tests that touch Convex use the shared mock in `src/test/convex-mock.ts`; its header has the pattern to copy. Don't hand-write a mock of `convex/react` or of the generated `api`.
+
+- `convexMock.query(api.x.y)`, `.mutation` and `.action` return a typed `vi.fn`. Calling a function the test didn't set up fails the test; return `LOADING` for a query with no result yet.
+- `src/test/render-with-providers.tsx` wraps `render` in the usual providers, and `src/test/fixtures.ts` builds common Convex results.
+- Older tests still have their own mocks. Move one over when you next change it.
+
+The `*.layout.test.tsx` suites measure real CSS in headless Chrome and skip when Chrome isn't found at a Linux path. CI runs them, and fails if Chrome is missing; set `CHROME_PATH` to run them locally. See `src/test/find-chrome.ts` for why macOS isn't auto-detected.
 
 ## Safety
 

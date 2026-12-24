@@ -1,23 +1,21 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { convexMock } from "@/test/convex-mock";
+import { esvChapter } from "@/test/fixtures";
+
+import { api } from "../../convex/_generated/api";
+import type { EsvChapterData } from "../../shared/esv-api";
 import { useCachedEsvQuery } from "./use-cached-esv-query";
 
-const { fetchPassageMock, logInteractionMock, cache, cacheReadGate } =
-  vi.hoisted(() => ({
-    fetchPassageMock: vi.fn(),
-    logInteractionMock: vi.fn(),
-    cache: new Map<string, unknown>(),
-    /** Force the next N reads to miss (simulates a render-phase cache miss). */
-    cacheReadGate: { missCount: 0 },
-  }));
-
-vi.mock("convex/react", () => ({
-  useAction: () => fetchPassageMock,
+const { logInteractionMock, cache, cacheReadGate } = vi.hoisted(() => ({
+  logInteractionMock: vi.fn(),
+  cache: new Map<string, unknown>(),
+  /** Force the next N reads to miss (simulates a render-phase cache miss). */
+  cacheReadGate: { missCount: 0 },
 }));
 
-vi.mock("../../convex/_generated/api", () => ({
-  api: { esv: { getPassage: "getPassage" } },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/esv-passage-cache", () => ({
   getCachedPassage: (query: string) => {
@@ -36,17 +34,19 @@ vi.mock("@/lib/dev-log", () => ({
   logInteraction: logInteractionMock,
 }));
 
+const fetchPassageMock = convexMock.action(api.esv.getPassage);
+const john1 = esvChapter("John 1", ["ok"]);
+
 describe("useCachedEsvQuery", () => {
   beforeEach(() => {
     cache.clear();
     cacheReadGate.missCount = 0;
-    fetchPassageMock.mockReset();
     logInteractionMock.mockReset();
   });
 
   it("keeps cached data visible when a stale request resolves later", async () => {
     cache.set("John 2", { verses: [{ number: 2, text: "Cached verse" }] });
-    let resolveFirstRequest: ((value: unknown) => void) | null = null;
+    let resolveFirstRequest: ((value: EsvChapterData) => void) | null = null;
     fetchPassageMock.mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -69,7 +69,7 @@ describe("useCachedEsvQuery", () => {
     });
 
     await act(async () => {
-      resolveFirstRequest?.({ verses: [{ number: 1, text: "Stale verse" }] });
+      resolveFirstRequest?.(esvChapter("John 1", ["Stale verse"]));
       await Promise.resolve();
     });
 
@@ -82,7 +82,7 @@ describe("useCachedEsvQuery", () => {
   it("retry refetches after a failed passage load", async () => {
     fetchPassageMock
       .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValueOnce({ verses: [{ number: 1, text: "ok" }] });
+      .mockResolvedValueOnce(john1);
 
     const { result } = renderHook(() => useCachedEsvQuery("John 1"));
 
@@ -94,9 +94,7 @@ describe("useCachedEsvQuery", () => {
 
     await waitFor(() => {
       expect(result.current.error).toBeNull();
-      expect(result.current.data).toEqual({
-        verses: [{ number: 1, text: "ok" }],
-      });
+      expect(result.current.data).toEqual(john1);
     });
 
     expect(fetchPassageMock).toHaveBeenCalledTimes(2);
@@ -104,9 +102,7 @@ describe("useCachedEsvQuery", () => {
   });
 
   it("does not fetch when disabled and fetches once enabled", async () => {
-    fetchPassageMock.mockResolvedValue({
-      verses: [{ number: 1, text: "ok" }],
-    });
+    fetchPassageMock.mockResolvedValue(john1);
     const { result, rerender } = renderHook(
       ({ enabled }) => useCachedEsvQuery("John 1", { enabled }),
       { initialProps: { enabled: false } },
@@ -117,29 +113,25 @@ describe("useCachedEsvQuery", () => {
 
     rerender({ enabled: true });
     await waitFor(() => {
-      expect(result.current.data).toEqual({
-        verses: [{ number: 1, text: "ok" }],
-      });
+      expect(result.current.data).toEqual(john1);
     });
     expect(fetchPassageMock).toHaveBeenCalledTimes(1);
   });
 
   it("fetches HTML data, caches it, and logs miss metrics", async () => {
-    fetchPassageMock.mockResolvedValue({
+    const fromHtml: EsvChapterData = {
+      ...john1,
       verses: [{ number: 1, text: "from html", heading: "Title" }],
-    });
+    };
+    fetchPassageMock.mockResolvedValue(fromHtml);
 
     const { result } = renderHook(() => useCachedEsvQuery("John 1"));
     await waitFor(() => {
-      expect(result.current.data).toEqual({
-        verses: [{ number: 1, text: "from html", heading: "Title" }],
-      });
+      expect(result.current.data).toEqual(fromHtml);
     });
 
     expect(fetchPassageMock).toHaveBeenCalledWith({ query: "John 1" });
-    expect(cache.get("John 1")).toEqual({
-      verses: [{ number: 1, text: "from html", heading: "Title" }],
-    });
+    expect(cache.get("John 1")).toEqual(fromHtml);
     expect(logInteractionMock).toHaveBeenCalledWith(
       "reader",
       "esv-load",
