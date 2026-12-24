@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { MAX_MEMORY_CARDS } from "./cards";
 import { buildSampleInput } from "./fixture";
 import { buildYearInReview, isEmptyYear } from "./model";
-import type { YirInput, YirTry, YirVerseMemory } from "./types";
+import type {
+  YirHighlight,
+  YirInput,
+  YirNote,
+  YirRef,
+  YirTry,
+  YirVerseMemory,
+} from "./types";
 
 const shown = (input: YirInput) =>
   buildYearInReview(input)
@@ -145,6 +152,56 @@ describe("buildYearInReview", () => {
     });
     expect(model.totals.notes).toBe(0);
     expect(model.totals.memorized).toBe(0);
+  });
+
+  it("spaces home-chapter hover labels around the middle dots", () => {
+    const t = Date.UTC(2026, 2, 9, 12);
+    const romans8: YirRef = {
+      book: "Romans",
+      chapter: 8,
+      startVerse: 28,
+      endVerse: 28,
+    };
+    const homeNote = (id: string): YirNote => ({
+      id,
+      createdAt: t,
+      updatedAt: t,
+      text: "one two three",
+      refs: [romans8],
+      localDate: "2026-03-09",
+      timeZone: "UTC",
+    });
+    const highlight: YirHighlight = {
+      id: "h1",
+      book: "Romans",
+      chapter: 8,
+      verse: 28,
+      startOffset: 0,
+      endOffset: 4,
+      color: "yellow",
+      createdAt: t,
+      localDate: "2026-03-09",
+      timeZone: "UTC",
+    };
+    const model = buildYearInReview({
+      year: 2026,
+      timeZone: "UTC",
+      now: Date.UTC(2026, 11, 10),
+      notes: [homeNote("n1"), homeNote("n2"), homeNote("n3")],
+      links: [],
+      highlights: [highlight],
+      hearts: [],
+      memory: { verses: [], passages: [] },
+      texts: new Map(),
+    });
+    expect(model.home?.lanes.find((l) => l.name === "Notes")?.events).toEqual([
+      { day: 67, label: "Note · Mar 9 · 3 words" },
+      { day: 67, label: "Note · Mar 9 · 3 words" },
+      { day: 67, label: "Note · Mar 9 · 3 words" },
+    ]);
+    expect(
+      model.home?.lanes.find((l) => l.name === "Highlights")?.events,
+    ).toEqual([{ day: 67, label: "Highlight · Mar 9 · verse 28" }]);
   });
 });
 

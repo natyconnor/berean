@@ -365,14 +365,14 @@ function homeLanes(
         .filter((n) => n.refs.some(inCh))
         .map((n) => ({
           day: stampedParts(n, clock.timeZone).dayOfYear,
-          label: `Note · ${stampLabel(n, clock)} ·${fmt(noteWordCount(n))} words`,
+          label: `Note · ${stampLabel(n, clock)} · ${fmt(noteWordCount(n))} words`,
         })),
     },
     {
       name: "Highlights",
       events: src.highlights.filter(inCh).map((h) => ({
         day: stampedParts(h, clock.timeZone).dayOfYear,
-        label: `Highlight · ${stampLabel(h, clock)} ·verse ${h.verse}`,
+        label: `Highlight · ${stampLabel(h, clock)} · verse ${h.verse}`,
       })),
     },
     {
