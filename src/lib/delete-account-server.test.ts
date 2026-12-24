@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
+import type { MutationCtx } from "../../convex/_generated/server";
 import { deleteAllDataForUser } from "../../convex/lib/deleteAccount";
+import { ensureNoteMilestones } from "../../convex/onboarding";
 import schema from "../../convex/schema";
+import { checkIn } from "../../convex/serverClock";
+import { deleteMyAccount } from "../../convex/users";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 
 type AnyValidator = {
@@ -82,5 +86,38 @@ describe("deleteAllDataForUser", () => {
     await deleteAllDataForUser(ctx, user);
 
     expect(deletedStorage).toEqual(["_storage:shot"]);
+  });
+});
+
+describe("a sign-in token that outlives its account", () => {
+  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
+  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
+
+  it.each([
+    [
+      "ensureNoteMilestones",
+      ensureNoteMilestones,
+      {},
+      ["userOnboardingMilestones"],
+    ],
+    [
+      "checkIn",
+      checkIn,
+      { deviceId: "tab-2", timeZone: "UTC" },
+      ["userTimeState", "deviceCheckIns"],
+    ],
+  ])("can't write rows through %s", async (_name, mutation, args, tables) => {
+    const { ctx, rows, signIn } = createFakeConvexCtx();
+    signIn("users:gone");
+    const call = () => handlerOf(mutation)(ctx, args);
+    const written = () => tables.map((table) => rows(table).length);
+
+    // While the account exists, the same call does write.
+    await call();
+    expect(written()).toEqual(tables.map(() => 1));
+
+    await handlerOf(deleteMyAccount)(ctx, {});
+    await expect(call()).rejects.toThrow("User not found");
+    expect(written()).toEqual(tables.map(() => 0));
   });
 });

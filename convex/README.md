@@ -48,10 +48,11 @@ export const rename = mutation({
   today; keep it that way. Reuse validators from `lib/*Values.ts` when another
   module already defines the shape.
 - **Auth first.** Use `lib/auth.ts`:
-  - `getCurrentUserId(ctx)` throws "Not authenticated". Use it in mutations
-    and in queries that make no sense signed out.
-  - `getCurrentUserIdOrNull(ctx)` for queries that should return an empty
-    result while signed out (`dueQueue` returns `[]`).
+  - `getCurrentUserId(ctx)` in mutations. It throws "Not authenticated" when
+    signed out, and "User not found" when the account was deleted but the
+    sign-in token has not expired yet, so a late write can't leave rows behind.
+  - `getCurrentUserIdOrNull(ctx)` in queries, which should return an empty
+    result while signed out (`dueQueue` returns `[]`). It doesn't read `users`.
   - `requireActionIdentity(ctx)` in actions (`esv.ts`).
   - The only functions without a user check are `internal*` functions
     (migrations, scheduled backstops, recounts) and `gospelParallels.findParallels`,

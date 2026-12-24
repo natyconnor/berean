@@ -501,9 +501,7 @@ describe("non-practice saves use server arrival time", () => {
   const heartManyHandler = handlerOf(heartMany);
 
   function withAuth(fake: Fake) {
-    (fake.ctx as { auth: unknown }).auth = {
-      getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
-    };
+    fake.signIn(USER);
     return fake;
   }
 

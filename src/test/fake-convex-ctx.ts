@@ -6,6 +6,8 @@ export interface FakeConvexCtx {
   ctx: MutationCtx;
   rows: (tableName: string) => Row[];
   get: (id: string) => Row | null;
+  /** Sign in as this user, creating their `users` row if it is missing. */
+  signIn: (userId: string) => void;
   scheduled: unknown[][];
   deletedStorage: string[];
 }
@@ -234,10 +236,23 @@ export function createFakeConvexCtx(): FakeConvexCtx {
     },
   };
 
+  let signedInAs: string | null = null;
+  const auth = {
+    getUserIdentity: () =>
+      Promise.resolve(signedInAs && { subject: `${signedInAs}|session` }),
+  };
+
   return {
-    ctx: { db, scheduler, storage } as unknown as MutationCtx,
+    ctx: { auth, db, scheduler, storage } as unknown as MutationCtx,
     rows: (name: string) => [...table(name).values()],
     get: (id: string) => table(tableOf(id)).get(id) ?? null,
+    signIn: (userId: string) => {
+      signedInAs = userId;
+      const users = table("users");
+      if (!users.has(userId)) {
+        users.set(userId, { _id: userId, _creationTime: 0 });
+      }
+    },
     scheduled,
     deletedStorage,
   };

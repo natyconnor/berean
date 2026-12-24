@@ -51,9 +51,7 @@ const updateNoteHandler = handlerOf(updateNote);
 const createHighlightHandler = handlerOf(createHighlight);
 
 function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {
-  (fake.ctx as { auth: unknown }).auth = {
-    getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
-  };
+  fake.signIn(USER);
   return fake;
 }
 

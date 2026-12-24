@@ -11,7 +11,7 @@ import {
 } from "../../src/lib/unified-review-schedule";
 import { loadOwnedPack, loadPackMembers, type PackMember } from "./packs";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
-import { stampFor, type DayStamp } from "./dayStamp";
+import { isRetryOfClientNow, stampFor, type DayStamp } from "./dayStamp";
 import {
   adjustUserMemoryStats,
   findVerseMemory,
@@ -89,7 +89,41 @@ export async function patchMemberSchedule(
 }
 
 /**
+ * What an earlier send of this same recitation saved, or null when this is the
+ * first. One transaction saves every member, so the first member's log decides.
+ */
+async function savedUnifiedReview(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  members: readonly PackMember[],
+  args: UnifiedReviewInput,
+): Promise<UnifiedReviewResult | null> {
+  const memory = await findVerseMemory(ctx, userId, members[0].verseRefId);
+  if (!memory) return null;
+  const logs = await ctx.db
+    .query("verseMemoryReviews")
+    .withIndex("by_verseMemoryId_createdAt", (q) =>
+      q.eq("verseMemoryId", memory._id),
+    )
+    .collect();
+  const retryKey = args.clientNow ?? args.now;
+  if (!logs.some((log) => isRetryOfClientNow(log, retryKey))) return null;
+
+  const saved = members.map((member) => ({
+    verseRefId: member.verseRefId,
+    schedule: {
+      ...toSchedule(member),
+      lastReviewedAt: member.lastReviewedAt ?? args.now,
+    },
+  }));
+  // The pack is next due when its soonest member is.
+  const soonest = members.reduce((a, b) => (b.dueAt < a.dueAt ? b : a));
+  return { schedule: toSchedule(soonest), members: saved };
+}
+
+/**
  * Grade every member from the rows already loaded for this recitation.
+ * A retry of a recitation that was already saved changes nothing.
  * Returns each member's saved schedule, including `lastReviewedAt`.
  */
 export async function commitUnifiedReview(
@@ -110,6 +144,9 @@ export async function commitUnifiedReview(
   if (members.length === 0) {
     throw new Error("Cannot record a unified review on an empty pack");
   }
+  // Before the learning check: the saved miss may have lapsed a member.
+  const saved = await savedUnifiedReview(ctx, userId, members, args);
+  if (saved) return saved;
   if (members.some((member) => isLearningPhase(member.status))) {
     throw new Error(
       "Cannot record a unified review while any member is still learning",

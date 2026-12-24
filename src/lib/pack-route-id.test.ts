@@ -35,7 +35,9 @@ function ctxThatRejectsPackIds() {
         expect(id).toBe(JUNK_PACK_ID);
         return null;
       },
-      get: () => {
+      get: (id: string) => {
+        // Mutations check that the signed-in user still exists.
+        if (id === "user123") return Promise.resolve({ _id: id });
         throw new Error("db.get should not run for an unnormalized pack id");
       },
       patch: () => {
