@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
 import crons from "../../convex/crons";
-import { rebuildYearStats } from "../../convex/lib/yearStats";
+import { passageValue } from "../../convex/lib/yearInReviewValues";
+import { rebuildYearStats, type YearPage } from "../../convex/lib/yearStats";
 import { availableYears, recheckYear } from "../../convex/yearInReview";
 import {
   createFakeConvexCtx,
@@ -204,6 +205,61 @@ describe("building a year", () => {
     const notePages = calls.filter((call) => call.args.section === "notes");
     expect(notePages).toHaveLength(3);
     expect(statsRow(fake, 2026)).toMatchObject({ notes: 250 });
+  });
+
+  it("counts a memorized passage in one year, like the recap", async () => {
+    const userId = await addUser(fake);
+    const packId = await fake.ctx.db.insert("packs", {
+      userId,
+      name: "Psalm 23",
+      kind: "custom",
+      createdAt: 0,
+      lastOpenedAt: 0,
+    });
+    const passageMemoryId = await fake.ctx.db.insert("passageMemory", {
+      userId,
+      packId,
+      status: "reviewing",
+      pieces: [],
+      addsOnDay: 0,
+      ease: 2.3,
+      intervalDays: 7,
+      dueAt: 0,
+      consecutiveCorrect: 1,
+      lapses: 0,
+      stageReps: 0,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    for (const iso of ["2025-06-01T12:00:00Z", "2026-06-01T12:00:00Z"]) {
+      await fake.ctx.db.insert("passageReviews", {
+        userId,
+        packId,
+        passageMemoryId,
+        kind: "review",
+        quality: "exact",
+        accuracy: 95,
+        createdAt: at(iso),
+      });
+    }
+    await rebuildYearStats(fake.ctx, userId, Date.now());
+    await drainYearStatsJobs(fake);
+    expect(statsRow(fake, 2025)).toMatchObject({ memorizedPassages: 1 });
+    expect(statsRow(fake, 2026)).toMatchObject({
+      memorizedPassages: 0,
+      practiceTries: 1,
+    });
+
+    // Convex rejects a page with a field its validator doesn't list.
+    const page = (await runYearStatsFunction(fake, "yearStats:readPage", {
+      userId,
+      year: 2025,
+      section: "passageMemory",
+      cursor: null,
+    })) as YearPage;
+    expect(Object.keys(passageValue.fields)).toEqual(
+      expect.arrayContaining(Object.keys(page.passages[0])),
+    );
   });
 
   it("replaces the row on the next run", async () => {

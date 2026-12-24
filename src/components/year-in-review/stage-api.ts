@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import type { CardStatus, YirModel } from "@/lib/year-in-review/model";
+import { dayLabel } from "@/lib/year-in-review/year-range";
 
 /**
  * What every card can reach: the hover tip, the share toast, reduced motion,
@@ -97,10 +98,9 @@ export function plural(n: number, one: string, many = `${one}s`) {
   return `${fmt(n)} ${n === 1 ? one : many}`;
 }
 
-/** "Jan 5" for a timestamp, via the model's clock. */
-export function dateLabel(model: YirModel, ts: number): string {
-  const p = model.clock.parts(ts);
-  return `${MONTHS[p.month]} ${p.day}`;
+/** "Jan 5" for a day-of-year index in the model's year. */
+export function dateLabel(model: YirModel, day: number): string {
+  return dayLabel(model.clock.year, day);
 }
 
 export const MONTHS = [

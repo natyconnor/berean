@@ -1,9 +1,22 @@
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { renderYirCard } from "@/test/render-yir-card";
-import { EndCard, ReciteCard, VerseCard, WordCard } from "./cards-reflect";
+import {
+  EndCard,
+  LetterCard,
+  ReciteCard,
+  VerseCard,
+  WordCard,
+} from "./cards-reflect";
+
+const { meMock } = vi.hoisted(() => ({ meMock: vi.fn() }));
+
+vi.mock("convex-helpers/react/cache", () => ({
+  useQuery: () => meMock() as unknown,
+}));
 
 const WHY = "One you know by heart";
 
@@ -42,6 +55,64 @@ describe("ReciteCard", () => {
       "Can you still say Romans 8:28?",
     );
     expect(screen.queryByText(WHY)).not.toBeInTheDocument();
+  });
+});
+
+describe("LetterCard", () => {
+  const model = buildYearInReview(buildSampleInput("full", 2026));
+  const letter = () => screen.getByRole("textbox");
+  const openAs = (id: string | undefined, sample = false) => {
+    cleanup();
+    meMock.mockReturnValue(id && { id });
+    renderYirCard(LetterCard, model, { sample });
+  };
+  const write = async (text: string) => {
+    const user = userEvent.setup();
+    await user.type(letter(), text);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+  };
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([false, true])(
+    "keeps a letter to the account that wrote it (sample: %s)",
+    async (sample) => {
+      openAs("user-a", sample);
+      await write("Grace, again.");
+      expect(screen.getByText("Saved in this browser.")).toBeInTheDocument();
+      openAs("user-b", sample);
+      expect(letter()).toHaveValue("");
+      openAs("user-a", sample);
+      expect(letter()).toHaveValue("Grace, again.");
+    },
+  );
+
+  it("doesn't show a letter saved before keys had an account, or delete it", () => {
+    const oldKey = "berean:year-in-review-letter-2026";
+    localStorage.setItem(oldKey, "Someone's letter");
+    openAs("user-b");
+    expect(letter()).toHaveValue("");
+    expect(localStorage.getItem(oldKey)).toBe("Someone's letter");
+  });
+
+  it("waits for the account before taking any writing", () => {
+    openAs(undefined);
+    expect(letter()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("says so when the browser didn't keep the letter", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    openAs("user-a");
+    await write("Grace, again.");
+    expect(
+      screen.queryByText("Saved in this browser."),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/couldn’t save your letter/)).toBeInTheDocument();
+    expect(letter()).toHaveValue("Grace, again.");
   });
 });
 

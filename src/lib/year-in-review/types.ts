@@ -115,8 +115,10 @@ export type YirPassage = {
   }[];
   intervalDays: number;
   createdAt: number;
-  /** When it first left building (or was celebrated), if known. */
+  /** When it was memorized (the try that completed it), if known. */
   memorizedAt?: number;
+  memorizedLocalDate?: string;
+  memorizedTimeZone?: string;
   /** Tries in the year after Start over, oldest first. */
   tries: YirPassageTry[];
 };

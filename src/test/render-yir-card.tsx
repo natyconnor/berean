@@ -4,10 +4,15 @@ import type { YirModel } from "@/lib/year-in-review/model";
 import {
   StageContext,
   type CardProps,
+  type StageApi,
 } from "@/components/year-in-review/stage-api";
 
 /** Renders one Year in review card on a still stage (no motion). */
-export function renderYirCard(Card: ComponentType<CardProps>, model: YirModel) {
+export function renderYirCard(
+  Card: ComponentType<CardProps>,
+  model: YirModel,
+  stage: Partial<StageApi> = {},
+) {
   const card = model.cards[0];
   if (!card) throw new Error("empty deck");
   return render(
@@ -22,6 +27,7 @@ export function renderYirCard(Card: ComponentType<CardProps>, model: YirModel) {
         restart: () => undefined,
         next: () => undefined,
         sample: true,
+        ...stage,
       }}
     >
       <Card model={model} />

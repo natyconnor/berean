@@ -16,7 +16,7 @@ import {
   type PageVerse,
   type Phrase,
 } from "./highlights";
-import { buildLinkGraph, type LinkGraph } from "./links";
+import { buildLinkGraph, refLabel, verseLabel, type LinkGraph } from "./links";
 import {
   buildLadder,
   buildMemoryModel,
@@ -51,7 +51,7 @@ import {
   pickNotesOfYear,
   type NoteOfYear,
 } from "./note-of-year";
-import type { YirInput } from "./types";
+import type { YirInput, YirNote, YirRef } from "./types";
 import { findVerseOfYear, type VerseOfYear } from "./verse-of-year";
 import {
   excerptAround,
@@ -59,8 +59,13 @@ import {
   type WordItem,
   type WordOfYear,
 } from "./words";
-import { stampInYear, stampedParts } from "./stamp";
-import { zonedYearRange } from "./year-range";
+import {
+  stampInYear,
+  stampZone,
+  stampedParts,
+  type StampedInstant,
+} from "./stamp";
+import { dayLabel, localParts, monthOfDay } from "./year-range";
 
 export type HomeLane = {
   name: string;
@@ -79,7 +84,6 @@ export type CardStatus = CardDef & {
 
 export type YirModel = {
   clock: YirClock;
-  yearStart: number;
   totals: {
     notes: number;
     noteWords: number;
@@ -137,7 +141,6 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 
 export function buildYearInReview(input: YirInput): YirModel {
   const clock = makeClock(input.year, input.timeZone, input.now);
-  const { start: yearStart } = zonedYearRange(input.year, input.timeZone);
   const notes = input.notes.filter((n) =>
     stampInYear(n, input.year, input.timeZone),
   );
@@ -174,10 +177,10 @@ export function buildYearInReview(input: YirInput): YirModel {
     : null;
 
   const graph = buildLinkGraph(links);
-  const phrases = buildPhrases(highlights, texts);
+  const phrases = buildPhrases(highlights, texts, clock);
   const pageBase = findMarkedPage(highlights);
   const page = pageBase
-    ? { ...pageBase, lines: pageSegments(pageBase, highlights, texts) }
+    ? { ...pageBase, lines: pageSegments(pageBase, highlights, texts, clock) }
     : null;
   const colors = colorMonths(highlights, clock);
 
@@ -250,12 +253,14 @@ export function buildYearInReview(input: YirInput): YirModel {
               r.endVerse >= verse.verse,
           ),
         onHome: homeKey !== null && chapters.includes(homeKey),
-        revisited:
-          clock.parts(n.updatedAt).key !== clock.parts(n.createdAt).key,
+        revisited: revisitedLabel(n, clock) !== null,
       };
     }),
     word?.word ?? null,
-  ).map((l) => ({ ...l, meta: noteMeta(l, notes, clock) }));
+  ).flatMap((l) => {
+    const note = notes.find((n) => n.id === l.noteId);
+    return note ? [{ ...l, meta: noteMeta(note, clock) }] : [];
+  });
 
   const writingDays: number[] = [];
   const addStampDay = (item: {
@@ -294,7 +299,6 @@ export function buildYearInReview(input: YirInput): YirModel {
 
   const partial: Omit<YirModel, "cards" | "memoryPicked"> = {
     clock,
-    yearStart,
     totals,
     shelf,
     home,
@@ -320,6 +324,28 @@ export function buildYearInReview(input: YirInput): YirModel {
   return { ...partial, cards, memoryPicked };
 }
 
+/** "Mar 9": the day an item was stamped with. */
+function stampLabel(item: StampedInstant, clock: YirClock): string {
+  const p = stampedParts(item, clock.timeZone);
+  return dayLabel(p.year, p.dayOfYear);
+}
+
+/**
+ * "Mar 9" for the last edit, if it was on a later day than the writing.
+ * Edits aren't stamped, so both are read in the zone the note was written in.
+ */
+function revisitedLabel(note: YirNote, clock: YirClock): string | null {
+  const zone = stampZone(note, clock.timeZone);
+  const edited = localParts(note.updatedAt, zone);
+  if (edited.key === localParts(note.createdAt, zone).key) return null;
+  return dayLabel(edited.year, edited.dayOfYear);
+}
+
+/** A ref's first verse ("Romans 8:28"), or its chapter. */
+function firstVerseLabel(ref: YirRef): string {
+  return refLabel({ ...ref, endVerse: ref.startVerse });
+}
+
 function homeLanes(
   home: HomeChapter,
   src: {
@@ -332,19 +358,6 @@ function homeLanes(
 ): HomeLane[] {
   const inCh = (r: { book: string; chapter: number }) =>
     r.book === home.book && r.chapter === home.chapter;
-  const when = (ts: number) => {
-    const p = clock.parts(ts);
-    return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
-  };
-  const whenStamp = (item: {
-    createdAt?: number;
-    t?: number;
-    localDate?: string;
-    timeZone?: string;
-  }) => {
-    const p = stampedParts(item, clock.timeZone);
-    return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
-  };
   const lanes: HomeLane[] = [
     {
       name: "Notes",
@@ -352,21 +365,21 @@ function homeLanes(
         .filter((n) => n.refs.some(inCh))
         .map((n) => ({
           day: stampedParts(n, clock.timeZone).dayOfYear,
-          label: `Note · ${whenStamp(n)} · ${fmt(noteWordCount(n))} words`,
+          label: `Note · ${stampLabel(n, clock)} ·${fmt(noteWordCount(n))} words`,
         })),
     },
     {
       name: "Highlights",
       events: src.highlights.filter(inCh).map((h) => ({
         day: stampedParts(h, clock.timeZone).dayOfYear,
-        label: `Highlight · ${whenStamp(h)} · verse ${h.verse}`,
+        label: `Highlight · ${stampLabel(h, clock)} ·verse ${h.verse}`,
       })),
     },
     {
       name: "Memorized",
       events: src.memory.memorized.filter(inCh).map((m) => ({
-        day: clock.day(m.memorizedAt),
-        label: `${m.label} memorized · ${when(m.memorizedAt)}`,
+        day: m.memorizedDay,
+        label: `${m.label} memorized · ${dayLabel(clock.year, m.memorizedDay)}`,
       })),
     },
     {
@@ -375,7 +388,7 @@ function homeLanes(
         .filter((l) => inCh(l.a) || inCh(l.b))
         .map((l) => ({
           day: stampedParts(l, clock.timeZone).dayOfYear,
-          label: `Link · ${whenStamp(l)}`,
+          label: `Link · ${stampLabel(l, clock)}`,
         })),
     },
   ];
@@ -393,67 +406,36 @@ function wordExamples(
   const noteIds = ids("notes");
   const hlIds = ids("highlights");
   const vIds = ids("verses");
-  const firstRef = (n: YirInput["notes"][number]) => n.refs[0];
-  const label = (
-    r:
-      | {
-          book: string;
-          chapter: number;
-          startVerse: number;
-          endVerse: number;
-          scope?: "chapter";
-        }
-      | undefined,
-  ) =>
-    r
-      ? `${r.book === "Psalms" ? "Psalm" : r.book} ${r.chapter}${r.scope === "chapter" ? "" : `:${r.startVerse}`}`
-      : "A note";
-  const when = (ts: number) => {
-    const p = clock.parts(ts);
-    return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
-  };
   return {
     notes: notes
       .filter((n) => noteIds.has(n.id))
       .slice(0, 2)
       .map((n) => ({
         text: excerptAround(n.text, word.word),
-        meta: label(firstRef(n)),
+        meta: n.refs[0] ? firstVerseLabel(n.refs[0]) : "A note",
       })),
     highlights: phrases
       .filter((p) => hlIds.has(p.id))
       .slice(0, 3)
       .map((p) => ({
         text: p.text,
-        meta: `${p.book === "Psalms" ? "Psalm" : p.book} ${p.chapter}:${p.verse}`,
+        meta: verseLabel(p),
       })),
     verses: memory.memorized
       .filter((m) => vIds.has(m.id))
       .slice(0, 3)
       .map((m) => ({
         text: m.label,
-        meta: `Memorized ${when(m.memorizedAt)}`,
+        meta: `Memorized ${dayLabel(clock.year, m.memorizedDay)}`,
       })),
   };
 }
 
-function noteMeta(
-  l: NoteOfYear,
-  notes: YirInput["notes"],
-  clock: YirClock,
-): string {
-  const revisited =
-    clock.parts(l.updatedAt).key !== clock.parts(l.createdAt).key;
-  const note = notes.find((n) => n.id === l.noteId);
-  const r = note?.refs[0];
-  const where = r
-    ? `${r.book === "Psalms" ? "Psalm" : r.book} ${r.chapter}${r.scope === "chapter" ? "" : `:${r.startVerse}`}`
-    : "a note";
-  const d = (ts: number) => {
-    const p = clock.parts(ts);
-    return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p.month]} ${p.day}`;
-  };
-  return `Your note on ${where} · written ${d(l.createdAt)}${revisited ? `, revisited ${d(l.updatedAt)}` : ""}`;
+function noteMeta(note: YirNote, clock: YirClock): string {
+  const ref = note.refs[0];
+  const where = ref ? firstVerseLabel(ref) : "a note";
+  const revisited = revisitedLabel(note, clock);
+  return `Your note on ${where} · written ${stampLabel(note, clock)}${revisited ? `, revisited ${revisited}` : ""}`;
 }
 
 /**
@@ -514,7 +496,7 @@ function cardStatuses(m: Partial): {
   const mem = m.memory;
   const highlightMonths = m.colors.filter((c) => c.length > 0).length;
   const memorizedMonths = new Set(
-    mem.memorized.map((x) => m.clock.month(x.memorizedAt)),
+    mem.memorized.map((x) => monthOfDay(m.clock.year, x.memorizedDay)),
   ).size;
   const noteMonths = m.compass.length;
   const noMemory = "Didn’t use Memory this year.";
