@@ -17,15 +17,8 @@ import {
   requireInMemory,
 } from "./lib/verseMemory";
 import {
-  countDueUnifiedReviewPacks,
-  dueUnifiedPackDueAt,
   loadPackMembershipIndex,
-  loadUnifiedReviewPacks,
-  loadUnifiedReviewVerseRefIds,
   loadVersePackLabels,
-  unifiedPackForecastDueAt,
-  unifiedReviewPhaseVerseRefIds,
-  type PackMember,
   type VersePackLabel,
 } from "./lib/packs";
 import { loadPassageDueRecords } from "./lib/passageDue";
@@ -137,27 +130,6 @@ const memoryScheduleValidator = v.object({
   earlyReviewApplied: v.boolean(),
 });
 
-/** A full `verseMemory` row (system `_creationTime` omitted). */
-const verseMemoryValidator = v.object({
-  _id: v.id("verseMemory"),
-  userId: v.id("users"),
-  verseRefId: v.id("verseRefs"),
-  status: statusValidator,
-  learnStage: v.number(),
-  stageReps: v.optional(v.number()),
-  ease: v.number(),
-  intervalDays: v.number(),
-  dueAt: v.number(),
-  consecutiveCorrect: v.number(),
-  lapses: v.number(),
-  earlyReviewApplied: v.optional(v.boolean()),
-  isHearted: v.optional(v.boolean()),
-  inMemory: v.optional(v.boolean()),
-  lastReviewedAt: v.optional(v.number()),
-  startedOverAt: v.optional(v.number()),
-  createdAt: v.number(),
-});
-
 /** A due row joined to its resolved verse reference. */
 const dueQueueVerseItem = v.object({
   kind: v.literal("verse"),
@@ -180,7 +152,7 @@ const dueQueueVerseItem = v.object({
   endVerse: v.number(),
 });
 
-/** One recitation card for a unified or reviewing passage pack. */
+/** One recitation card for a reviewing passage pack. */
 export const dueQueuePackItem = dueQueuePackItemValidator;
 
 const dueQueueEntry = v.union(dueQueueVerseItem, dueQueuePackItem);
@@ -206,13 +178,10 @@ const dueQueueItem = v.object({
   endVerse: v.number(),
 });
 
-const MAX_UNIFIED_DUE_SCAN = 2000;
+const MAX_DUE_QUEUE_SCAN = 2000;
 
-function dueScanCap(limit: number, unifiedMemberCount: number): number {
-  return Math.min(
-    MAX_UNIFIED_DUE_SCAN,
-    Math.max(MAX_DUE_SCAN, unifiedMemberCount + Math.max(limit * 4, limit)),
-  );
+function dueScanCap(limit: number): number {
+  return Math.min(MAX_DUE_QUEUE_SCAN, Math.max(MAX_DUE_SCAN, limit * 4));
 }
 
 function toDueQueueVerseItem(row: Doc<"verseMemory">, ref: Doc<"verseRefs">) {
@@ -238,58 +207,6 @@ function toDueQueueVerseItem(row: Doc<"verseMemory">, ref: Doc<"verseRefs">) {
   };
 }
 
-function toDueQueuePackItem(
-  pack: Doc<"packs">,
-  members: readonly PackMember[],
-  dueAt: number,
-) {
-  const lead = members.find((member) => member.dueAt === dueAt) ?? members[0];
-  if (!lead) return null;
-  return {
-    kind: "pack" as const,
-    packId: pack._id,
-    packName: pack.name,
-    dueAt,
-    status: lead.status,
-    learnStage: lead.learnStage,
-    stageReps: lead.stageReps,
-    ease: lead.ease,
-    intervalDays: lead.intervalDays,
-    consecutiveCorrect: lead.consecutiveCorrect,
-    lapses: lead.lapses,
-    earlyReviewApplied: lead.earlyReviewApplied,
-    lastReviewedAt: lead.lastReviewedAt,
-    members: members.map((member) => ({
-      book: member.book,
-      chapter: member.chapter,
-      startVerse: member.startVerse,
-      endVerse: member.endVerse,
-    })),
-  };
-}
-
-function toRowView(row: Doc<"verseMemory">) {
-  return {
-    _id: row._id,
-    userId: row.userId,
-    verseRefId: row.verseRefId,
-    status: row.status,
-    learnStage: row.learnStage,
-    stageReps: row.stageReps,
-    ease: row.ease,
-    intervalDays: row.intervalDays,
-    dueAt: row.dueAt,
-    consecutiveCorrect: row.consecutiveCorrect,
-    lapses: row.lapses,
-    earlyReviewApplied: row.earlyReviewApplied,
-    isHearted: row.isHearted,
-    inMemory: row.inMemory,
-    lastReviewedAt: row.lastReviewedAt,
-    startedOverAt: row.startedOverAt,
-    createdAt: row.createdAt,
-  };
-}
-
 /**
  * Verses due for review at `now` (soonest first), joined to their verse ref.
  *
@@ -300,17 +217,10 @@ function toRowView(row: Doc<"verseMemory">) {
  * queue until it is memorized again.
  * `now` is passed in by the caller so the query stays deterministic/cacheable.
  *
- * Unified packs are one card: their review-phase members are skipped as verse
- * rows and the pack is inserted as a single item, sorted by dueAt with the
- * rest of the queue. Scan overscan grows with unified membership so skipping
- * those rows cannot starve other dues.
- *
- * Reviewing/mastered `passageMemory` rows are also one pack card, with
- * `members` from frozen pieces. Building passages are not review-due.
- * In-Memory verses a passage did not absorb (they are in a custom pack) stay
- * in this verse scan — they are not added to `unifiedReviewPhaseVerseRefIds`
- * (the unified flag is cleared on start, and packs with a passage row are
- * excluded from that set).
+ * Reviewing/mastered `passageMemory` rows are one pack card each, with
+ * `members` from frozen pieces, sorted by dueAt with the rest of the queue.
+ * Building passages are not review-due. In-Memory verses a passage did not
+ * absorb (they are in a custom pack) stay in this verse scan.
  */
 export const dueQueue = query({
   args: {
@@ -333,14 +243,6 @@ export const dueQueue = query({
 
     const limit = args.limit ?? DEFAULT_DUE_LIMIT;
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
-    const passagePackIds = new Set(passageRows.map((row) => row.packId));
-    const unifiedPacks = await loadUnifiedReviewPacks(
-      ctx,
-      userId,
-      passagePackIds,
-    );
-    const unifiedVerseRefIds = unifiedReviewPhaseVerseRefIds(unifiedPacks);
-    const scanCap = dueScanCap(limit, unifiedVerseRefIds.size);
 
     const dueRows = await ctx.db
       .query("verseMemory")
@@ -348,14 +250,13 @@ export const dueQueue = query({
         q.eq("userId", userId).eq("inMemory", true).lte("dueAt", args.now),
       )
       .order("asc")
-      .take(scanCap);
+      .take(dueScanCap(limit));
 
     const verseItems: Array<ReturnType<typeof toDueQueueVerseItem>> = [];
     for (const row of dueRows) {
       // `limit` verses plus every due pack is enough for the merge: packs only
       // insert into the earliest slots, they never require verses further down.
       if (verseItems.length >= limit) break;
-      if (unifiedVerseRefIds.has(row.verseRefId)) continue;
       if (!isDueForReview(row, args.now)) continue;
 
       const ref = await ctx.db.get(row.verseRefId);
@@ -363,17 +264,7 @@ export const dueQueue = query({
       verseItems.push(toDueQueueVerseItem(row, ref));
     }
 
-    const packItems: Array<
-      | NonNullable<ReturnType<typeof toDueQueuePackItem>>
-      | DueQueuePassagePackItem
-    > = [];
-    for (const { pack, members } of unifiedPacks) {
-      const dueAt = dueUnifiedPackDueAt(members, args.now);
-      if (dueAt === null) continue;
-      const item = toDueQueuePackItem(pack, members, dueAt);
-      if (item) packItems.push(item);
-    }
-
+    const packItems: DueQueuePassagePackItem[] = [];
     for (const projected of passageRows) {
       if (!isPassageDueForReview(projected, args.now)) continue;
       const row = await ctx.db.get(projected.passageMemoryId);
@@ -427,9 +318,6 @@ export const dueForVerse = query({
     const memory = await findVerseMemory(ctx, userId, verseRefId);
     if (!memory || !isInMemory(memory)) return null;
     if (!isReviewPhase(memory.status)) return null;
-
-    const unifiedVerseRefIds = await loadUnifiedReviewVerseRefIds(ctx, userId);
-    if (unifiedVerseRefIds.has(verseRefId)) return null;
 
     const ref = await ctx.db.get(verseRefId);
     if (!ref || ref.userId !== userId) return null;
@@ -498,26 +386,11 @@ export const dueCount = query({
 
     const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
-    const passagePackIds = new Set(passageRows.map((row) => row.packId));
-    const unifiedPacks = await loadUnifiedReviewPacks(
-      ctx,
-      userId,
-      passagePackIds,
-    );
-    const unifiedReviewVerseRefIds =
-      unifiedReviewPhaseVerseRefIds(unifiedPacks);
     const upNext = await loadPackUpNext(ctx, userId);
 
     let count = upNext.members.length;
     for (const row of dueRows) {
-      if (isDueForLearning(row, args.now)) {
-        count += 1;
-        continue;
-      }
-      if (
-        isDueForReview(row, args.now) &&
-        !unifiedReviewVerseRefIds.has(row.verseRefId)
-      ) {
+      if (isDueForLearning(row, args.now) || isDueForReview(row, args.now)) {
         count += 1;
       }
     }
@@ -527,7 +400,6 @@ export const dueCount = query({
     );
     return (
       count +
-      countDueUnifiedReviewPacks(unifiedPacks, args.now) +
       countDuePassageReviews(countedPassages, args.now) +
       countProjectedPassageLearning(countedPassages, args.now, tzOffsetMinutes)
     );
@@ -575,18 +447,6 @@ export const recordAttempt = mutation({
     }
 
     const memory = await requireInMemory(ctx, userId, args.verseRefId);
-
-    if (isReviewPhase(memory.status)) {
-      const unifiedVerseRefIds = await loadUnifiedReviewVerseRefIds(
-        ctx,
-        userId,
-      );
-      if (unifiedVerseRefIds.has(args.verseRefId)) {
-        throw new ConvexError(
-          "This verse is part of a pack recited as one passage. Review it from the pack.",
-        );
-      }
-    }
 
     return await recordCountedVerseAttempt(ctx, memory, args);
   },
@@ -681,31 +541,6 @@ export const applyHeldAttemptBackstop = internalMutation({
   handler: async (ctx, args) => {
     await applyHeldById(ctx, args.heldId);
     return null;
-  },
-});
-
-/**
- * The verse's memory row, memorizing it first (see `memorizeSpan`) when it is
- * not in Memory yet. Idempotent for a verse already in Memory.
- */
-export const getOrCreateForVerse = mutation({
-  args: { verseRefId: v.id("verseRefs"), now: v.number() },
-  returns: verseMemoryValidator,
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-
-    const ref = await ctx.db.get(args.verseRefId);
-    if (!ref || ref.userId !== userId) {
-      throw new Error("Verse reference not found");
-    }
-
-    const existing = await findVerseMemory(ctx, userId, args.verseRefId);
-    if (existing && isInMemory(existing)) return toRowView(existing);
-
-    await memorizeSpan(ctx, userId, ref, Date.now(), { upNext: false });
-    const memory = await findVerseMemory(ctx, userId, args.verseRefId);
-    if (!memory) throw new Error("Failed to create verse memory row");
-    return toRowView(memory);
   },
 });
 
@@ -1211,8 +1046,7 @@ async function loadMemoryStatus(
 
 /**
  * Per-status in-Memory verse totals for Mastery and Practice All. O(1) from
- * `userMemoryStats` — does not load due scans,
- * unified packs, or passage rows.
+ * `userMemoryStats` — does not load due scans or passage rows.
  */
 export const memoryStatus = query({
   args: {},
@@ -1276,25 +1110,14 @@ export const memoryStats = query({
 
     const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
-    const passagePackIds = new Set(passageRows.map((row) => row.packId));
-    const unifiedPacks = await loadUnifiedReviewPacks(
-      ctx,
-      userId,
-      passagePackIds,
-    );
-    const unifiedReviewVerseRefIds =
-      unifiedReviewPhaseVerseRefIds(unifiedPacks);
     const upNext = await loadPackUpNext(ctx, userId);
 
     let due = 0;
     let learningDue = upNext.members.length;
     for (const row of dueRows) {
-      if (isDueForReview(row, args.now)) {
-        if (!unifiedReviewVerseRefIds.has(row.verseRefId)) due += 1;
-      }
+      if (isDueForReview(row, args.now)) due += 1;
       if (isDueForLearning(row, args.now)) learningDue += 1;
     }
-    due += countDueUnifiedReviewPacks(unifiedPacks, args.now);
     const countedPassages = withoutDismissedPassages(
       passageRows,
       args.dismissedPackIds,
@@ -1405,26 +1228,13 @@ export const reviewForecast = query({
       .take(MAX_DUE_SCAN);
 
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
-    const passagePackIds = new Set(passageRows.map((row) => row.packId));
-    const unifiedPacks = await loadUnifiedReviewPacks(
-      ctx,
-      userId,
-      passagePackIds,
-    );
-    const unifiedReviewVerseRefIds =
-      unifiedReviewPhaseVerseRefIds(unifiedPacks);
 
     const dueAts: number[] = [];
     for (const row of rows) {
       // Soft-locked learning verses have dueAt in the future and would appear
       // in the window; exclude them — forecast is review-phase only.
       if (!isReviewPhase(row.status)) continue;
-      if (unifiedReviewVerseRefIds.has(row.verseRefId)) continue;
       dueAts.push(row.dueAt);
-    }
-    for (const { members } of unifiedPacks) {
-      const dueAt = unifiedPackForecastDueAt(members);
-      if (dueAt !== null && dueAt < windowEnd) dueAts.push(dueAt);
     }
 
     for (const row of passageRows) {
@@ -1616,10 +1426,6 @@ export const listLibrary = query({
         return emptyLibraryPage;
       }
       const now = args.now;
-      const unifiedVerseRefIds = await loadUnifiedReviewVerseRefIds(
-        ctx,
-        userId,
-      );
       const paginated = await ctx.db
         .query("verseMemory")
         .withIndex("by_userId_inMemory_dueAt", (q) =>
@@ -1630,13 +1436,8 @@ export const listLibrary = query({
         )
         .order("asc")
         .paginate(args.paginationOpts);
-      return await toLibraryPage(
-        ctx,
-        userId,
-        paginated,
-        (memory) =>
-          isDueForLibrary(memory, now) &&
-          !unifiedVerseRefIds.has(memory.verseRefId),
+      return await toLibraryPage(ctx, userId, paginated, (memory) =>
+        isDueForLibrary(memory, now),
       );
     }
 

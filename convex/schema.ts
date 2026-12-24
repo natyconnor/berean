@@ -212,6 +212,8 @@ export default defineSchema({
       "verse",
     ]),
 
+  // Retired. Kept so existing rows validate until
+  // `migrations.deleteGospelParallels` has emptied it.
   gospelParallels: defineTable({
     label: v.string(),
     passages: v.array(
@@ -282,9 +284,8 @@ export default defineSchema({
      * every passage in a collection). Subset packs leave it unset.
      */
     presetId: v.optional(v.string()),
-    // Absent or false → today's per-span pack Review / global due queue.
-    // True → pack Review is one recitation; members are hidden from dueQueue
-    // as individual cards and the pack is queued as a single item.
+    // Retired "Review together" flag. No longer read or set; kept so existing
+    // rows validate until `migrations.clearUnifiedReviewFlag` has run.
     unifiedReviewEnabled: v.optional(v.boolean()),
   })
     .index("by_userId_lastOpenedAt", ["userId", "lastOpenedAt"])

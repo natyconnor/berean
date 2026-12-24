@@ -61,20 +61,3 @@ export function MemoryListRow({ className, ...props }: HTMLMotionProps<"div">) {
     />
   );
 }
-
-/** Pack member rows that are themselves list items. */
-export function MemoryListItem({ className, ...props }: HTMLMotionProps<"li">) {
-  const reduceMotion = useReducedMotion();
-
-  return (
-    <motion.li
-      className={cn(listClassName, className)}
-      whileHover={
-        reduceMotion
-          ? undefined
-          : { y: -2, scale: 1.005, transition: LIST_SPRING }
-      }
-      {...props}
-    />
-  );
-}

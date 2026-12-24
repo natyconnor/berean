@@ -58,9 +58,9 @@ export type DueQueuePackEntry = {
   lapses?: number;
   earlyReviewApplied?: boolean;
   lastReviewedAt?: number;
+  /** The passage's frozen pieces. */
   members: CardReference[];
-  /** Set when this card is a passage-mode pack (frozen pieces as members). */
-  passageStatus?: "building" | "reviewing" | "mastered";
+  passageStatus: "building" | "reviewing" | "mastered";
 };
 
 export type DueQueueVerseEntry = {
@@ -82,14 +82,14 @@ export type DueQueueVerseEntry = {
   earlyReviewApplied?: boolean;
 };
 
-/** Map a global due-queue row (verse or pack card) for Practice. */
+/** Map a global due-queue row (verse or passage card) for Practice. */
 export function dueQueueEntryToPracticeVerse(
   entry: DueQueueVerseEntry | DueQueuePackEntry,
 ): PracticeVerse {
   if (entry.kind === "pack") {
     const lead = entry.members[0];
     if (!lead) {
-      throw new Error("Unified pack queue item is missing members");
+      throw new Error("Passage queue item is missing members");
     }
     return {
       reference: lead,
@@ -106,9 +106,8 @@ export function dueQueueEntryToPracticeVerse(
       composite: {
         packId: entry.packId,
         packName: entry.packName,
-        // Reviewing passages recite frozen pieces; unified packs recite hearts.
         members: entry.members,
-        ...(entry.passageStatus ? { passageStatus: entry.passageStatus } : {}),
+        passageStatus: entry.passageStatus,
       },
     };
   }

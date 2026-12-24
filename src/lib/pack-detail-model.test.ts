@@ -20,7 +20,6 @@ import {
   passageDetailActions,
   passageDetailProgress,
   passageVerseRows,
-  reviewTogetherOption,
   type PackDetailMember,
   type PackDetailPack,
   type PackDetailPassage,
@@ -140,8 +139,6 @@ function todayFor(
       : [],
     upNextByPackId: upNext.byPackId,
     upNextVerseRefIds: upNext.members.map((m) => m.verseRefId),
-    reviewTogether: new Map(),
-    reviewTogetherVerseRefIds: new Set(),
     verseLogs: [],
     passageLogs: [],
   });
@@ -665,13 +662,6 @@ describe("packMemberRow", () => {
     ).toBe("Mastered · next review Nov 2");
   });
 
-  it("drops per-verse Review while the pack is reviewed together", () => {
-    expect(
-      packMemberRow(MERCED_MEMBERS[0], { ...opts, reviewTogether: true })
-        .actions,
-    ).toEqual(["practice"]);
-  });
-
   it("shows the same reviewing mastery as the verse bar, including banked stageReps", () => {
     const reviewing = member("john", {
       intervalDays: 1,
@@ -713,8 +703,6 @@ describe("packMemberRow", () => {
       packs: [],
       passages: [],
       upNextByPackId: new Map(),
-      reviewTogether: new Map(),
-      reviewTogetherVerseRefIds: new Set(),
     });
     expect(verseGoal).toHaveLength(1);
     expect(verseGoal[0]?.kind).toBe("verse");
@@ -869,41 +857,5 @@ describe("pack options", () => {
     expect(offersLearnAsPassage(PSALM_16, null)).toBe(true);
     expect(offersLearnAsPassage(PSALM_16, passage())).toBe(false);
     expect(offersLearnAsPassage(MERCED, null)).toBe(false);
-  });
-
-  it("offers Review together for one block of verses", () => {
-    const block = [
-      member("a", {
-        book: "Psalms",
-        chapter: 16,
-        startVerse: 1,
-        endVerse: 2,
-      }),
-      member("b", {
-        book: "Psalms",
-        chapter: 16,
-        startVerse: 3,
-        endVerse: 4,
-      }),
-    ];
-    expect(reviewTogetherOption(PSALM_16, null, block)).toEqual({
-      checked: false,
-      disabled: false,
-    });
-    expect(
-      reviewTogetherOption(PSALM_16, null, [
-        block[0],
-        { ...block[1], status: "learning", learnStage: 2 },
-      ]),
-    ).toEqual({ checked: false, disabled: true });
-    expect(reviewTogetherOption(PSALM_16, passage(), block)).toBeNull();
-    expect(reviewTogetherOption(MERCED, null, block)).toBeNull();
-    expect(
-      reviewTogetherOption(
-        { ...PSALM_16, unifiedReviewEnabled: true },
-        null,
-        [],
-      ),
-    ).toEqual({ checked: true, disabled: false });
   });
 });

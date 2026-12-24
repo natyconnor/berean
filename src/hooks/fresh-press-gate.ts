@@ -104,5 +104,3 @@ export function createFreshPressGate() {
     },
   };
 }
-
-export type FreshPressGate = ReturnType<typeof createFreshPressGate>;

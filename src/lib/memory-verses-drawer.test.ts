@@ -57,7 +57,6 @@ function pack(overrides: Partial<PackGoalCard> = {}): PackGoalCard {
       { verseRefId: "eph", label: "Ephesians 2:10" },
     ],
     learningToday: 0,
-    reviewTogether: false,
     hasWorkToday: true,
     nextDueAt: NOW,
     createdAt: NOW - 30 * DAY_MS,

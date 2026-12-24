@@ -7,10 +7,7 @@ import { packLearningSessionVerses } from "@/components/memory/pack-session-vers
 import { PassageSession } from "@/components/memory/passage/passage-session";
 import { MemorySessionRunner } from "@/components/memory/practice/memory-session-runner";
 import type { PracticeVerse } from "@/components/memory/practice/practice-board";
-import {
-  dueQueueEntryToPracticeVerse,
-  toPracticeVerse,
-} from "@/components/memory/to-practice-verse";
+import { toPracticeVerse } from "@/components/memory/to-practice-verse";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLiveNow } from "@/hooks/use-live-now";
@@ -85,41 +82,9 @@ export function MemoryPackSessionPage({
       : "skip",
   );
 
-  const unifiedEnabled = pack?.unifiedReviewEnabled === true;
   const sessionVerses = useMemo<PracticeVerse[]>(() => {
     if (members === undefined) return [];
     if (kind === "learning") return packLearningSessionVerses(members, now);
-    if (
-      unifiedEnabled &&
-      members.length > 0 &&
-      members.every((member) => isReviewPhase(member.status))
-    ) {
-      const lead = members[0];
-      if (!lead) return [];
-      return [
-        dueQueueEntryToPracticeVerse({
-          kind: "pack",
-          packId: typedPackId,
-          packName: pack?.name ?? "",
-          dueAt: lead.dueAt,
-          status: lead.status,
-          learnStage: lead.learnStage,
-          stageReps: lead.stageReps,
-          ease: lead.ease,
-          intervalDays: lead.intervalDays,
-          consecutiveCorrect: lead.consecutiveCorrect,
-          lapses: lead.lapses,
-          earlyReviewApplied: lead.earlyReviewApplied,
-          lastReviewedAt: lead.lastReviewedAt,
-          members: members.map((member) => ({
-            book: member.book,
-            chapter: member.chapter,
-            startVerse: member.startVerse,
-            endVerse: member.endVerse,
-          })),
-        }),
-      ];
-    }
     return sortSessionVerses(
       members
         .map((m) =>
@@ -141,18 +106,9 @@ export function MemoryPackSessionPage({
             earlyReviewApplied: m.earlyReviewApplied,
           }),
         )
-        .filter((verse) => {
-          if (
-            unifiedEnabled &&
-            verse.status !== undefined &&
-            isReviewPhase(verse.status)
-          ) {
-            return false;
-          }
-          return isMemorySessionCandidate(verse, kind, now);
-        }),
+        .filter((verse) => isMemorySessionCandidate(verse, kind, now)),
     );
-  }, [members, kind, now, unifiedEnabled, pack?.name, typedPackId]);
+  }, [members, kind, now]);
   const isLearning = kind === "learning";
   const hasMemorized = (members ?? []).some((member) =>
     isReviewPhase(member.status),

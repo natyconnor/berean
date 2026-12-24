@@ -233,9 +233,3 @@ export async function loadPassagePackIds(
   const rows = await loadPassageDueRecords(ctx, userId, 0);
   return new Set(rows.map((row) => row.packId));
 }
-
-export function passageDueByPackId(
-  rows: readonly PassageDueRecord[],
-): Map<Id<"packs">, PassageDueRecord> {
-  return new Map(rows.map((row) => [row.packId, row]));
-}

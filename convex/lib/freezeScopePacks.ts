@@ -86,8 +86,7 @@ export async function freezeScopePacksForUser(
       counts.versesListed += 1;
     }
 
-    // Unified review is scope-only, and a chapter preset reuses its pack by
-    // `presetId` to start it as a passage.
+    // A chapter preset reuses its pack by `presetId` to start it as a passage.
     await ctx.db.patch(pack._id, {
       kind: "custom",
       scope: undefined,

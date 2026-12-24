@@ -94,7 +94,6 @@ vi.mock("../../../../convex/_generated/api", () => ({
       getChaptersBatch: "esv.getChaptersBatch",
       getPassage: "esv.getPassage",
     },
-    packs: { recordUnifiedReview: "packs.recordUnifiedReview" },
     passageMemory: {
       getForPack: "passageMemory.getForPack",
       recordAttempt: "passageMemory.recordAttempt",
@@ -1174,38 +1173,6 @@ describe("Regressions", () => {
         name === "passageMemory.getForPack" ? args !== "skip" : false,
       ),
     ).toEqual([]);
-  });
-
-  it("keeps a whole pack recited together on unified review", async () => {
-    mutationMock("packs.recordUnifiedReview").mockResolvedValue({
-      schedule: verseSaved,
-      members: [],
-    });
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[
-            {
-              ...passageCard,
-              composite: {
-                ...passageCard.composite!,
-                passageStatus: undefined,
-              },
-            },
-          ]}
-          scopeLabel={PACK_NAME}
-          onExit={onExit}
-        />
-      </TooltipProvider>,
-    );
-    await checkPassage(answer(50, 30));
-    await screen.findByText("60% correct");
-    expect(
-      screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    ).toBeNull();
-    expect(mutationMock("packs.recordUnifiedReview")).toHaveBeenCalledTimes(1);
-    expect(mutationMock("passageMemory.holdAttempt")).not.toHaveBeenCalled();
   });
 
   it("keeps a verse card's own First letters hint and held miss", async () => {

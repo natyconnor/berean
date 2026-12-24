@@ -4,29 +4,20 @@ import { paginationOptsValidator } from "convex/server";
 import type { Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { findVerseRefId } from "./lib/verseRefs";
-import {
-  adjustUserMemoryStats,
-  findVerseMemory,
-  isInMemory,
-} from "./lib/verseMemory";
+import { findVerseMemory, isInMemory } from "./lib/verseMemory";
 import {
   memorizeSpan,
   releaseUnstartedVerses,
   stopMemorizingPack,
 } from "./lib/memorize";
 import {
-  filterScopeMembers,
   insertPackVerseAt,
   loadCustomMembers,
-  loadInMemoryMembers,
   loadOwnedPack,
   loadPackMembers,
   nextPackOrder,
   reorderPackVerses,
-  type PackMember,
 } from "./lib/packs";
-import { commitUnifiedReview, patchMemberSchedule } from "./lib/unifiedReview";
-import { acceptedStampFor, stampArgValidators } from "./lib/dayStamp";
 import {
   deletePassageAndReviews,
   findPassageByPackId,
@@ -41,18 +32,12 @@ import {
   passageListSummary,
   type PackListSummary,
 } from "../src/lib/pack-list-summary";
-import {
-  isDueForReview,
-  isReviewPhase,
-  type MemorySchedule,
-} from "../src/lib/memory-scheduler";
-import { canonicalUnifiedSchedule } from "../src/lib/unified-review-schedule";
+import { isDueForReview } from "../src/lib/memory-scheduler";
 import {
   MAX_PACK_NAME_LENGTH,
   MEMORIZE_MAX_PACK_SPANS,
 } from "../src/lib/memorize-status";
 import { scopePackMatches, scopesEqual } from "../src/lib/scope-equality";
-import { packAllowsUnifiedRecitation } from "../src/lib/contiguous-spans";
 import { rangeAllowsPassageMode } from "../src/lib/passage-eligibility";
 import {
   rangeCoversWholeChapters,
@@ -69,11 +54,10 @@ import {
 } from "../shared/memory-presets";
 
 /**
- * A pack is a per-user named verse set. `scope` packs resolve their members
- * LIVE from the in-Memory verses ∩ scope; `custom` packs store explicit ordered
- * membership rows in `packVerses`, and their members are the rows whose verse
- * is in Memory. Rows survive stopping and unhearting, so memorizing a verse
- * again restores its membership.
+ * A pack is a per-user named verse set. Members are its ordered `packVerses`
+ * rows whose verse is in Memory. Rows survive stopping and unhearting, so
+ * memorizing a verse again restores its membership. A `scope` pack has no
+ * rows: its scope only bounds the passage it can become.
  */
 
 const kindValidator = v.union(v.literal("scope"), v.literal("custom"));
@@ -109,7 +93,6 @@ const packValidator = v.object({
   passageRange: v.optional(passageRangeValidator),
   createdAt: v.number(),
   lastOpenedAt: v.number(),
-  unifiedReviewEnabled: v.optional(v.boolean()),
 });
 
 // See `PackListSummary` in src/lib/pack-list-summary.ts.
@@ -139,26 +122,7 @@ const packListItem = v.object({
   scope: v.optional(scopeValidator),
   passageRange: v.optional(passageRangeValidator),
   lastOpenedAt: v.number(),
-  unifiedReviewEnabled: v.optional(v.boolean()),
   summary: packListSummaryValidator,
-});
-
-const qualityValidator = v.union(
-  v.literal("exact"),
-  v.literal("close"),
-  v.literal("off"),
-);
-
-const memoryScheduleValidator = v.object({
-  status: statusValidator,
-  learnStage: v.number(),
-  stageReps: v.number(),
-  ease: v.number(),
-  intervalDays: v.number(),
-  dueAt: v.number(),
-  consecutiveCorrect: v.number(),
-  lapses: v.number(),
-  earlyReviewApplied: v.boolean(),
 });
 
 const packMemberValidator = v.object({
@@ -339,7 +303,6 @@ export const listMine = query({
           scope: pack.scope,
           passageRange: pack.passageRange,
           lastOpenedAt: pack.lastOpenedAt,
-          unifiedReviewEnabled: pack.unifiedReviewEnabled,
           summary,
         };
       }),
@@ -370,7 +333,6 @@ export const get = query({
       passageRange: pack.passageRange,
       createdAt: pack.createdAt,
       lastOpenedAt: pack.lastOpenedAt,
-      unifiedReviewEnabled: pack.unifiedReviewEnabled,
     };
   },
 });
@@ -709,182 +671,6 @@ export const resolveMembers = query({
       ...m,
       isDue: isDueForReview(m, args.now),
     }));
-  },
-});
-
-/**
- * Queue every `new` member of a pack for learning, so the whole set can be
- * learned in one session instead of one span at a time.
- *
- * Only `new` rows move: they become `learning` and due now, keeping their
- * (zero) learn band and reps. Rows already learning, reviewing, or mastered
- * keep their schedule untouched, which also makes a repeat call enroll 0.
- */
-export const enrollLearning = mutation({
-  args: { id: v.id("packs"), now: v.number() },
-  returns: v.object({ enrolled: v.number() }),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
-
-    const members = await loadPackMembers(ctx, userId, pack);
-    const now = Date.now();
-
-    let enrolled = 0;
-    for (const member of members) {
-      if (member.status !== "new") continue;
-
-      const memory = await findVerseMemory(ctx, userId, member.verseRefId);
-      if (!memory || !isInMemory(memory) || memory.status !== "new") continue;
-
-      await ctx.db.patch(memory._id, { status: "learning", dueAt: now });
-      await adjustUserMemoryStats(ctx, userId, now, "new", "learning");
-      enrolled += 1;
-    }
-
-    return { enrolled };
-  },
-});
-
-export const previewScopeCount = query({
-  args: { scope: scopeValidator, now: v.number() },
-  returns: v.object({ verseCount: v.number(), dueCount: v.number() }),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return { verseCount: 0, dueCount: 0 };
-
-    const inMemory = await loadInMemoryMembers(ctx, userId);
-    const members = filterScopeMembers(inMemory, args.scope);
-
-    let dueCount = 0;
-    for (const m of members) {
-      if (isDueForReview(m, args.now)) dueCount += 1;
-    }
-    return { verseCount: members.length, dueCount };
-  },
-});
-
-function toSchedule(member: PackMember): MemorySchedule {
-  return {
-    status: member.status,
-    learnStage: member.learnStage,
-    stageReps: member.stageReps,
-    ease: member.ease,
-    intervalDays: member.intervalDays,
-    dueAt: member.dueAt,
-    consecutiveCorrect: member.consecutiveCorrect,
-    lapses: member.lapses,
-    earlyReviewApplied: member.earlyReviewApplied ?? false,
-  };
-}
-
-const memoryScheduleWithReviewedAtValidator = v.object({
-  status: statusValidator,
-  learnStage: v.number(),
-  stageReps: v.number(),
-  ease: v.number(),
-  intervalDays: v.number(),
-  dueAt: v.number(),
-  consecutiveCorrect: v.number(),
-  lapses: v.number(),
-  earlyReviewApplied: v.boolean(),
-  lastReviewedAt: v.number(),
-});
-
-const unifiedReviewResultValidator = v.object({
-  schedule: memoryScheduleValidator,
-  members: v.array(
-    v.object({
-      verseRefId: v.id("verseRefs"),
-      schedule: memoryScheduleWithReviewedAtValidator,
-    }),
-  ),
-});
-
-/**
- * Turn unified recitation on or off for a scope pack. Enabling snapshots every
- * member onto a conservative due-now schedule. Disabling only clears the flag.
- */
-export const setUnifiedReview = mutation({
-  args: {
-    id: v.id("packs"),
-    enabled: v.boolean(),
-    now: v.number(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
-
-    if (!args.enabled) {
-      await ctx.db.patch(args.id, { unifiedReviewEnabled: false });
-      return null;
-    }
-
-    if (pack.kind !== "scope") {
-      throw new Error("Unified review is only available for scope packs");
-    }
-
-    const members = await loadPackMembers(ctx, userId, pack);
-    if (members.length < 2) {
-      throw new Error("Unified review needs more than one member");
-    }
-    if (!pack.scope) {
-      throw new Error("Unified review is only available for scope packs");
-    }
-    const memberSpans = members.map((member) => ({
-      book: member.book,
-      chapter: member.chapter,
-      startVerse: member.startVerse,
-      endVerse: member.endVerse,
-    }));
-    if (!packAllowsUnifiedRecitation(memberSpans, pack.scope)) {
-      throw new Error("Unified review needs a contiguous passage");
-    }
-    if (!members.every((member) => isReviewPhase(member.status))) {
-      throw new Error(
-        "Unified review requires every member to be in review phase",
-      );
-    }
-
-    const now = Date.now();
-    const canonical = canonicalUnifiedSchedule(members.map(toSchedule), now);
-    for (const member of members) {
-      await patchMemberSchedule(ctx, userId, member.verseRefId, canonical, now);
-    }
-    await ctx.db.patch(args.id, { unifiedReviewEnabled: true });
-    return null;
-  },
-});
-
-/**
- * Record one recitation grade onto every member of a unified pack. Members
- * share the resulting schedule. Heatmap logs one review per member.
- */
-export const recordUnifiedReview = mutation({
-  args: {
-    id: v.id("packs"),
-    quality: qualityValidator,
-    accuracy: v.number(),
-    now: v.number(),
-    wordCount: v.number(),
-    tzOffsetMinutes: v.optional(v.number()),
-    timeZone: v.optional(v.string()),
-    durationMs: v.optional(v.number()),
-    ...stampArgValidators,
-  },
-  returns: unifiedReviewResultValidator,
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const stamp = await acceptedStampFor(ctx, userId, args);
-    return commitUnifiedReview(ctx, userId, {
-      ...args,
-      now: stamp.at,
-      clientNow: args.now,
-      stamp,
-    });
   },
 });
 

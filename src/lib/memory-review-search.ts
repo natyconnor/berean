@@ -1,8 +1,6 @@
 import {
   hasMemoryVerseScope,
-  memoryVerseSearch,
   validateMemoryVerseSearch,
-  type MemoryVerseReference,
   type MemoryVerseScope,
   type MemoryVerseSearch,
 } from "@/lib/memory-verse-search";
@@ -20,10 +18,4 @@ export function hasReviewVerseScope(
   search: MemoryReviewSearch,
 ): search is MemoryReviewSearch & MemoryReviewVerseScope {
   return hasMemoryVerseScope(search);
-}
-
-export function memoryReviewSearch(
-  reference: MemoryVerseReference,
-): MemoryReviewVerseScope {
-  return memoryVerseSearch(reference);
 }

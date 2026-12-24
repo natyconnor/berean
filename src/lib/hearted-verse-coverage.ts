@@ -7,9 +7,6 @@
 
 import type { VerseSpan } from "../../shared/verse-ref";
 
-/** Max spans per `heartMany` call; the client must chunk larger batches. */
-export const HEART_MANY_CHUNK = 40;
-
 export type { VerseSpan };
 
 function sameChapter(a: VerseSpan, b: Pick<VerseSpan, "book" | "chapter">) {

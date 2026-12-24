@@ -83,8 +83,6 @@ function passageOnlyModel() {
     ],
     upNextByPackId: new Map(),
     upNextVerseRefIds: [],
-    reviewTogether: new Map(),
-    reviewTogetherVerseRefIds: new Set(),
     verseLogs: [],
     passageLogs: [],
   };

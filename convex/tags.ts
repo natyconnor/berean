@@ -6,9 +6,6 @@ import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { recordNoteChange } from "./lib/onboarding";
 import { normalizeTag, normalizeTags, syncUserTagsFromNote } from "./lib/tags";
 
-const DEFAULT_SUGGEST_LIMIT = 8;
-const MAX_SUGGEST_LIMIT = 20;
-const MAX_SUGGEST_SCAN = 300;
 const MAX_CATALOG_ITEMS = 500;
 const DEFAULT_BACKFILL_NOTE_LIMIT = 500;
 const MAX_BACKFILL_NOTE_LIMIT = 2000;
@@ -68,58 +65,6 @@ export const listCatalog = query({
 
     return rows
       .sort((a, b) => a.label.localeCompare(b.label))
-      .map((row) => ({
-        tag: row.tag,
-        label: row.label,
-        source: row.source,
-        lastUsedAt: row.lastUsedAt,
-      }));
-  },
-});
-
-export const suggest = query({
-  args: {
-    query: v.optional(v.string()),
-    limit: v.optional(v.number()),
-  },
-  returns: v.array(tagCatalogItem),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-
-    const limit = resolveLimit(
-      args.limit,
-      DEFAULT_SUGGEST_LIMIT,
-      MAX_SUGGEST_LIMIT,
-    );
-    const prefix = normalizeTag(args.query ?? "");
-
-    const candidates =
-      prefix.length === 0
-        ? await ctx.db
-            .query("userTags")
-            .withIndex("by_userId_updatedAt", (q) => q.eq("userId", userId))
-            .order("desc")
-            .take(limit)
-        : await ctx.db
-            .query("userTags")
-            .withIndex("by_userId_updatedAt", (q) => q.eq("userId", userId))
-            .order("desc")
-            .take(MAX_SUGGEST_SCAN);
-
-    const filtered =
-      prefix.length === 0
-        ? candidates
-        : candidates.filter((row) => row.tag.startsWith(prefix));
-
-    return filtered
-      .sort((a, b) => {
-        const aRank = a.lastUsedAt ?? a.updatedAt;
-        const bRank = b.lastUsedAt ?? b.updatedAt;
-        if (aRank !== bRank) return bRank - aRank;
-        return a.label.localeCompare(b.label);
-      })
-      .slice(0, limit)
       .map((row) => ({
         tag: row.tag,
         label: row.label,

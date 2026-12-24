@@ -91,9 +91,6 @@ vi.mock("../../../convex/_generated/api", () => ({
     savedVerses: {
       listRecordingIds: "savedVerses.listRecordingIds",
     },
-    packs: {
-      recordUnifiedReview: "packs.recordUnifiedReview",
-    },
     verseMemory: {
       learnQueue: "verseMemory.learnQueue",
       listInMemory: "verseMemory.listInMemory",

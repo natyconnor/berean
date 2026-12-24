@@ -49,7 +49,6 @@ import { useMemorizeSheet } from "./memorize/memorize-context";
 import { MemoryStatusCaptionLine } from "./memory-status-caption";
 import { AddToPack } from "./packs/add-to-pack";
 import { LearningJourneyBar } from "./practice/learning-journey-bar";
-import { GoalKindMark } from "./today/goal-kind-icon";
 
 export type VerseDetailData = NonNullable<
   FunctionReturnType<typeof api.verseMemory.verseDetail>
@@ -164,48 +163,6 @@ export function VerseDetailPanel({
     >
       <VerseDetailBody detail={detail} now={now} returnTo={frame.returnTo} />
     </MemoryPanelFrame>
-  );
-}
-
-/** The verse body without a frame, for dialogs. */
-export function VerseDetail({
-  verseRefId,
-  returnTo,
-}: {
-  verseRefId: Id<"verseRefs"> | string;
-  /** Where sessions started here return. */
-  returnTo: string;
-}) {
-  const now = useLiveNow();
-  const id = asTableId<"verseRefs">(verseRefId);
-  const detail = useQuery(
-    api.verseMemory.verseDetail,
-    id ? { verseRefId: id, now } : "skip",
-  );
-
-  if (!id || detail === null) {
-    return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        This verse isn&apos;t in your Memory.
-      </p>
-    );
-  }
-  if (detail === undefined) return <VerseDetailSkeleton />;
-  return (
-    <div className="space-y-5">
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2">
-          <GoalKindMark kind="verse" />
-          <h3 className="min-w-0 truncate text-base font-semibold tracking-tight">
-            {formatVerseRefTitle(detail)}
-          </h3>
-        </div>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          {verseSubtitle(detail)}
-        </p>
-      </div>
-      <VerseDetailBody detail={detail} now={now} returnTo={returnTo} />
-    </div>
   );
 }
 

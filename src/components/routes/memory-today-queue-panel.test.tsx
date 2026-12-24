@@ -111,7 +111,6 @@ vi.mock("../../../convex/_generated/api", () => ({
     packs: {
       get: "packs.get",
       resolveMembers: "packs.resolveMembers",
-      recordUnifiedReview: "packs.recordUnifiedReview",
     },
     verseMemory: {
       learnQueue: "verseMemory.learnQueue",

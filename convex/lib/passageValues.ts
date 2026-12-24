@@ -140,11 +140,7 @@ export const passageHeartInfoValidator = v.object({
 });
 
 export type PassageHeartInfoValue = Infer<typeof passageHeartInfoValidator>;
-export type PieceBase = Infer<typeof pieceBaseValidator>;
-export type PassagePieceValue = Infer<typeof passagePieceValidator>;
 export type PassageView = Infer<typeof passageViewValidator>;
-export type PassageAttemptQuality = Infer<typeof qualityValidator>;
-export type PassageAttemptKind = Infer<typeof passageAttemptKindValidator>;
 
 const memoryStatusValidator = v.union(
   v.literal("new"),
@@ -153,7 +149,7 @@ const memoryStatusValidator = v.union(
   v.literal("mastered"),
 );
 
-/** Unified or passage pack card in the global Learn / Review queues. */
+/** Passage pack card in the global Learn / Review queues. */
 export const dueQueuePackItemValidator = v.object({
   kind: v.literal("pack"),
   packId: v.id("packs"),
@@ -176,5 +172,5 @@ export const dueQueuePackItemValidator = v.object({
       endVerse: v.number(),
     }),
   ),
-  passageStatus: v.optional(passageStatusValidator),
+  passageStatus: passageStatusValidator,
 });

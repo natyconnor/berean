@@ -6,7 +6,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import {
   BookOpen,
   CircleStop,
@@ -53,7 +52,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -115,7 +113,6 @@ import {
   passageDetailActions,
   passageDetailProgress,
   passageVerseRows,
-  reviewTogetherOption,
   type PackDetailActions,
   type PackDetailGoal,
   type PackDetailPack,
@@ -124,7 +121,6 @@ import {
   type PassageVerseChipKind,
   type PassageVerseRow,
   type ProgressBar,
-  type ReviewTogetherOption,
 } from "@/lib/pack-detail-model";
 import { moveItem, orderByKeys } from "@/lib/pack-order";
 import { PASSAGE_MAX_ADDS_PER_DAY } from "@/lib/passage-frontier";
@@ -138,7 +134,6 @@ import type { PassageRange } from "@/lib/passage-range";
 import type { VerseScope } from "@/lib/verse-scope-match";
 import { getViewerTimeZone, withViewerTimeZone } from "@/lib/viewer-timezone";
 
-import { EnableUnifiedReviewDialog } from "./enable-unified-review-dialog";
 import { DragHandle, MoveAnnouncer, RowEditControls } from "./reorder-controls";
 import {
   dragRowClassName,
@@ -246,7 +241,6 @@ function toDetailPack(pack: Pack): PackDetailPack {
     scope: pack.scope,
     passageRange: pack.passageRange,
     createdAt: pack.createdAt,
-    unifiedReviewEnabled: pack.unifiedReviewEnabled,
   };
 }
 
@@ -322,11 +316,8 @@ function PackDetailContent({
           passage={passage}
           isPassage={passage !== null}
           verseCount={passageGoal ? passageGoal.verseCount : members.length}
-          reviewTogether={reviewTogetherOption(detailPack, passage, members)}
-          members={members}
           now={now}
           tzOffsetMinutes={tzOffsetMinutes}
-          reciteHref={sessionHref("review")}
           onRemoved={frame.exit}
         />
       }
@@ -850,7 +841,6 @@ function PackVerseRow({
   count,
   now,
   timeZone,
-  reviewTogether,
   editable,
   drag,
   removing,
@@ -862,7 +852,6 @@ function PackVerseRow({
   count: number;
   now: number;
   timeZone: string;
-  reviewTogether: boolean;
   editable: boolean;
   drag: ReturnType<typeof useDragReorder>;
   removing: boolean;
@@ -878,17 +867,15 @@ function PackVerseRow({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const rowRef = useRef<HTMLLIElement>(null);
   const pendingFocus = useRef(false);
-  const row = packMemberRow(member, { now, timeZone, reviewTogether });
+  const row = packMemberRow(member, { now, timeZone });
   const reference = formatVerseRefTitle(member);
   const showStartOver = !started && canStartOver(member);
   const href = (session: MemorySessionKind) =>
     withReturn(memoryVerseSessionHref(session, member), frame.returnTo);
   const startRefresh = useStartVerseRefresh(member, frame.returnTo);
   useRefreshReturnFocus(member, triggerRef);
-  // A Review together pack reviews its verses as one recitation, so its rows
-  // have no single-verse Refresh (R45 decision).
   const refresh =
-    !started && !reviewTogether && isReviewPhase(member.status)
+    !started && isReviewPhase(member.status)
       ? {
           pending: startRefresh.pending,
           onSelect: () => startRefresh.start(isDueForReview(member, now)),
@@ -1056,7 +1043,6 @@ function PackVerses({
   /** Custom packs: add, remove and reorder. */
   editable: boolean;
 }) {
-  const reviewTogether = pack.unifiedReviewEnabled === true;
   const editor = usePackEditor(pack, members);
   const drag = useDragReorder(editor.move);
   const [addOpen, setAddOpen] = useState(false);
@@ -1150,7 +1136,6 @@ function PackVerses({
             count={count}
             now={now}
             timeZone={timeZone}
-            reviewTogether={reviewTogether}
             editable={editable}
             drag={drag}
             removing={editor.removing.has(member.verseRefId)}
@@ -1314,42 +1299,31 @@ function PackDetailMenu({
   passage,
   isPassage,
   verseCount,
-  reviewTogether,
-  members,
   now,
   tzOffsetMinutes,
-  reciteHref,
   onRemoved,
 }: {
   pack: Pack;
   passage: Passage | null;
   isPassage: boolean;
   verseCount: number;
-  reviewTogether: ReviewTogetherOption | null;
-  members: Member[];
   now: number;
   tzOffsetMinutes: number;
-  reciteHref: string;
   onRemoved: () => void;
 }) {
-  const navigate = useNavigate();
   const stopMemorizing = useMutation(api.packs.stopMemorizing);
   const deletePack = useMutation(api.packs.remove);
-  const setUnifiedReview = useMutation(api.packs.setUnifiedReview);
   const startOverPassage = useMutation(api.passageMemory.startOver);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [startConfirmOpen, setStartConfirmOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [togetherOpen, setTogetherOpen] = useState(false);
-  const [togetherError, setTogetherError] = useState<string | null>(null);
   const pendingStartConfirm = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const pendingTriggerFocus = useRef(false);
   const removeLock = useSubmitLock();
   const startLock = useSubmitLock();
-  const togetherLock = useSubmitLock();
   const showStartOver =
     isPassage && !started && canStartOverPassage(passage?.pieces ?? []);
   // A Memorized (or Mastered) passage, due or not (R30, R50), or a Learning
@@ -1421,28 +1395,6 @@ function PackDetailMenu({
       }
     });
 
-  // On the queues' clock: enabling pulls every verse's due time to `now`.
-  const enableTogether = () =>
-    togetherLock.submit(async () => {
-      setTogetherError(null);
-      try {
-        await setUnifiedReview({ id: pack._id, enabled: true, now });
-        setTogetherOpen(false);
-        void navigate({ href: reciteHref });
-      } catch {
-        setTogetherError("Couldn't turn this on. Please try again.");
-      }
-    });
-
-  const disableTogether = () =>
-    togetherLock.submit(async () => {
-      try {
-        await setUnifiedReview({ id: pack._id, enabled: false, now });
-      } catch {
-        toast.error("Couldn't turn this off. Please try again.");
-      }
-    });
-
   const handleStartOver = () =>
     startLock.submit(async () => {
       setStartError(null);
@@ -1505,35 +1457,7 @@ function PackDetailMenu({
             }}
           />
         ) : null}
-        {hasRestart && reviewTogether ? <DropdownMenuSeparator /> : null}
-        {reviewTogether ? (
-          <>
-            <DropdownMenuCheckboxItem
-              checked={reviewTogether.checked}
-              disabled={reviewTogether.disabled || togetherLock.pending}
-              onCheckedChange={(checked) => {
-                if (checked) {
-                  setTogetherError(null);
-                  setTogetherOpen(true);
-                } else {
-                  disableTogether();
-                }
-              }}
-            >
-              <span className="flex flex-col">
-                Review together as one recitation
-                {reviewTogether.disabled ? (
-                  <span className="text-xs text-muted-foreground">
-                    Once every verse is memorized
-                  </span>
-                ) : null}
-              </span>
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-          </>
-        ) : hasRestart ? (
-          <DropdownMenuSeparator />
-        ) : null}
+        {hasRestart ? <DropdownMenuSeparator /> : null}
         <DropdownMenuItem
           variant="destructive"
           onSelect={() => setConfirmOpen(true)}
@@ -1601,24 +1525,6 @@ function PackDetailMenu({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {reviewTogether ? (
-        <EnableUnifiedReviewDialog
-          open={togetherOpen}
-          onOpenChange={(open) => {
-            setTogetherOpen(open);
-            if (!open) setTogetherError(null);
-          }}
-          packName={pack.name}
-          verseCount={members.length}
-          notDueCount={
-            members.filter((member) => !isDueForReview(member, now)).length
-          }
-          isEnabling={togetherLock.pending}
-          error={togetherError}
-          onConfirm={enableTogether}
-        />
-      ) : null}
     </>
   );
 }

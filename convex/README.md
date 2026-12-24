@@ -55,8 +55,7 @@ export const rename = mutation({
     result while signed out (`dueQueue` returns `[]`). It doesn't read `users`.
   - `requireActionIdentity(ctx)` in actions (`esv.ts`).
   - The only functions without a user check are `internal*` functions
-    (migrations, scheduled backstops, recounts) and `gospelParallels.findParallels`,
-    which reads global data.
+    (migrations, scheduled backstops, recounts).
 - **Ownership.** Every per-user table has `userId`. After `ctx.db.get(id)`,
   compare `row.userId` with the caller before using the row, and query through
   the `by_userId…` indexes.
@@ -170,8 +169,6 @@ row yet is hidden.
   leaves unstamped tries with no practice-day backfill.
   `previewSeed=notes-highlights-only` is preview-only and leaves unstamped
   notes and highlights with no practice logs.
-- `seedGospelParallels` is an internal mutation that fills the global
-  `gospelParallels` table.
 
 ## Tests
 

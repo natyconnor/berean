@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, Loader2, SearchX } from "lucide-react";
 
 import {
   packLearningSessionVerses,
-  packReviewSession,
+  packReviewSessionVerses,
 } from "@/components/memory/pack-session-verses";
 import { PassageSession } from "@/components/memory/passage/passage-session";
 import { ExtraPracticeLink } from "@/components/memory/practice/extra-practice-link";
@@ -306,15 +306,7 @@ function PackTodayLoader({
       ? duePassages.filter((item) => item.packId === packId)
       : [],
     learning: isPassage ? [] : packLearningSessionVerses(members, now),
-    reviews: isPassage
-      ? []
-      : packReviewSession({
-          packId,
-          packName: pack.name,
-          unifiedReviewEnabled: pack.unifiedReviewEnabled === true,
-          members,
-          now,
-        }).verses,
+    reviews: isPassage ? [] : packReviewSessionVerses(members),
     hasMemorized:
       hasMemorizedVerses(stats) ||
       members.some((member) => isReviewPhase(member.status)),
@@ -389,7 +381,7 @@ function dayCarry(
   });
 }
 
-/** A verse card's row in today's queue: its reference, or a unified pack's name. */
+/** A card's row in today's queue: its reference, or a passage's name. */
 function queueEntries(
   verses: readonly PracticeVerse[],
   scopeLabel: string,

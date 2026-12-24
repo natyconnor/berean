@@ -106,29 +106,3 @@ export const updateColor = mutation({
     return null;
   },
 });
-
-export const removeForVerse = mutation({
-  args: {
-    book: v.string(),
-    chapter: v.number(),
-    verse: v.number(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const rows = await ctx.db
-      .query("highlights")
-      .withIndex("by_userId_book_chapter_verse", (q) =>
-        q
-          .eq("userId", userId)
-          .eq("book", args.book)
-          .eq("chapter", args.chapter)
-          .eq("verse", args.verse),
-      )
-      .collect();
-    for (const row of rows) {
-      await ctx.db.delete(row._id);
-    }
-    return null;
-  },
-});

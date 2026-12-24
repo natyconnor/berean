@@ -34,16 +34,6 @@ export interface StagedOnboardingValue {
 export const StagedOnboardingContext =
   createContext<StagedOnboardingValue | null>(null);
 
-export function useStagedOnboarding(): StagedOnboardingValue {
-  const ctx = useContext(StagedOnboardingContext);
-  if (!ctx) {
-    throw new Error(
-      "useStagedOnboarding must be used inside StagedOnboardingProvider",
-    );
-  }
-  return ctx;
-}
-
 export function useOptionalStagedOnboarding(): StagedOnboardingValue | null {
   return useContext(StagedOnboardingContext);
 }
