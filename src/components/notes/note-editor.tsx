@@ -92,7 +92,8 @@ interface NoteEditorProps {
    */
   onRetargetVerse?: (
     nextRef: VerseRef,
-    snapshot: { body: string; tags: string[] },
+    /** `noteBody` keeps verse links when the editor remounts from this. */
+    snapshot: { body: string; tags: string[]; noteBody: NoteBody },
   ) => void;
   /** Force create-draft dirty tracking (has content) even after a snapshot remount. */
   dirtyAsNewDraft?: boolean;
@@ -319,6 +320,7 @@ export function NoteEditor({
       onRetargetVerse(nextRef, {
         body: noteBodyToPlainText(body),
         tags,
+        noteBody: body,
       });
     },
     [body, isSaving, onRetargetVerse, tags, verseRef],
