@@ -13,6 +13,7 @@ import {
 } from "./lib/inMemoryBackfill";
 import { hasPracticeLogs, startPracticeBackfill } from "./lib/practiceBackfill";
 import { readUserTimeState } from "./lib/dayStamp";
+import { buildMissingYears } from "./lib/yearStats";
 
 const DEFAULT_BACKFILL_BATCH_SIZE = 200;
 // One user per transaction: a user's backfill reads every row they own, so
@@ -22,6 +23,8 @@ const IN_MEMORY_CHECK_BATCH_SIZE = 25;
 const MAX_IN_MEMORY_CHECK_SAMPLES = 20;
 // One user per transaction: freezing reads every in-Memory verse they own.
 const FREEZE_SCOPE_PACKS_BATCH_SIZE = 1;
+// Each user costs a few small row reads and one scheduled job per missing year.
+const YEAR_STATS_BACKFILL_BATCH_SIZE = 50;
 
 /**
  * Backfill the denormalized `verseMemory.isHearted` flag from the canonical
@@ -370,6 +373,57 @@ export const backfillNoteMilestones = internalMutation({
       );
     }
     return { totals, isDone: allDone };
+  },
+});
+
+const yearStatsTotalsValidator = v.object({
+  users: v.number(),
+  yearsStarted: v.number(),
+});
+
+/**
+ * Build the `userYearStats` rows each user is missing, up to the newest year
+ * with a recap (this year in December, otherwise last year). Each batch only
+ * schedules its users' builds, which read history a page at a time. Built
+ * years are never touched, so reruns are cheap and final numbers stay final.
+ *
+ * Kicked off by `scripts/vercel-build.sh` after each Convex deploy. To rerun:
+ * `pnpm exec convex run migrations:backfillYearStats '{}' --prod`
+ * Everyone is built once a rerun logs `yearsStarted: 0`.
+ */
+export const backfillYearStats = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    totals: v.optional(yearStatsTotalsValidator),
+  },
+  returns: v.object({
+    totals: yearStatsTotalsValidator,
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("users")
+      .paginate({
+        cursor: args.cursor ?? null,
+        numItems: YEAR_STATS_BACKFILL_BATCH_SIZE,
+      });
+
+    const now = Date.now();
+    const totals = { ...(args.totals ?? { users: 0, yearsStarted: 0 }) };
+    for (const user of page) {
+      totals.users += 1;
+      totals.yearsStarted += await buildMissingYears(ctx, user, now);
+    }
+
+    if (isDone) {
+      console.log("backfillYearStats done", totals);
+    } else {
+      await ctx.scheduler.runAfter(0, internal.migrations.backfillYearStats, {
+        cursor: continueCursor,
+        totals,
+      });
+    }
+    return { totals, isDone };
   },
 });
 

@@ -1,14 +1,15 @@
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 import { api } from "../../../convex/_generated/api";
-import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { getMaxEligibleSettingsYear } from "@/lib/year-in-review/season";
 
-/** Eligible recap years, newest first. `undefined` while the query loads. */
+/**
+ * Eligible recap years, newest first. `undefined` while the query loads, and
+ * empty until the server has built this user's list.
+ */
 export function useAvailableYears(): number[] | undefined {
   const maxYear = getMaxEligibleSettingsYear(new Date());
-  const timeZone = getViewerTimeZone() ?? "UTC";
-  return useQuery(api.yearInReview.availableYears, { timeZone, maxYear });
+  return useQuery(api.yearInReview.availableYears, { maxYear });
 }
 
 /** Launch/open state for one year. Skipped when `year` is null. */

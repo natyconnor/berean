@@ -10,6 +10,7 @@ import {
   passageVerseScoreValidator,
   qualityValidator,
 } from "./lib/passageValues";
+import { yearStatsFields } from "./lib/yearInReviewValues";
 
 export default defineSchema({
   ...authTables,
@@ -25,6 +26,7 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId", ["userId"])
+    .index("by_userId_createdAt", ["userId", "createdAt"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["tags", "userId"],
@@ -201,6 +203,7 @@ export default defineSchema({
     localDate: v.optional(v.string()),
     timeZone: v.optional(v.string()),
   })
+    .index("by_userId_createdAt", ["userId", "createdAt"])
     .index("by_userId_book_chapter", ["userId", "book", "chapter"])
     .index("by_userId_book_chapter_verse", [
       "userId",
@@ -592,6 +595,18 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_userId_year", ["userId", "year"]),
+
+  /**
+   * What each user did in a year, counted by the background job in
+   * `yearStats.ts`. Year in Review lists the years with `hasActivity`, so the
+   * app shell never reads their history. No note or verse text is kept.
+   */
+  userYearStats: defineTable({
+    userId: v.id("users"),
+    year: v.number(),
+    builtAt: v.number(),
+    ...yearStatsFields,
+  }).index("by_userId_year", ["userId", "year"]),
 
   /** Last zone a save or check-in sent. Absent until the first save or check-in. */
   userTimeState: defineTable({

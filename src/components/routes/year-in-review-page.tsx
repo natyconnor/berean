@@ -125,10 +125,13 @@ function LiveView({ year, card }: { year: number; card?: string }) {
     useLiveYearInReview(year);
   const onCardChange = useCardInUrl();
   const markOpened = useMutation(api.yearInReview.markOpened);
+  const recheckYear = useMutation(api.yearInReview.recheckYear);
   useEffect(() => {
-    if (!model || isEmptyYear(model)) return;
-    void markOpened({ year });
-  }, [model, year, markOpened]);
+    if (!model) return;
+    // An empty year may still be listed if its last item was deleted.
+    if (isEmptyYear(model)) void recheckYear({ year });
+    else void markOpened({ year });
+  }, [model, year, markOpened, recheckYear]);
   // Nothing to look back on: back to Settings, where the entry lives.
   if (model && isEmptyYear(model)) return <Navigate to="/settings" replace />;
   const status = !model

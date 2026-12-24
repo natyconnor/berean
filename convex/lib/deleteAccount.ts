@@ -213,6 +213,13 @@ export async function deleteAllDataForUser(
   }
 
   for (const row of await ctx.db
+    .query("userYearStats")
+    .withIndex("by_userId_year", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  for (const row of await ctx.db
     .query("feedbackReports")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect()) {

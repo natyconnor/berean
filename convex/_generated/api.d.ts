@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as crons from "../crons.js";
 import type * as esv from "../esv.js";
 import type * as feedback from "../feedback.js";
 import type * as gospelParallels from "../gospelParallels.js";
@@ -43,6 +44,8 @@ import type * as lib_unifiedReview from "../lib/unifiedReview.js";
 import type * as lib_verseMemory from "../lib/verseMemory.js";
 import type * as lib_verseRefs from "../lib/verseRefs.js";
 import type * as lib_yearInReview from "../lib/yearInReview.js";
+import type * as lib_yearInReviewValues from "../lib/yearInReviewValues.js";
+import type * as lib_yearStats from "../lib/yearStats.js";
 import type * as memoryHome from "../memoryHome.js";
 import type * as migrations from "../migrations.js";
 import type * as noteDrafts from "../noteDrafts.js";
@@ -64,6 +67,7 @@ import type * as verseLinks from "../verseLinks.js";
 import type * as verseMemory from "../verseMemory.js";
 import type * as verseRefs from "../verseRefs.js";
 import type * as yearInReview from "../yearInReview.js";
+import type * as yearStats from "../yearStats.js";
 
 import type {
   ApiFromModules,
@@ -73,6 +77,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  crons: typeof crons;
   esv: typeof esv;
   feedback: typeof feedback;
   gospelParallels: typeof gospelParallels;
@@ -107,6 +112,8 @@ declare const fullApi: ApiFromModules<{
   "lib/verseMemory": typeof lib_verseMemory;
   "lib/verseRefs": typeof lib_verseRefs;
   "lib/yearInReview": typeof lib_yearInReview;
+  "lib/yearInReviewValues": typeof lib_yearInReviewValues;
+  "lib/yearStats": typeof lib_yearStats;
   memoryHome: typeof memoryHome;
   migrations: typeof migrations;
   noteDrafts: typeof noteDrafts;
@@ -128,6 +135,7 @@ declare const fullApi: ApiFromModules<{
   verseMemory: typeof verseMemory;
   verseRefs: typeof verseRefs;
   yearInReview: typeof yearInReview;
+  yearStats: typeof yearStats;
 }>;
 
 /**

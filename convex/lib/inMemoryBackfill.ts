@@ -14,6 +14,7 @@ import {
 import type { VerseScope } from "../../src/lib/verse-scope-match";
 import { ensurePassageHearts } from "./memorize";
 import { loadUserHeartSpans } from "./savedVerses";
+import { rebuildYearStats } from "./yearStats";
 
 export type InMemoryBackfillCounts = {
   rows: number;
@@ -164,6 +165,9 @@ export async function backfillInMemoryForUser(
       heartedOnly += 1;
     }
   }
+
+  // Year stats count only in-Memory verses, so count them again.
+  if (changed > 0) await rebuildYearStats(ctx, userId, now);
 
   const existingStats = await findUserMemoryStats(ctx, userId);
   if (existingStats) {

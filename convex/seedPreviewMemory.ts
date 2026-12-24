@@ -12,6 +12,7 @@ import { readUserTimeState } from "./lib/dayStamp";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { adjustUserMemoryStats } from "./lib/verseMemory";
 import { ensurePassageHearts } from "./lib/memorize";
+import { rebuildYearStats } from "./lib/yearStats";
 import {
   ensurePassageDueBackfill,
   upsertPassageMemoryDue,
@@ -249,6 +250,9 @@ async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .unique();
   if (stats) await ctx.db.delete(stats._id);
+
+  // The build runs after this mutation commits, so it reads the seeded rows.
+  await rebuildYearStats(ctx, userId, Date.now());
 }
 
 /** Seeded rows already set `inMemory`; mark the lazy backfill as done. */

@@ -14,10 +14,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { VERSE_ASIDE_ATTRIBUTE } from "@/lib/highlight-selection";
 import {
   splitSegmentsByHeadings,
   splitTextByHighlights,
-  VERSE_ASIDE_ATTRIBUTE,
   type HighlightRange,
   type VerseHeadingAtOffset,
 } from "@/lib/highlight-utils";
