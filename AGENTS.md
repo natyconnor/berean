@@ -46,7 +46,6 @@ Component and hook tests that touch Convex use the shared mock in `src/test/conv
 
 - `convexMock.query(api.x.y)`, `.mutation` and `.action` return a typed `vi.fn`. Calling a function the test didn't set up fails the test; return `LOADING` for a query with no result yet.
 - `src/test/render-with-providers.tsx` wraps `render` in the usual providers, and `src/test/fixtures.ts` builds common Convex results.
-- Older tests still have their own mocks. Move one over when you next change it.
 
 The `*.layout.test.tsx` suites measure real CSS in headless Chrome and skip when Chrome isn't found at a Linux path. CI runs them, and fails if Chrome is missing; set `CHROME_PATH` to run them locally. See `src/test/find-chrome.ts` for why macOS isn't auto-detected.
 

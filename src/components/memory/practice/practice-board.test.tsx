@@ -6,8 +6,9 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { VerseDetailData } from "@/components/memory/verse-detail";
 import { verseAttemptAccuracy } from "@/components/study/study-attempt-quality";
 import { reviewOutcomeMessage } from "@/components/study/verse-attempt-feedback";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -55,6 +56,10 @@ import {
   groupReviewSessionAttempts,
   refresherResultCopy,
 } from "@/lib/review-session-attempts";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { passageView } from "@/test/fixtures";
+
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { EsvChapterData } from "../../../../shared/esv-api";
 import { verseRefKey } from "../../../../shared/verse-ref-key";
@@ -66,29 +71,25 @@ import {
   type PracticeVerse,
 } from "./practice-board";
 
-const {
-  queryResults,
-  queryCalls,
-  mutationMocks,
-  navigateMock,
-  fetchChaptersBatchMock,
-  getPassageMock,
-} = vi.hoisted(() => ({
-  queryResults: new Map<string, unknown>(),
-  queryCalls: [] as Array<[string, unknown]>,
-  mutationMocks: new Map<string, ReturnType<typeof vi.fn>>(),
-  navigateMock: vi.fn(),
-  fetchChaptersBatchMock: vi.fn(),
-  getPassageMock: vi.fn(),
-}));
+const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }));
 
-function mutationMock(name: string) {
-  const existing = mutationMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutationMocks.set(name, created);
-  return created;
-}
+const listRecordingIds = convexMock.query(api.savedVerses.listRecordingIds);
+const getVerseDetail = convexMock.query(api.verseMemory.verseDetail);
+const getForPack = convexMock.query(api.passageMemory.getForPack);
+const getPassage = convexMock.action(api.esv.getPassage);
+const getChaptersBatch = convexMock.action(api.esv.getChaptersBatch);
+const recordVerse = convexMock.mutation(api.verseMemory.recordAttempt);
+const holdVerse = convexMock.mutation(api.verseMemory.holdAttempt);
+const applyHeldVerse = convexMock.mutation(api.verseMemory.applyHeldAttempt);
+const recordPassage = convexMock.mutation(api.passageMemory.recordAttempt);
+
+beforeEach(() => {
+  navigateMock.mockReset();
+  sessionStorage.clear();
+  listRecordingIds.mockReturnValue([]);
+  getVerseDetail.mockReturnValue(LOADING);
+  getForPack.mockReturnValue(LOADING);
+});
 
 function keyEnter(target: Element, repeat = false) {
   fireEvent.keyDown(target, { key: "Enter", repeat });
@@ -98,19 +99,8 @@ function keyEnterUp(target: Element) {
   fireEvent.keyUp(target, { key: "Enter" });
 }
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutationMock(name),
-  useAction: (name: string) =>
-    name === "esv.getChaptersBatch" ? fetchChaptersBatchMock : getPassageMock,
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args?: unknown) => {
-    queryCalls.push([name, args]);
-    if (args === "skip") return undefined;
-    return queryResults.get(name);
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock,
@@ -123,32 +113,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/lib/verse-hint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/verse-hint")>()),
   seededRandom: () => () => 0,
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getChaptersBatch: "esv.getChaptersBatch",
-      getPassage: "esv.getPassage",
-    },
-    passageMemory: {
-      getForPack: "passageMemory.getForPack",
-      recordAttempt: "passageMemory.recordAttempt",
-      holdAttempt: "passageMemory.holdAttempt",
-      applyHeldAttempt: "passageMemory.applyHeldAttempt",
-      notePracticeRecital: "passageMemory.notePracticeRecital",
-    },
-    savedVerses: {
-      listAll: "savedVerses.listAll",
-      listRecordingIds: "savedVerses.listRecordingIds",
-    },
-    verseMemory: {
-      recordAttempt: "verseMemory.recordAttempt",
-      holdAttempt: "verseMemory.holdAttempt",
-      applyHeldAttempt: "verseMemory.applyHeldAttempt",
-      verseDetail: "verseMemory.verseDetail",
-    },
-  },
 }));
 
 const PACK_ID = "pack_1" as Id<"packs">;
@@ -208,27 +172,19 @@ function renderComposite() {
 
 describe("PracticeBoard composite recitation", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    queryResults.set("passageMemory.getForPack", { shakyVerses: [] });
-    fetchChaptersBatchMock.mockReset();
-    fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("passageMemory.recordAttempt").mockResolvedValue({
-      status: "reviewing",
-      stageReps: 0,
-      ease: 2.35,
-      intervalDays: 2.3,
-      dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
-      consecutiveCorrect: 2,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
+    getForPack.mockReturnValue(passageView([], { shakyVerses: [] }));
+    getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    getPassage.mockResolvedValue(psalm23);
+    recordPassage.mockResolvedValue(
+      passageView([], {
+        status: "reviewing",
+        ease: 2.35,
+        intervalDays: 2.3,
+        dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
+        consecutiveCorrect: 2,
+        earlyReviewApplied: false,
+      }),
+    );
   });
 
   it("recites the passage as one card and grades it through passageMemory", async () => {
@@ -265,20 +221,17 @@ describe("PracticeBoard composite recitation", () => {
 
     await userEvent.click(check);
 
-    const recordPassage = mutationMock("passageMemory.recordAttempt");
     await waitFor(() => {
       expect(recordPassage).toHaveBeenCalledTimes(1);
     });
-    const [args] = recordPassage.mock.calls[0] as [
-      { packId: string; kind: string; quality: string; accuracy: number },
-    ];
+    const [args] = recordPassage.mock.calls[0];
     expect(args.packId).toBe(PACK_ID);
     expect(args.kind).toBe("review");
     expect(args.quality).toBe("exact");
     expect(args.accuracy).toBe(100);
 
     // The composite grade never touches the per-verse mutation.
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
 
     // The headline leads; the percentage is quiet text under it.
     expect(await screen.findByText("Perfect!")).toBeVisible();
@@ -301,8 +254,7 @@ describe("PracticeBoard composite recitation", () => {
   });
 
   it("shows a failed passage save and resends the same try", async () => {
-    const record = mutationMock("passageMemory.recordAttempt");
-    record.mockRejectedValueOnce(new Error("offline"));
+    recordPassage.mockRejectedValueOnce(new Error("offline"));
     renderComposite();
     await userEvent.click(await screen.findByLabelText("Your recited passage"));
     await userEvent.paste(`${PASSAGE_ONE} ${PASSAGE_TWO}`);
@@ -319,7 +271,7 @@ describe("PracticeBoard composite recitation", () => {
     ).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-    const calls = record.mock.calls as Array<[{ now: number }]>;
+    const { calls } = recordPassage.mock;
     expect(calls).toHaveLength(2);
     expect(calls[1]?.[0].now).toBe(calls[0]?.[0].now);
   });
@@ -383,9 +335,7 @@ describe("PracticeBoard composite recitation", () => {
         screen.queryByRole("heading", { name: "Review complete" }),
       ).toBeNull();
       expect(onComplete).not.toHaveBeenCalled();
-      expect(mutationMock("passageMemory.recordAttempt")).toHaveBeenCalledTimes(
-        1,
-      );
+      expect(recordPassage).toHaveBeenCalledTimes(1);
     });
 
     it("hands up the run after a passage review that is the last item", async () => {
@@ -396,9 +346,7 @@ describe("PracticeBoard composite recitation", () => {
       expect(
         screen.queryByRole("heading", { name: "Review complete" }),
       ).toBeNull();
-      expect(mutationMock("passageMemory.recordAttempt")).toHaveBeenCalledTimes(
-        1,
-      );
+      expect(recordPassage).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -441,18 +389,18 @@ describe("PracticeBoard composite recitation", () => {
     expect(screen.getByText(/^Next review /)).toBeInTheDocument();
     expect(screen.queryByLabelText("Your recited passage")).toBeNull();
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
-    expect(mutationMock("passageMemory.recordAttempt")).not.toHaveBeenCalled();
+    expect(recordPassage).not.toHaveBeenCalled();
   });
 
   it("offers retry when the composite passage fails to load", async () => {
-    fetchChaptersBatchMock.mockRejectedValue(new Error("ESV is down"));
+    getChaptersBatch.mockRejectedValue(new Error("ESV is down"));
     renderComposite();
 
     expect(
       await screen.findByText("Couldn't load verse text."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
-    fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(
       await screen.findByLabelText("Your recited passage"),
@@ -473,16 +421,8 @@ const learningVerse: PracticeVerse = {
 
 describe("PracticeBoard learning Read prime", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue({
       status: "learning",
       learnStage: 1,
       stageReps: 0,
@@ -496,7 +436,7 @@ describe("PracticeBoard learning Read prime", () => {
   });
 
   it("reads 42% learned for a 19-word verse at Challenge 0 (#395)", async () => {
-    getPassageMock.mockResolvedValue({
+    getPassage.mockResolvedValue({
       ...psalm23,
       verses: [
         {
@@ -554,13 +494,9 @@ describe("PracticeBoard learning Read prime", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(
-        1,
-      );
+      expect(recordVerse).toHaveBeenCalledTimes(1);
     });
-    const [args] = mutationMock("verseMemory.recordAttempt").mock.calls[0] as [
-      { verseRefId: string; mode: string; stage: number; quality: string },
-    ];
+    const [args] = recordVerse.mock.calls[0];
     expect(args.verseRefId).toBe(VERSE_REF_ID);
     expect(args.mode).toBe("learn");
     expect(args.stage).toBe(0);
@@ -578,8 +514,7 @@ describe("PracticeBoard learning Read prime", () => {
   });
 
   it("shows a failed Read save, and Continue resends the same try", async () => {
-    const record = mutationMock("verseMemory.recordAttempt");
-    record.mockRejectedValueOnce(new Error("offline"));
+    recordVerse.mockRejectedValueOnce(new Error("offline"));
     render(
       <TooltipProvider delayDuration={0}>
         <PracticeBoard
@@ -608,7 +543,7 @@ describe("PracticeBoard learning Read prime", () => {
 
     expect(await screen.findByLabelText("Your verse")).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    const calls = record.mock.calls as Array<[{ now: number }]>;
+    const calls = recordVerse.mock.calls;
     expect(calls).toHaveLength(2);
     expect(calls[1]?.[0].now).toBe(calls[0]?.[0].now);
   });
@@ -625,7 +560,9 @@ describe("PracticeBoard learning Read prime", () => {
       </TooltipProvider>,
     );
 
-    expect(queryCalls).toContainEqual(["savedVerses.listRecordingIds", "skip"]);
+    expect(convexMock.lastQueryArgs(api.savedVerses.listRecordingIds)).toBe(
+      "skip",
+    );
   });
 
   it("subscribes to the hearted-id list when a card is missing verseRefId", () => {
@@ -647,7 +584,7 @@ describe("PracticeBoard learning Read prime", () => {
       </TooltipProvider>,
     );
 
-    expect(queryCalls).toContainEqual(["savedVerses.listRecordingIds", {}]);
+    expect(listRecordingIds).toHaveBeenCalledWith({});
   });
 });
 
@@ -658,15 +595,7 @@ const guidedVerse: PracticeVerse = {
 
 describe("PracticeBoard learning step label", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
+    getPassage.mockResolvedValue(psalm23);
   });
 
   it("shows the current step (1 of N), not completed count", async () => {
@@ -688,7 +617,7 @@ describe("PracticeBoard learning step label", () => {
   });
 
   it("advances the journey bar when a check settles, before Continue", async () => {
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       status: "learning",
       learnStage: 1,
       stageReps: 1,
@@ -751,7 +680,7 @@ describe("PracticeBoard learning step label", () => {
   });
 
   it("ends the day after clearing First letters instead of opening blanks", async () => {
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       status: "learning",
       learnStage: 2,
       stageReps: 0,
@@ -791,7 +720,7 @@ describe("PracticeBoard learning step label", () => {
   });
 
   async function finishLastStep() {
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       status: "learning",
       learnStage: 2,
       stageReps: 0,
@@ -899,23 +828,15 @@ describe("PracticeBoard learning step label", () => {
 
 describe("PracticeBoard recall submit loading", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
+    getPassage.mockResolvedValue(psalm23);
   });
 
   it("shows Saving… while a passing recall is saving, then Continue", async () => {
-    let resolveRecord!: (value: unknown) => void;
-    const pendingRecord = new Promise((resolve) => {
+    let resolveRecord!: (value: MemorySchedule) => void;
+    const pendingRecord = new Promise<MemorySchedule>((resolve) => {
       resolveRecord = resolve;
     });
-    mutationMock("verseMemory.recordAttempt").mockReturnValue(pendingRecord);
+    recordVerse.mockReturnValue(pendingRecord);
 
     render(
       <TooltipProvider delayDuration={0}>
@@ -974,8 +895,7 @@ describe("PracticeBoard recall submit loading", () => {
   });
 
   it("shows a failed Learning save until a retry of the same try goes through", async () => {
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    recordVerse
       .mockRejectedValueOnce(new Error("offline"))
       .mockRejectedValueOnce(new Error("still offline"))
       .mockResolvedValueOnce({
@@ -1005,7 +925,7 @@ describe("PracticeBoard recall submit loading", () => {
 
     for (const sends of [1, 2]) {
       await waitFor(() => {
-        expect(record).toHaveBeenCalledTimes(sends);
+        expect(recordVerse).toHaveBeenCalledTimes(sends);
         expect(screen.getByRole("button", { name: /Try again/ })).toBeEnabled();
       });
       expect(screen.getByRole("alert")).toHaveTextContent(REFRESH_SAVE_ERROR);
@@ -1018,17 +938,17 @@ describe("PracticeBoard recall submit loading", () => {
       await screen.findByRole("button", { name: /Continue/ }),
     ).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    const calls = record.mock.calls as Array<[{ now: number }]>;
+    const calls = recordVerse.mock.calls;
     expect(calls).toHaveLength(3);
     expect(new Set(calls.map(([args]) => args.now)).size).toBe(1);
   });
 
   it("keeps a counted result when Enter is held through Check after Saving…", async () => {
-    let resolveRecord!: (value: unknown) => void;
-    const pendingRecord = new Promise((resolve) => {
+    let resolveRecord!: (value: MemorySchedule) => void;
+    const pendingRecord = new Promise<MemorySchedule>((resolve) => {
       resolveRecord = resolve;
     });
-    mutationMock("verseMemory.recordAttempt").mockReturnValue(pendingRecord);
+    recordVerse.mockReturnValue(pendingRecord);
 
     render(
       <TooltipProvider delayDuration={0}>
@@ -1071,11 +991,11 @@ describe("PracticeBoard recall submit loading", () => {
   });
 
   it("shows Saving… instead of Try again while a miss is saving", async () => {
-    let resolveRecord!: (value: unknown) => void;
-    const pendingRecord = new Promise((resolve) => {
+    let resolveRecord!: (value: MemorySchedule) => void;
+    const pendingRecord = new Promise<MemorySchedule>((resolve) => {
       resolveRecord = resolve;
     });
-    mutationMock("verseMemory.recordAttempt").mockReturnValue(pendingRecord);
+    recordVerse.mockReturnValue(pendingRecord);
 
     render(
       <TooltipProvider delayDuration={0}>
@@ -1174,15 +1094,7 @@ function verseRailLabels(): string[] {
 
 describe("PracticeBoard in-order Scripture sequence", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockImplementation(({ query }: { query: string }) =>
+    getPassage.mockImplementation(({ query }: { query: string }) =>
       Promise.resolve(query === "Luke 9" ? luke9 : psalm8),
     );
   });
@@ -1327,20 +1239,12 @@ const SECOND_ID = verseRefKey(span(2, 2));
 
 describe("PracticeBoard spent reviews", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(heldSchedule);
-    mutationMock("verseMemory.holdAttempt").mockResolvedValue({
-      heldId: "held_1",
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue(heldSchedule);
+    holdVerse.mockResolvedValue({
+      heldId: HELD_ID,
     });
-    mutationMock("verseMemory.applyHeldAttempt").mockResolvedValue({
+    applyHeldVerse.mockResolvedValue({
       applied: true,
       schedule: heldSchedule,
     });
@@ -1395,7 +1299,7 @@ describe("PracticeBoard spent reviews", () => {
     expect(
       screen.queryByRole("button", { name: /Check answer/ }),
     ).not.toBeInTheDocument();
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(1);
+    expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
   it("spends an 85–99% review on Continue only, then opens it read-only", async () => {
@@ -1418,7 +1322,7 @@ describe("PracticeBoard spent reviews", () => {
 
     expect(await screen.findByText("Reviewed")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your verse")).toBeNull();
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(1);
+    expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
   it("lets Practice recall the same verse again, practice only once it is not due", async () => {
@@ -1428,9 +1332,7 @@ describe("PracticeBoard spent reviews", () => {
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
     await waitFor(() => {
-      expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(
-        1,
-      );
+      expect(recordVerse).toHaveBeenCalledTimes(1);
     });
     await userEvent.click(railButton("Psalm 23:2"));
     await userEvent.click(railButton("Psalm 23:1"));
@@ -1439,7 +1341,7 @@ describe("PracticeBoard spent reviews", () => {
     expect(screen.queryByText("Reviewed")).not.toBeInTheDocument();
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(1);
+    expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
   it("reports the card on screen when the learner moves in the run", async () => {
@@ -1478,7 +1380,7 @@ describe("PracticeBoard spent reviews", () => {
     expect(screen.queryByLabelText("Your verse")).toBeNull();
     await userEvent.click(railButton("Psalm 23:1"));
     expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(1);
+    expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
   const spentRun = (ids: string[]): PracticeRunState => ({
@@ -1513,7 +1415,7 @@ describe("PracticeBoard spent reviews", () => {
       }),
     );
     expect(screen.queryByText("Reviewed")).not.toBeInTheDocument();
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
   });
 
   it("moves from a reviewed card to the next one with work left", async () => {
@@ -1530,7 +1432,7 @@ describe("PracticeBoard spent reviews", () => {
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Verse 2 of 2")).toBeInTheDocument();
     expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(1);
+    expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
   it("finishes the run from the last spent card, as dismissing its result would", async () => {
@@ -1552,7 +1454,7 @@ describe("PracticeBoard spent reviews", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(1);
+    expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
   it("moves on from a learning card that is done for today", async () => {
@@ -1596,15 +1498,8 @@ describe("PracticeBoard spent reviews", () => {
 
 describe("PracticeBoard session Home", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
+    getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    getPassage.mockResolvedValue(psalm23);
   });
 
   it("shows Go to Memory when Back does not go to Memory", async () => {
@@ -1661,15 +1556,7 @@ describe("PracticeBoard session order", () => {
   };
 
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockImplementation(({ query }: { query: string }) =>
+    getPassage.mockImplementation(({ query }: { query: string }) =>
       Promise.resolve(
         query === "Luke 9" ? luke9 : query === "Genesis 1" ? genesis1 : psalm8,
       ),
@@ -1785,20 +1672,12 @@ describe("PracticeBoard session order", () => {
 
 describe("PracticeBoard pre-try refresher", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(heldSchedule);
-    mutationMock("verseMemory.holdAttempt").mockResolvedValue({
-      heldId: "held_1",
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue(heldSchedule);
+    holdVerse.mockResolvedValue({
+      heldId: HELD_ID,
     });
-    mutationMock("verseMemory.applyHeldAttempt").mockResolvedValue({
+    applyHeldVerse.mockResolvedValue({
       applied: true,
       schedule: heldSchedule,
     });
@@ -1889,9 +1768,8 @@ describe("PracticeBoard pre-try refresher", () => {
     hideLink();
     asNew.unmount();
 
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    getPassage.mockResolvedValue(psalm23);
+    getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
     const pack = renderComposite();
     expect(
       await screen.findByLabelText("Your recited passage"),
@@ -1901,8 +1779,7 @@ describe("PracticeBoard pre-try refresher", () => {
   });
 
   it("hides the link when verse text fails to load", async () => {
-    getPassageMock.mockReset();
-    getPassageMock.mockRejectedValue(new Error("ESV is down"));
+    getPassage.mockRejectedValue(new Error("ESV is down"));
     renderReview({ verses: [reviewingVerse] });
     expect(
       await screen.findByText("Couldn't load verse text."),
@@ -1913,8 +1790,7 @@ describe("PracticeBoard pre-try refresher", () => {
   });
 
   it("hides the link while verse text is still loading", async () => {
-    getPassageMock.mockReset();
-    getPassageMock.mockReturnValue(new Promise(() => {}));
+    getPassage.mockReturnValue(new Promise(() => {}));
     renderReview({ verses: [reviewingVerse] });
     expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
     expect(
@@ -2022,7 +1898,7 @@ describe("PracticeBoard pre-try refresher", () => {
       expect(state?.attempts).toEqual([]);
       expect(state?.graded).toEqual([]);
     });
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledWith(
+    expect(recordVerse).toHaveBeenCalledWith(
       expect.objectContaining({
         hint: "first-letters",
         holdSchedule: true,
@@ -2205,8 +2081,7 @@ describe("PracticeBoard pre-try refresher", () => {
   });
 
   it("shows Try again on a counted save failure and resends the same now", async () => {
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    recordVerse
       .mockResolvedValueOnce(stillDueSchedule)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(heldSchedule);
@@ -2244,7 +2119,7 @@ describe("PracticeBoard pre-try refresher", () => {
       screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
     ).not.toBeInTheDocument();
 
-    const calls = record.mock.calls as Array<[Record<string, unknown>]>;
+    const calls = recordVerse.mock.calls;
     expect(calls).toHaveLength(3);
     expect(calls[1]?.[0]?.now).toBe(calls[2]?.[0]?.now);
     expect(calls[1]?.[0]?.refresherUsed).toBe(true);
@@ -2262,15 +2137,12 @@ describe("PracticeBoard pre-try refresher", () => {
     check.click();
     expect(await screen.findByText("Perfect!")).toBeVisible();
     await waitFor(() => {
-      expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(
-        1,
-      );
+      expect(recordVerse).toHaveBeenCalledTimes(1);
     });
   });
 
   it("retries a cold From memory save with the same now", async () => {
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    recordVerse
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(heldSchedule);
 
@@ -2290,7 +2162,7 @@ describe("PracticeBoard pre-try refresher", () => {
     expect(continueButton).toBeVisible();
     expect(continueButton).toHaveFocus();
 
-    const calls = record.mock.calls as Array<[Record<string, unknown>]>;
+    const calls = recordVerse.mock.calls;
     expect(calls).toHaveLength(2);
     expect(calls[0]?.[0]?.now).toBe(calls[1]?.[0]?.now);
     expect(calls[0]?.[0]?.refresherUsed).toBeUndefined();
@@ -2303,20 +2175,12 @@ const BAD_MISS = "nope";
 
 describe("PracticeBoard held first try", () => {
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(heldSchedule);
-    mutationMock("verseMemory.holdAttempt").mockResolvedValue({
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue(heldSchedule);
+    holdVerse.mockResolvedValue({
       heldId: HELD_ID,
     });
-    mutationMock("verseMemory.applyHeldAttempt").mockResolvedValue({
+    applyHeldVerse.mockResolvedValue({
       applied: true,
       schedule: heldSchedule,
     });
@@ -2386,9 +2250,9 @@ describe("PracticeBoard held first try", () => {
     expect(afterPct).toBeLessThan(beforePct);
     expect(offer).toHaveFocus();
     expect(screen.getByRole("button", { name: /Continue/ })).toBeVisible();
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.holdAttempt")).toHaveBeenCalledTimes(1);
-    expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
+    expect(holdVerse).toHaveBeenCalledTimes(1);
+    expect(applyHeldVerse).not.toHaveBeenCalled();
   });
 
   it("gives a held miss under 60% its date, not a promise to come back sooner", async () => {
@@ -2423,7 +2287,7 @@ describe("PracticeBoard held first try", () => {
       consecutiveCorrect: 11,
       ease: 2.3,
     };
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       status: "mastered",
       learnStage: 3,
       stageReps: 0,
@@ -2505,7 +2369,7 @@ describe("PracticeBoard held first try", () => {
       },
     );
     expect(pass).not.toBeNull();
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(pass);
+    recordVerse.mockResolvedValue(pass!);
     renderReview({ verses: [mastered] });
     await holdColdMiss(BAD_MISS);
     const held = withinCard().getByLabelText(/Progress to mastered: Memorized/);
@@ -2586,7 +2450,7 @@ describe("PracticeBoard held first try", () => {
       },
     );
     expect(pass).not.toBeNull();
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(pass);
+    recordVerse.mockResolvedValue(pass!);
     renderReview({ verses: [mastered] });
     await holdColdMiss(BAD_MISS);
     const droppedLabel = sideJourney().getAttribute("aria-label");
@@ -2722,14 +2586,12 @@ describe("PracticeBoard held first try", () => {
     await holdColdMiss(CLOSE_MISS);
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await waitFor(() => {
-      expect(
-        mutationMock("verseMemory.applyHeldAttempt"),
-      ).toHaveBeenCalledTimes(1);
+      expect(applyHeldVerse).toHaveBeenCalledTimes(1);
     });
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledWith({
+    expect(applyHeldVerse).toHaveBeenCalledWith({
       heldId: HELD_ID,
     });
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
     await waitFor(() => {
       const [state] = onRunStateChange.mock.lastCall ?? [];
       expect(state?.graded).toEqual([FIRST_ID]);
@@ -2739,9 +2601,7 @@ describe("PracticeBoard held first try", () => {
     expect(
       screen.queryByText("If you leave now, your first try counts."),
     ).not.toBeInTheDocument();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(applyHeldVerse).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -2750,7 +2610,7 @@ describe("PracticeBoard held first try", () => {
   ] as const)(
     "offers summary Refresh after an applied close miss only when it %s (S9)",
     async (_, status, shown) => {
-      mutationMock("verseMemory.applyHeldAttempt").mockResolvedValue({
+      applyHeldVerse.mockResolvedValue({
         applied: true,
         schedule: { ...heldSchedule, status },
       });
@@ -2774,33 +2634,25 @@ describe("PracticeBoard held first try", () => {
       screen.getByRole("button", { name: /Back to Memory/ }),
     );
     expect(onExit).toHaveBeenCalled();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledTimes(
-      1,
-    );
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
+    expect(applyHeldVerse).toHaveBeenCalledTimes(1);
+    expect(recordVerse).not.toHaveBeenCalled();
   });
 
   it("applies the held miss once on unmount and pagehide", async () => {
     const first = renderReview();
     await holdColdMiss(CLOSE_MISS);
     first.unmount();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(applyHeldVerse).toHaveBeenCalledTimes(1);
 
-    mutationMock("verseMemory.applyHeldAttempt").mockClear();
+    applyHeldVerse.mockClear();
     const second = renderReview();
     await holdColdMiss(CLOSE_MISS);
     window.dispatchEvent(new Event("pagehide"));
     await waitFor(() => {
-      expect(
-        mutationMock("verseMemory.applyHeldAttempt"),
-      ).toHaveBeenCalledTimes(1);
+      expect(applyHeldVerse).toHaveBeenCalledTimes(1);
     });
     second.unmount();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(applyHeldVerse).toHaveBeenCalledTimes(1);
   });
 
   it("shows no leave line on an after-miss refresher and applies the held miss on Back", async () => {
@@ -2818,9 +2670,7 @@ describe("PracticeBoard held first try", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /Back to Memory/ }),
     );
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(applyHeldVerse).toHaveBeenCalledTimes(1);
   });
 
   it("records the held try's accuracy when Back applies it mid-refresher", async () => {
@@ -2857,8 +2707,8 @@ describe("PracticeBoard held first try", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /Back to Memory/ }),
     );
-    expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
+    expect(applyHeldVerse).not.toHaveBeenCalled();
+    expect(holdVerse).not.toHaveBeenCalled();
   });
 
   it("replaces the held miss with a From memory pass and keeps the current gap", async () => {
@@ -2886,16 +2736,15 @@ describe("PracticeBoard held first try", () => {
     expect(
       screen.queryByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     ).not.toBeInTheDocument();
-    const record = mutationMock("verseMemory.recordAttempt");
     await waitFor(() => {
-      expect(record).toHaveBeenCalledWith(
+      expect(recordVerse).toHaveBeenCalledWith(
         expect.objectContaining({
           replaceHeldId: HELD_ID,
           refresherUsed: true,
         }),
       );
     });
-    expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
+    expect(applyHeldVerse).not.toHaveBeenCalled();
   });
 
   it("shows the refresher result line next to the bar and date after a close miss then a pass", async () => {
@@ -2941,14 +2790,8 @@ describe("PracticeBoard held first try", () => {
    * on `saved`, with the held miss's score when the try replaces it.
    */
   function scheduleLikeServer(saved: MemorySchedule) {
-    const record = mutationMock("verseMemory.recordAttempt") as Mock<
-      (
-        args: VerseAttemptPlanInput & { replaceHeldId?: string },
-      ) => Promise<MemorySchedule>
-    >;
-    record.mockImplementation((args) => {
-      const [held] = (mutationMock("verseMemory.holdAttempt").mock.lastCall ??
-        []) as [{ accuracy: number }?];
+    recordVerse.mockImplementation((args) => {
+      const held = holdVerse.mock.lastCall?.[0];
       return Promise.resolve(
         planVerseAttemptSchedule(saved, {
           ...args,
@@ -2984,13 +2827,12 @@ describe("PracticeBoard held first try", () => {
     await userEvent.click(step2);
     await userEvent.paste(fromMemory);
     await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    const record = mutationMock("verseMemory.recordAttempt");
     await waitFor(() => {
-      expect(record).toHaveBeenCalledWith(
+      expect(recordVerse).toHaveBeenCalledWith(
         expect.objectContaining({ replaceHeldId: HELD_ID }),
       );
     });
-    const [args] = record.mock.lastCall as [VerseAttemptPlanInput];
+    const [args] = recordVerse.mock.lastCall as [VerseAttemptPlanInput];
     return { result: await screen.findByRole("status"), args };
   }
 
@@ -3078,7 +2920,7 @@ describe("PracticeBoard held first try", () => {
     expect(
       screen.getByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     ).toBeVisible();
-    expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledWith(
+    expect(recordVerse).toHaveBeenCalledWith(
       expect.objectContaining({
         replaceHeldId: HELD_ID,
         refresherUsed: true,
@@ -3087,8 +2929,7 @@ describe("PracticeBoard held first try", () => {
   });
 
   it("keeps the held miss when step 2 fails, then Back applies it", async () => {
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    recordVerse
       .mockResolvedValueOnce(stillDueSchedule)
       .mockRejectedValueOnce(new Error("offline"));
     renderReview();
@@ -3116,10 +2957,8 @@ describe("PracticeBoard held first try", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /Back to Memory/ }),
     );
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledTimes(
-      1,
-    );
-    const recordCalls = record.mock.calls as Array<[Record<string, unknown>]>;
+    expect(applyHeldVerse).toHaveBeenCalledTimes(1);
+    const recordCalls = recordVerse.mock.calls;
     expect(recordCalls.some((call) => call[0]?.replaceHeldId)).toBe(true);
   });
 
@@ -3128,19 +2967,17 @@ describe("PracticeBoard held first try", () => {
     // short-verse 4 of 10 (40%).
     const longVerse =
       "But seek first the kingdom of God and his righteousness, and all these things will be added to you.";
-    getPassageMock.mockResolvedValue({
+    getPassage.mockResolvedValue({
       ...psalm23,
       verses: [{ number: 1, text: longVerse }, psalm23.verses[1]],
     });
-    mutationMock("verseMemory.recordAttempt")
-      .mockResolvedValueOnce(stillDueSchedule)
-      .mockResolvedValueOnce({
-        ...stillDueSchedule,
-        status: "learning",
-        learnStage: REVIEW_LAPSE_LEARN_STAGE,
-        intervalDays: 0,
-        dueAt: getSessionNow() + DAY_MS,
-      });
+    recordVerse.mockResolvedValueOnce(stillDueSchedule).mockResolvedValueOnce({
+      ...stillDueSchedule,
+      status: "learning",
+      learnStage: REVIEW_LAPSE_LEARN_STAGE,
+      intervalDays: 0,
+      dueAt: getSessionNow() + DAY_MS,
+    });
     const onRunStateChange =
       vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
     renderReview({ onRunStateChange });
@@ -3293,7 +3130,6 @@ describe("PracticeBoard held first try", () => {
   }
 
   async function tryAnotherFromMemory() {
-    const record = mutationMock("verseMemory.recordAttempt");
     await holdColdMiss(CLOSE_MISS);
     await userEvent.click(
       screen.getByRole("button", { name: NEED_A_REFRESHER_LABEL }),
@@ -3313,9 +3149,9 @@ describe("PracticeBoard held first try", () => {
       name: TRY_ANOTHER_REFRESHER_LABEL,
     });
     // The counted From memory try saved.
-    const counted = record.mock.calls as Array<[Record<string, unknown>]>;
+    const counted = recordVerse.mock.calls;
     expect(counted.at(-1)?.[0]).toMatchObject({ refresherUsed: true });
-    record.mockClear();
+    recordVerse.mockClear();
     await userEvent.click(tryAnother);
     const practice1 = await screen.findByLabelText("Your verse");
     await userEvent.click(practice1);
@@ -3335,15 +3171,14 @@ describe("PracticeBoard held first try", () => {
     });
     await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
     expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeVisible();
-    return record;
   }
 
   it("saves nothing from Try another on a verse still in review", async () => {
     const onRunStateChange =
       vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
     renderReview({ onRunStateChange });
-    const record = await tryAnotherFromMemory();
-    expect(record).not.toHaveBeenCalled();
+    await tryAnotherFromMemory();
+    expect(recordVerse).not.toHaveBeenCalled();
     const [state] = onRunStateChange.mock.lastCall ?? [];
     expect(state?.attempts?.at(-1)).toMatchObject({
       accuracy: 100,
@@ -3352,7 +3187,7 @@ describe("PracticeBoard held first try", () => {
   });
 
   it("saves nothing from Try another after a lapse to Learning", async () => {
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       ...stillDueSchedule,
       status: "learning",
       stageReps: 1,
@@ -3361,9 +3196,9 @@ describe("PracticeBoard held first try", () => {
     const onRunStateChange =
       vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
     renderReview({ onRunStateChange });
-    const record = await tryAnotherFromMemory();
+    await tryAnotherFromMemory();
     // No learn rep, schedule, or chart point from a practice round.
-    expect(record).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
     expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
     const [state] = onRunStateChange.mock.lastCall ?? [];
     expect(state?.attempts?.at(-1)).toMatchObject({
@@ -3469,17 +3304,15 @@ describe("PracticeBoard held first try", () => {
     expect(
       screen.getByText(`Next review ${formatDueDay(preview!.dueAt, now)}.`),
     ).toBeVisible();
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
-    mutationMock("verseMemory.applyHeldAttempt").mockResolvedValueOnce({
+    expect(recordVerse).not.toHaveBeenCalled();
+    expect(applyHeldVerse).not.toHaveBeenCalled();
+    applyHeldVerse.mockResolvedValueOnce({
       applied: true,
       schedule: preview,
     });
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await waitFor(() => {
-      expect(
-        mutationMock("verseMemory.applyHeldAttempt"),
-      ).toHaveBeenCalledTimes(1);
+      expect(applyHeldVerse).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -3502,7 +3335,7 @@ describe("PracticeBoard held first try", () => {
 
   it("after a 40% miss, a refresher pass stays Memorized two steps back", async () => {
     const tomorrow = getSessionNow() + 24 * 60 * 60 * 1000;
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       status: "reviewing",
       learnStage: 3,
       stageReps: 0,
@@ -3547,7 +3380,7 @@ describe("PracticeBoard held first try", () => {
       applied: boolean;
       schedule: typeof heldSchedule;
     }) => void = () => {};
-    mutationMock("verseMemory.applyHeldAttempt").mockReturnValue(
+    applyHeldVerse.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
       }),
@@ -3564,7 +3397,7 @@ describe("PracticeBoard held first try", () => {
   });
 
   it("focuses Try again on a held Continue save error, then Continue after a successful retry", async () => {
-    mutationMock("verseMemory.applyHeldAttempt")
+    applyHeldVerse
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ applied: true, schedule: heldSchedule });
     renderReview();
@@ -3580,14 +3413,11 @@ describe("PracticeBoard held first try", () => {
     ).toBeEnabled();
     await userEvent.click(retry);
     expect(await screen.findByText("Verse 2 of 2")).toBeInTheDocument();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).toHaveBeenCalledTimes(
-      2,
-    );
+    expect(applyHeldVerse).toHaveBeenCalledTimes(2);
   });
 
   it("focuses Continue after a successful retry of a counted step 2 save", async () => {
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    recordVerse
       .mockResolvedValueOnce(stillDueSchedule)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(heldSchedule);
@@ -3637,9 +3467,7 @@ describe("PracticeBoard held first try", () => {
     ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await waitFor(() => {
-      expect(
-        mutationMock("verseMemory.applyHeldAttempt"),
-      ).toHaveBeenCalledTimes(1);
+      expect(applyHeldVerse).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -3666,7 +3494,7 @@ describe("PracticeBoard held first try", () => {
   });
 
   it("after a bad miss with two banked, a refresher pass lands at 0% Memorized", async () => {
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       status: "reviewing",
       learnStage: 3,
       stageReps: 0,
@@ -3714,7 +3542,7 @@ describe("PracticeBoard held first try", () => {
   });
 
   it("after a bad miss with one banked, a refresher pass stays in Learning", async () => {
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue({
+    recordVerse.mockResolvedValue({
       status: "learning",
       learnStage: REVIEW_LAPSE_LEARN_STAGE,
       stageReps: 0,
@@ -3772,9 +3600,9 @@ describe("PracticeBoard held first try", () => {
     await userEvent.paste(BAD_MISS);
     await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
     await waitFor(() => {
-      expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalled();
+      expect(recordVerse).toHaveBeenCalled();
     });
-    expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
+    expect(holdVerse).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
     ).not.toBeInTheDocument();
@@ -3788,20 +3616,12 @@ describe("PracticeBoard not-due Practice", () => {
   };
 
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(heldSchedule);
-    mutationMock("verseMemory.holdAttempt").mockResolvedValue({
-      heldId: "held_1",
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue(heldSchedule);
+    holdVerse.mockResolvedValue({
+      heldId: HELD_ID,
     });
-    mutationMock("verseMemory.applyHeldAttempt").mockResolvedValue({
+    applyHeldVerse.mockResolvedValue({
       applied: true,
       schedule: heldSchedule,
     });
@@ -3842,9 +3662,9 @@ describe("PracticeBoard not-due Practice", () => {
   }
 
   function expectNoProgressWrite() {
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
+    expect(holdVerse).not.toHaveBeenCalled();
+    expect(applyHeldVerse).not.toHaveBeenCalled();
   }
 
   function sideJourneyLabel(): string | null {
@@ -3977,9 +3797,7 @@ describe("PracticeBoard not-due Practice", () => {
       await screen.findByText("You still need some work on this one."),
     ).toBeVisible();
     await waitFor(() => {
-      expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(
-        1,
-      );
+      expect(recordVerse).toHaveBeenCalledTimes(1);
     });
     expect(
       screen.getByText("You still need some work on this one."),
@@ -3996,15 +3814,13 @@ describe("PracticeBoard not-due Practice", () => {
   it.each(["review", "practice"] as const)(
     "a due %s pass shows Next review from the saved result",
     async (kind) => {
-      mutationMock("verseMemory.recordAttempt").mockResolvedValue(savedReview);
+      recordVerse.mockResolvedValue(savedReview);
       renderPractice({ kind, verses: [reviewingVerse], remainingDue: 0 });
       await findVisibleRefresherLink();
       await recite(PASSAGE_ONE);
 
       await waitFor(() => {
-        expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(
-          1,
-        );
+        expect(recordVerse).toHaveBeenCalledTimes(1);
       });
       const line = reviewOutcomeMessage({
         outcome: "exact",
@@ -4021,7 +3837,7 @@ describe("PracticeBoard not-due Practice", () => {
   it("uses the checked clock for Next review and device time for the save", async () => {
     resetServerClockForTests();
     setServerClockGap(-DAY_MS);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(savedReview);
+    recordVerse.mockResolvedValue(savedReview);
     const { unmount } = renderPractice({
       kind: "review",
       verses: [reviewingVerse],
@@ -4030,13 +3846,9 @@ describe("PracticeBoard not-due Practice", () => {
     await findVisibleRefresherLink();
     await recite(PASSAGE_ONE);
     await waitFor(() => {
-      expect(mutationMock("verseMemory.recordAttempt")).toHaveBeenCalledTimes(
-        1,
-      );
+      expect(recordVerse).toHaveBeenCalledTimes(1);
     });
-    const [args] = mutationMock("verseMemory.recordAttempt").mock.calls[0] as [
-      { now: number },
-    ];
+    const [args] = recordVerse.mock.calls[0];
     expect(args.now).not.toBe(checkedNow(args.now));
     expect(Math.abs(args.now - Date.now())).toBeLessThan(5_000);
     const line = reviewOutcomeMessage({
@@ -4054,8 +3866,7 @@ describe("PracticeBoard not-due Practice", () => {
   it.each(["review", "practice"] as const)(
     "a due %s save failure shows the review save error, then retries at the same time",
     async (kind) => {
-      const record = mutationMock("verseMemory.recordAttempt");
-      record
+      recordVerse
         .mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce(savedReview);
       renderPractice({ kind, verses: [reviewingVerse], remainingDue: 0 });
@@ -4071,10 +3882,10 @@ describe("PracticeBoard not-due Practice", () => {
       await waitFor(() => {
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       });
-      expect(record).toHaveBeenCalledTimes(2);
+      expect(recordVerse).toHaveBeenCalledTimes(2);
       expect(await screen.findByText(/^Next review /)).toBeVisible();
       // The retry resends the same try, at the first try's time.
-      const calls = record.mock.calls as Array<[Record<string, unknown>]>;
+      const calls = recordVerse.mock.calls;
       expect(calls[1]?.[0]).toEqual(calls[0]?.[0]);
       expect(calls[0]?.[0]?.now).toEqual(expect.any(Number));
     },
@@ -4200,9 +4011,7 @@ describe("PracticeBoard not-due Practice", () => {
   });
 
   it("a not-due Practice result shows neither Next review nor a save error", async () => {
-    mutationMock("verseMemory.recordAttempt").mockRejectedValue(
-      new Error("offline"),
-    );
+    recordVerse.mockRejectedValue(new Error("offline"));
     renderPractice();
     await findVisibleRefresherLink();
     await recite(PASSAGE_ONE);
@@ -4217,8 +4026,7 @@ describe("PracticeBoard not-due Practice", () => {
   });
 
   it("offers the quiet link on a due Practice card, and its From memory try counts", async () => {
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    recordVerse
       .mockResolvedValueOnce(stillDueSchedule)
       .mockResolvedValueOnce(heldSchedule);
     renderPractice({ verses: [reviewingVerse] });
@@ -4235,9 +4043,9 @@ describe("PracticeBoard not-due Practice", () => {
     expect(screen.queryByText(PRACTICE_ONLY_CLOSING)).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(record).toHaveBeenCalledTimes(2);
+      expect(recordVerse).toHaveBeenCalledTimes(2);
     });
-    expect(record).toHaveBeenNthCalledWith(
+    expect(recordVerse).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
         verseRefId: VERSE_REF_ID,
@@ -4246,7 +4054,7 @@ describe("PracticeBoard not-due Practice", () => {
         holdSchedule: true,
       }),
     );
-    const counted = record.mock.calls[1]?.[0] as Record<string, unknown>;
+    const counted = recordVerse.mock.calls[1]?.[0] as Record<string, unknown>;
     expect(counted).toMatchObject({
       verseRefId: VERSE_REF_ID,
       mode: "practice",
@@ -4275,16 +4083,8 @@ describe("PracticeBoard Practice more", () => {
   };
 
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(heldSchedule);
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue(heldSchedule);
   });
 
   function renderPracticeMore(
@@ -4311,9 +4111,9 @@ describe("PracticeBoard Practice more", () => {
   }
 
   function expectNoWrite() {
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
+    expect(holdVerse).not.toHaveBeenCalled();
+    expect(applyHeldVerse).not.toHaveBeenCalled();
   }
 
   /** The card fades in from opacity 0 on mount; wait until the text shows. */
@@ -4476,16 +4276,8 @@ describe("PracticeBoard ••• Refresh", () => {
   };
 
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(heldSchedule);
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue(heldSchedule);
   });
 
   function renderRefresh(
@@ -4534,7 +4326,7 @@ describe("PracticeBoard ••• Refresh", () => {
   }
 
   function recordCalls() {
-    return mutationMock("verseMemory.recordAttempt").mock.calls.map(
+    return recordVerse.mock.calls.map(
       ([args]) => args as Record<string, unknown>,
     );
   }
@@ -4575,11 +4367,9 @@ describe("PracticeBoard ••• Refresh", () => {
 
       await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
       expect(onExit).toHaveBeenCalledTimes(1);
-      expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-      expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
-      expect(
-        mutationMock("verseMemory.applyHeldAttempt"),
-      ).not.toHaveBeenCalled();
+      expect(recordVerse).not.toHaveBeenCalled();
+      expect(holdVerse).not.toHaveBeenCalled();
+      expect(applyHeldVerse).not.toHaveBeenCalled();
     },
   );
 
@@ -4608,24 +4398,22 @@ describe("PracticeBoard ••• Refresh", () => {
       await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
       expect(onExit).toHaveBeenCalledTimes(1);
       expect(countedCalls()).toHaveLength(1);
-      expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
+      expect(holdVerse).not.toHaveBeenCalled();
     },
   );
 
   it("keeps the counted line when a due bad miss drops the verse to Learning", async () => {
     // First letters saves as held; the counted From memory miss comes back
     // in Learning at fill in the blanks, as the server does for a lapse.
-    mutationMock("verseMemory.recordAttempt")
-      .mockResolvedValueOnce(heldSchedule)
-      .mockResolvedValue({
-        ...stillDueSchedule,
-        status: "learning",
-        learnStage: REVIEW_LAPSE_LEARN_STAGE,
-        intervalDays: 0,
-        consecutiveCorrect: 0,
-        lapses: 1,
-        dueAt: getSessionNow(),
-      });
+    recordVerse.mockResolvedValueOnce(heldSchedule).mockResolvedValue({
+      ...stillDueSchedule,
+      status: "learning",
+      learnStage: REVIEW_LAPSE_LEARN_STAGE,
+      intervalDays: 0,
+      consecutiveCorrect: 0,
+      lapses: 1,
+      dueAt: getSessionNow(),
+    });
     const onExit = renderRefresh("review", {
       ...reviewingVerse,
       intervalDays: 1,
@@ -4677,16 +4465,14 @@ describe("PracticeBoard ••• Refresh", () => {
       );
       expect(onExit).toHaveBeenCalledTimes(1);
       expect(countedCalls()).toHaveLength(0);
-      expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
-      expect(
-        mutationMock("verseMemory.applyHeldAttempt"),
-      ).not.toHaveBeenCalled();
+      expect(holdVerse).not.toHaveBeenCalled();
+      expect(applyHeldVerse).not.toHaveBeenCalled();
     },
   );
 
   it("holds the counted line until the result is saved", async () => {
     // First letters saves; the From memory save fails.
-    mutationMock("verseMemory.recordAttempt")
+    recordVerse
       .mockResolvedValueOnce(heldSchedule)
       .mockRejectedValue(new Error("offline"));
     renderRefresh("review", reviewingVerse);
@@ -4714,37 +4500,48 @@ describe("PracticeBoard stale Refresh it first", () => {
       accuracies?: number[];
       attempts?: Array<{ accuracy: number; createdAt: number }>;
     } = {},
-  ) {
+  ): VerseDetailData {
+    const attempts =
+      over.attempts ??
+      (over.accuracies ?? [92]).map((accuracy, index) => ({
+        accuracy,
+        createdAt: NOW - (index + 1) * DAY_MS,
+      }));
     return {
+      verseRefId: VERSE_REF_ID,
+      ...span(1, 1),
+      isHearted: true,
+      heartedAt: NOW - 20 * DAY_MS,
+      inMemory: true,
+      isDue: true,
       status: over.status ?? "reviewing",
+      learnStage: 3,
+      stageReps: 0,
+      ease: 2.3,
       dueAt: over.dueAt ?? NOW - 1000,
       intervalDays: over.intervalDays ?? 5,
+      consecutiveCorrect: 1,
+      lapses: 0,
+      lastReviewedAt: attempts[0]?.createdAt,
       startedOverAt: over.startedOverAt,
-      attempts:
-        over.attempts ??
-        (over.accuracies ?? [92]).map((accuracy, index) => ({
-          accuracy,
-          createdAt: NOW - (index + 1) * DAY_MS,
-        })),
+      attempts: attempts.map((attempt) => ({
+        ...attempt,
+        quality: "close",
+        stage: 3,
+        mode: "review",
+      })),
+      difficulty: null,
     };
   }
   const overdueDetail = verseDetail({ dueAt: NOW - 8 * DAY_MS });
 
   beforeEach(() => {
-    queryResults.clear();
-    queryCalls.length = 0;
-    mutationMocks.clear();
-    navigateMock.mockReset();
-    sessionStorage.clear();
-    queryResults.set("savedVerses.listRecordingIds", []);
-    fetchChaptersBatchMock.mockReset();
-    getPassageMock.mockReset();
-    getPassageMock.mockResolvedValue(psalm23);
-    mutationMock("verseMemory.recordAttempt").mockResolvedValue(heldSchedule);
-    mutationMock("verseMemory.holdAttempt").mockResolvedValue({
-      heldId: "held_1",
+    getPassage.mockResolvedValue(psalm23);
+    recordVerse.mockResolvedValue(heldSchedule);
+    holdVerse.mockResolvedValue({
+      heldId: HELD_ID,
     });
-    mutationMock("verseMemory.applyHeldAttempt").mockResolvedValue({
+    applyHeldVerse.mockResolvedValue({
       applied: true,
       schedule: heldSchedule,
     });
@@ -4811,13 +4608,13 @@ describe("PracticeBoard stale Refresh it first", () => {
   }
 
   function expectNoProgressWrite() {
-    expect(mutationMock("verseMemory.recordAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.holdAttempt")).not.toHaveBeenCalled();
-    expect(mutationMock("verseMemory.applyHeldAttempt")).not.toHaveBeenCalled();
+    expect(recordVerse).not.toHaveBeenCalled();
+    expect(holdVerse).not.toHaveBeenCalled();
+    expect(applyHeldVerse).not.toHaveBeenCalled();
   }
 
   it("puts only an outlined Refresh it first under the sentence on a stale due verse", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard();
     const button = await findVisibleCue();
     const sentence = screen.getByText(
@@ -4841,10 +4638,10 @@ describe("PracticeBoard stale Refresh it first", () => {
     // No reason line: nothing new besides the button.
     expect(screen.queryByText(/stale|been a while/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Your verse")).toHaveFocus();
-    expect(queryCalls).toContainEqual([
-      "verseMemory.verseDetail",
-      { verseRefId: VERSE_REF_ID, now: NOW },
-    ]);
+    expect(getVerseDetail).toHaveBeenCalledWith({
+      verseRefId: VERSE_REF_ID,
+      now: NOW,
+    });
   });
 
   it.each([
@@ -4865,7 +4662,7 @@ describe("PracticeBoard stale Refresh it first", () => {
       }),
     ],
   ])("shows the button when %s", async (_label, detail) => {
-    queryResults.set("verseMemory.verseDetail", detail);
+    getVerseDetail.mockReturnValue(detail);
     renderBoard({
       verses: [{ ...reviewingVerse, status: detail.status }],
     });
@@ -4894,15 +4691,14 @@ describe("PracticeBoard stale Refresh it first", () => {
       }),
     ],
   ])("shows only the quiet link when %s", async (_label, detail) => {
-    queryResults.set("verseMemory.verseDetail", detail);
+    getVerseDetail.mockReturnValue(detail);
     renderBoard();
     await findVisibleLink();
     expect(cue()).not.toBeInTheDocument();
   });
 
   it("never shows on Learning, New, the Learn flow, or a pack card", async () => {
-    queryResults.set(
-      "verseMemory.verseDetail",
+    getVerseDetail.mockReturnValue(
       verseDetail({ dueAt: NOW - 30 * DAY_MS, accuracies: [10, 20, 30] }),
     );
     const noCueOrLink = () => {
@@ -4933,7 +4729,7 @@ describe("PracticeBoard stale Refresh it first", () => {
     noCueOrLink();
     asNew.unmount();
 
-    fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
     const pack = renderComposite();
     expect(
       await screen.findByLabelText("Your recited passage"),
@@ -4942,24 +4738,18 @@ describe("PracticeBoard stale Refresh it first", () => {
     pack.unmount();
 
     // None of these even read the history.
-    expect(
-      queryCalls.filter(
-        ([name, args]) => name === "verseMemory.verseDetail" && args !== "skip",
-      ),
-    ).toEqual([]);
+    expect(getVerseDetail).not.toHaveBeenCalled();
   });
 
   it("shows no button while the text loads or after it fails", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
-    getPassageMock.mockReset();
-    getPassageMock.mockReturnValue(new Promise(() => {}));
+    getVerseDetail.mockReturnValue(overdueDetail);
+    getPassage.mockReturnValue(new Promise(() => {}));
     const loading = renderBoard();
     expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
     expect(cue()).not.toBeInTheDocument();
     loading.unmount();
 
-    getPassageMock.mockReset();
-    getPassageMock.mockRejectedValue(new Error("ESV is down"));
+    getPassage.mockRejectedValue(new Error("ESV is down"));
     renderBoard();
     expect(
       await screen.findByText("Couldn't load verse text."),
@@ -4975,7 +4765,7 @@ describe("PracticeBoard stale Refresh it first", () => {
     const answer = screen.getByLabelText("Your verse");
     await userEvent.type(answer, "The");
 
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     await userEvent.type(answer, " Lord");
     expect(answer).toHaveValue("The Lord");
     expect(cue()).not.toBeInTheDocument();
@@ -4987,7 +4777,7 @@ describe("PracticeBoard stale Refresh it first", () => {
     await findVisibleLink();
     expect(cue()).not.toBeInTheDocument();
 
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     view.rerender(
       <TooltipProvider delayDuration={0}>
         <PracticeBoard
@@ -5008,13 +4798,13 @@ describe("PracticeBoard stale Refresh it first", () => {
 
     await userEvent.type(screen.getByLabelText("Your verse"), "The");
     // Even if the history changes under it, the shown button holds.
-    queryResults.set("verseMemory.verseDetail", verseDetail());
+    getVerseDetail.mockReturnValue(verseDetail());
     await userEvent.type(screen.getByLabelText("Your verse"), " L");
     expect(cue()).toBeVisible();
   });
 
   it("is reached by Tab before the answer box, and Enter opens the refresher with the answer focused", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard();
     const button = await findVisibleCue();
     const answer = screen.getByLabelText("Your verse");
@@ -5041,7 +4831,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   });
 
   it("opens the same refresher with Space", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard();
     (await findVisibleCue()).focus();
     await userEvent.keyboard(" ");
@@ -5053,9 +4843,8 @@ describe("PracticeBoard stale Refresh it first", () => {
   });
 
   it("due: the From memory try counts as today's review, then Continue moves on", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    getVerseDetail.mockReturnValue(overdueDetail);
+    recordVerse
       .mockResolvedValueOnce(stillDueSchedule)
       .mockResolvedValueOnce(heldSchedule);
     const onRunStateChange =
@@ -5073,13 +4862,13 @@ describe("PracticeBoard stale Refresh it first", () => {
     expect(cue()).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(record).toHaveBeenCalledTimes(2);
+      expect(recordVerse).toHaveBeenCalledTimes(2);
     });
-    expect(record).toHaveBeenNthCalledWith(
+    expect(recordVerse).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({ hint: "first-letters", holdSchedule: true }),
     );
-    const counted = record.mock.calls[1]?.[0] as Record<string, unknown>;
+    const counted = recordVerse.mock.calls[1]?.[0] as Record<string, unknown>;
     expect(counted).toMatchObject({
       verseRefId: VERSE_REF_ID,
       mode: "review",
@@ -5103,7 +4892,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   });
 
   it("due: a From memory miss follows the counted miss path", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard();
     await userEvent.click(await findVisibleCue());
     await passStep1();
@@ -5118,9 +4907,8 @@ describe("PracticeBoard stale Refresh it first", () => {
   });
 
   it("due Practice card: shows the button and its From memory try counts", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
-    const record = mutationMock("verseMemory.recordAttempt");
-    record
+    getVerseDetail.mockReturnValue(overdueDetail);
+    recordVerse
       .mockResolvedValueOnce(stillDueSchedule)
       .mockResolvedValueOnce(heldSchedule);
     renderBoard({ kind: "practice" });
@@ -5130,9 +4918,9 @@ describe("PracticeBoard stale Refresh it first", () => {
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.queryByText(PRACTICE_ONLY_CLOSING)).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(record).toHaveBeenCalledTimes(2);
+      expect(recordVerse).toHaveBeenCalledTimes(2);
     });
-    expect(record.mock.calls[1]?.[0]).toMatchObject({
+    expect(recordVerse.mock.calls[1]?.[0]).toMatchObject({
       mode: "practice",
       refresherUsed: true,
     });
@@ -5144,8 +4932,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   ] as const)(
     "not-due Practice: a %s ends practice only, writes nothing, and the button does not come back",
     async (_label, answer) => {
-      queryResults.set(
-        "verseMemory.verseDetail",
+      getVerseDetail.mockReturnValue(
         verseDetail({ dueAt: notDueVerse.dueAt, accuracies: [30, 90, 20] }),
       );
       const onRunStateChange =
@@ -5191,7 +4978,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   );
 
   it("is gone after a cold try and does not return on Try again", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard({ kind: "practice", verses: [notDueVerse] });
     await findVisibleCue();
     await recite(BAD_MISS);
@@ -5209,17 +4996,13 @@ describe("PracticeBoard stale Refresh it first", () => {
   });
 
   it("is not added to a ••• Refresh, which already opens in the refresher", async () => {
-    queryResults.set("verseMemory.verseDetail", overdueDetail);
+    getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard({ refresh: true });
     const header = await screen.findByText(refresherHeader(1));
     await waitFor(() => {
       expect(header).toBeVisible();
     });
     expect(cue()).not.toBeInTheDocument();
-    expect(
-      queryCalls.filter(
-        ([name, args]) => name === "verseMemory.verseDetail" && args !== "skip",
-      ),
-    ).toEqual([]);
+    expect(getVerseDetail).not.toHaveBeenCalled();
   });
 });
