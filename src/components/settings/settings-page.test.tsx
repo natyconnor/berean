@@ -1,7 +1,8 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STARTER_TAG_CATEGORIES } from "@/lib/starter-tags";
 import { SettingsPage } from "./settings-page";
 
 const navigateMock = vi.fn();
@@ -277,6 +278,71 @@ describe("SettingsPage", () => {
       screen.queryByRole("heading", { name: "Berean for Mac" }),
     ).toBeNull();
     userAgent.mockRestore();
+  });
+
+  describe("category colors", () => {
+    const [first, second] = STARTER_TAG_CATEGORIES;
+
+    function renderAndPick(...picks: Array<[categoryId: string, hex: string]>) {
+      const setupStatus = { categoryColors: {} };
+      useQueryMock.mockImplementation((reference: unknown) => {
+        if (reference === "api.tags.listCatalog") return [];
+        if (reference === "api.userSettings.getTutorialStatus") {
+          return setupStatus;
+        }
+        return undefined;
+      });
+      const page = render(<SettingsPage />);
+      for (const [categoryId, value] of picks) {
+        const input = page.container.querySelector(
+          `#category-color-${categoryId}`,
+        );
+        fireEvent.change(input as Element, { target: { value } });
+      }
+      return page;
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("saves only the last color, half a second after the last change", () => {
+      renderAndPick([first.id, "#111111"], [first.id, "#222222"]);
+      vi.advanceTimersByTime(499);
+      expect(setCategoryColorMock).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(setCategoryColorMock.mock.calls).toEqual([
+        [{ categoryId: first.id, color: "#222222" }],
+      ]);
+    });
+
+    it("saves colors still waiting when the page is left, once", () => {
+      const page = renderAndPick(
+        [first.id, "#111111"],
+        [first.id, "#222222"],
+        [second.id, "#333333"],
+      );
+      page.unmount();
+      vi.advanceTimersByTime(1000);
+      expect(setCategoryColorMock.mock.calls).toEqual([
+        [{ categoryId: first.id, color: "#222222" }],
+        [{ categoryId: second.id, color: "#333333" }],
+      ]);
+    });
+
+    it("saves a color still waiting when the tab closes, once", () => {
+      const page = renderAndPick([first.id, "#111111"]);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(setCategoryColorMock.mock.calls).toEqual([
+        [{ categoryId: first.id, color: "#111111" }],
+      ]);
+      page.unmount();
+      vi.advanceTimersByTime(1000);
+      expect(setCategoryColorMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("resets the Memory welcome explainer with the other feature hints", async () => {

@@ -195,13 +195,18 @@ export function SettingsPage() {
     }
   };
 
-  const colorSaveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>(
-    {},
+  /** Colors picked but not sent yet, by category id. */
+  const pendingColors = useRef(
+    new Map<string, { color: string; timer: ReturnType<typeof setTimeout> }>(),
   );
 
-  const saveCategoryColor = useCallback(
-    (categoryId: string, color: string) => {
-      void setCategoryColor({ categoryId, color });
+  const savePendingColor = useCallback(
+    (categoryId: string) => {
+      const pending = pendingColors.current.get(categoryId);
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      pendingColors.current.delete(categoryId);
+      void setCategoryColor({ categoryId, color: pending.color });
     },
     [setCategoryColor],
   );
@@ -213,25 +218,35 @@ export function SettingsPage() {
       });
       setDraftCategoryColors((prev) => ({ ...prev, [categoryId]: color }));
 
-      if (colorSaveTimers.current[categoryId]) {
-        clearTimeout(colorSaveTimers.current[categoryId]);
-      }
-      colorSaveTimers.current[categoryId] = setTimeout(() => {
-        saveCategoryColor(categoryId, color);
-        delete colorSaveTimers.current[categoryId];
-      }, 500);
+      clearTimeout(pendingColors.current.get(categoryId)?.timer);
+      pendingColors.current.set(categoryId, {
+        color,
+        timer: setTimeout(() => savePendingColor(categoryId), 500),
+      });
     },
-    [saveCategoryColor],
+    [savePendingColor],
   );
 
+  // Leaving the page, or closing or hiding the tab, sends what is still
+  // waiting. A closing tab may not get the save out, but it is the best chance.
   useEffect(() => {
-    const timers = colorSaveTimers.current;
-    return () => {
-      for (const timer of Object.values(timers)) {
-        clearTimeout(timer);
+    const pending = pendingColors.current;
+    const saveAll = () => {
+      for (const categoryId of [...pending.keys()]) {
+        savePendingColor(categoryId);
       }
     };
-  }, []);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") saveAll();
+    };
+    window.addEventListener("pagehide", saveAll);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", saveAll);
+      document.removeEventListener("visibilitychange", onVisibility);
+      saveAll();
+    };
+  }, [savePendingColor]);
 
   const handleAddCustomTags = async () => {
     const tags = parsedCustomTagInput.tagsToAdd;
