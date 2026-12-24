@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.30.1](https://github.com/natyconnor/berean/compare/v1.30.0...v1.30.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* keep verse links when a note's range changes ([#555](https://github.com/natyconnor/berean/issues/555)) ([0f645d9](https://github.com/natyconnor/berean/commit/0f645d95c2567364776d12357670edd22072f334))
+* list Year in Review years from nightly stats instead of scanning history ([#556](https://github.com/natyconnor/berean/issues/556)) ([680f4d4](https://github.com/natyconnor/berean/commit/680f4d4ec60d01282e6fafcca2787aae6cf4afc3))
+
 ## [1.30.0](https://github.com/natyconnor/berean/compare/v1.29.0...v1.30.0) (2026-12-24)
 
 
