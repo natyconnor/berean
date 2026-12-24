@@ -22,7 +22,7 @@ const at = (iso: string) => Date.parse(iso);
 async function addUser(fake: FakeConvexCtx, joined = "2025-03-01T12:00:00Z") {
   const id = await fake.ctx.db.insert("users", {});
   // Distinct, because the fake pages by creation time.
-  fake.get(id)!._creationTime = at(joined) + fake.rows("users").length;
+  fake.setCreationTime(id, at(joined) + fake.rows("users").length);
   return id;
 }
 

@@ -5,7 +5,7 @@ Berean is a scripture notes app focused on verse by verse note taking, emphasizi
 **Features**
 
 - Passage reader with chapter navigation and tabbed workspaces
-- Compose and read modes for verse-linked notes, including multi-verse ranges
+- Verse-linked notes, including multi-verse ranges: open one, drag across several, or use Expand all
 - Tag notes for later search and categorization, as well as link notes to other verses.
 - Full-text note search with tag filters and scripture context
 - Tag catalog with starter tags, custom tags, and category colors

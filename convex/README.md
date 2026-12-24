@@ -78,11 +78,16 @@ export const rename = mutation({
   keep working) but ignore it for saved times. Non-practice saves (Memorize,
   Start over, Stop memorizing, hearts, pack/passage setup, on-open backfills)
   use `Date.now()` when the save arrives. Practice tries schedule from
-  `acceptedStampFor` (server time, or `doneAt` on a late save) and keep client
-  `now` only as the retry key (`clientNow` on the log row). Non-practice
-  passage mutations build the returned view from server `Date.now()`. Practice
-  `recordAttempt` still uses the caller's `now` (retry key).
+  `acceptedStampFor` (server time, or `doneAt` on a late save).
   `tzOffsetMinutes` and/or `timeZone` still land a time on a local day.
+- **Retry key.** Practice saves store the client `now` as `clientNow` on the log
+  row. Verse tries (`commitCountedReview`) and whole-passage reviews
+  (`commitPassageReview`) check it, so sending the same save twice changes
+  nothing. Passage warm-up (`rope`), repair and frontier tries never check it:
+  the same save sent twice is logged twice, and can move a frontier piece twice.
+- **Returned passage views.** `passageMemory.start` and `recordAttempt` build
+  the view they return from the caller's `now`; the other passage mutations use
+  server `Date.now()`.
 - **Plain timestamps use `Date.now()`:** `createdAt` / `updatedAt` on notes,
   drafts, hearts toggled from the reader, tags, settings, `lastOpenedAt`.
 - The two day models (`timeZone` vs `tzOffsetMinutes`) are explained at the top
@@ -175,12 +180,18 @@ row yet is hidden.
 - Vitest only collects `src/**` and `shared/**` tests, so server tests live in
   `src/lib/*.test.ts`. Nothing under `convex/` is a test file.
 - Most server rules are pure functions in `src/lib`; test them directly.
-- To test a Convex function or `lib/` helper, build a hand-made fake `ctx`
-  (an in-memory `db` with `query` / `withIndex` / `get` / `insert` / `patch`,
-  plus `auth.getUserIdentity`) and call the function's `_handler`. See
-  `src/lib/note-drafts-server.test.ts`, `onboarding-milestones.test.ts` and
-  `held-passage-attempts.test.ts`.
-- `convex-test` is not set up yet.
+- To test a Convex function or `lib/` helper, use the shared in-memory `ctx`,
+  `createFakeConvexCtx` in `src/test/fake-convex-ctx.ts`. Don't hand-build
+  another one; if it lacks something, add it there. Sign a user in with
+  `fake.signIn(userId)`, call the helper with `fake.ctx` (or a function's
+  `_handler`), then check `fake.rows("<table>")` and `fake.scheduled`. See
+  `src/lib/pack-verses-server.test.ts` and `note-drafts-server.test.ts`.
+- Like Convex, the fake returns snapshots from reads, sorts by the index's
+  fields in `schema.ts`, and rejects `unique()` when two rows match. Unlike
+  Convex, it doesn't check `args`, `returns` or rows against validators, and it
+  doesn't roll back a mutation that throws. Its header lists the rest.
+- We don't use `convex-test`. It only gives out a `ctx` inside `t.run` and
+  rejects placeholder ids and partial rows, which most of these tests rely on.
 
 ## Commands
 

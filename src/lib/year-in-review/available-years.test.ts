@@ -138,7 +138,7 @@ describe("years listed by the stats job", () => {
       verseRefId1: john1,
       verseRefId2: john3,
     });
-    fake.get(linkId)!._creationTime = LINK_AT;
+    fake.setCreationTime(linkId, LINK_AT);
 
     const vmId = await fake.ctx.db.insert("verseMemory", {
       userId: USER,
@@ -239,7 +239,7 @@ describe("years listed by the stats job", () => {
       noteId,
       verseRefId: john1,
     });
-    fake.get(inlineId)!._creationTime = Date.parse("2022-05-01T17:00:00.000Z");
+    fake.setCreationTime(inlineId, Date.parse("2022-05-01T17:00:00.000Z"));
 
     const vmId = await fake.ctx.db.insert("verseMemory", {
       userId: USER,

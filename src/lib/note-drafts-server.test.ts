@@ -9,11 +9,11 @@ import {
   listForChapter,
 } from "../../convex/noteDrafts";
 import { getOnboardingStatus } from "../../convex/onboarding";
+import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 
-const USER_ID = "user_1";
-const OTHER_USER = "other_user" as Id<"users">;
+const USER_ID = "users:u1" as Id<"users">;
+const OTHER_USER = "users:u2" as Id<"users">;
 
-type Row = Record<string, unknown> & { _id: string; _creationTime: number };
 type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
 
 function handlerOf(fn: unknown): Handler {
@@ -32,93 +32,10 @@ const createNote = handlerOf(create);
 const removeNote = handlerOf(remove);
 const onboardingStatus = handlerOf(getOnboardingStatus);
 
-function fakeCtx(tables: Record<string, object[]> = {}) {
-  let clock = 0;
-  const db: Record<string, Row[]> = {};
-  const insertRow = (table: string, doc: object) => {
-    clock += 1;
-    const row: Row = { _id: `${table}_${clock}`, _creationTime: clock };
-    for (const [key, value] of Object.entries({ userId: USER_ID, ...doc })) {
-      if (value !== undefined) row[key] = value;
-    }
-    (db[table] ??= []).push(row);
-    return row._id;
-  };
-  for (const [table, rows] of Object.entries(tables)) {
-    for (const row of rows) insertRow(table, row);
-  }
-  (db.users ??= []).push({ _id: USER_ID, _creationTime: 0 });
-  const findRow = (id: string) => {
-    for (const rows of Object.values(db)) {
-      const index = rows.findIndex((row) => row._id === id);
-      if (index >= 0) return { rows, index };
-    }
-    return null;
-  };
-  const query = (table: string) => {
-    const filters: ((row: Row) => boolean)[] = [];
-    const rows = () =>
-      (db[table] ?? []).filter((row) => filters.every((keep) => keep(row)));
-    const range = {
-      eq: (field: string, value: unknown) => {
-        filters.push((row) => row[field] === value);
-        return range;
-      },
-      gt: (field: string, value: number) => {
-        filters.push((row) => (row[field] as number) > value);
-        return range;
-      },
-    };
-    const chain = {
-      withIndex: (_name: string, build?: (q: typeof range) => unknown) => {
-        build?.(range);
-        return chain;
-      },
-      order: () => chain,
-      first: () => Promise.resolve(rows()[0] ?? null),
-      unique: () => Promise.resolve(rows()[0] ?? null),
-      take: (n: number) => Promise.resolve(rows().slice(0, n)),
-      collect: () => Promise.resolve(rows()),
-    };
-    return chain;
-  };
-  const ctx = {
-    auth: {
-      getUserIdentity: () =>
-        Promise.resolve({ subject: `${USER_ID}|session_1` }),
-    },
-    db: {
-      query,
-      get: (id: string) => {
-        const found = findRow(id);
-        return Promise.resolve(found ? found.rows[found.index] : null);
-      },
-      insert: (table: string, doc: object) =>
-        Promise.resolve(insertRow(table, doc)),
-      patch: (id: string, fields: object) => {
-        const found = findRow(id);
-        if (!found) throw new Error(`missing ${id}`);
-        const row = found.rows[found.index];
-        for (const [key, value] of Object.entries(fields)) {
-          if (value === undefined) delete row[key];
-          else row[key] = value;
-        }
-        return Promise.resolve();
-      },
-      delete: (id: string) => {
-        const found = findRow(id);
-        if (found) found.rows.splice(found.index, 1);
-        return Promise.resolve();
-      },
-    },
-    scheduler: {
-      runAfter: () => Promise.resolve(),
-    },
-  };
-  return {
-    ctx: ctx as unknown as MutationCtx,
-    rows: (table: string) => db[table] ?? [],
-  };
+function signedInCtx() {
+  const fake = createFakeConvexCtx();
+  fake.signIn(USER_ID);
+  return fake;
 }
 
 const john = {
@@ -130,7 +47,7 @@ const john = {
 
 describe("note draft storage", () => {
   it("autosaves a new draft and reloads it for the chapter", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const id = await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
       body: createPlainTextNoteBody("unfinished"),
@@ -148,7 +65,7 @@ describe("note draft storage", () => {
   });
 
   it("upserts by clientKey instead of inserting a second row", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const first = await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
       body: createPlainTextNoteBody("one"),
@@ -167,7 +84,7 @@ describe("note draft storage", () => {
   });
 
   it("does not keep an empty or tags-only new draft", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const empty = await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
       body: createPlainTextNoteBody("   "),
@@ -193,7 +110,7 @@ describe("note draft storage", () => {
   });
 
   it("stores an edit draft on a saved note and a separate new draft", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const noteId = asId(
       await createNote(fake.ctx, {
         body: createPlainTextNoteBody("saved"),
@@ -223,7 +140,7 @@ describe("note draft storage", () => {
   });
 
   it("stores a range and a chapter-level draft", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:3",
       body: createPlainTextNoteBody("range"),
@@ -261,16 +178,14 @@ describe("note draft storage", () => {
   });
 
   it("keeps drafts out of saved notes and onboarding", async () => {
-    const fake = fakeCtx({
-      userOnboardingMilestones: [
-        {
-          notesCount: 0,
-          taggedNotesCount: 0,
-          tagCounts: [],
-          updatedAt: 1,
-          builtAt: 1,
-        },
-      ],
+    const fake = signedInCtx();
+    await fake.ctx.db.insert("userOnboardingMilestones", {
+      userId: USER_ID,
+      notesCount: 0,
+      taggedNotesCount: 0,
+      tagCounts: [],
+      updatedAt: 1,
+      builtAt: 1,
     });
     await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
@@ -287,7 +202,7 @@ describe("note draft storage", () => {
   });
 
   it("deletes an edit draft when the saved note is deleted", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const noteId = asId(
       await createNote(fake.ctx, {
         body: createPlainTextNoteBody("saved"),
@@ -308,7 +223,7 @@ describe("note draft storage", () => {
   });
 
   it("remove deletes a draft by client key", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
       body: createPlainTextNoteBody("gone soon"),
@@ -320,7 +235,7 @@ describe("note draft storage", () => {
   });
 
   it("does not recreate a draft when an in-flight upsert lands after remove", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const clientKey = "new/John/1/new:1:1";
     await upsertDraft(fake.ctx, {
       clientKey,
@@ -341,7 +256,7 @@ describe("note draft storage", () => {
   });
 
   it("does not insert a draft that was deleted before the first upsert arrived", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const clientKey = "new/John/1/new:1:2";
     await removeDraftHandler(fake.ctx, { clientKey });
     await upsertDraft(fake.ctx, {
@@ -354,7 +269,7 @@ describe("note draft storage", () => {
   });
 
   it("accepts a new upsert after delete when the client write is newer than the deletion", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const clientKey = "edit/note_1";
     await upsertDraft(fake.ctx, {
       clientKey,
@@ -378,7 +293,7 @@ describe("note draft storage", () => {
     const SERVER_NOW = 1_700_000_000_000;
     vi.spyOn(Date, "now").mockReturnValue(SERVER_NOW);
     try {
-      const fake = fakeCtx();
+      const fake = signedInCtx();
       const clientKey = "new/John/1/new:1:3";
       await upsertDraft(fake.ctx, {
         clientKey,
@@ -413,7 +328,7 @@ describe("note draft storage", () => {
   });
 
   it("keeps the last upsert that reaches the server, whatever the client clock", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     await upsertDraft(fake.ctx, {
       clientKey: "new/John/1/new:1:1",
       body: createPlainTextNoteBody("A_SKEW"),
@@ -435,7 +350,7 @@ describe("note draft storage", () => {
   });
 
   it("rejects an upsert that points at another user's note", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     const otherNoteId = await fake.ctx.db.insert("notes", {
       userId: OTHER_USER,
       content: "theirs",
@@ -457,7 +372,7 @@ describe("note draft storage", () => {
   });
 
   it("does not list or delete another user's draft", async () => {
-    const fake = fakeCtx();
+    const fake = signedInCtx();
     await fake.ctx.db.insert("noteDrafts", {
       userId: OTHER_USER,
       clientKey: "new/John/1/new:1:1",
