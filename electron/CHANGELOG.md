@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/natyconnor/berean/compare/desktop-v1.2.1...desktop-v1.2.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** patch vulnerable web and desktop dependencies ([#553](https://github.com/natyconnor/berean/issues/553)) ([17bdf0c](https://github.com/natyconnor/berean/commit/17bdf0cf106a2060cc367870ef580ac2724de9dd))
+
 ## [1.2.1](https://github.com/natyconnor/berean/compare/desktop-v1.2.0...desktop-v1.2.1) (2026-12-22)
 
 
