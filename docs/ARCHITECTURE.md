@@ -24,6 +24,7 @@ Electron shell for desktop.
 | `src/components/memory/`                                                        | Everything under `/memory`: Today (`today/`), sessions (`practice/`, `passage/`), packs (`packs/`), presets (`presets/`), Memorize sheet (`memorize/`), hearts, progress dashboard (`dashboard/`, `progress/`), drawer, celebrations.      |
 | `src/components/study/`                                                         | Study sessions and Teach cards.                                                                                                                                                                                                            |
 | `src/components/search/`                                                        | The search workspace (notes by text and tag).                                                                                                                                                                                              |
+| `src/components/year-in-review/`                                                | The yearly recap at `/year-in-review`: player, cards, launch pop-up, toolbar button. Card logic is in `src/lib/year-in-review/`, data in `convex/yearInReview.ts`.                                                                         |
 | `src/components/verse-ref/`                                                     | Verse reference pills, hover previews, reference autocomplete list.                                                                                                                                                                        |
 | `src/components/tags/`, `settings/`, `tutorial/`                                | Tag picker; settings page sections; onboarding tours, feature hints and callouts.                                                                                                                                                          |
 | `src/components/layout/`                                                        | App shell, mode dock, tab bar, theme menu, update indicator.                                                                                                                                                                               |
@@ -31,7 +32,7 @@ Electron shell for desktop.
 | `src/components/ui/`                                                            | shadcn/ui primitives (`components.json`). Feature-free.                                                                                                                                                                                    |
 | `src/hooks/`                                                                    | Hooks. Some are generic (`use-media-query`, `use-debounced-value`); many are older memory and ESV hooks (see "Where new code goes").                                                                                                       |
 | `src/lib/`                                                                      | Mostly pure TypeScript domain logic with colocated `*.test.ts`. About 60 of these modules also run on the Convex server. A few React context files live here too (`tab-context.tsx`, `theme-provider.tsx`, `use-tabs.ts`, `use-theme.ts`). |
-| `src/test/`                                                                     | Vitest setup and layout-test helpers.                                                                                                                                                                                                      |
+| `src/test/`                                                                     | Vitest setup, layout-test helpers, and the fake Convex `ctx` for server tests (`fake-convex-ctx.ts`).                                                                                                                                      |
 | `src/content/`, `src/themes/`                                                   | Legal page text; theme definitions.                                                                                                                                                                                                        |
 | `shared/`                                                                       | Plain TS used by the web app, Convex, `vite.config.ts`, `middleware.ts` and `electron/`: verse ref shapes, ESV parsing, routes, memory presets, build id.                                                                                  |
 | `convex/`                                                                       | Backend: schema, function modules (`notes.ts`, `verseMemory.ts`, …), auth. See [`convex/README.md`](../convex/README.md).                                                                                                                  |
@@ -102,15 +103,31 @@ saving slower as the library grows.
 uses no Convex optimistic updates: subscribed queries re-run with the server's
 result.
 
-**Time.** Convex queries must be deterministic, so they never call `Date.now()`.
-The client passes the clock in:
+**Time in queries.** Convex queries must be deterministic, so they never call
+`Date.now()`. The client passes the clock in:
 
 - `now`: from `useLiveNow()` (`src/hooks/use-live-now.ts`), one frozen session
   clock shared by every memory query. It advances at local midnight and after
-  the 6-hour learning lock, not every second. Mutations that start memorizing
-  use `syncSessionNow()` from the same file.
+  the 6-hour learning lock, not every second. Starting to memorize calls
+  `syncSessionNow()` from the same file, so the new rows don't read as locked.
 - `tzOffsetMinutes`: `new Date(now).getTimezoneOffset()`.
 - `timeZone`: `getViewerTimeZone()` (`src/lib/viewer-timezone.ts`).
+
+**Time in mutations.** The server doesn't trust the device's clock for saved
+times. Mutations use the server's `Date.now()`; memory mutations still take a
+`now` arg, but don't save it as the time something happened. Practice tries,
+notes and highlights also send `saveStamp()`: device id, time zone and `doneAt`,
+the moment the work was finished. The server uses `doneAt` only when it falls
+after the earlier of the device's last two check-ins and before now, so a try
+saved late keeps its real time and local day. See "Time" in
+[`convex/README.md`](../convex/README.md) and `convex/lib/dayStamp.ts`.
+
+**Server clock.** `serverClock.checkIn` (`convex/serverClock.ts`) runs when the
+signed-in app opens and after each reconnect
+(`src/components/layout/server-clock-check-in.tsx`). It records the check-in and
+returns server time, and `src/lib/server-clock.ts` keeps the gap between the two
+clocks. `useLiveNow()` already includes that gap. Elsewhere, use `checkedNow()`
+instead of `Date.now()` to decide what is due or which day it is.
 
 The header of `src/lib/day-time.ts` explains the two day models: an IANA
 `timeZone` for exact local midnights (due dates, dashboard buckets), and a fixed
@@ -199,6 +216,7 @@ raising the cap: a hook, a reducer, a sub-component, or pure logic into
 | Onboarding milestones          | Per-user note and tag totals that gate staged reveals (verse links, starter tags, Study).                                                                                                                                                                      | `userOnboardingMilestones`, `src/lib/staged-onboarding-thresholds.ts`, `tutorial/staged-onboarding-provider.tsx`                                  |
 | Tutorial tours, feature hints  | Guided tours (main, advanced search, focus mode, note editor, passage view) and one-off hints.                                                                                                                                                                 | `userSettings.*OnboardingCompletedAt`, `userFeatureHints`, `src/lib/feature-hints.ts`, `components/tutorial/`                                     |
 | Study session, Teach           | A saved scope of notes. Its one activity is Teach: teach a point on the passage, then reveal your notes.                                                                                                                                                       | `studySessions`, `components/study/`                                                                                                              |
+| Year in Review                 | A recap of one year's notes, links, highlights and memory. Offered December 1 to January 14; Settings lists earlier years. The server returns the year's data, one query per section, and the client builds the cards.                                         | `convex/yearInReview.ts`, `src/lib/year-in-review/`, `userYearInReview`                                                                           |
 | Mode dock                      | The floating Notes / Memory / Study switcher with the due badge. Remembers the last place in each mode.                                                                                                                                                        | `layout/mode-dock.tsx`, `src/lib/mode-last-location.ts`                                                                                           |
 
 ## Spec IDs in comments
