@@ -13,6 +13,11 @@ name: Desktop release
 
 on:
   workflow_call:
+    inputs:
+      release_sha:
+        description: The commit release-please made the desktop release from.
+        required: true
+        type: string
   workflow_dispatch:
 
 concurrency:
@@ -32,8 +37,12 @@ jobs:
       CAN_RELEASE: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER != '' && secrets.DESKTOP_RELEASES_TOKEN != '' }}
 
     steps:
+      # Started by hand there is no release_sha, so this checks out the branch
+      # the run was started on.
       - name: Check out repo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_sha }}
 
       - name: Read the desktop version
         id: version
@@ -147,7 +156,7 @@ jobs:
           gh release create "v$VERSION" \
             --repo "$RELEASES_REPO" \
             --title "Berean $VERSION" \
-            --notes "Berean for Mac $VERSION. Built from $GITHUB_REPOSITORY@$GITHUB_SHA." \
+            --notes "Berean for Mac $VERSION. Built from $GITHUB_REPOSITORY@$(git rev-parse HEAD)." \
             --latest \
             Berean.dmg Berean.dmg.blockmap \
             "$zip" "$zip.blockmap" \

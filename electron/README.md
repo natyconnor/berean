@@ -220,9 +220,10 @@ never ends up unpublished behind a green check.
 
 If the build fails (notarization timing out, say), retry it with **Re-run
 failed jobs** on that `Release Please` run, or **Actions → Desktop release →
-Run workflow** on `main`. Both build the version on `main`, which is not on
-`berean-desktop` yet. **Re-run all jobs** does nothing useful: release-please
-has already made the release, so it reports none and skips the build.
+Run workflow** on `main`. The first builds the commit the release was made
+from; the second builds the latest `main`. **Re-run all jobs** does nothing
+useful: release-please has already made the release, so it reports none and
+skips the build.
 
 Signed releases are built from `main` only.
 
