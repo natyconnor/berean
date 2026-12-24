@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readSearchWorkspaceState } from "@/lib/search-workspace-state";
+import { convexMock } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
 import { TutorialProvider } from "./tutorial-provider";
 
 const mocks = vi.hoisted(() => {
@@ -23,44 +26,22 @@ const mocks = vi.hoisted(() => {
 
       return Promise.resolve();
     }),
-    completeMainTutorial: vi.fn(() => Promise.resolve({ completedAt: 1 })),
-    completeAdvancedSearchTutorial: vi.fn(() =>
-      Promise.resolve({ completedAt: 1 }),
-    ),
-    completeFocusModeTutorial: vi.fn(() => Promise.resolve({ completedAt: 1 })),
   };
 });
+
+const completeMainTutorial = convexMock.mutation(
+  api.userSettings.completeMainTutorial,
+);
+const completeAdvancedSearchTutorial = convexMock.mutation(
+  api.userSettings.completeAdvancedSearchTutorial,
+);
 
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ pathname: mocks.location.pathname }),
   useNavigate: () => mocks.navigate,
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (reference: string) => {
-    switch (reference) {
-      case "api.userSettings.completeMainTutorial":
-        return mocks.completeMainTutorial;
-      case "api.userSettings.completeAdvancedSearchTutorial":
-        return mocks.completeAdvancedSearchTutorial;
-      case "api.userSettings.completeFocusModeTutorial":
-        return mocks.completeFocusModeTutorial;
-      default:
-        return vi.fn();
-    }
-  },
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    userSettings: {
-      completeMainTutorial: "api.userSettings.completeMainTutorial",
-      completeAdvancedSearchTutorial:
-        "api.userSettings.completeAdvancedSearchTutorial",
-      completeFocusModeTutorial: "api.userSettings.completeFocusModeTutorial",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 function TutorialTargets({ withMemorize = true }: { withMemorize?: boolean }) {
   return (
@@ -114,9 +95,8 @@ describe("TutorialProvider", () => {
   beforeEach(() => {
     mocks.location.pathname = "/passage/John-1";
     mocks.navigate.mockClear();
-    mocks.completeMainTutorial.mockClear();
-    mocks.completeAdvancedSearchTutorial.mockClear();
-    mocks.completeFocusModeTutorial.mockClear();
+    completeMainTutorial.mockResolvedValue({ completedAt: 1 });
+    completeAdvancedSearchTutorial.mockResolvedValue({ completedAt: 1 });
     window.sessionStorage.clear();
     window.localStorage.clear();
 
@@ -177,7 +157,7 @@ describe("TutorialProvider", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {
-      expect(mocks.completeMainTutorial).toHaveBeenCalledWith({});
+      expect(completeMainTutorial).toHaveBeenCalledWith({});
     });
     expect(
       mocks.navigate.mock.calls.some(
@@ -196,7 +176,7 @@ describe("TutorialProvider", () => {
     await user.click(screen.getByRole("button", { name: "Skip" }));
 
     await waitFor(() => {
-      expect(mocks.completeMainTutorial).toHaveBeenCalledWith({});
+      expect(completeMainTutorial).toHaveBeenCalledWith({});
     });
     expect(
       mocks.navigate.mock.calls.some(
@@ -279,7 +259,7 @@ describe("TutorialProvider", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {
-      expect(mocks.completeAdvancedSearchTutorial).toHaveBeenCalledWith({});
+      expect(completeAdvancedSearchTutorial).toHaveBeenCalledWith({});
     });
     expect(readSearchWorkspaceState().params).toEqual({});
     expect(mocks.navigate).toHaveBeenCalledWith({

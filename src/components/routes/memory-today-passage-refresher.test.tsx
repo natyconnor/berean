@@ -1,9 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { SESSION_COMPLETE_TITLE } from "@/lib/memory-copy";
 import { requiredRepsFor } from "@/lib/memory-scheduler";
@@ -13,8 +12,17 @@ import {
 } from "@/lib/passage-frontier";
 import type { PassagePiece } from "@/lib/passage-pieces";
 import { PASSAGE_STEP_IN_PROGRESS_KEY } from "@/lib/passage-step-resume";
-import type { Id } from "../../../convex/_generated/dataModel";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import {
+  duePassage,
+  esvChapter,
+  memoryStats,
+  passageView,
+} from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { MemoryTodayPage } from "./memory-today-page";
 
 /**
@@ -22,22 +30,11 @@ import { MemoryTodayPage } from "./memory-today-page";
  * without a refresher, through the real PassageSession.
  */
 
-const { frozenResults, liveResults, mutations, fetchChapters } = vi.hoisted(
-  () => ({
-    frozenResults: new Map<string, unknown>(),
-    liveResults: new Map<string, unknown>(),
-    mutations: new Map<string, ReturnType<typeof vi.fn>>(),
-    fetchChapters: vi.fn(),
-  }),
-);
+const getForPack = convexMock.query(api.passageMemory.getForPack);
+const recordAttempt = convexMock.mutation(api.passageMemory.recordAttempt);
 
-function mutation(name: string) {
-  const existing = mutations.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutations.set(name, created);
-  return created;
-}
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/routes/memory/today", () => ({
   Route: { useSearch: () => ({ return: "/memory" }) },
@@ -58,50 +55,10 @@ vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
   resetApplyLeftoverHeldAttemptsForTests: () => {},
 }));
 
-vi.mock("@/hooks/use-frozen-query", () => ({
-  useFrozenQuery: (name: string, args: unknown) =>
-    args === "skip" ? undefined : frozenResults.get(name),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string) => liveResults.get(name),
-}));
-
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useLocation: ({ select }: { select: (location: object) => unknown }) =>
     select({ href: "/memory/today", state: {} }),
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutation(name),
-  useAction: (name: string) =>
-    name === "esv.getChaptersBatch" ? fetchChapters : vi.fn(),
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getChaptersBatch: "esv.getChaptersBatch",
-      getPassage: "esv.getPassage",
-    },
-    packs: { get: "packs.get", resolveMembers: "packs.resolveMembers" },
-    verseMemory: {
-      learnQueue: "verseMemory.learnQueue",
-      dueQueue: "verseMemory.dueQueue",
-      memoryStats: "verseMemory.memoryStats",
-    },
-    passageMemory: {
-      dueForLearning: "passageMemory.dueForLearning",
-      getForPack: "passageMemory.getForPack",
-      introduceNext: "passageMemory.introduceNext",
-      recordAttempt: "passageMemory.recordAttempt",
-      notePracticeRecital: "passageMemory.notePracticeRecital",
-      holdAttempt: "passageMemory.holdAttempt",
-      applyHeldAttempt: "passageMemory.applyHeldAttempt",
-      markCelebrated: "passageMemory.markCelebrated",
-    },
-  },
 }));
 
 const PACK_ID = "psalm23" as Id<"packs">;
@@ -110,7 +67,6 @@ const TWO = "He makes me lie down in green pastures.";
 const THREE = "He leads me beside still waters.";
 const FOUR = "He restores my soul.";
 const LINK = "Need a refresher?";
-const record = () => mutation("passageMemory.recordAttempt");
 
 function piece(
   index: number,
@@ -134,28 +90,14 @@ function piece(
 /** A building passage that has used today's new verses. */
 function building(pieces: PassagePiece[]): PassageView {
   const now = getSessionNow();
-  return {
-    _id: "passage_1" as Id<"passageMemory">,
+  return passageView(pieces, {
     packId: PACK_ID,
-    status: "building",
-    pieces,
     addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
     addDayKey: localDayIndex(now, new Date(now).getTimezoneOffset()),
-    ease: 2.3,
-    intervalDays: 0,
-    dueAt: now,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    stageReps: 0,
-    needsCelebration: false,
-    createdAt: now,
-    updatedAt: now,
     lastSessionAt: now - 60_000,
     remainingIntroduces: 0,
     frontierIndex: pieces.findIndex((item) => item.attachment !== "solid"),
-    rehearsalStartIndex: 0,
-    ropePieceIndexes: [],
-  };
+  });
 }
 
 /** Verses 1–3 learned, verse 4 waits for tomorrow: warm-up, then done. */
@@ -166,8 +108,8 @@ function warmupDay() {
     piece(2, "solid"),
     piece(3, "unreached"),
   ]);
-  liveResults.set("passageMemory.getForPack", view);
-  record().mockResolvedValue(view);
+  getForPack.mockReturnValue(view);
+  recordAttempt.mockResolvedValue(view);
 }
 
 /** Verse 2 closes section 1 on this From memory try: section recital next. */
@@ -184,11 +126,10 @@ function sectionDay() {
       dueAt: now,
     });
   const rest = [piece(2, "unreached", { sectionIndex: 1 })];
-  liveResults.set(
-    "passageMemory.getForPack",
+  getForPack.mockReturnValue(
     building([piece(0, "solid"), second("attached"), ...rest]),
   );
-  record().mockResolvedValue(
+  recordAttempt.mockResolvedValue(
     building([piece(0, "solid"), second("solid"), ...rest]),
   );
 }
@@ -234,13 +175,14 @@ async function finishDay(): Promise<Summary> {
       .filter((line) => /accuracy/i.test(line.textContent ?? ""))
       .map((line) => line.previousElementSibling?.textContent ?? null),
     text: card.textContent,
-    logged: record().mock.calls.map((call) => {
-      const { kind, quality, accuracy, pieceIndex } = call[0] as Record<
-        string,
-        unknown
-      >;
-      return { kind, quality, accuracy, pieceIndex };
-    }),
+    logged: recordAttempt.mock.calls.map(
+      ([{ kind, quality, accuracy, pieceIndex }]) => ({
+        kind,
+        quality,
+        accuracy,
+        pieceIndex,
+      }),
+    ),
   };
 }
 
@@ -253,29 +195,25 @@ type Summary = {
 
 async function runDay(setup: () => void, journey: () => Promise<void>) {
   setup();
-  const view = render(
-    <TooltipProvider delayDuration={0}>
-      <MemoryTodayPage />
-    </TooltipProvider>,
-  );
+  const view = renderWithProviders(<MemoryTodayPage />);
   await journey();
   const summary = await finishDay();
   view.unmount();
   // Forget today's progress, so the next run opens the same day afresh.
-  for (const fn of mutations.values()) fn.mockClear();
+  recordAttempt.mockClear();
   localStorage.clear();
   sessionStorage.clear();
   return summary;
 }
 
 function expectOnlyRecordAttempt() {
-  for (const name of [
-    "passageMemory.holdAttempt",
-    "passageMemory.applyHeldAttempt",
-    "passageMemory.notePracticeRecital",
-    "passageMemory.introduceNext",
+  for (const ref of [
+    api.passageMemory.holdAttempt,
+    api.passageMemory.applyHeldAttempt,
+    api.passageMemory.notePracticeRecital,
+    api.passageMemory.introduceNext,
   ]) {
-    expect(mutation(name)).not.toHaveBeenCalled();
+    expect(convexMock.mutation(ref)).not.toHaveBeenCalled();
   }
 }
 
@@ -283,39 +221,23 @@ describe("Today summary after a Learning passage refresher (S15, Designer check 
   const WARMUP = `${ONE} ${TWO} ${THREE}`;
 
   beforeEach(() => {
-    frozenResults.clear();
-    liveResults.clear();
-    mutations.clear();
     localStorage.clear();
     sessionStorage.clear();
-    fetchChapters.mockReset();
-    fetchChapters.mockResolvedValue([
+    convexMock.action(api.esv.getChaptersBatch).mockResolvedValue([
       {
         chapter: 23,
-        data: {
-          canonical: "Psalm 23",
-          copyright: "test",
-          verses: [ONE, TWO, THREE, FOUR].map((text, index) => ({
-            number: index + 1,
-            text,
-          })),
-        },
+        data: esvChapter("Psalm 23", [ONE, TWO, THREE, FOUR]),
       },
     ]);
-    frozenResults.set("passageMemory.dueForLearning", [
-      { packId: PACK_ID, packName: "Psalm 23", dueAt: getSessionNow() - 10 },
-    ]);
-    frozenResults.set("verseMemory.learnQueue", []);
-    frozenResults.set("verseMemory.dueQueue", []);
-    frozenResults.set("verseMemory.memoryStats", {
-      new: 0,
-      learning: 0,
-      reviewing: 0,
-      mastered: 0,
-      total: 0,
-      due: 0,
-      learningDue: 0,
-    });
+    convexMock
+      .query(api.passageMemory.dueForLearning)
+      .mockReturnValue([duePassage(PACK_ID, "Psalm 23", getSessionNow() - 10)]);
+    convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.learnQueue).mockReturnValue([]);
+    convexMock.query(api.verseMemory.dueQueue).mockReturnValue([]);
+    convexMock
+      .query(api.verseMemory.memoryStats)
+      .mockReturnValue(memoryStats());
   });
 
   it("a warm-up miss gives the same summary rows and accuracy with or without the refresher", async () => {
@@ -404,7 +326,7 @@ describe("Today summary after a Learning passage refresher (S15, Designer check 
       // Under 100%, so the warm-up is still asked for (a 100% counts, #403).
       await refresh(WARMUP, WARMUP.split(" ").slice(0, -1).join(" "));
       // Back on the untried warm-up: nothing was logged by the refresher.
-      expect(record()).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
       await check(WARMUP);
       await click(/Continue/);
     });

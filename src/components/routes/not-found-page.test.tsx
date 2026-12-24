@@ -1,21 +1,19 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   NOT_FOUND_DOCUMENT_TITLE,
   NotFoundPage,
 } from "@/components/routes/not-found-page";
+import { useConvexAuth } from "@/test/convex-mock";
 
-const { authState, routerState } = vi.hoisted(() => ({
-  authState: { isAuthenticated: false, isLoading: false },
+const { routerState } = vi.hoisted(() => ({
   routerState: {
     pathname: "/this-page-does-not-exist-123",
     canGoBack: false,
   },
 }));
 
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => authState,
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", async () => {
   const React = await import("react");
@@ -39,9 +37,11 @@ vi.mock("@tanstack/react-router", async () => {
   };
 });
 
+beforeEach(() => {
+  useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
+});
+
 afterEach(() => {
-  authState.isAuthenticated = false;
-  authState.isLoading = false;
   routerState.pathname = "/this-page-does-not-exist-123";
   routerState.canGoBack = false;
   document.title = "";
@@ -89,7 +89,7 @@ describe("NotFoundPage", () => {
   });
 
   it("offers notes and history when the reader is signed in and can go back", () => {
-    authState.isAuthenticated = true;
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     routerState.canGoBack = true;
     routerState.pathname = "/missing-note";
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});

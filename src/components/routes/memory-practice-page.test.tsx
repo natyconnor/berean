@@ -2,33 +2,26 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SUMMARY_REFRESH_BACK_LABEL } from "@/lib/memory-copy";
+import { convexMock } from "@/test/convex-mock";
+import { inMemoryVerse, memoryStats } from "@/test/fixtures";
 
 import { MemoryAllSessionPage } from "./memory-practice-page";
-import type { Id } from "../../../convex/_generated/dataModel";
+import { api } from "../../../convex/_generated/api";
 
-const { frozenArgs, frozenResults, exitGo, exitGoWith, history } = vi.hoisted(
-  () => ({
-    frozenArgs: new Map<string, unknown>(),
-    frozenResults: new Map<string, unknown>(),
-    exitGo: vi.fn(),
-    exitGoWith: vi.fn(),
-    history: { state: {}, back: vi.fn() },
-  }),
-);
+const { exitGo, exitGoWith, history } = vi.hoisted(() => ({
+  exitGo: vi.fn(),
+  exitGoWith: vi.fn(),
+  history: { state: {}, back: vi.fn() },
+}));
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useLocation: ({ select }: { select: (location: object) => unknown }) =>
     select({ href: "/memory/practice", state: history.state }),
   useRouter: () => ({ history: { back: history.back } }),
-}));
-
-vi.mock("@/hooks/use-frozen-query", () => ({
-  useFrozenQuery: (query: string, args: unknown) => {
-    frozenArgs.set(query, args);
-    if (args === "skip") return undefined;
-    return frozenResults.get(query);
-  },
 }));
 
 vi.mock("@/hooks/use-memory-back", () => ({
@@ -41,7 +34,8 @@ vi.mock("@/hooks/use-memory-back", () => ({
   }),
 }));
 
-vi.mock("@/hooks/use-live-now", () => ({
+vi.mock("@/hooks/use-live-now", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-live-now")>()),
   useLiveNow: () => 1_700_000_000_000,
 }));
 
@@ -51,9 +45,11 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
     scopeLabel,
     onExit,
     backLabel,
+    hasMemorized,
   }: {
     onExit: () => void;
     backLabel: string;
+    hasMemorized: boolean;
     verses: ReadonlyArray<{
       reference: {
         book: string;
@@ -68,6 +64,7 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
       <h1>{scopeLabel}</h1>
       <p>{verses.length} verses</p>
       <p>{backLabel}</p>
+      <p>{hasMemorized ? "Something memorized" : "Nothing memorized"}</p>
       <button type="button" onClick={() => onExit()}>
         Leave
       </button>
@@ -75,74 +72,33 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
   ),
 }));
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    verseMemory: {
-      listInMemory: "verseMemory.listInMemory",
-      getInMemory: "verseMemory.getInMemory",
-    },
-  },
-}));
+const listInMemory = convexMock.query(api.verseMemory.listInMemory);
+const getInMemory = convexMock.query(api.verseMemory.getInMemory);
+const getMemoryStats = convexMock.query(api.verseMemory.memoryStats);
 
-const psalm46 = {
-  verseRefId: "vr_ps46" as Id<"verseRefs">,
-  book: "Psalms",
-  chapter: 46,
-  startVerse: 10,
-  endVerse: 10,
-  memory: {
-    status: "reviewing" as const,
-    learnStage: 3,
-    stageReps: 0,
-    ease: 2.3,
-    intervalDays: 1,
-    dueAt: 1,
-    consecutiveCorrect: 2,
-    lapses: 0,
-  },
-  packIds: [],
+const inReview = {
+  status: "reviewing" as const,
+  learnStage: 3,
+  intervalDays: 1,
+  dueAt: 1,
+  consecutiveCorrect: 2,
 };
-
-const john316 = {
-  ...psalm46,
-  verseRefId: "vr_jn316" as Id<"verseRefs">,
-  book: "John",
-  chapter: 3,
-  startVerse: 16,
-  endVerse: 16,
-};
-
-const romans828 = {
-  ...psalm46,
-  verseRefId: "vr_ro828" as Id<"verseRefs">,
-  book: "Romans",
-  chapter: 8,
-  startVerse: 28,
-  endVerse: 28,
-  memory: { ...psalm46.memory, status: "learning" as const, learnStage: 1 },
-};
-
-const exodus19 = {
-  ...psalm46,
-  verseRefId: "vr_ex19" as Id<"verseRefs">,
-  book: "Exodus",
-  chapter: 19,
-  startVerse: 4,
-  endVerse: 6,
-  memory: {
-    ...psalm46.memory,
-    status: "new" as const,
-    learnStage: 0,
-    intervalDays: 0,
-  },
-};
+const psalm46 = inMemoryVerse("Psalms", 46, 10, inReview);
+const john316 = inMemoryVerse("John", 3, 16, inReview);
+const romans828 = inMemoryVerse("Romans", 8, 28, {
+  ...inReview,
+  status: "learning",
+  learnStage: 1,
+});
+const exodus19 = inMemoryVerse("Exodus", 19, [4, 6], {
+  dueAt: 1,
+  consecutiveCorrect: 2,
+});
 
 describe("MemoryAllSessionPage", () => {
   beforeEach(() => {
-    frozenArgs.clear();
-    frozenResults.clear();
-    frozenResults.set("verseMemory.listInMemory", [psalm46, john316]);
-    frozenResults.set("verseMemory.getInMemory", psalm46);
+    listInMemory.mockReturnValue([psalm46, john316]);
+    getInMemory.mockReturnValue(psalm46);
   });
 
   it("loads one in-Memory verse for a scoped practice URL", () => {
@@ -158,8 +114,9 @@ describe("MemoryAllSessionPage", () => {
       />,
     );
 
-    expect(frozenArgs.get("verseMemory.listInMemory")).toBe("skip");
-    expect(frozenArgs.get("verseMemory.getInMemory")).toEqual({
+    expect(listInMemory).not.toHaveBeenCalled();
+    expect(getMemoryStats).not.toHaveBeenCalled();
+    expect(getInMemory).toHaveBeenLastCalledWith({
       book: "Psalms",
       chapter: 46,
       startVerse: 10,
@@ -169,8 +126,13 @@ describe("MemoryAllSessionPage", () => {
     expect(screen.getByText("1 verses")).toBeInTheDocument();
   });
 
-  it("starts an Up-next verse from a scoped learn URL", () => {
-    frozenResults.set("verseMemory.getInMemory", exodus19);
+  it.each([
+    { stats: memoryStats({ reviewing: 1 }), shown: "Something memorized" },
+    { stats: memoryStats({ mastered: 1 }), shown: "Something memorized" },
+    { stats: memoryStats({ learning: 1 }), shown: "Nothing memorized" },
+  ])("starts an Up-next verse from a scoped learn URL ($shown)", (example) => {
+    getInMemory.mockReturnValue(exodus19);
+    getMemoryStats.mockReturnValue(example.stats);
 
     render(
       <MemoryAllSessionPage
@@ -184,8 +146,8 @@ describe("MemoryAllSessionPage", () => {
       />,
     );
 
-    expect(frozenArgs.get("verseMemory.listInMemory")).toBe("skip");
-    expect(frozenArgs.get("verseMemory.getInMemory")).toEqual({
+    expect(listInMemory).not.toHaveBeenCalled();
+    expect(getInMemory).toHaveBeenLastCalledWith({
       book: "Exodus",
       chapter: 19,
       startVerse: 4,
@@ -193,10 +155,11 @@ describe("MemoryAllSessionPage", () => {
     });
     expect(screen.getByText("Exodus 19:4-6")).toBeInTheDocument();
     expect(screen.getByText("1 verses")).toBeInTheDocument();
+    expect(screen.getByText(example.shown)).toBeInTheDocument();
   });
 
   it("shows nothing for a scoped URL whose verse is not in Memory", () => {
-    frozenResults.set("verseMemory.getInMemory", null);
+    getInMemory.mockReturnValue(null);
 
     render(
       <MemoryAllSessionPage
@@ -230,7 +193,7 @@ describe("MemoryAllSessionPage", () => {
       startVerse: 28,
       endVerse: 28,
     };
-    frozenResults.set("verseMemory.getInMemory", lockedRomans);
+    getInMemory.mockReturnValue(lockedRomans);
 
     // A reload mounts the page again; nothing was recorded, so it opens again.
     for (let load = 0; load < 2; load += 1) {
@@ -241,7 +204,7 @@ describe("MemoryAllSessionPage", () => {
       unmount();
     }
 
-    frozenResults.set("verseMemory.getInMemory", {
+    getInMemory.mockReturnValue({
       ...romans828,
       memory: { ...romans828.memory, learnStage: 2, dueAt: now - 1000 },
     });
@@ -250,15 +213,11 @@ describe("MemoryAllSessionPage", () => {
   });
 
   it("snapshots the in-Memory verses for unscoped practice", () => {
-    frozenResults.set("verseMemory.listInMemory", [
-      psalm46,
-      john316,
-      romans828,
-    ]);
+    listInMemory.mockReturnValue([psalm46, john316, romans828]);
     render(<MemoryAllSessionPage kind="practice" search={{}} />);
 
-    expect(frozenArgs.get("verseMemory.getInMemory")).toBe("skip");
-    expect(frozenArgs.get("verseMemory.listInMemory")).toEqual({});
+    expect(getInMemory).not.toHaveBeenCalled();
+    expect(listInMemory).toHaveBeenLastCalledWith({});
     expect(screen.getByText("All learned verses")).toBeInTheDocument();
     expect(screen.getByText("2 verses")).toBeInTheDocument();
   });
@@ -266,13 +225,11 @@ describe("MemoryAllSessionPage", () => {
 
 describe("MemoryAllSessionPage ••• Refresh return", () => {
   beforeEach(() => {
-    frozenArgs.clear();
-    frozenResults.clear();
     exitGo.mockReset();
     exitGoWith.mockReset();
     history.back.mockReset();
     history.state = {};
-    frozenResults.set("verseMemory.getInMemory", psalm46);
+    getInMemory.mockReturnValue(psalm46);
   });
 
   const scope = { book: "Psalms", chapter: 46, startVerse: 10, endVerse: 10 };

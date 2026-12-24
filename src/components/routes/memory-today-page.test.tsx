@@ -1,14 +1,27 @@
 import type { ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import {
+  duePassage,
+  dueVerse as dueRow,
+  inMemoryVerse,
+  memoryStats,
+  packMember,
+  packRow,
+  passageView,
+} from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { verseRefKey } from "../../../shared/verse-ref-key";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { MemoryTodayPage } from "./memory-today-page";
@@ -26,18 +39,23 @@ type StubProgress =
   | { label: string }
   | ((run: { done: number; total: number }) => { label: string });
 
-const { frozenResults, liveResults, search, onExit, navigate, historyState } =
-  vi.hoisted(() => {
-    const initial: TodaySearch = {};
-    return {
-      frozenResults: new Map<string, unknown>(),
-      liveResults: new Map<string, unknown>(),
-      search: { current: initial },
-      onExit: vi.fn(),
-      navigate: vi.fn(),
-      historyState: { current: {} },
-    };
-  });
+const { search, onExit, navigate, historyState } = vi.hoisted(() => {
+  const initial: TodaySearch = {};
+  return {
+    search: { current: initial },
+    onExit: vi.fn(),
+    navigate: vi.fn(),
+    historyState: { current: {} },
+  };
+});
+
+const dueForLearning = convexMock.query(api.passageMemory.dueForLearning);
+const getForPack = convexMock.query(api.passageMemory.getForPack);
+const learnQueue = convexMock.query(api.verseMemory.learnQueue);
+const dueQueue = convexMock.query(api.verseMemory.dueQueue);
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/routes/memory/today", () => ({
   Route: { useSearch: () => search.current },
@@ -52,12 +70,9 @@ vi.mock("@/hooks/use-memory-back", () => ({
   }),
 }));
 
-vi.mock("@/hooks/use-live-now", () => ({
+vi.mock("@/hooks/use-live-now", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-live-now")>()),
   useLiveNow: () => NOW,
-  withViewerTimeZone: <T extends object>(args: T) => ({
-    ...args,
-    timeZone: "UTC",
-  }),
 }));
 
 vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
@@ -66,24 +81,10 @@ vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
   resetApplyLeftoverHeldAttemptsForTests: () => {},
 }));
 
-vi.mock("@/hooks/use-frozen-query", () => ({
-  useFrozenQuery: (name: string, args: unknown) =>
-    args === "skip" ? undefined : frozenResults.get(name),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string) => liveResults.get(name),
-}));
-
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
   useLocation: ({ select }: { select: (location: object) => unknown }) =>
     select({ href: "/memory/today", state: historyState.current }),
-}));
-
-vi.mock("convex/react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("convex/react")>()),
-  useAction: () => vi.fn(),
 }));
 
 vi.mock("@/components/memory/passage/passage-session", () => ({
@@ -347,54 +348,22 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
   },
 }));
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: { getPassage: "esv.getPassage" },
-    packs: {
-      get: "packs.get",
-      resolveMembers: "packs.resolveMembers",
-    },
-    verseMemory: {
-      learnQueue: "verseMemory.learnQueue",
-      dueQueue: "verseMemory.dueQueue",
-      memoryStats: "verseMemory.memoryStats",
-    },
-    passageMemory: {
-      dueForLearning: "passageMemory.dueForLearning",
-      getForPack: "passageMemory.getForPack",
-    },
-  },
-}));
-
-const STATS = {
-  new: 0,
+const STATS = memoryStats({
   learning: 2,
   reviewing: 4,
-  mastered: 0,
   total: 6,
   due: 1,
   learningDue: 2,
-};
+});
+
+type LearnVerse = FunctionReturnType<typeof api.verseMemory.learnQueue>[number];
+type DueCard = FunctionReturnType<typeof api.verseMemory.dueQueue>[number];
+type DuePassage = FunctionReturnType<
+  typeof api.passageMemory.dueForLearning
+>[number];
 
 function inMemory(id: string, verse: number, status: "new" | "learning") {
-  return {
-    verseRefId: id,
-    book: "John",
-    chapter: 15,
-    startVerse: verse,
-    endVerse: verse,
-    memory: {
-      status,
-      learnStage: status === "new" ? 0 : 1,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: NOW,
-      consecutiveCorrect: 0,
-      lapses: 0,
-    },
-    packIds: [],
-  };
+  return inMemoryBook(id, "John", 15, verse, status);
 }
 
 function dueVerse(id: string, verse: number) {
@@ -407,17 +376,10 @@ function dueVerseBook(
   chapter: number,
   verse: number,
 ) {
-  return {
-    kind: "verse" as const,
-    verseRefId: id,
-    book,
-    chapter,
-    startVerse: verse,
-    endVerse: verse,
-    learnStage: 3,
-    status: "reviewing" as const,
+  return dueRow(book, chapter, verse, {
+    verseRefId: id as Id<"verseRefs">,
     dueAt: NOW - 1000,
-  };
+  });
 }
 
 function inMemoryBook(
@@ -426,13 +388,14 @@ function inMemoryBook(
   chapter: number,
   verse: number,
   status: "new" | "learning",
-) {
+): LearnVerse {
   return {
-    ...inMemory(id, verse, status),
-    book,
-    chapter,
-    startVerse: verse,
-    endVerse: verse,
+    ...inMemoryVerse(book, chapter, verse, {
+      status,
+      learnStage: status === "new" ? 0 : 1,
+      dueAt: NOW,
+    }),
+    verseRefId: id as Id<"verseRefs">,
   };
 }
 
@@ -445,8 +408,14 @@ function verseId(book: string, chapter: number, verse: number): string {
   });
 }
 
-const PSALM_16 = { packId: "psalm16", packName: "Psalm 16", dueAt: NOW - 10 };
-const PSALM_23 = { packId: "psalm23", packName: "Psalm 23", dueAt: NOW };
+const PSALM_16 = duePassage("psalm16", "Psalm 16", NOW - 10);
+const PSALM_23 = duePassage("psalm23", "Psalm 23", NOW);
+
+/**
+ * The page takes its passages from `dueForLearning`'s first result, then
+ * watches the same query to see which finished passages still have work.
+ */
+let passagesOnOpen: DuePassage[] | typeof LOADING = LOADING;
 
 function setToday({
   passages = [PSALM_16],
@@ -454,15 +423,15 @@ function setToday({
   due = [dueVerse("lk9_23", 23)],
   stats = STATS,
 }: {
-  passages?: unknown[];
-  learning?: unknown[];
-  due?: unknown[];
+  passages?: DuePassage[];
+  learning?: LearnVerse[];
+  due?: DueCard[];
   stats?: typeof STATS;
 } = {}) {
-  frozenResults.set("passageMemory.dueForLearning", passages);
-  frozenResults.set("verseMemory.learnQueue", learning);
-  frozenResults.set("verseMemory.dueQueue", due);
-  frozenResults.set("verseMemory.memoryStats", stats);
+  passagesOnOpen = passages;
+  learnQueue.mockReturnValue(learning);
+  dueQueue.mockReturnValue(due);
+  convexMock.query(api.verseMemory.memoryStats).mockReturnValue(stats);
 }
 
 /** A row in the Today's queue rail inside `container`. */
@@ -482,23 +451,23 @@ function railGroup(kind: "passage" | "learning" | "review"): HTMLElement {
 }
 
 function renderToday() {
-  return render(
-    <TooltipProvider delayDuration={0}>
-      <MemoryTodayPage />
-    </TooltipProvider>,
-  );
+  dueForLearning.mockReturnValueOnce(passagesOnOpen);
+  return renderWithProviders(<MemoryTodayPage />);
 }
 
 describe("MemoryTodayPage", () => {
   beforeEach(() => {
-    frozenResults.clear();
-    liveResults.clear();
     localStorage.clear();
     onExit.mockReset();
     navigate.mockReset();
     search.current = { return: "/memory" };
     historyState.current = {};
-    liveResults.set("passageMemory.getForPack", { _id: "passage_1" });
+    passagesOnOpen = LOADING;
+    dueForLearning.mockReturnValue(LOADING);
+    learnQueue.mockReturnValue(LOADING);
+    dueQueue.mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.memoryStats).mockReturnValue(LOADING);
+    getForPack.mockReturnValue(passageView([]));
   });
 
   it("comes back from a summary Refresh to the same day summary, focused on its Refresh (S9)", async () => {
@@ -969,7 +938,7 @@ describe("MemoryTodayPage", () => {
   });
 
   it("reopens a finished passage that still has work today", async () => {
-    liveResults.set("passageMemory.dueForLearning", [PSALM_16]);
+    dueForLearning.mockReturnValue([PSALM_16]);
     setToday();
     renderToday();
     await userEvent.click(
@@ -1148,47 +1117,26 @@ describe("MemoryTodayPage", () => {
   it("runs one pack's paced learning, then its due reviews", async () => {
     search.current = { packId: "merced", return: "/memory?panel=pack:merced" };
     setToday();
-    frozenResults.set("packs.get", {
-      _id: "merced",
-      name: "Merced Team",
-      kind: "custom",
-      createdAt: 0,
-      lastOpenedAt: 0,
-    });
-    frozenResults.set("passageMemory.getForPack", null);
-    frozenResults.set("packs.resolveMembers", [
-      ...["a", "b", "c", "d", "e"].map((id, index) => ({
-        verseRefId: id,
-        book: "Romans",
-        chapter: 8,
-        startVerse: index + 1,
-        endVerse: index + 1,
-        status: "new",
-        learnStage: 0,
-        stageReps: 0,
-        ease: 2.3,
-        intervalDays: 0,
-        consecutiveCorrect: 0,
-        lapses: 0,
-        dueAt: NOW,
-        isDue: false,
-      })),
-      {
-        verseRefId: "due",
-        book: "Romans",
-        chapter: 12,
-        startVerse: 2,
-        endVerse: 2,
+    convexMock
+      .query(api.packs.get)
+      .mockReturnValue(packRow("merced", { name: "Merced Team" }));
+    getForPack.mockReturnValue(null);
+    convexMock.query(api.packs.resolveMembers).mockReturnValue([
+      ...["a", "b", "c", "d", "e"].map((id, index) =>
+        packMember("Romans", 8, index + 1, {
+          verseRefId: id as Id<"verseRefs">,
+          dueAt: NOW,
+        }),
+      ),
+      packMember("Romans", 12, 2, {
+        verseRefId: "due" as Id<"verseRefs">,
         status: "reviewing",
         learnStage: 3,
-        stageReps: 0,
-        ease: 2.3,
         intervalDays: 4,
         consecutiveCorrect: 2,
-        lapses: 0,
         dueAt: NOW - 1000,
         isDue: true,
-      },
+      }),
     ]);
     renderToday();
 
@@ -1342,15 +1290,10 @@ describe("MemoryTodayPage", () => {
   it("runs only a passage pack's passage", () => {
     search.current = { packId: "psalm16", return: "/memory" };
     setToday();
-    frozenResults.set("packs.get", {
-      _id: "psalm16",
-      name: "Psalm 16",
-      kind: "scope",
-      createdAt: 0,
-      lastOpenedAt: 0,
-    });
-    frozenResults.set("passageMemory.getForPack", { _id: "passage_1" });
-    frozenResults.set("packs.resolveMembers", []);
+    convexMock
+      .query(api.packs.get)
+      .mockReturnValue(packRow("psalm16", { name: "Psalm 16", kind: "scope" }));
+    convexMock.query(api.packs.resolveMembers).mockReturnValue([]);
     renderToday();
 
     expect(screen.getByTestId("passage-session")).toBeInTheDocument();

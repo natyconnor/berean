@@ -9,19 +9,17 @@ import {
   getMemoryPreset,
 } from "../../../../shared/memory-presets";
 
+import { convexMock } from "@/test/convex-mock";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { PresetBrowser } from "./preset-browser";
 
 const mocks = vi.hoisted(() => ({ openSheet: vi.fn() }));
 
-let progress: Array<{
-  presetId: string;
-  packId: string | null;
-  memorizedPassageIds: string[];
-}> = [];
+const presetProgress = convexMock.query(api.packs.presetProgress);
 
-vi.mock("convex/react", () => ({
-  useQuery: () => progress,
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/components/memory/memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: mocks.openSheet }),
@@ -73,7 +71,7 @@ function chapterRow(title: string) {
 
 describe("PresetBrowser packs", () => {
   beforeEach(() => {
-    progress = [];
+    presetProgress.mockReturnValue([]);
   });
 
   it("offers Open when the collection has not been added", () => {
@@ -87,13 +85,13 @@ describe("PresetBrowser packs", () => {
   });
 
   it("opens an existing preset pack instead of offering it again", () => {
-    progress = [
+    presetProgress.mockReturnValue([
       {
         presetId: HUNDRED_VERSES_PRESET_ID,
-        packId: "pack_100",
+        packId: "pack_100" as Id<"packs">,
         memorizedPassageIds: collection().passages.map((passage) => passage.id),
       },
-    ];
+    ]);
     render(<PresetBrowser />);
 
     expect(screen.getByText("You already have this pack.")).toBeInTheDocument();
@@ -107,13 +105,13 @@ describe("PresetBrowser packs", () => {
   });
 
   it("does not offer a collection whose passages are all already memorized", () => {
-    progress = [
+    presetProgress.mockReturnValue([
       {
         presetId: HUNDRED_VERSES_PRESET_ID,
         packId: null,
         memorizedPassageIds: collection().passages.map((passage) => passage.id),
       },
-    ];
+    ]);
     render(<PresetBrowser />);
 
     expect(
@@ -128,7 +126,7 @@ describe("PresetBrowser packs", () => {
 
 describe("PresetBrowser passages", () => {
   beforeEach(() => {
-    progress = [];
+    presetProgress.mockReturnValue([]);
     mocks.openSheet.mockReset();
   });
 
@@ -151,9 +149,13 @@ describe("PresetBrowser passages", () => {
 
   it("opens a chapter that is already a pack", () => {
     const preset = psalm23();
-    progress = [
-      { presetId: preset.id, packId: "pack_23", memorizedPassageIds: [] },
-    ];
+    presetProgress.mockReturnValue([
+      {
+        presetId: preset.id,
+        packId: "pack_23" as Id<"packs">,
+        memorizedPassageIds: [],
+      },
+    ]);
     render(<PresetBrowser />);
 
     const row = chapterRow(preset.title);

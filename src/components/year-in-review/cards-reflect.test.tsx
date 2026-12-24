@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { signedInUser } from "@/test/fixtures";
 import { renderYirCard } from "@/test/render-yir-card";
+import { api } from "../../../convex/_generated/api";
 import {
   EndCard,
   LetterCard,
@@ -12,11 +15,7 @@ import {
   WordCard,
 } from "./cards-reflect";
 
-const { meMock } = vi.hoisted(() => ({ meMock: vi.fn() }));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => meMock() as unknown,
-}));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 const WHY = "One you know by heart";
 
@@ -63,7 +62,9 @@ describe("LetterCard", () => {
   const letter = () => screen.getByRole("textbox");
   const openAs = (id: string | undefined, sample = false) => {
     cleanup();
-    meMock.mockReturnValue(id && { id });
+    convexMock
+      .query(api.users.getMe)
+      .mockReturnValue(id ? signedInUser(id) : LOADING);
     renderYirCard(LetterCard, model, { sample });
   };
   const write = async (text: string) => {

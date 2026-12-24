@@ -2,38 +2,20 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { convexMock } from "@/test/convex-mock";
+import { packRow } from "@/test/fixtures";
+
+import { api } from "../../convex/_generated/api";
 import { useMemoryExit } from "./use-memory-back";
 
 const navigate = vi.fn();
-const queryState = vi.hoisted(() => ({
-  pack: undefined as { name: string } | null | undefined,
-  verse: undefined as
-    | {
-        book: string;
-        chapter: number;
-        startVerse: number;
-        endVerse: number;
-      }
-    | null
-    | undefined,
-}));
+const getPack = convexMock.query(api.packs.get);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
 }));
 
-vi.mock("convex/react", () => ({
-  useQuery: (_query: unknown, args: unknown) => {
-    if (args === "skip") return undefined;
-    if (args && typeof args === "object" && "id" in args) {
-      return queryState.pack;
-    }
-    if (args && typeof args === "object" && "verseRefId" in args) {
-      return queryState.verse;
-    }
-    return undefined;
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/hooks/use-live-now", () => ({
   useLiveNow: () => 0,
@@ -59,14 +41,12 @@ describe("useMemoryExit", () => {
 
   beforeEach(() => {
     navigate.mockReset();
-    queryState.pack = undefined;
-    queryState.verse = undefined;
     back.mockReset();
     back.mockImplementation(() => {});
   });
 
   it("navigates with replace instead of history.back and uses loaded pack name", async () => {
-    queryState.pack = { name: "Merced Team" };
+    getPack.mockReturnValue(packRow("merced", { name: "Merced Team" }));
     render(<ExitButton fallbackHref="/memory/merced" />);
 
     await userEvent.click(
@@ -81,7 +61,7 @@ describe("useMemoryExit", () => {
   });
 
   it("falls back to Memory when a referenced pack has been deleted", async () => {
-    queryState.pack = null;
+    getPack.mockReturnValue(null);
     render(<ExitButton returnTo="/memory/deletedpack" />);
 
     await userEvent.click(

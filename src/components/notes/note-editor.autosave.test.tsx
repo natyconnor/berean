@@ -1,7 +1,6 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { NoteEditor } from "@/components/notes/note-editor";
 import {
   createPlainTextNoteBody,
@@ -12,45 +11,18 @@ import {
   NOTE_DRAFT_SAVE_ERROR,
   newDraftClientKey,
 } from "@/lib/note-draft";
+import { convexMock } from "@/test/convex-mock";
+import { signedInUser, tutorialStatus } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 
-const upsertMock = vi.fn();
-const removeMock = vi.fn();
-const connection = { isWebSocketConnected: true };
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (reference: unknown) => {
-    if (reference === "api.users.getMe") return { id: "user_1" };
-    return [];
-  },
-}));
+type DraftId = Id<"noteDrafts">;
 
-vi.mock("convex/react", () => ({
-  useMutation: (reference: string) => {
-    if (reference === "api.noteDrafts.upsert") return upsertMock;
-    if (reference === "api.noteDrafts.remove") return removeMock;
-    return vi.fn();
-  },
-  useConvex: () => ({
-    connectionState: () => connection,
-    subscribeToConnectionState: () => () => undefined,
-  }),
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    tags: { listCatalog: "tags.listCatalog" },
-    userSettings: {
-      getTutorialStatus: "api.userSettings.getTutorialStatus",
-    },
-    noteDrafts: {
-      upsert: "api.noteDrafts.upsert",
-      remove: "api.noteDrafts.remove",
-    },
-    users: {
-      getMe: "api.users.getMe",
-    },
-  },
-}));
+const upsertDraft = convexMock.mutation(api.noteDrafts.upsert);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
@@ -77,13 +49,18 @@ const verseRef = {
   endVerse: 1,
 };
 
+beforeEach(() => {
+  convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
+  convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+  convexMock
+    .query(api.userSettings.getTutorialStatus)
+    .mockReturnValue(tutorialStatus());
+});
+
 describe("NoteEditor autosave", () => {
   beforeEach(() => {
-    upsertMock.mockReset();
-    removeMock.mockReset();
-    upsertMock.mockResolvedValue("draft_1");
-    removeMock.mockResolvedValue(null);
-    connection.isWebSocketConnected = true;
+    upsertDraft.mockResolvedValue("draft_1" as DraftId);
+    convexMock.mutation(api.noteDrafts.remove).mockResolvedValue(null);
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -92,17 +69,15 @@ describe("NoteEditor autosave", () => {
   });
 
   it("shows the network error line after a failed save and keeps it while typing", async () => {
-    upsertMock.mockRejectedValue(new Error("server exploded"));
+    upsertDraft.mockRejectedValue(new Error("server exploded"));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          onSave={vi.fn()}
-          onCancel={vi.fn()}
-          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+      />,
     );
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -121,15 +96,13 @@ describe("NoteEditor autosave", () => {
   it("Done on a new draft flushes then creates the note", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          onSave={onSave}
-          onCancel={vi.fn()}
-          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+      />,
     );
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -138,7 +111,7 @@ describe("NoteEditor autosave", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(upsertMock).toHaveBeenCalled();
+    expect(upsertDraft).toHaveBeenCalled();
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         segments: [expect.objectContaining({ text: "hello" })],
@@ -151,25 +124,23 @@ describe("NoteEditor autosave", () => {
   it("Done on an edit draft flushes then updates that note", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          initialBody={createPlainTextNoteBody("saved")}
-          initialContent="saved"
-          dirtyAsNewDraft={false}
-          savedNote={{
-            body: createPlainTextNoteBody("saved"),
-            content: "saved",
-            tags: [],
-            verseRef,
-          }}
-          autosaveKey="edit/note_1"
-          draftNoteId={"note_1" as never}
-          onSave={onSave}
-          onCancel={vi.fn()}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        initialBody={createPlainTextNoteBody("saved")}
+        initialContent="saved"
+        dirtyAsNewDraft={false}
+        savedNote={{
+          body: createPlainTextNoteBody("saved"),
+          content: "saved",
+          tags: [],
+          verseRef,
+        }}
+        autosaveKey="edit/note_1"
+        draftNoteId={"note_1" as never}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
     );
 
     await user.type(screen.getByLabelText("Note"), " more");
@@ -179,7 +150,7 @@ describe("NoteEditor autosave", () => {
       await Promise.resolve();
     });
     expect(onSave).toHaveBeenCalled();
-    expect(upsertMock).toHaveBeenCalledWith(
+    expect(upsertDraft).toHaveBeenCalledWith(
       expect.objectContaining({ noteId: "note_1" }),
     );
   });
@@ -187,15 +158,13 @@ describe("NoteEditor autosave", () => {
   it("Cmd+Enter commits the draft the same way Done does", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          onSave={onSave}
-          onCancel={vi.fn()}
-          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+      />,
     );
 
     const note = screen.getByLabelText("Note");
@@ -209,25 +178,23 @@ describe("NoteEditor autosave", () => {
   });
 
   it("Done clicked offline stays a draft on reconnect", async () => {
-    let resolveUpsert: ((id: string) => void) | undefined;
-    upsertMock.mockImplementation(
+    let resolveUpsert: ((id: DraftId) => void) | undefined;
+    upsertDraft.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise((resolve) => {
           resolveUpsert = resolve;
         }),
     );
-    connection.isWebSocketConnected = false;
+    convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          onSave={onSave}
-          onCancel={vi.fn()}
-          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+      />,
     );
 
     await user.type(screen.getByLabelText("Note"), "Offline base");
@@ -239,9 +206,9 @@ describe("NoteEditor autosave", () => {
 
     await user.type(screen.getByLabelText("Note"), " AFTERDONE-LATER");
 
-    upsertMock.mockResolvedValue("draft_2");
+    upsertDraft.mockResolvedValue("draft_2" as DraftId);
     await act(async () => {
-      resolveUpsert?.("draft_1");
+      resolveUpsert?.("draft_1" as DraftId);
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -256,18 +223,16 @@ describe("NoteEditor autosave", () => {
   });
 
   it("Done while saves are failing keeps the editor open with the same error line", async () => {
-    upsertMock.mockRejectedValue(new Error("offline"));
+    upsertDraft.mockRejectedValue(new Error("offline"));
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          onSave={onSave}
-          onCancel={vi.fn()}
-          autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
+      />,
     );
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -292,48 +257,44 @@ describe("NoteEditor autosave", () => {
 describe("NoteEditor dirty tracking", () => {
   it("treats a restored edit draft as dirty when it differs from the saved note", () => {
     const onDirtyChange = vi.fn();
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          initialBody={createPlainTextNoteBody("saved EDAR")}
-          initialContent="saved EDAR"
-          dirtyAsNewDraft={false}
-          savedNote={{
-            body: createPlainTextNoteBody("saved"),
-            content: "saved",
-            tags: [],
-            verseRef,
-          }}
-          onSave={vi.fn()}
-          onCancel={vi.fn()}
-          onDirtyChange={onDirtyChange}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        initialBody={createPlainTextNoteBody("saved EDAR")}
+        initialContent="saved EDAR"
+        dirtyAsNewDraft={false}
+        savedNote={{
+          body: createPlainTextNoteBody("saved"),
+          content: "saved",
+          tags: [],
+          verseRef,
+        }}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDirtyChange={onDirtyChange}
+      />,
     );
     expect(onDirtyChange).toHaveBeenCalledWith(true);
   });
 
   it("is not dirty when a saved note opens with no draft", () => {
     const onDirtyChange = vi.fn();
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={verseRef}
-          initialBody={createPlainTextNoteBody("saved")}
-          initialContent="saved"
-          dirtyAsNewDraft={false}
-          savedNote={{
-            body: createPlainTextNoteBody("saved"),
-            content: "saved",
-            tags: [],
-            verseRef,
-          }}
-          onSave={vi.fn()}
-          onCancel={vi.fn()}
-          onDirtyChange={onDirtyChange}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={verseRef}
+        initialBody={createPlainTextNoteBody("saved")}
+        initialContent="saved"
+        dirtyAsNewDraft={false}
+        savedNote={{
+          body: createPlainTextNoteBody("saved"),
+          content: "saved",
+          tags: [],
+          verseRef,
+        }}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDirtyChange={onDirtyChange}
+      />,
     );
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });

@@ -1,26 +1,20 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock } from "@/test/convex-mock";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { LearnVerseDialog } from "./learn-verse-dialog";
 import type { HeartedVerse, PackableVerse } from "./packs/pack-verse-types";
 
 const mocks = vi.hoisted(() => ({
-  savedVerses: [] as unknown[],
   pickerProps: null as { confirmLabel?: string } | null,
 }));
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (_query: unknown, args: unknown) =>
-    args === "skip" ? undefined : mocks.savedVerses,
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: { savedVerses: { listAll: "savedVerses.listAll" } },
-}));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("./packs/pack-verse-picker", () => ({
   PackVersePicker: ({
@@ -93,17 +87,15 @@ function heartedRow(
 
 function renderDialog() {
   const handlers = { onOpenChange: vi.fn(), onPick: vi.fn() };
-  render(
-    <TooltipProvider delayDuration={0}>
-      <LearnVerseDialog open {...handlers} />
-    </TooltipProvider>,
-  );
+  renderWithProviders(<LearnVerseDialog open {...handlers} />);
   return handlers;
 }
 
+const savedVerses = convexMock.query(api.savedVerses.listAll);
+
 describe("LearnVerseDialog", () => {
   beforeEach(() => {
-    mocks.savedVerses = [];
+    savedVerses.mockReturnValue([]);
     mocks.pickerProps = null;
   });
 
@@ -137,10 +129,10 @@ describe("LearnVerseDialog", () => {
   });
 
   it("shows a schedule only for hearted verses that are in Memory", () => {
-    mocks.savedVerses = [
+    savedVerses.mockReturnValue([
       heartedRow("Psalms", 46, 10, { status: "learning", inMemory: true }),
       heartedRow("Romans", 8, 28, { status: "new", inMemory: false }),
-    ];
+    ]);
     renderDialog();
 
     expect(screen.getByText("Psalms learning")).toBeInTheDocument();

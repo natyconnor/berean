@@ -1,25 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 import { editDraftClientKey } from "@/lib/note-draft";
+import { renderWithProviders } from "@/test/render-with-providers";
 import { ChapterNotesChrome } from "./chapter-notes-chrome";
 import type { ChapterNotesPanelState } from "./hooks/use-chapter-notes-panel";
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
-}));
-
-vi.mock("convex/react", () => ({
-  useAction: () => vi.fn(),
-  useMutation: () => vi.fn().mockResolvedValue(null),
-  useConvex: () => ({
-    connectionState: () => ({ isWebSocketConnected: true }),
-    subscribeToConnectionState: () => () => undefined,
-  }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
@@ -79,11 +69,7 @@ function panel(
 }
 
 function renderChrome(overrides: Partial<ChapterNotesPanelState> = {}) {
-  return render(
-    <TooltipProvider>
-      <ChapterNotesChrome panel={panel(overrides)} />
-    </TooltipProvider>,
-  );
+  return renderWithProviders(<ChapterNotesChrome panel={panel(overrides)} />);
 }
 
 describe("ChapterNotesChrome", () => {

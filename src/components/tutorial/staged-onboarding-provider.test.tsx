@@ -14,14 +14,13 @@ import {
   type FeatureHintId,
 } from "@/lib/feature-hints";
 import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
+import { convexMock } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
 import { StagedOnboardingProvider } from "./staged-onboarding-provider";
 import { useFeatureHint, type FeatureHintState } from "./use-feature-hint";
 
-const mutationMock = vi.fn();
-
-vi.mock("convex/react", () => ({
-  useMutation: () => mutationMock,
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/dev-log", () => ({
   logInteraction: vi.fn(),
@@ -80,8 +79,8 @@ function HintProbe({
 
 describe("StagedOnboardingProvider hint queue", () => {
   beforeEach(() => {
-    mutationMock.mockReset();
-    mutationMock.mockResolvedValue(null);
+    convexMock.mutation(api.onboarding.markHintShown).mockResolvedValue(null);
+    convexMock.mutation(api.onboarding.completeHint).mockResolvedValue(null);
   });
 
   afterEach(() => {

@@ -1,15 +1,23 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
-import { DAY_MS } from "@/lib/memory-scheduler";
+import { DAY_MS, MIN_LEARNING_LOCK_MS } from "@/lib/memory-scheduler";
 import type { PassagePiece } from "@/lib/passage-pieces";
+import { convexMock } from "@/test/convex-mock";
+import {
+  esvChapter,
+  inMemoryVerse,
+  memoryStats,
+  passageView,
+} from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 import {
   BUDGET_EXHAUSTED_COPY,
   DONE_FOR_NOW_LABEL,
@@ -17,57 +25,15 @@ import {
   NEXT_VERSE_PROMPT_COPY,
 } from "@/components/memory/passage/passage-session-model";
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
-import type { EsvChapterData } from "../../../shared/esv-api";
 
 import { MemoryLearnPage } from "./memory-learn-page";
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-const { queryResults, actionMocks, mutationMocks, onExitHome } = vi.hoisted(
-  () => ({
-    queryResults: new Map<string, unknown>(),
-    actionMocks: new Map<string, ReturnType<typeof vi.fn>>(),
-    mutationMocks: new Map<string, ReturnType<typeof vi.fn>>(),
-    onExitHome: vi.fn(),
-  }),
-);
+const { onExitHome } = vi.hoisted(() => ({ onExitHome: vi.fn() }));
 
-function actionMock(name: string) {
-  const existing = actionMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  actionMocks.set(name, created);
-  return created;
-}
-
-function mutationMock(name: string) {
-  const existing = mutationMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutationMocks.set(name, created);
-  return created;
-}
-
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutationMock(name),
-  useAction: (name: string) => actionMock(name),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) => {
-    if (args === "skip") return undefined;
-    if (
-      name === "passageMemory.getForPack" &&
-      args &&
-      typeof args === "object" &&
-      "packId" in args &&
-      typeof args.packId === "string"
-    ) {
-      const byPack = `passageMemory.getForPack:${args.packId}`;
-      if (queryResults.has(byPack)) return queryResults.get(byPack);
-    }
-    return queryResults.get(name);
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/hooks/use-memory-back", () => ({
   useMemoryExit: () => ({
@@ -82,42 +48,22 @@ vi.mock("@/routes/memory/learn", () => ({
   Route: { useSearch: () => ({}) },
 }));
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getChaptersBatch: "esv.getChaptersBatch",
-      getPassage: "esv.getPassage",
-    },
-    savedVerses: {
-      listRecordingIds: "savedVerses.listRecordingIds",
-    },
-    verseMemory: {
-      learnQueue: "verseMemory.learnQueue",
-      listInMemory: "verseMemory.listInMemory",
-      recordAttempt: "verseMemory.recordAttempt",
-    },
-    passageMemory: {
-      dueForLearning: "passageMemory.dueForLearning",
-      getForPack: "passageMemory.getForPack",
-      introduceNext: "passageMemory.introduceNext",
-      recordAttempt: "passageMemory.recordAttempt",
-    },
-  },
-}));
+const introduceNext = convexMock.mutation(api.passageMemory.introduceNext);
+
+type DuePack = FunctionReturnType<
+  typeof api.passageMemory.dueForLearning
+>[number];
 
 const JUDE = "Sample · Jude (building)";
 const THIRD_JOHN = "Sample · 3 John (budget used)";
-const PACK_JUDE = "pack_jude" as Id<"packs">;
+const PACK_JUDE = "pack_1" as Id<"packs">;
 const PACK_3JOHN = "pack_3john" as Id<"packs">;
 
-const psalm23: EsvChapterData = {
-  canonical: "Psalm 23",
-  copyright: "test",
-  verses: [
-    { number: 1, text: "The Lord is my shepherd; I shall not want." },
-    { number: 2, text: "He makes me lie down in green pastures." },
-  ],
-};
+const PSALM_23_1 = "The Lord is my shepherd; I shall not want.";
+const psalm23 = esvChapter("Psalm 23", [
+  PSALM_23_1,
+  "He makes me lie down in green pastures.",
+]);
 
 function piece(
   index: number,
@@ -138,90 +84,72 @@ function piece(
   };
 }
 
-function passageView(
-  pieces: PassagePiece[],
-  extra?: Partial<PassageView>,
-): PassageView {
-  const now = getSessionNow();
-  return {
-    _id: "passage_1" as Id<"passageMemory">,
-    packId: PACK_JUDE,
-    status: "building",
-    pieces,
-    addsOnDay: 0,
-    ease: 2.3,
-    intervalDays: 0,
-    dueAt: now,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    stageReps: 0,
-    needsCelebration: false,
-    createdAt: now,
-    updatedAt: now,
-    remainingIntroduces: 5,
-    frontierIndex: 0,
-    rehearsalStartIndex: 0,
-    ropePieceIndexes: [],
-    ...extra,
-  };
-}
-
-function inMemoryVerse(
+/** A verse in the learn queue, open now. */
+function queuedVerse(
   book: string,
   chapter: number,
   verse: number,
   status: "new" | "learning",
 ) {
+  return inMemoryVerse(book, chapter, verse, {
+    status,
+    learnStage: status === "new" ? 0 : 1,
+    dueAt: getSessionNow(),
+  });
+}
+
+function duePack(packId: Id<"packs">, packName: string): DuePack {
   return {
-    verseRefId: `verse_${book}_${chapter}_${verse}` as Id<"verseRefs">,
-    book,
-    chapter,
-    startVerse: verse,
-    endVerse: verse,
-    memory: {
-      status,
-      learnStage: status === "new" ? 0 : 1,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow(),
-      consecutiveCorrect: 0,
-      lapses: 0,
-    },
-    packIds: [],
+    kind: "pack",
+    packId,
+    packName,
+    dueAt: getSessionNow(),
+    status: "learning",
+    learnStage: 0,
+    stageReps: 0,
+    ease: 2.3,
+    intervalDays: 0,
+    consecutiveCorrect: 0,
+    lapses: 0,
+    members: [],
+    passageStatus: "building",
   };
 }
 
 const DEFAULT_DUE_PACKS = [
-  { packId: PACK_JUDE, packName: JUDE },
-  { packId: PACK_3JOHN, packName: THIRD_JOHN },
+  duePack(PACK_JUDE, JUDE),
+  duePack(PACK_3JOHN, THIRD_JOHN),
 ];
 
 function renderLearn(
   view: PassageView,
   options?: {
-    passages?: ReadonlyArray<{ packId: Id<"packs">; packName: string }>;
-    learnQueue?: unknown[];
-    inMemory?: unknown[];
-    missingPackIds?: ReadonlyArray<Id<"packs">>;
+    passages?: DuePack[];
+    learnQueue?: ReturnType<typeof inMemoryVerse>[];
+    inMemory?: ReturnType<typeof inMemoryVerse>[];
+    missingPackIds?: ReadonlyArray<string>;
+    stats?: ReturnType<typeof memoryStats>;
   },
 ) {
-  queryResults.set("verseMemory.learnQueue", options?.learnQueue ?? []);
-  queryResults.set("verseMemory.listInMemory", options?.inMemory ?? []);
-  queryResults.set(
-    "passageMemory.dueForLearning",
-    options?.passages ?? DEFAULT_DUE_PACKS,
-  );
-  queryResults.set("passageMemory.getForPack", view);
-  for (const packId of options?.missingPackIds ?? []) {
-    queryResults.set(`passageMemory.getForPack:${packId}`, null);
-  }
+  convexMock
+    .query(api.verseMemory.learnQueue)
+    .mockReturnValue(options?.learnQueue ?? []);
+  convexMock
+    .query(api.verseMemory.listInMemory)
+    .mockReturnValue(options?.inMemory ?? []);
+  convexMock
+    .query(api.verseMemory.memoryStats)
+    .mockReturnValue(options?.stats ?? memoryStats());
+  convexMock
+    .query(api.passageMemory.dueForLearning)
+    .mockReturnValue(options?.passages ?? DEFAULT_DUE_PACKS);
+  convexMock
+    .query(api.passageMemory.getForPack)
+    .mockImplementation(({ packId }) =>
+      options?.missingPackIds?.includes(packId) ? null : view,
+    );
 
-  return render(
-    <TooltipProvider delayDuration={0}>
-      <MemoryLearnPage />
-    </TooltipProvider>,
-  );
+  return renderWithProviders(<MemoryLearnPage />);
 }
 
 function nextVerseView(): PassageView {
@@ -236,16 +164,14 @@ function nextVerseView(): PassageView {
 
 describe("MemoryLearnPage", () => {
   beforeEach(() => {
-    queryResults.clear();
-    actionMocks.clear();
-    mutationMocks.clear();
     onExitHome.mockReset();
     localStorage.clear();
     sessionStorage.clear();
-    actionMock("esv.getChaptersBatch").mockResolvedValue([
-      { chapter: 23, data: psalm23 },
-    ]);
-    mutationMock("passageMemory.introduceNext").mockResolvedValue(
+    convexMock
+      .action(api.esv.getChaptersBatch)
+      .mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    convexMock.action(api.esv.getPassage).mockResolvedValue(psalm23);
+    introduceNext.mockResolvedValue(
       passageView([piece(0, "learning"), piece(1, "unreached")], {
         addsOnDay: 1,
         remainingIntroduces: 4,
@@ -300,9 +226,7 @@ describe("MemoryLearnPage", () => {
       expect(screen.getByText(JUDE)).toBeInTheDocument();
       expect(screen.queryByText(THIRD_JOHN)).not.toBeInTheDocument();
       expect(screen.queryByText(/Warm up/i)).not.toBeInTheDocument();
-      expect(
-        mutationMock("passageMemory.introduceNext"),
-      ).not.toHaveBeenCalled();
+      expect(introduceNext).not.toHaveBeenCalled();
     },
   );
 
@@ -314,7 +238,7 @@ describe("MemoryLearnPage", () => {
     );
 
     await waitFor(() => {
-      expect(mutationMock("passageMemory.introduceNext")).toHaveBeenCalled();
+      expect(introduceNext).toHaveBeenCalled();
     });
     expect(onExitHome).not.toHaveBeenCalled();
     expect(screen.getByText(JUDE)).toBeInTheDocument();
@@ -322,9 +246,7 @@ describe("MemoryLearnPage", () => {
   });
 
   it("returns home from the retry panel instead of starting the next pack", async () => {
-    mutationMock("passageMemory.introduceNext").mockRejectedValue(
-      new Error("ConvexError"),
-    );
+    introduceNext.mockRejectedValue(new Error("ConvexError"));
     renderLearn(passageView([piece(0, "unreached"), piece(1, "unreached")]));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -341,9 +263,7 @@ describe("MemoryLearnPage", () => {
     expect(screen.getByText(JUDE)).toBeInTheDocument();
     expect(screen.queryByText(THIRD_JOHN)).not.toBeInTheDocument();
     expect(screen.queryByText(/Warm up/i)).not.toBeInTheDocument();
-    expect(mutationMock("passageMemory.introduceNext")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(introduceNext).toHaveBeenCalledTimes(1);
   });
 
   it("opens the next due pack on a later visit after That's enough for today", async () => {
@@ -372,8 +292,8 @@ describe("MemoryLearnPage", () => {
   });
 
   it("opens the verse session on a later visit when the only due pack was dismissed", async () => {
-    const learnQueue = [inMemoryVerse("John", 3, 16, "learning")];
-    const passages = [{ packId: PACK_JUDE, packName: JUDE }];
+    const learnQueue = [queuedVerse("John", 3, 16, "learning")];
+    const passages = [duePack(PACK_JUDE, JUDE)];
     const first = renderLearn(nextVerseView(), { passages, learnQueue });
 
     expect(await screen.findByText(JUDE)).toBeInTheDocument();
@@ -393,8 +313,8 @@ describe("MemoryLearnPage", () => {
     renderLearn(nextVerseView(), {
       passages: [],
       learnQueue: [
-        inMemoryVerse("Romans", 8, 28, "learning"),
-        inMemoryVerse("John", 3, 16, "new"),
+        queuedVerse("Romans", 8, 28, "learning"),
+        queuedVerse("John", 3, 16, "new"),
       ],
     });
 
@@ -403,6 +323,46 @@ describe("MemoryLearnPage", () => {
     expect(screen.getAllByText("John 3:16").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Romans 8:28").length).toBeGreaterThan(0);
   });
+
+  it.each([
+    { name: "offers", stats: memoryStats({ mastered: 1 }), offered: true },
+    { name: "leaves out", stats: memoryStats({ learning: 1 }), offered: false },
+  ])(
+    "$name Extra practice after the last step, by whether anything is memorized",
+    async ({ stats, offered }) => {
+      convexMock.mutation(api.verseMemory.recordAttempt).mockResolvedValue({
+        status: "learning",
+        learnStage: 2,
+        stageReps: 0,
+        ease: 2.3,
+        intervalDays: 0,
+        dueAt: getSessionNow() + MIN_LEARNING_LOCK_MS,
+        consecutiveCorrect: 3,
+        lapses: 0,
+        earlyReviewApplied: false,
+      });
+      const verse = queuedVerse("Psalms", 23, 1, "learning");
+      renderLearn(nextVerseView(), {
+        passages: [],
+        learnQueue: [{ ...verse, memory: { ...verse.memory, stageReps: 2 } }],
+        stats,
+      });
+
+      await userEvent.click(await screen.findByLabelText("Your verse"));
+      await userEvent.paste(PSALM_23_1);
+      await userEvent.click(
+        screen.getByRole("button", { name: /Check answer/ }),
+      );
+      await userEvent.click(
+        await screen.findByRole("button", { name: /Continue/ }),
+      );
+
+      expect(await screen.findByRole("button", { name: "Done" })).toBeVisible();
+      expect(
+        screen.queryAllByRole("link", { name: "Extra practice" }),
+      ).toHaveLength(offered ? 1 : 0);
+    },
+  );
 
   it("offers something new when the learn queue is empty", async () => {
     renderLearn(nextVerseView(), { passages: [], learnQueue: [] });
@@ -424,20 +384,16 @@ describe("MemoryLearnPage", () => {
   });
 
   it("says what unlocks next when today's steps are done", async () => {
-    const waiting = inMemoryVerse("Romans", 8, 28, "learning");
     renderLearn(nextVerseView(), {
       passages: [],
       learnQueue: [],
       inMemory: [
-        {
-          ...waiting,
-          memory: {
-            ...waiting.memory,
-            learnStage: 1,
-            dueAt: getSessionNow() + DAY_MS,
-            lastReviewedAt: getSessionNow(),
-          },
-        },
+        inMemoryVerse("Romans", 8, 28, {
+          status: "learning",
+          learnStage: 1,
+          dueAt: getSessionNow() + DAY_MS,
+          lastReviewedAt: getSessionNow(),
+        }),
       ],
     });
 

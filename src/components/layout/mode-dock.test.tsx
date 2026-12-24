@@ -24,33 +24,28 @@ import {
 } from "@/lib/memory-scheduler";
 import { clearModeLastLocations } from "@/lib/mode-last-location";
 import { PASSAGE_MAX_ADDS_PER_DAY } from "@/lib/passage-frontier";
+import { convexMock, useConvexAuth } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
 import { ModeDock } from "./mode-dock";
 
 const mocks = vi.hoisted(() => ({
-  ensureInMemoryBackfill: vi
-    .fn<(args?: { now?: number }) => Promise<null>>()
-    .mockResolvedValue(null),
-  applyLeftoverHeldAttempts: vi
-    .fn<
-      (args?: { now?: number }) => Promise<{
-        applied: number;
-        verses: unknown[];
-        passages: unknown[];
-      }>
-    >()
-    .mockResolvedValue({ applied: 0, verses: [], passages: [] }),
-  isAuthenticated: true,
   navigate: vi.fn(),
   useLocation: vi.fn(() => ({
     pathname: "/passage/John-1",
     href: "/passage/John-1",
   })),
-  useQuery: vi.fn((_query: unknown, args?: unknown): number | undefined => {
-    if (args === "skip") return undefined;
-    if (args && typeof args === "object" && "now" in args) return 3;
-    return undefined;
-  }),
 }));
+
+const dueCount = convexMock.query(api.verseMemory.dueCount);
+const ensureInMemoryBackfill = convexMock.mutation(
+  api.verseMemory.ensureInMemoryBackfill,
+);
+const applyLeftoverHeldAttempts = convexMock.mutation(
+  api.verseMemory.applyLeftoverHeldAttempts,
+);
+const lastDueCountArgs = () =>
+  convexMock.lastQueryArgs(api.verseMemory.dueCount);
 
 vi.mock("@tanstack/react-router", () => ({
   useLocation: mocks.useLocation,
@@ -61,26 +56,25 @@ vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({ backPassageId: "John-1" }),
 }));
 
-vi.mock("convex/react", () => ({
-  useQuery: (query: unknown, args?: unknown) => mocks.useQuery(query, args),
-  useMutation: () => (args?: { now?: number }) => {
-    if (args && "now" in args) return mocks.ensureInMemoryBackfill(args);
-    return mocks.applyLeftoverHeldAttempts(args ?? {});
-  },
-  useConvexAuth: () => ({
-    isAuthenticated: mocks.isAuthenticated,
-    isLoading: false,
-  }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/components/tutorial/feature-callout", () => ({
   FeatureCallout: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+beforeEach(() => {
+  dueCount.mockReturnValue(3);
+  ensureInMemoryBackfill.mockResolvedValue(null);
+  applyLeftoverHeldAttempts.mockResolvedValue({
+    applied: 0,
+    verses: [],
+    passages: [],
+  });
+});
+
 describe("ModeDock last-mode restore", () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
-    mocks.useQuery.mockClear();
     mocks.useLocation.mockReturnValue({
       pathname: "/passage/John-1",
       href: "/passage/John-1",
@@ -204,7 +198,6 @@ describe("ModeDock last-mode restore", () => {
 describe("ModeDock route visibility", () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
-    mocks.useQuery.mockClear();
     mocks.useLocation.mockReturnValue({
       pathname: "/passage/John-1",
       href: "/passage/John-1",
@@ -386,14 +379,6 @@ describe("ModeDock route visibility", () => {
 describe("ModeDock dueCount subscription", () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
-    mocks.useQuery.mockClear();
-    mocks.useQuery.mockImplementation(
-      (_query: unknown, args?: unknown): number | undefined => {
-        if (args === "skip") return undefined;
-        if (args && typeof args === "object" && "now" in args) return 3;
-        return undefined;
-      },
-    );
     clearModeLastLocations();
     resetDueBadgeSession();
   });
@@ -415,11 +400,11 @@ describe("ModeDock dueCount subscription", () => {
     ];
     for (const pathname of paths) {
       mocks.useLocation.mockReturnValue({ pathname, href: pathname });
-      mocks.useQuery.mockClear();
       const { unmount } = render(<ModeDock />);
-      expect(mocks.useQuery).toHaveBeenCalledWith(expect.anything(), "skip");
+      expect(lastDueCountArgs()).toBe("skip");
       unmount();
     }
+    expect(dueCount).not.toHaveBeenCalled();
   });
 
   it("subscribes to dueCount on Memory home and keeps the badge after entering a session", () => {
@@ -429,18 +414,12 @@ describe("ModeDock dueCount subscription", () => {
     });
     const { rerender } = render(<ModeDock />);
 
-    const dueArgs = mocks.useQuery.mock.calls
-      .map((call) => call[1])
-      .find(
-        (args): args is { now: number; tzOffsetMinutes: number } =>
-          typeof args === "object" &&
-          args !== null &&
-          "now" in args &&
-          "tzOffsetMinutes" in args,
-      );
-    expect(dueArgs).toBeDefined();
-    expect(typeof dueArgs?.now).toBe("number");
-    expect(typeof dueArgs?.tzOffsetMinutes).toBe("number");
+    expect(dueCount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        now: expect.any(Number) as number,
+        tzOffsetMinutes: expect.any(Number) as number,
+      }),
+    );
     expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
 
     mocks.useLocation.mockReturnValue({
@@ -449,7 +428,7 @@ describe("ModeDock dueCount subscription", () => {
     });
     rerender(<ModeDock />);
 
-    expect(mocks.useQuery).toHaveBeenCalledWith(expect.anything(), "skip");
+    expect(lastDueCountArgs()).toBe("skip");
     expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
   });
 
@@ -457,7 +436,7 @@ describe("ModeDock dueCount subscription", () => {
     mocks.useLocation.mockReturnValue({ pathname: "/memory", href: "/memory" });
     render(<ModeDock />);
     const lastDueArgs = () =>
-      mocks.useQuery.mock.calls.at(-1)?.[1] as {
+      lastDueCountArgs() as {
         now: number;
         dismissedPackIds?: string[];
       };
@@ -480,7 +459,7 @@ describe("ModeDock dueCount subscription", () => {
       JSON.stringify({ day: 0, packIds: ["psalm16"] }),
     );
     render(<ModeDock />);
-    const args = mocks.useQuery.mock.calls.at(-1)?.[1] as {
+    const args = lastDueCountArgs() as {
       dismissedPackIds?: string[];
     };
     expect(args.dismissedPackIds).toBeUndefined();
@@ -499,7 +478,7 @@ describe("ModeDock dueCount subscription", () => {
       href: "/memory/review",
     });
     rerender(<ModeDock />);
-    expect(mocks.useQuery).toHaveBeenCalledWith(expect.anything(), "skip");
+    expect(lastDueCountArgs()).toBe("skip");
 
     act(() => {
       noteDueBadgeItem({
@@ -562,11 +541,7 @@ describe("ModeDock dueCount subscription", () => {
   });
 
   it("hides after a John 3:16 plus 3 John session that reaches the real count", () => {
-    mocks.useQuery.mockImplementation((_query, args) => {
-      if (args === "skip") return undefined;
-      if (args && typeof args === "object" && "now" in args) return 2;
-      return undefined;
-    });
+    dueCount.mockReturnValue(2);
     const now = 1_700_000_000_000;
     const learning: MemorySchedule = {
       status: "learning",
@@ -725,9 +700,6 @@ describe("ModeDock inMemory backfill", () => {
   beforeEach(() => {
     resetEnsureInMemoryBackfillForTests();
     resetApplyLeftoverHeldAttemptsForTests();
-    mocks.ensureInMemoryBackfill.mockClear();
-    mocks.applyLeftoverHeldAttempts.mockClear();
-    mocks.isAuthenticated = true;
     mocks.useLocation.mockReturnValue({
       pathname: "/passage/John-1",
       href: "/passage/John-1",
@@ -736,7 +708,6 @@ describe("ModeDock inMemory backfill", () => {
   });
 
   afterEach(() => {
-    mocks.isAuthenticated = true;
     clearModeLastLocations();
   });
 
@@ -746,35 +717,35 @@ describe("ModeDock inMemory backfill", () => {
     first.unmount();
     render(<ModeDock />);
 
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledWith({
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledWith({
       now: expect.any(Number) as number,
     });
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledWith({});
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledWith({});
   });
 
   it("waits until the user is signed in", () => {
-    mocks.isAuthenticated = false;
+    useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
     const { rerender } = render(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).not.toHaveBeenCalled();
-    expect(mocks.applyLeftoverHeldAttempts).not.toHaveBeenCalled();
+    expect(ensureInMemoryBackfill).not.toHaveBeenCalled();
+    expect(applyLeftoverHeldAttempts).not.toHaveBeenCalled();
 
-    mocks.isAuthenticated = true;
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     rerender(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
   });
 
   it("asks again for the next account after signing out", () => {
     const { rerender } = render(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
 
-    mocks.isAuthenticated = false;
+    useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
     rerender(<ModeDock />);
-    mocks.isAuthenticated = true;
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     rerender(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(2);
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledTimes(2);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(2);
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledTimes(2);
   });
 });

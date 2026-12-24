@@ -6,60 +6,30 @@ import {
   resetDueBadgeSession,
 } from "@/lib/due-badge-session";
 import { DAY_MS, EASE_START, MAX_LEARN_STAGE } from "@/lib/memory-scheduler";
+import { convexMock } from "@/test/convex-mock";
 
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import {
   resetApplyLeftoverHeldAttemptsForTests,
   useLeftoverHeldAttemptsReady,
 } from "./use-apply-leftover-held-attempts";
 
-type LeftoverResult = {
-  applied: number;
-  verses: Array<{ verseRefId: string; schedule: Record<string, unknown> }>;
-  passages: unknown[];
-};
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
-const emptyLeftover: LeftoverResult = {
-  applied: 0,
-  verses: [],
-  passages: [],
-};
-
-const { applyMock, auth } = vi.hoisted(() => ({
-  applyMock: vi.fn(() =>
-    Promise.resolve({
-      applied: 0,
-      verses: [] as LeftoverResult["verses"],
-      passages: [] as unknown[],
-    }),
-  ),
-  auth: { isAuthenticated: true, isLoading: false },
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: () => applyMock,
-  useConvexAuth: () => auth,
-}));
-
-vi.mock("../../convex/_generated/api", () => ({
-  api: {
-    verseMemory: {
-      applyLeftoverHeldAttempts: "verseMemory.applyLeftoverHeldAttempts",
-    },
-  },
-}));
+const applyMock = convexMock.mutation(
+  api.verseMemory.applyLeftoverHeldAttempts,
+);
+type LeftoverResult = Awaited<ReturnType<typeof applyMock>>;
 
 describe("useLeftoverHeldAttemptsReady", () => {
   beforeEach(() => {
     resetApplyLeftoverHeldAttemptsForTests();
     resetDueBadgeSession();
-    applyMock.mockReset();
-    applyMock.mockResolvedValue(emptyLeftover);
-    auth.isAuthenticated = true;
-    auth.isLoading = false;
   });
 
   it("stays unready until leftover apply settles, then is ready", async () => {
-    let release: (value: typeof emptyLeftover) => void = () => {};
+    let release: (value: LeftoverResult) => void = () => {};
     applyMock.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
@@ -81,7 +51,7 @@ describe("useLeftoverHeldAttemptsReady", () => {
       applied: 1,
       verses: [
         {
-          verseRefId: "verseRefs:v1",
+          verseRefId: "verseRefs:v1" as Id<"verseRefs">,
           schedule: {
             status: "reviewing" as const,
             learnStage: MAX_LEARN_STAGE,

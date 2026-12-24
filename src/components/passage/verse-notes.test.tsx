@@ -1,21 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { NoteWithRef } from "@/components/notes/model/note-model";
+import { convexMock } from "@/test/convex-mock";
+import { signedInUser } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { VerseNotes } from "./verse-notes";
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
-}));
-
-vi.mock("convex/react", () => ({
-  useAction: () => vi.fn(),
-  useMutation: () => vi.fn().mockResolvedValue(null),
-  useConvex: () => ({
-    connectionState: () => ({ isWebSocketConnected: true }),
-    subscribeToConnectionState: () => () => undefined,
-  }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
@@ -24,8 +19,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/notes/editor/inline-verse-editor", () => ({
   InlineVerseEditor: () => <textarea aria-label="Note" />,
 }));
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { NoteWithRef } from "@/components/notes/model/note-model";
 
 vi.mock("@/lib/tag-color-styles", () => ({
   useStarterTagBadgeStyle: () => () => undefined,
@@ -44,23 +37,26 @@ const baseNote: NoteWithRef = {
   createdAt: 1,
 };
 
+beforeEach(() => {
+  convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
+  convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+});
+
 describe("VerseNotes", () => {
   it("opens a collapsed single note from keyboard interaction", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
 
-    render(
-      <TooltipProvider>
-        <VerseNotes
-          notes={[baseNote]}
-          isOpen={false}
-          onOpen={onOpen}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <VerseNotes
+        notes={[baseNote]}
+        isOpen={false}
+        onOpen={onOpen}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn().mockResolvedValue(undefined)}
+        onAddNote={vi.fn()}
+      />,
     );
 
     await user.tab();
@@ -73,27 +69,25 @@ describe("VerseNotes", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
 
-    render(
-      <TooltipProvider>
-        <VerseNotes
-          notes={[
-            baseNote,
-            {
-              ...baseNote,
-              noteId: "note-2" as Id<"notes">,
-              content: "Another note",
-              tags: ["tag-b"],
-              createdAt: 2,
-            },
-          ]}
-          isOpen={false}
-          onOpen={onOpen}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <VerseNotes
+        notes={[
+          baseNote,
+          {
+            ...baseNote,
+            noteId: "note-2" as Id<"notes">,
+            content: "Another note",
+            tags: ["tag-b"],
+            createdAt: 2,
+          },
+        ]}
+        isOpen={false}
+        onOpen={onOpen}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn().mockResolvedValue(undefined)}
+        onAddNote={vi.fn()}
+      />,
     );
 
     await user.tab();
@@ -106,21 +100,19 @@ describe("VerseNotes", () => {
   });
 
   it("keeps a static badge while editing a saved note without overlay wiring", () => {
-    render(
-      <TooltipProvider>
-        <VerseNotes
-          notes={[baseNote]}
-          isOpen
-          editingNoteIds={new Set([baseNote.noteId])}
-          onSaveEdit={vi.fn()}
-          onCancelEdit={vi.fn()}
-          onOpen={vi.fn()}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <VerseNotes
+        notes={[baseNote]}
+        isOpen
+        editingNoteIds={new Set([baseNote.noteId])}
+        onSaveEdit={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn().mockResolvedValue(undefined)}
+        onAddNote={vi.fn()}
+      />,
     );
 
     expect(screen.getByText("John 1:1")).toBeInTheDocument();
@@ -132,30 +124,28 @@ describe("VerseNotes", () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();
 
-    render(
-      <TooltipProvider>
-        <VerseNotes
-          notes={[baseNote]}
-          isOpen
-          editingNoteIds={new Set([baseNote.noteId])}
-          onSaveEdit={vi.fn()}
-          onCancelEdit={vi.fn()}
-          onRetargetVerse={onRetargetVerse}
-          savedEditOverrides={
-            new Map([
-              [
-                baseNote.noteId,
-                { verseRef: baseNote.verseRef, rangeDirty: false },
-              ],
-            ])
-          }
-          onOpen={vi.fn()}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <VerseNotes
+        notes={[baseNote]}
+        isOpen
+        editingNoteIds={new Set([baseNote.noteId])}
+        onSaveEdit={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onRetargetVerse={onRetargetVerse}
+        savedEditOverrides={
+          new Map([
+            [
+              baseNote.noteId,
+              { verseRef: baseNote.verseRef, rangeDirty: false },
+            ],
+          ])
+        }
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn().mockResolvedValue(undefined)}
+        onAddNote={vi.fn()}
+      />,
     );
 
     const chip = document.querySelector("[data-verse-range-chip]");
@@ -174,19 +164,17 @@ describe("VerseNotes", () => {
   });
 
   it("labels the Edit pencil as Edit draft when that note has an edit draft", () => {
-    render(
-      <TooltipProvider>
-        <VerseNotes
-          notes={[baseNote]}
-          isOpen
-          editDraftNoteIds={new Set([baseNote.noteId])}
-          onOpen={vi.fn()}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <VerseNotes
+        notes={[baseNote]}
+        isOpen
+        editDraftNoteIds={new Set([baseNote.noteId])}
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn().mockResolvedValue(undefined)}
+        onAddNote={vi.fn()}
+      />,
     );
 
     expect(

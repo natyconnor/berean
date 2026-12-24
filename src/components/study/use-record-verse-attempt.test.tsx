@@ -1,28 +1,17 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useRecordVerseAttempt } from "./use-record-verse-attempt";
+import { convexMock, LOADING } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { useRecordVerseAttempt } from "./use-record-verse-attempt";
 
-const { useQueryMock, recordAttemptMock } = vi.hoisted(() => ({
-  useQueryMock: vi.fn(),
-  recordAttemptMock: vi.fn(),
-}));
+const listRecordingIds = convexMock.query(api.savedVerses.listRecordingIds);
+const recordAttempt = convexMock.mutation(api.verseMemory.recordAttempt);
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (...args: unknown[]) => useQueryMock(...args) as unknown,
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: () => recordAttemptMock,
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    savedVerses: { listRecordingIds: "savedVerses.listRecordingIds" },
-    verseMemory: { recordAttempt: "verseMemory.recordAttempt" },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/viewer-timezone", () => ({
   getViewerTimeZone: () => "America/Los_Angeles",
@@ -50,13 +39,11 @@ const schedule = {
 
 describe("useRecordVerseAttempt", () => {
   beforeEach(() => {
-    useQueryMock.mockReset();
-    recordAttemptMock.mockReset();
-    recordAttemptMock.mockResolvedValue(schedule);
+    recordAttempt.mockResolvedValue(schedule);
   });
 
   it("records with the card verseRefId without waiting on the hearted list", async () => {
-    useQueryMock.mockReturnValue(undefined);
+    listRecordingIds.mockReturnValue(LOADING);
 
     const { result } = renderHook(() => useRecordVerseAttempt());
     expect(result.current.heartedVersesReady).toBe(false);
@@ -71,8 +58,8 @@ describe("useRecordVerseAttempt", () => {
       });
     });
 
-    expect(recordAttemptMock).toHaveBeenCalledTimes(1);
-    expect(recordAttemptMock).toHaveBeenCalledWith(
+    expect(recordAttempt).toHaveBeenCalledTimes(1);
+    expect(recordAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
         verseRefId: VERSE_REF_ID,
         mode: "learn",
@@ -82,21 +69,17 @@ describe("useRecordVerseAttempt", () => {
   });
 
   it("falls back to listRecordingIds when the card has no verseRefId", async () => {
-    useQueryMock.mockReturnValue([
+    listRecordingIds.mockReturnValue([
       {
+        _id: "saved_1" as Id<"savedVerses">,
         verseRefId: VERSE_REF_ID,
-        book: "John",
-        chapter: 3,
-        startVerse: 16,
-        endVerse: 16,
+        ...reference,
+        createdAt: 0,
       },
     ]);
 
     const { result } = renderHook(() => useRecordVerseAttempt());
-    expect(useQueryMock).toHaveBeenCalledWith(
-      "savedVerses.listRecordingIds",
-      {},
-    );
+    expect(listRecordingIds).toHaveBeenCalledWith({});
 
     await act(async () => {
       await result.current.record({
@@ -107,7 +90,7 @@ describe("useRecordVerseAttempt", () => {
       });
     });
 
-    expect(recordAttemptMock).toHaveBeenCalledWith(
+    expect(recordAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
         verseRefId: VERSE_REF_ID,
         mode: "practice",
@@ -116,20 +99,19 @@ describe("useRecordVerseAttempt", () => {
   });
 
   it("does not subscribe to the mastery-ring listAll query", () => {
-    useQueryMock.mockReturnValue([]);
+    listRecordingIds.mockReturnValue([]);
     renderHook(() => useRecordVerseAttempt());
-    expect(useQueryMock.mock.calls.flat()).not.toContain("savedVerses.listAll");
+    expect(convexMock.lastQueryArgs(api.savedVerses.listAll)).toBeUndefined();
   });
 
   it("skips the hearted-id list when session cards already have verseRefId", async () => {
-    useQueryMock.mockReturnValue(undefined);
+    listRecordingIds.mockReturnValue(LOADING);
 
     const { result } = renderHook(() =>
       useRecordVerseAttempt({ skipLibraryIds: true }),
     );
 
-    expect(useQueryMock).toHaveBeenCalledWith(
-      "savedVerses.listRecordingIds",
+    expect(convexMock.lastQueryArgs(api.savedVerses.listRecordingIds)).toBe(
       "skip",
     );
     expect(result.current.heartedVersesReady).toBe(true);
@@ -144,7 +126,7 @@ describe("useRecordVerseAttempt", () => {
       });
     });
 
-    expect(recordAttemptMock).toHaveBeenCalledWith(
+    expect(recordAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
         verseRefId: VERSE_REF_ID,
         mode: "practice",
@@ -153,7 +135,7 @@ describe("useRecordVerseAttempt", () => {
   });
 
   it("does not record a skipLibraryIds attempt that has no verseRefId", async () => {
-    useQueryMock.mockReturnValue(undefined);
+    listRecordingIds.mockReturnValue(LOADING);
 
     const { result } = renderHook(() =>
       useRecordVerseAttempt({ skipLibraryIds: true }),
@@ -170,12 +152,12 @@ describe("useRecordVerseAttempt", () => {
     });
 
     expect(recorded).toEqual({ ok: true, schedule: null });
-    expect(recordAttemptMock).not.toHaveBeenCalled();
+    expect(recordAttempt).not.toHaveBeenCalled();
   });
 
   it("returns ok false when the mutation fails, not a silent null", async () => {
-    useQueryMock.mockReturnValue([]);
-    recordAttemptMock.mockRejectedValue(new Error("network"));
+    listRecordingIds.mockReturnValue([]);
+    recordAttempt.mockRejectedValue(new Error("network"));
 
     const { result } = renderHook(() => useRecordVerseAttempt());
     let recorded: unknown;
@@ -193,7 +175,7 @@ describe("useRecordVerseAttempt", () => {
   });
 
   it("forwards hint, hold, refresherUsed, replaceHeldId, and a reused now", async () => {
-    useQueryMock.mockReturnValue([]);
+    listRecordingIds.mockReturnValue([]);
     const heldId = "held_1" as Id<"heldVerseAttempts">;
 
     const { result } = renderHook(() => useRecordVerseAttempt());
@@ -212,7 +194,7 @@ describe("useRecordVerseAttempt", () => {
       });
     });
 
-    expect(recordAttemptMock).toHaveBeenCalledWith(
+    expect(recordAttempt).toHaveBeenCalledWith(
       expect.objectContaining({
         hint: "first-letters",
         holdSchedule: true,

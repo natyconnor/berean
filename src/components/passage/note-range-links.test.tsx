@@ -2,17 +2,20 @@ import type { ReactNode } from "react";
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { getFunctionName, type FunctionReference } from "convex/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import type { FunctionReturnType } from "convex/server";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { newDraftClientKey } from "@/lib/note-draft";
 import { noteBodyToPlainText, type NoteBody } from "@/lib/note-inline-content";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
+import { convexMock } from "@/test/convex-mock";
+import { signedInUser, tutorialStatus } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { PassageChapterView } from "./passage-chapter-view";
 
 /*
@@ -21,28 +24,15 @@ import { PassageChapterView } from "./passage-chapter-view";
  * editors, so they cover every step the note body passes through.
  */
 
-const { queries, mutate } = vi.hoisted(() => ({
-  queries: new Map<string, unknown>(),
-  mutate: vi.fn<(name: string, args: unknown) => Promise<unknown>>(),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (reference: FunctionReference<"query">) =>
-    queries.get(getFunctionName(reference)),
-}));
-vi.mock("convex/react", () => {
-  const convex = {
-    connectionState: () => ({ isWebSocketConnected: true }),
-    subscribeToConnectionState: () => () => undefined,
-  };
-  return {
-    useMutation: (reference: FunctionReference<"mutation">) => {
-      const name = getFunctionName(reference);
-      return (args: unknown) => mutate(name, args);
-    },
-    useConvex: () => convex,
-  };
-});
+const chapterNotes = convexMock.query(api.noteVerseLinks.getNotesForChapter);
+const chapterDrafts = convexMock.query(api.noteDrafts.listForChapter);
+const createNote = convexMock.mutation(api.notes.create);
+const updateNote = convexMock.mutation(api.notes.update);
+const findOrCreateRef = convexMock.mutation(api.verseRefs.findOrCreate);
+
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
 }));
@@ -128,13 +118,18 @@ const LINKED_BODY: NoteBody = {
   ],
 };
 
-function savedNote(startVerse: number, endVerse: number) {
+const NOTE_ID = "note-1" as Id<"notes">;
+
+function savedNote(
+  startVerse: number,
+  endVerse: number,
+): FunctionReturnType<typeof api.noteVerseLinks.getNotesForChapter> {
   return [
     {
       verseRef: john(startVerse, endVerse),
       notes: [
         {
-          _id: "note-1",
+          _id: NOTE_ID,
           content: noteBodyToPlainText(LINKED_BODY),
           body: LINKED_BODY,
           tags: [],
@@ -149,10 +144,12 @@ function savedNote(startVerse: number, endVerse: number) {
 function autosavedDraft(
   startVerse: number,
   endVerse: number,
-  edit?: { noteId: string },
-) {
+  edit?: { noteId: Id<"notes"> },
+): FunctionReturnType<typeof api.noteDrafts.listForChapter> {
   return [
     {
+      _id: "draft-1" as Id<"noteDrafts">,
+      createdAt: 10,
       clientKey: edit
         ? `edit/${edit.noteId}`
         : newDraftClientKey("John", 1, `new:${startVerse}:${endVerse}`),
@@ -167,17 +164,15 @@ function autosavedDraft(
 }
 
 function renderChapter() {
-  return render(
-    <TooltipProvider>
-      <PassageChapterView
-        book="John"
-        chapter={1}
-        focusRange={null}
-        openNotesInFocusRange={false}
-        isFocusMode={false}
-        toggleFocusMode={vi.fn()}
-      />
-    </TooltipProvider>,
+  return renderWithProviders(
+    <PassageChapterView
+      book="John"
+      chapter={1}
+      focusRange={null}
+      openNotesInFocusRange={false}
+      isFocusMode={false}
+      toggleFocusMode={vi.fn()}
+    />,
   );
 }
 
@@ -200,28 +195,32 @@ async function moveEnd(from: number, to: number) {
   });
 }
 
-function sentTo(name: string): unknown[] {
-  return mutate.mock.calls
-    .filter(([called]) => called === name)
-    .map(([, args]) => args);
-}
-
-async function clickDone(savedWith: string) {
+async function clickDone(saveNote: Mock) {
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
-  await waitFor(() => expect(sentTo(savedWith)).toHaveLength(1));
+  await waitFor(() => expect(saveNote).toHaveBeenCalledTimes(1));
 }
 
 beforeEach(() => {
   localStorage.clear();
-  mutate.mockReset();
-  mutate.mockResolvedValue("created-id");
-  queries.clear();
-  queries.set("users:getMe", { id: "user_1" });
-  queries.set("tags:listCatalog", []);
-  queries.set("noteVerseLinks:getNotesForChapter", []);
-  queries.set("noteDrafts:listForChapter", []);
-  queries.set("savedVerses:listForChapter", []);
-  queries.set("highlights:getForChapter", []);
+  convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
+  convexMock
+    .query(api.userSettings.getTutorialStatus)
+    .mockReturnValue(tutorialStatus());
+  convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+  convexMock.query(api.savedVerses.listForChapter).mockReturnValue([]);
+  convexMock.query(api.highlights.getForChapter).mockReturnValue([]);
+  chapterNotes.mockReturnValue([]);
+  chapterDrafts.mockReturnValue([]);
+  createNote.mockResolvedValue(NOTE_ID);
+  updateNote.mockResolvedValue(null);
+  findOrCreateRef.mockResolvedValue("ref-1" as Id<"verseRefs">);
+  convexMock
+    .mutation(api.noteVerseLinks.link)
+    .mockResolvedValue("link-1" as Id<"noteVerseLinks">);
+  convexMock
+    .mutation(api.noteDrafts.upsert)
+    .mockResolvedValue("draft-1" as Id<"noteDrafts">);
+  convexMock.mutation(api.noteDrafts.remove).mockResolvedValue(null);
 });
 
 describe("changing a note's range keeps its verse links", () => {
@@ -242,11 +241,10 @@ describe("changing a note's range keeps its verse links", () => {
       fireEvent.keyDown(editor, { key: "Enter" });
     });
     await moveEnd(16, 17);
-    await clickDone("notes:create");
+    await clickDone(createNote);
 
-    const [{ body }] = sentTo("notes:create") as [{ body: NoteBody }];
-    expect(body.segments).toContainEqual(LINK);
-    expect(sentTo("verseRefs:findOrCreate")).toEqual([john(16, 17)]);
+    expect(createNote.mock.calls[0]?.[0].body?.segments).toContainEqual(LINK);
+    expect(findOrCreateRef.mock.calls).toEqual([[john(16, 17)]]);
   });
 
   it.each([
@@ -255,16 +253,16 @@ describe("changing a note's range keeps its verse links", () => {
   ])(
     "keeps the whole body of a restored new draft when %s",
     async (_, from, to) => {
-      queries.set("noteDrafts:listForChapter", autosavedDraft(16, from));
+      chapterDrafts.mockReturnValue(autosavedDraft(16, from));
       renderChapter();
 
       await moveEnd(from, to);
-      await clickDone("notes:create");
+      await clickDone(createNote);
 
-      expect(sentTo("notes:create")).toEqual([
-        expect.objectContaining({ body: LINKED_BODY }),
+      expect(createNote.mock.calls).toEqual([
+        [expect.objectContaining({ body: LINKED_BODY })],
       ]);
-      expect(sentTo("verseRefs:findOrCreate")).toEqual([john(16, to)]);
+      expect(findOrCreateRef.mock.calls).toEqual([[john(16, to)]]);
     },
   );
 
@@ -272,24 +270,21 @@ describe("changing a note's range keeps its verse links", () => {
     ["growing", 16, 17],
     ["shrinking", 17, 16],
   ])("keeps the whole body of a saved note when %s", async (_, from, to) => {
-    queries.set("noteVerseLinks:getNotesForChapter", savedNote(16, from));
+    chapterNotes.mockReturnValue(savedNote(16, from));
     renderChapter();
     fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
 
     await moveEnd(from, to);
-    await clickDone("notes:update");
+    await clickDone(updateNote);
 
-    expect(sentTo("notes:update")).toEqual([
-      { id: "note-1", body: LINKED_BODY, tags: [], verseRef: john(16, to) },
+    expect(updateNote.mock.calls).toEqual([
+      [{ id: NOTE_ID, body: LINKED_BODY, tags: [], verseRef: john(16, to) }],
     ]);
   });
 
   it("keeps the body of a restored edit draft, there and back", async () => {
-    queries.set("noteVerseLinks:getNotesForChapter", savedNote(16, 16));
-    queries.set(
-      "noteDrafts:listForChapter",
-      autosavedDraft(16, 17, { noteId: "note-1" }),
-    );
+    chapterNotes.mockReturnValue(savedNote(16, 16));
+    chapterDrafts.mockReturnValue(autosavedDraft(16, 17, { noteId: NOTE_ID }));
     renderChapter();
     fireEvent.click(
       screen.getByRole("button", { name: /^Edit (note|draft)$/ }),
@@ -297,15 +292,10 @@ describe("changing a note's range keeps its verse links", () => {
 
     await moveEnd(17, 16);
     await moveEnd(16, 17);
-    await clickDone("notes:update");
+    await clickDone(updateNote);
 
-    expect(sentTo("notes:update")).toEqual([
-      {
-        id: "note-1",
-        body: LINKED_BODY,
-        tags: [],
-        verseRef: john(16, 17),
-      },
+    expect(updateNote.mock.calls).toEqual([
+      [{ id: NOTE_ID, body: LINKED_BODY, tags: [], verseRef: john(16, 17) }],
     ]);
   });
 });

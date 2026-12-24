@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StagedOnboardingProvider } from "@/components/tutorial/staged-onboarding-provider";
 import type { FeatureHintRecord } from "@/components/tutorial/staged-onboarding-context";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { memorizeStartHref } from "@/hooks/use-memorize-start";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
 import {
@@ -13,81 +13,37 @@ import {
 } from "@/lib/memorize-plan";
 import type { MemorizeTarget } from "@/lib/memorize-target";
 import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
+import { convexMock, LOADING, pageOf } from "@/test/convex-mock";
+import { esvChapter, inMemoryVerse } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { useMemorizeSheet } from "./memorize-context";
 import { MemorizeProvider } from "./memorize-provider";
 
 const NOW = 1_700_000_000_000;
 
 const mocks = vi.hoisted(() => ({
-  queryResults: new Map<string, unknown>(),
-  queryArgs: new Map<string, unknown>(),
-  mutations: new Map<string, ReturnType<typeof vi.fn>>(),
   navigate: vi.fn(),
   location: { pathname: "/memory/presets", searchStr: "?q=1" },
   toast: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
-  fetchChapters: vi.fn(),
   isMobile: false,
-  packs: [] as unknown[],
   verseText: null as string | null,
 }));
 
-function mutation(name: string) {
-  let fn = mocks.mutations.get(name);
-  if (!fn) {
-    fn = vi.fn().mockResolvedValue(null);
-    mocks.mutations.set(name, fn);
-  }
-  return fn;
-}
+const memorizeStatus = convexMock.query(api.verseMemory.memorizeStatus);
+const getInMemory = convexMock.query(api.verseMemory.getInMemory);
+const memorize = convexMock.mutation(api.verseMemory.memorize);
+const addVerse = convexMock.mutation(api.packs.addVerse);
+const createPack = convexMock.mutation(api.packs.create);
+const createAndMemorize = convexMock.mutation(api.packs.createAndMemorize);
+const completeHint = convexMock.mutation(api.onboarding.completeHint);
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutation(name),
-  useAction: () => mocks.fetchChapters,
-  useConvex: () => ({ query: vi.fn() }),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) => {
-    if (args === "skip") return undefined;
-    mocks.queryArgs.set(name, args);
-    return mocks.queryResults.get(name);
-  },
-  usePaginatedQuery: () => ({
-    results: mocks.packs,
-    status: "Exhausted",
-    loadMore: () => {},
-  }),
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    esv: { getChaptersBatch: "esv.getChaptersBatch" },
-    onboarding: {
-      markHintShown: "onboarding.markHintShown",
-      completeHint: "onboarding.completeHint",
-      dismissHint: "onboarding.dismissHint",
-    },
-    packs: {
-      addVerse: "packs.addVerse",
-      create: "packs.create",
-      createAndMemorize: "packs.createAndMemorize",
-      listMine: "packs.listMine",
-      startPreset: "packs.startPreset",
-    },
-    passageMemory: {
-      getForPack: "passageMemory.getForPack",
-      start: "passageMemory.start",
-    },
-    verseMemory: {
-      getInMemory: "verseMemory.getInMemory",
-      memorize: "verseMemory.memorize",
-      memorizeStatus: "verseMemory.memorizeStatus",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/hooks/use-esv-reference", () => ({
   useEsvReference: (ref: unknown) => ({
@@ -141,16 +97,32 @@ const psalm1Target: MemorizeTarget = {
   startChapter: 1,
   endChapter: 1,
 };
-const HOPE_PACK = {
-  _id: "pack_hope",
-  name: "Verses on hope",
-  kind: "custom",
-  lastOpenedAt: 1,
-  summary: { kind: "pack", verseCount: 2, learned: 0, mastered: 0, today: 0 },
-};
+const VERSE_ID = "vr_1" as Id<"verseRefs">;
+const ROMANS_828_DESTINATION = {
+  kind: "verse",
+  verseRefId: VERSE_ID,
+  span: romans828,
+} as const;
 
-function setStatus(status: unknown) {
-  mocks.queryResults.set("verseMemory.memorizeStatus", status);
+function packDestination(id: string) {
+  return { kind: "pack", packId: id as Id<"packs"> } as const;
+}
+
+const HOPE_PACK: FunctionReturnType<typeof api.packs.listMine>["page"][number] =
+  {
+    _id: "pack_hope" as Id<"packs">,
+    name: "Verses on hope",
+    kind: "custom",
+    scope: undefined,
+    passageRange: undefined,
+    lastOpenedAt: 1,
+    summary: { kind: "pack", verseCount: 2, learned: 0, mastered: 0, today: 0 },
+  };
+
+function setStatus(
+  status: FunctionReturnType<typeof api.verseMemory.memorizeStatus>,
+) {
+  memorizeStatus.mockReturnValue(status);
 }
 
 function Opener({ target }: { target: MemorizeTarget }) {
@@ -166,18 +138,16 @@ async function openSheet(
   target: MemorizeTarget,
   { hints = [] }: { hints?: FeatureHintRecord[] } = {},
 ) {
-  render(
-    <TooltipProvider delayDuration={0}>
-      <StagedOnboardingProvider
-        milestones={milestones}
-        hints={hints}
-        isLoading={false}
-      >
-        <MemorizeProvider>
-          <Opener target={target} />
-        </MemorizeProvider>
-      </StagedOnboardingProvider>
-    </TooltipProvider>,
+  renderWithProviders(
+    <StagedOnboardingProvider
+      milestones={milestones}
+      hints={hints}
+      isLoading={false}
+    >
+      <MemorizeProvider>
+        <Opener target={target} />
+      </MemorizeProvider>
+    </StagedOnboardingProvider>,
   );
   await userEvent.click(screen.getByRole("button", { name: "Open sheet" }));
   return screen.getByRole("dialog");
@@ -198,22 +168,22 @@ function deferred<T>() {
 describe("MemorizeSheet", () => {
   beforeEach(() => {
     mocks.verseText = null;
-    mocks.queryResults.clear();
-    mocks.queryArgs.clear();
-    mocks.mutations.clear();
     mocks.navigate.mockReset();
     mocks.location = { pathname: "/memory/presets", searchStr: "?q=1" };
     mocks.toast.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.toastError.mockReset();
-    mocks.fetchChapters.mockReset();
     mocks.isMobile = false;
-    mocks.packs = [HOPE_PACK];
+    convexMock.query(api.packs.listMine).mockReturnValue(pageOf([HOPE_PACK]));
     setStatus({ state: "none", allHearted: false });
-    mutation("verseMemory.memorize").mockResolvedValue({
+    getInMemory.mockReturnValue(LOADING);
+    convexMock.mutation(api.onboarding.markHintShown).mockResolvedValue(null);
+    completeHint.mockResolvedValue(null);
+    addVerse.mockResolvedValue(null);
+    memorize.mockResolvedValue({
       added: 1,
       alreadyMemorizing: 0,
-      verseRefIds: ["vr_1"],
+      verseRefIds: [VERSE_ID],
     });
   });
 
@@ -261,7 +231,7 @@ describe("MemorizeSheet", () => {
       view.queryByText(/Longer passages add up to/),
     ).not.toBeInTheDocument();
     expect(view.queryByLabelText("Name")).not.toBeInTheDocument();
-    expect(mocks.queryArgs.get("verseMemory.memorizeStatus")).toEqual({
+    expect(convexMock.lastQueryArgs(api.verseMemory.memorizeStatus)).toEqual({
       spans: [romans828],
     });
   });
@@ -286,7 +256,7 @@ describe("MemorizeSheet", () => {
       view.getByText(/Longer passages add up to 5 new verses a day\./),
     ).toBeInTheDocument();
     expect(view.queryByText(/to your hearts/)).not.toBeInTheDocument();
-    expect(mocks.queryArgs.get("verseMemory.memorizeStatus")).toEqual({
+    expect(convexMock.lastQueryArgs(api.verseMemory.memorizeStatus)).toEqual({
       spans: [{ book: "Psalms", chapter: 1, startVerse: 1, endVerse: 6 }],
     });
   });
@@ -360,8 +330,8 @@ describe("MemorizeSheet", () => {
   });
 
   it("plans a pack by card count and starts it with the typed name", async () => {
-    mutation("packs.createAndMemorize").mockResolvedValue({
-      packId: "pack_9",
+    createAndMemorize.mockResolvedValue({
+      packId: "pack_9" as Id<"packs">,
     });
     const dialog = await openSheet({
       kind: "spans",
@@ -399,7 +369,7 @@ describe("MemorizeSheet", () => {
         ),
       }),
     );
-    expect(mutation("packs.createAndMemorize")).toHaveBeenCalledWith(
+    expect(createAndMemorize).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Merced team" }),
     );
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
@@ -425,11 +395,11 @@ describe("MemorizeSheet", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(mutation("verseMemory.memorize")).toHaveBeenCalledWith({
+    expect(memorize).toHaveBeenCalledWith({
       spans: [romans828],
       now: expect.any(Number) as number,
     });
-    expect(mutation("onboarding.completeHint")).toHaveBeenCalledWith({
+    expect(completeHint).toHaveBeenCalledWith({
       hintId: FEATURE_HINTS.MEMORIZE_EXPLAINER,
     });
     expect(mocks.navigate).toHaveBeenCalledTimes(1);
@@ -470,13 +440,11 @@ describe("MemorizeSheet", () => {
         ),
       }),
     );
-    const memorize = mutation("verseMemory.memorize");
-    const addVerse = mutation("packs.addVerse");
     expect(addVerse).toHaveBeenCalledWith({ id: "pack_hope", ...romans828 });
     expect(memorize.mock.invocationCallOrder[0]).toBeLessThan(
       addVerse.mock.invocationCallOrder[0] ?? 0,
     );
-    expect(mutation("packs.createAndMemorize")).not.toHaveBeenCalled();
+    expect(createAndMemorize).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(mocks.toastSuccess).toHaveBeenCalledWith(
         "Added Romans 8:28 to Verses on hope.",
@@ -485,6 +453,9 @@ describe("MemorizeSheet", () => {
   });
 
   it("makes a new pack with the verse, named right in the sheet", async () => {
+    createAndMemorize.mockResolvedValue({
+      packId: "pack_new" as Id<"packs">,
+    });
     const dialog = await openSheet(verseTarget);
 
     await userEvent.click(
@@ -510,12 +481,12 @@ describe("MemorizeSheet", () => {
     await userEvent.type(nameInput, "{Enter}");
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
-    expect(mutation("packs.createAndMemorize")).toHaveBeenCalledWith({
+    expect(createAndMemorize).toHaveBeenCalledWith({
       name: "Hope",
       spans: [romans828],
       now: expect.any(Number) as number,
     });
-    expect(mutation("packs.addVerse")).not.toHaveBeenCalled();
+    expect(addVerse).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(mocks.toastSuccess).toHaveBeenCalledWith(
         "Created the pack Hope with Romans 8:28.",
@@ -542,7 +513,7 @@ describe("MemorizeSheet", () => {
     expect(
       within(dialog).getByRole("textbox", { name: "New pack name" }),
     ).toHaveFocus();
-    expect(mutation("verseMemory.memorize")).not.toHaveBeenCalled();
+    expect(memorize).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
 
     await userEvent.click(
@@ -551,7 +522,7 @@ describe("MemorizeSheet", () => {
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     await userEvent.click(startButton(dialog));
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
-    expect(mutation("packs.createAndMemorize")).not.toHaveBeenCalled();
+    expect(createAndMemorize).not.toHaveBeenCalled();
   });
 
   it("drops the pack again with the clear button", async () => {
@@ -570,11 +541,11 @@ describe("MemorizeSheet", () => {
     await userEvent.click(startButton(dialog));
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
-    expect(mutation("packs.addVerse")).not.toHaveBeenCalled();
+    expect(addVerse).not.toHaveBeenCalled();
   });
 
   it("still starts learning when adding to the pack fails", async () => {
-    mutation("packs.addVerse").mockRejectedValue(new Error("offline"));
+    addVerse.mockRejectedValue(new Error("offline"));
     const dialog = await openSheet(verseTarget);
 
     await userEvent.click(
@@ -620,10 +591,10 @@ describe("MemorizeSheet", () => {
   });
 
   it("opens a target that turns out to be memorized already", async () => {
-    mutation("verseMemory.memorize").mockResolvedValue({
+    memorize.mockResolvedValue({
       added: 0,
       alreadyMemorizing: 1,
-      verseRefIds: ["vr_1"],
+      verseRefIds: [VERSE_ID],
     });
     const dialog = await openSheet(verseTarget);
 
@@ -638,24 +609,25 @@ describe("MemorizeSheet", () => {
   });
 
   it("starts once on a double click", async () => {
-    const pending = deferred<{
-      added: number;
-      alreadyMemorizing: number;
-      verseRefIds: string[];
-    }>();
-    mutation("verseMemory.memorize").mockReturnValue(pending.promise);
+    const pending =
+      deferred<FunctionReturnType<typeof api.verseMemory.memorize>>();
+    memorize.mockReturnValue(pending.promise);
     const dialog = await openSheet(verseTarget);
 
     await userEvent.dblClick(startButton(dialog));
-    pending.resolve({ added: 1, alreadyMemorizing: 0, verseRefIds: ["vr_1"] });
+    pending.resolve({
+      added: 1,
+      alreadyMemorizing: 0,
+      verseRefIds: [VERSE_ID],
+    });
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-    expect(mutation("verseMemory.memorize")).toHaveBeenCalledTimes(1);
+    expect(memorize).toHaveBeenCalledTimes(1);
     expect(mocks.navigate).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the sheet open with a toast when starting fails", async () => {
-    mutation("verseMemory.memorize").mockRejectedValue(new Error("offline"));
+    memorize.mockRejectedValue(new Error("offline"));
     const dialog = await openSheet(verseTarget);
 
     await userEvent.click(startButton(dialog));
@@ -671,7 +643,7 @@ describe("MemorizeSheet", () => {
   });
 
   it("waits for the status before allowing a start", async () => {
-    setStatus(undefined);
+    memorizeStatus.mockReturnValue(LOADING);
     const dialog = await openSheet(verseTarget);
 
     expect(startButton(dialog)).toBeDisabled();
@@ -681,26 +653,21 @@ describe("MemorizeSheet", () => {
   });
 
   function setInMemory(status: "new" | "learning", learnStage: number): void {
-    mocks.queryResults.set("verseMemory.getInMemory", {
-      verseRefId: "vr_1",
-      ...romans828,
-      memory: {
+    getInMemory.mockReturnValue({
+      ...inMemoryVerse("Romans", 8, 28, {
         status,
         learnStage,
         ease: 2.5,
-        intervalDays: 0,
         dueAt: NOW - 1,
-        consecutiveCorrect: 0,
-        lapses: 0,
-      },
-      packIds: [],
+      }),
+      verseRefId: VERSE_ID,
     });
   }
 
   it("says a verse is up next in its pack and starts it now", async () => {
     setStatus({
       state: "memorizing",
-      destination: { kind: "verse", verseRefId: "vr_1", span: romans828 },
+      destination: ROMANS_828_DESTINATION,
       progress: "upNext",
       upNextPackName: "Sample · Mix",
       allHearted: true,
@@ -733,14 +700,14 @@ describe("MemorizeSheet", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(mutation("verseMemory.memorize")).not.toHaveBeenCalled();
+    expect(memorize).not.toHaveBeenCalled();
   });
 
   it("says a verse added but never practiced hasn't started", async () => {
     mocks.location = { pathname: "/memory", searchStr: "?panel=verses" };
     setStatus({
       state: "memorizing",
-      destination: { kind: "verse", verseRefId: "vr_1", span: romans828 },
+      destination: ROMANS_828_DESTINATION,
       progress: "notStarted",
       allHearted: true,
     });
@@ -767,7 +734,7 @@ describe("MemorizeSheet", () => {
     mocks.location = { pathname: "/memory", searchStr: "?panel=verses" };
     setStatus({
       state: "memorizing",
-      destination: { kind: "verse", verseRefId: "vr_1", span: romans828 },
+      destination: ROMANS_828_DESTINATION,
       progress: "notStarted",
       allHearted: true,
     });
@@ -784,7 +751,7 @@ describe("MemorizeSheet", () => {
   it("shows what's next for a verse already being memorized", async () => {
     setStatus({
       state: "memorizing",
-      destination: { kind: "verse", verseRefId: "vr_1", span: romans828 },
+      destination: ROMANS_828_DESTINATION,
       progress: "learning",
       allHearted: true,
     });
@@ -809,7 +776,7 @@ describe("MemorizeSheet", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Verses on hope" }),
     );
-    expect(mutation("packs.addVerse")).toHaveBeenCalledWith({
+    expect(addVerse).toHaveBeenCalledWith({
       id: "pack_hope",
       ...romans828,
     });
@@ -826,7 +793,7 @@ describe("MemorizeSheet", () => {
     mocks.location = { pathname: "/memory", searchStr: "" };
     setStatus({
       state: "memorizing",
-      destination: { kind: "verse", verseRefId: "vr_1", span: romans828 },
+      destination: ROMANS_828_DESTINATION,
       allHearted: true,
     });
     const dialog = await openSheet(verseTarget);
@@ -841,7 +808,7 @@ describe("MemorizeSheet", () => {
     setStatus({
       state: "partOf",
       title: "Psalm 1",
-      destination: { kind: "pack", packId: "pack_1" },
+      destination: packDestination("pack_1"),
       allHearted: true,
     });
     const dialog = await openSheet({
@@ -863,7 +830,7 @@ describe("MemorizeSheet", () => {
     setStatus({
       state: "partOf",
       title: "Romans 8",
-      destination: { kind: "pack", packId: "pack_8" },
+      destination: packDestination("pack_8"),
       allHearted: true,
     });
     const dialog = await openSheet({
@@ -891,7 +858,7 @@ describe("MemorizeSheet", () => {
     setStatus({
       state: "overlaps",
       title: "More than conquerors",
-      destination: { kind: "pack", packId: "pack_828" },
+      destination: packDestination("pack_828"),
       allHearted: false,
     });
     const dialog = await openSheet({
@@ -920,7 +887,7 @@ describe("MemorizeSheet", () => {
     setStatus({
       state: "overlaps",
       title: "More than conquerors",
-      destination: { kind: "pack", packId: "pack_828" },
+      destination: packDestination("pack_828"),
       allHearted: true,
     });
     const dialog = await openSheet({
@@ -933,17 +900,13 @@ describe("MemorizeSheet", () => {
   });
 
   it("says when a short passage is learned all together", async () => {
-    mocks.fetchChapters.mockResolvedValue([
+    convexMock.action(api.esv.getChaptersBatch).mockResolvedValue([
       {
         chapter: 23,
-        data: {
-          canonical: "Psalm 23",
-          copyright: "ESV",
-          verses: [1, 2, 3, 4, 5, 6].map((number) => ({
-            number,
-            text: "The Lord is my shepherd,",
-          })),
-        },
+        data: esvChapter(
+          "Psalm 23",
+          Array<string>(6).fill("The Lord is my shepherd,"),
+        ),
       },
     ]);
     const span = { book: "Psalms", chapter: 23, startVerse: 1, endVerse: 4 };
@@ -952,11 +915,11 @@ describe("MemorizeSheet", () => {
     await userEvent.click(startButton(dialog));
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
-    expect(mutation("verseMemory.memorize")).toHaveBeenCalledWith({
+    expect(memorize).toHaveBeenCalledWith({
       spans: [span],
       now: expect.any(Number) as number,
     });
-    expect(mutation("packs.create")).not.toHaveBeenCalled();
+    expect(createPack).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(
       "It's short, so you'll learn it all together.",
     );

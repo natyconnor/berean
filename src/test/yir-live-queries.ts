@@ -1,39 +1,18 @@
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import type { YirInput } from "@/lib/year-in-review/types";
+import { convexMock } from "@/test/convex-mock";
 
-/**
- * Stand-ins for `api.yearInReview.*`, for tests that mock the generated api
- * with names and serve `useQuery` from {@link yirQueryResult}.
- */
-export const YIR_QUERY_API = {
-  yearInReview: {
-    notes: "yearInReview.notes",
-    links: "yearInReview.links",
-    highlights: "yearInReview.highlights",
-    memory: "yearInReview.memory",
-    availableYears: "yearInReview.availableYears",
-    getYearState: "yearInReview.getYearState",
-    dismissModal: "yearInReview.dismissModal",
-    markOpened: "yearInReview.markOpened",
-    recheckYear: "yearInReview.recheckYear",
-  },
-  esv: { getChaptersBatch: "esv.getChaptersBatch" },
-};
+import { api } from "../../convex/_generated/api";
 
-/** What each yearInReview query returns for this input. */
-export function yirQueryResult(input: YirInput, name: unknown): unknown {
-  switch (name) {
-    case YIR_QUERY_API.yearInReview.notes:
-      return input.notes;
-    case YIR_QUERY_API.yearInReview.links:
-      return input.links;
-    case YIR_QUERY_API.yearInReview.highlights:
-      return { highlights: input.highlights, hearts: input.hearts };
-    case YIR_QUERY_API.yearInReview.memory:
-      return input.memory;
-    default:
-      return undefined;
-  }
+/** Serves this input from the four yearInReview queries. */
+export function mockYearQueries(input: YirInput) {
+  const { notes, links, highlights, memory } = api.yearInReview;
+  convexMock.query(notes).mockReturnValue(input.notes);
+  convexMock.query(links).mockReturnValue(input.links);
+  convexMock
+    .query(highlights)
+    .mockReturnValue({ highlights: input.highlights, hearts: input.hearts });
+  convexMock.query(memory).mockReturnValue(input.memory);
 }
 
 /** The sample year with nothing but hearts. */

@@ -4,27 +4,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CompositePassageSegment } from "@/hooks/use-esv-composite-passage";
 import { DAY_MS } from "@/lib/memory-scheduler";
+import { convexMock } from "@/test/convex-mock";
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
 import { PassageCompleteMoment } from "./passage-complete-moment";
 
-const mocks = vi.hoisted(() => ({
-  markCelebrated: vi.fn(),
-  reduceMotion: false,
-}));
+const mocks = vi.hoisted(() => ({ reduceMotion: false }));
 
-vi.mock("convex/react", () => ({
-  useMutation: () => mocks.markCelebrated,
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: { passageMemory: { markCelebrated: "passageMemory.markCelebrated" } },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("framer-motion", async (importOriginal) => {
   const actual = await importOriginal<typeof import("framer-motion")>();
   return { ...actual, useReducedMotion: () => mocks.reduceMotion };
 });
+
+const markCelebrated = convexMock.mutation(api.passageMemory.markCelebrated);
 
 const PACK_ID = "pack_1" as Id<"packs">;
 
@@ -57,8 +52,7 @@ function renderMoment(onDone = vi.fn()) {
 
 describe("PassageCompleteMoment", () => {
   beforeEach(() => {
-    mocks.markCelebrated.mockReset();
-    mocks.markCelebrated.mockResolvedValue(null);
+    markCelebrated.mockResolvedValue(null);
     mocks.reduceMotion = false;
   });
 
@@ -87,8 +81,8 @@ describe("PassageCompleteMoment", () => {
       />,
     );
 
-    expect(mocks.markCelebrated).toHaveBeenCalledTimes(1);
-    expect(mocks.markCelebrated).toHaveBeenCalledWith({ packId: PACK_ID });
+    expect(markCelebrated).toHaveBeenCalledTimes(1);
+    expect(markCelebrated).toHaveBeenCalledWith({ packId: PACK_ID });
   });
 
   it("closes on Done or Escape", async () => {

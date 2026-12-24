@@ -1,16 +1,19 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { FeatureHintRecord } from "@/components/tutorial/staged-onboarding-context";
 import { StagedOnboardingProvider } from "@/components/tutorial/staged-onboarding-provider";
 import { useFeatureHint } from "@/components/tutorial/use-feature-hint";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { packGoal, passageGoal, todayModel } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../../convex/_generated/api";
 import { TodayPage } from "./today-page";
 
 const MONDAY_OCT_12_2026 = Date.UTC(2026, 9, 12, 18);
@@ -20,10 +23,9 @@ const WELCOME_COPY =
 
 const STUDY_HINT_TITLE = "Study is ready";
 
-const mocks = vi.hoisted(() => ({
-  queryResults: new Map<string, unknown>(),
-  mutation: vi.fn(() => Promise.resolve(null)),
-}));
+const todayQuery = convexMock.query(api.memoryHome.today);
+const markHintShown = convexMock.mutation(api.onboarding.markHintShown);
+const dismissHint = convexMock.mutation(api.onboarding.dismissHint);
 
 vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: ReactNode }) => children,
@@ -56,39 +58,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: () => mocks.mutation,
-  useAction: () => vi.fn(),
-  useConvex: () => ({ query: vi.fn() }),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) => {
-    if (args === "skip") return undefined;
-    return mocks.queryResults.get(name);
-  },
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    memoryHome: { today: "memoryHome.today" },
-    passageMemory: { ensureDueBackfill: "passageMemory.ensureDueBackfill" },
-    savedVerses: { listNotMemorizing: "savedVerses.listNotMemorizing" },
-    seedPreviewMemory: { seedPreviewMemory: "seedPreviewMemory" },
-    verseMemory: {
-      memorizeStatus: "verseMemory.memorizeStatus",
-      memorizeStatuses: "verseMemory.memorizeStatuses",
-      memoryStatus: "verseMemory.memoryStatus",
-      reviewActivity: "verseMemory.reviewActivity",
-      reviewForecast: "verseMemory.reviewForecast",
-    },
-    onboarding: {
-      markHintShown: "onboarding.markHintShown",
-      completeHint: "onboarding.completeHint",
-      dismissHint: "onboarding.dismissHint",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/hooks/use-memorize-start", () => ({
   useMemorizeStart: () => ({ start: vi.fn(), pending: false }),
@@ -125,76 +96,17 @@ const milestones: OnboardingMilestones = {
   customTagCount: 0,
 };
 
-const PASSAGE_GOAL = {
-  kind: "passage",
-  packId: "psalm16",
-  title: "Psalm 16",
-  verseCount: 11,
-  learnedVerses: 4,
-  pieceStates: [
-    { verses: 4, state: "learned", today: false },
-    { verses: 2, state: "learning", today: true },
-    { verses: 5, state: "upNext", today: false },
-  ],
-  status: "building",
-  hasWorkToday: true,
-  todayStep: {
-    label: "Read verses 5–6, then type them with first letters",
-    ladderDay: 1,
-  },
-  masteryFraction: 0,
-  nextDueAt: MONDAY_OCT_12_2026,
-  createdAt: MONDAY_OCT_12_2026 - 10 * DAY_MS,
-  lastActivityAt: MONDAY_OCT_12_2026 - DAY_MS,
-  lastPracticedAt: MONDAY_OCT_12_2026 - DAY_MS,
-};
-
-const PACK_GOAL = {
-  kind: "pack",
-  packId: "merced",
-  title: "Merced Team",
-  verseCount: 9,
-  learned: 5,
-  learning: 2,
-  upNext: 2,
-  mastered: 0,
-  masteryFraction: 0.22,
-  reviewsDue: [
-    { verseRefId: "a", label: "Luke 9:23–24" },
-    { verseRefId: "b", label: "Matthew 6:33" },
-  ],
-  learningToday: 0,
-  hasWorkToday: true,
-  nextDueAt: MONDAY_OCT_12_2026,
-  createdAt: MONDAY_OCT_12_2026 - 30 * DAY_MS,
-  lastActivityAt: MONDAY_OCT_12_2026 - DAY_MS,
-  lastPracticedAt: MONDAY_OCT_12_2026 - DAY_MS,
-  memberLabels: ["Luke 9:23–24", "Matthew 6:33"],
-};
-
-const WORK_TODAY = {
+const WORK_TODAY = todayModel({
   state: "work",
   counts: { learningVerses: 4, passageSessions: 1, reviews: 5 },
-  doneToday: { learningSteps: 0, reviews: 0 },
-  startedToday: false,
   nextReviewAt: MONDAY_OCT_12_2026 + DAY_MS,
   hasAnythingMemorized: true,
   totalInMemory: 17,
   statusCounts: { learning: 9, memorized: 8, mastered: 0 },
-  goals: [PASSAGE_GOAL, PACK_GOAL],
-};
+  goals: [passageGoal(MONDAY_OCT_12_2026), packGoal(MONDAY_OCT_12_2026)],
+});
 
-const FIRST_RUN_TODAY = {
-  state: "firstRun",
-  counts: { learningVerses: 0, passageSessions: 0, reviews: 0 },
-  doneToday: { learningSteps: 0, reviews: 0 },
-  startedToday: false,
-  nextReviewAt: null,
-  hasAnythingMemorized: false,
-  totalInMemory: 0,
-  statusCounts: { learning: 0, memorized: 0, mastered: 0 },
-  goals: [],
-};
+const FIRST_RUN_TODAY = todayModel({ state: "firstRun" });
 
 function HoldingHint() {
   const state = useFeatureHint(FEATURE_HINTS.STUDY_REVEAL_AFTER_NOTES, true);
@@ -215,11 +127,7 @@ function TodayHarness({
   showToday?: boolean;
   holdSlot?: boolean;
 }) {
-  const today = showToday ? (
-    <TooltipProvider>
-      <TodayPage />
-    </TooltipProvider>
-  ) : null;
+  const today = showToday ? <TodayPage /> : null;
   if (!withOnboarding) return today;
   return (
     <StagedOnboardingProvider
@@ -240,8 +148,8 @@ function expectBefore(earlier: HTMLElement, later: HTMLElement) {
 }
 
 async function mountTodayWhileAnotherHintHoldsTheSlot() {
-  mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-  const view = render(<TodayHarness showToday={false} holdSlot />);
+  todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+  const view = renderWithProviders(<TodayHarness showToday={false} holdSlot />);
   await waitFor(() => {
     expect(screen.getByText(STUDY_HINT_TITLE)).toBeInTheDocument();
   });
@@ -258,13 +166,13 @@ async function mountTodayWhileAnotherHintHoldsTheSlot() {
 describe("Today welcome explainer", () => {
   beforeEach(() => {
     localStorage.clear();
-    mocks.queryResults.clear();
-    mocks.mutation.mockClear();
-    mocks.queryResults.set("savedVerses.listNotMemorizing", []);
-    mocks.queryResults.set("verseMemory.memorizeStatus", {
-      state: "none",
-      allHearted: false,
-    });
+    todayQuery.mockReturnValue(LOADING);
+    convexMock.query(api.savedVerses.listNotMemorizing).mockReturnValue([]);
+    convexMock.query(api.verseMemory.memorizeStatuses).mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.reviewActivity).mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.reviewForecast).mockReturnValue(LOADING);
+    markHintShown.mockResolvedValue(null);
+    dismissHint.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -272,8 +180,8 @@ describe("Today welcome explainer", () => {
   });
 
   it("explains Memory on a first visit when nothing is memorized yet", async () => {
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-    render(<TodayHarness />);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+    renderWithProviders(<TodayHarness />);
 
     const callout = await screen.findByRole("status");
     expect(within(callout).getByText("Welcome to Memory")).toBeInTheDocument();
@@ -313,8 +221,11 @@ describe("Today welcome explainer", () => {
   });
 
   it("shows the explainer above Today when there is already work", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    render(<TodayHarness />);
+    convexMock
+      .mutation(api.passageMemory.ensureDueBackfill)
+      .mockResolvedValue(null);
+    todayQuery.mockReturnValue(WORK_TODAY);
+    renderWithProviders(<TodayHarness />);
 
     const callout = await screen.findByRole("status");
     expect(within(callout).getByText("Welcome to Memory")).toBeInTheDocument();
@@ -335,8 +246,8 @@ describe("Today welcome explainer", () => {
 
   it("hides the explainer after Dismiss and on a later visit", async () => {
     const user = userEvent.setup();
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-    const view = render(<TodayHarness />);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+    const view = renderWithProviders(<TodayHarness />);
     await screen.findByRole("button", { name: "Dismiss" });
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
@@ -345,7 +256,7 @@ describe("Today welcome explainer", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     view.unmount();
-    render(
+    renderWithProviders(
       <TodayHarness
         hints={[{ hintId: "memory-first-open-explainer", dismissedAt: 1 }]}
       />,
@@ -358,21 +269,21 @@ describe("Today welcome explainer", () => {
 
   it("shows the explainer again after feature hints are reset", async () => {
     const user = userEvent.setup();
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-    const view = render(<TodayHarness />);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+    const view = renderWithProviders(<TodayHarness />);
     await user.click(await screen.findByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("Welcome to Memory")).not.toBeInTheDocument();
 
     view.unmount();
-    render(<TodayHarness hints={[]} />);
+    renderWithProviders(<TodayHarness hints={[]} />);
 
     expect(await screen.findByText("Welcome to Memory")).toBeInTheDocument();
     expect(screen.getByText(WELCOME_COPY)).toBeInTheDocument();
   });
 
   it("shows only the Memory explainer when another hint is also eligible", async () => {
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-    render(<TodayHarness holdSlot showToday />);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+    renderWithProviders(<TodayHarness holdSlot showToday />);
 
     expect(await screen.findByText("Welcome to Memory")).toBeInTheDocument();
     expect(screen.queryByText(STUDY_HINT_TITLE)).not.toBeInTheDocument();
@@ -410,7 +321,7 @@ describe("Today welcome explainer", () => {
   });
 
   it("does not render the explainer over the Today skeleton", () => {
-    const view = render(<TodayHarness />);
+    const view = renderWithProviders(<TodayHarness />);
     expect(screen.getByLabelText("Loading Today")).toBeInTheDocument();
     expect(screen.queryByText("Welcome to Memory")).not.toBeInTheDocument();
 
@@ -420,7 +331,7 @@ describe("Today welcome explainer", () => {
     });
     expect(screen.queryByText("Welcome to Memory")).not.toBeInTheDocument();
 
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
     view.rerender(<TodayHarness />);
     act(() => {
       vi.advanceTimersToNextTimer();
@@ -431,8 +342,8 @@ describe("Today welcome explainer", () => {
   });
 
   it("hides the explainer while hint history is still loading", () => {
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-    const view = render(<TodayHarness isLoading />);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+    const view = renderWithProviders(<TodayHarness isLoading />);
     expect(
       screen.getByRole("heading", {
         name: "What do you want to memorize first?",
@@ -455,13 +366,15 @@ describe("Today welcome explainer", () => {
   });
 
   it("does not show the explainer when onboarding is unavailable", async () => {
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-    render(<TodayHarness withOnboarding={false} />);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+    renderWithProviders(<TodayHarness withOnboarding={false} />);
 
     expect(screen.getByText("Start here")).toBeInTheDocument();
     await expect(
       screen.findByText("Welcome to Memory", undefined, { timeout: 300 }),
     ).rejects.toThrow();
-    expect(mocks.mutation).not.toHaveBeenCalled();
+    // Any other mutation fails the test by itself: none is set up.
+    expect(markHintShown).not.toHaveBeenCalled();
+    expect(dismissHint).not.toHaveBeenCalled();
   });
 });

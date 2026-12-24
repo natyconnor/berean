@@ -1,9 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { DAY_MS } from "@/lib/memory-scheduler";
+import { convexMock } from "@/test/convex-mock";
+import { inMemoryVerse } from "@/test/fixtures";
 
+import { api } from "../../../convex/_generated/api";
 import {
   LearnEmptyState,
   PracticeEmptyState,
@@ -13,36 +16,28 @@ import {
 // Tue Oct 13 2026, 09:00 in Los Angeles.
 const NOW = Date.UTC(2026, 9, 13, 16, 0);
 
-const mocks = vi.hoisted(() => {
-  const state: { inMemory: unknown } = { inMemory: undefined };
-  return state;
-});
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => mocks.inMemory,
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: { verseMemory: { listInMemory: "verseMemory.listInMemory" } },
-}));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/viewer-timezone", () => ({
   getViewerTimeZone: () => "America/Los_Angeles",
 }));
 
+const listInMemory = convexMock.query(api.verseMemory.listInMemory);
+
 function memorized(dueAt: number) {
-  return {
-    memory: { status: "reviewing", learnStage: 3, dueAt },
-  };
+  return inMemoryVerse("John", 3, 16, {
+    status: "reviewing",
+    learnStage: 3,
+    dueAt,
+  });
 }
 
 describe("ReviewEmptyState", () => {
-  beforeEach(() => {
-    mocks.inMemory = undefined;
-  });
-
   it("names the next review day and goes back to Today", async () => {
-    mocks.inMemory = [memorized(NOW + 3 * DAY_MS), memorized(NOW + 2 * DAY_MS)];
+    listInMemory.mockReturnValue([
+      memorized(NOW + 3 * DAY_MS),
+      memorized(NOW + 2 * DAY_MS),
+    ]);
     const onExit = vi.fn();
     render(
       <ReviewEmptyState
@@ -69,7 +64,7 @@ describe("ReviewEmptyState", () => {
   });
 
   it("offers Today beside Back when Back leaves Memory", async () => {
-    mocks.inMemory = [memorized(NOW + 2 * DAY_MS)];
+    listInMemory.mockReturnValue([memorized(NOW + 2 * DAY_MS)]);
     const onExit = vi.fn();
     render(
       <ReviewEmptyState
@@ -91,7 +86,7 @@ describe("ReviewEmptyState", () => {
   });
 
   it("says there is nothing to review before anything is memorized", () => {
-    mocks.inMemory = [];
+    listInMemory.mockReturnValue([]);
     render(
       <ReviewEmptyState
         now={NOW}

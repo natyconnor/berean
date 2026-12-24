@@ -1,27 +1,19 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import type { AnchorHTMLAttributes, ReactElement, ReactNode } from "react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import type { PassageView } from "@/components/memory/passage/passage-session-types";
 import { getSessionNow } from "@/hooks/use-live-now";
-import type { EsvChapterData } from "../../../shared/esv-api";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { esvChapter, packMember, packRow, passageView } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
 import { MemoryPackPracticePage } from "./memory-pack-practice-page";
 import { MemoryPackReviewPage } from "./memory-pack-review-page";
-import type { Id } from "../../../convex/_generated/dataModel";
 
-const {
-  queryResults,
-  actionMocks,
-  mutationMocks,
-  navigateMock,
-  leftovers,
-  router,
-} = vi.hoisted(() => ({
-  queryResults: new Map<string, unknown>(),
-  actionMocks: new Map<string, ReturnType<typeof vi.fn>>(),
-  mutationMocks: new Map<string, ReturnType<typeof vi.fn>>(),
+const { navigateMock, leftovers, router } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
   leftovers: { ready: true },
   router: {
@@ -31,21 +23,12 @@ const {
   },
 }));
 
-function actionMock(name: string) {
-  const existing = actionMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  actionMocks.set(name, created);
-  return created;
-}
-
-function mutationMock(name: string) {
-  const existing = mutationMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutationMocks.set(name, created);
-  return created;
-}
+const recordPassageAttempt = convexMock.mutation(
+  api.passageMemory.recordAttempt,
+);
+const notePracticeRecital = convexMock.mutation(
+  api.passageMemory.notePracticeRecital,
+);
 
 vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
   useLeftoverHeldAttemptsReady: () => leftovers.ready,
@@ -53,16 +36,8 @@ vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
   resetApplyLeftoverHeldAttemptsForTests: () => {},
 }));
 
-vi.mock("convex/react", () => ({
-  useQuery: (name: string, args: unknown) =>
-    args === "skip" ? undefined : queryResults.get(name),
-  useMutation: (name: string) => mutationMock(name),
-  useAction: (name: string) => actionMock(name),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string) => queryResults.get(name),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock,
@@ -98,97 +73,60 @@ vi.mock("@/routes/memory_.$packId.practice", () => ({
   },
 }));
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: { getChaptersBatch: "esv.getChaptersBatch", getPassage: "esv.get" },
-    packs: {
-      get: "packs.get",
-      resolveMembers: "packs.resolveMembers",
-    },
-    savedVerses: {
-      listAll: "savedVerses.listAll",
-      listRecordingIds: "savedVerses.listRecordingIds",
-    },
-    verseMemory: { recordAttempt: "verseMemory.recordAttempt" },
-    passageMemory: {
-      getForPack: "passageMemory.getForPack",
-      introduceNext: "passageMemory.introduceNext",
-      recordAttempt: "passageMemory.recordAttempt",
-      notePracticeRecital: "passageMemory.notePracticeRecital",
-    },
-  },
-}));
-
-const psalm23: EsvChapterData = {
-  canonical: "Psalm 23",
-  copyright: "test",
-  verses: [
-    { number: 1, text: "The Lord is my shepherd; I shall not want." },
-    { number: 2, text: "He makes me lie down in green pastures." },
-    { number: 3, text: "He restores my soul." },
-    { number: 4, text: "Even though I walk through the valley." },
-    { number: 5, text: "You prepare a table before me." },
-    { number: 6, text: "Surely goodness and mercy shall follow me." },
-  ],
-};
+const psalm23 = esvChapter("Psalm 23", [
+  "The Lord is my shepherd; I shall not want.",
+  "He makes me lie down in green pastures.",
+  "He restores my soul.",
+  "Even though I walk through the valley.",
+  "You prepare a table before me.",
+  "Surely goodness and mercy shall follow me.",
+]);
 
 function member(startVerse: number, endVerse: number) {
-  return {
-    verseRefId: `ref_${startVerse}_${endVerse}`,
-    book: "Psalms",
-    chapter: 23,
-    startVerse,
-    endVerse,
+  return packMember("Psalms", 23, [startVerse, endVerse], {
     status: "reviewing",
     learnStage: 3,
-    stageReps: 0,
-    ease: 2.3,
     intervalDays: 1,
     consecutiveCorrect: 1,
-    lapses: 0,
     earlyReviewApplied: false,
     dueAt: getSessionNow() - 1000,
     isDue: true,
-  };
+  });
 }
 
 function renderReview({
   passage = null,
   page = <MemoryPackReviewPage />,
 }: {
-  passage?: unknown;
-  page?: ReactNode;
+  passage?: PassageView | null;
+  page?: ReactElement;
 } = {}) {
-  queryResults.set("packs.get", {
-    _id: "pack_1",
-    name: "Psalm 23",
-    kind: "scope",
-    createdAt: 0,
-    lastOpenedAt: 0,
-  });
-  queryResults.set("packs.resolveMembers", [member(1, 3), member(4, 6)]);
-  queryResults.set("savedVerses.listAll", []);
-  queryResults.set("savedVerses.listRecordingIds", []);
-  queryResults.set("passageMemory.getForPack", passage);
+  convexMock
+    .query(api.packs.get)
+    .mockReturnValue(packRow("pack_1", { name: "Psalm 23", kind: "scope" }));
+  convexMock
+    .query(api.packs.resolveMembers)
+    .mockReturnValue([member(1, 3), member(4, 6)]);
+  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
+  convexMock.query(api.passageMemory.getForPack).mockReturnValue(passage);
+  convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
+  convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);
 
-  return render(<TooltipProvider delayDuration={0}>{page}</TooltipProvider>);
+  return renderWithProviders(page);
 }
 
 describe("MemoryPackReviewPage", () => {
   beforeEach(() => {
-    queryResults.clear();
-    actionMocks.clear();
-    mutationMocks.clear();
     navigateMock.mockReset();
     sessionStorage.clear();
     leftovers.ready = true;
     router.search = {};
     router.state = {};
     router.back.mockReset();
-    actionMock("esv.get").mockResolvedValue(psalm23);
-    actionMock("esv.getChaptersBatch").mockResolvedValue([
-      { chapter: 23, data: psalm23 },
-    ]);
+    convexMock.action(api.esv.getPassage).mockResolvedValue(psalm23);
+    convexMock
+      .action(api.esv.getChaptersBatch)
+      .mockResolvedValue([{ chapter: 23, data: psalm23 }]);
   });
 
   it("queues one card per due span", async () => {
@@ -210,11 +148,7 @@ describe("MemoryPackReviewPage", () => {
     expect(screen.queryByLabelText("Your recited passage")).toBeNull();
 
     leftovers.ready = true;
-    view.rerender(
-      <TooltipProvider delayDuration={0}>
-        <MemoryPackReviewPage />
-      </TooltipProvider>,
-    );
+    view.rerender(<MemoryPackReviewPage />);
     expect(
       await screen.findByLabelText("Your recited passage"),
     ).toBeInTheDocument();
@@ -265,9 +199,7 @@ describe("MemoryPackReviewPage", () => {
         state: { refreshedPassage: "pack_1" },
       });
       expect(router.back).not.toHaveBeenCalled();
-      expect(
-        mutationMock("passageMemory.recordAttempt"),
-      ).not.toHaveBeenCalled();
+      expect(recordPassageAttempt).not.toHaveBeenCalled();
     });
 
     it("opens a not-due ••• Refresh from Practice, back to the passage page", async () => {
@@ -310,7 +242,7 @@ describe("MemoryPackReviewPage", () => {
 
     describe("on a Learning passage (S14)", () => {
       /** Verses 1–3 learned, 4–6 being learned. */
-      const learning = () => {
+      const learning = (): PassageView => {
         const passage = reviewingPassage();
         return {
           ...passage,
@@ -337,10 +269,10 @@ describe("MemoryPackReviewPage", () => {
         await screen.findByText(/% correct/);
       }
 
+      // Any other mutation fails the test too: none of them is set up.
       function expectNothingSaved() {
-        for (const [name, fn] of mutationMocks) {
-          expect(fn, name).not.toHaveBeenCalled();
-        }
+        expect(recordPassageAttempt).not.toHaveBeenCalled();
+        expect(notePracticeRecital).not.toHaveBeenCalled();
       }
 
       beforeEach(() => {
@@ -442,48 +374,38 @@ describe("MemoryPackReviewPage", () => {
 });
 
 function reviewingPassage() {
-  const now = getSessionNow();
-  const pieces = [
+  return passageView(
+    [
+      {
+        index: 0,
+        book: "Psalms",
+        chapter: 23,
+        startVerse: 1,
+        endVerse: 3,
+        sectionIndex: 0,
+        attachment: "solid",
+        learnStage: 3,
+        stageReps: 0,
+      },
+      {
+        index: 1,
+        book: "Psalms",
+        chapter: 23,
+        startVerse: 4,
+        endVerse: 6,
+        sectionIndex: 0,
+        attachment: "solid",
+        learnStage: 3,
+        stageReps: 0,
+      },
+    ],
     {
-      index: 0,
-      book: "Psalms",
-      chapter: 23,
-      startVerse: 1,
-      endVerse: 3,
-      sectionIndex: 0,
-      attachment: "solid" as const,
-      learnStage: 3,
-      stageReps: 0,
+      status: "reviewing",
+      intervalDays: 1,
+      dueAt: getSessionNow() - 1000,
+      consecutiveCorrect: 1,
+      frontierIndex: 2,
+      ropePieceIndexes: [0, 1],
     },
-    {
-      index: 1,
-      book: "Psalms",
-      chapter: 23,
-      startVerse: 4,
-      endVerse: 6,
-      sectionIndex: 0,
-      attachment: "solid" as const,
-      learnStage: 3,
-      stageReps: 0,
-    },
-  ];
-  return {
-    _id: "passage_1" as Id<"passageMemory">,
-    packId: "pack_1" as Id<"packs">,
-    status: "reviewing",
-    pieces,
-    addsOnDay: 0,
-    ease: 2.3,
-    intervalDays: 1,
-    dueAt: now - 1000,
-    consecutiveCorrect: 1,
-    lapses: 0,
-    stageReps: 0,
-    createdAt: now,
-    updatedAt: now,
-    remainingIntroduces: 5,
-    frontierIndex: 2,
-    rehearsalStartIndex: 0,
-    ropePieceIndexes: [0, 1],
-  };
+  );
 }

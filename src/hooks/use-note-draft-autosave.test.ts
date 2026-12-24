@@ -17,51 +17,21 @@ import {
   resetServerClockForTests,
   setServerClockGap,
 } from "@/lib/server-clock";
+import { convexMock } from "@/test/convex-mock";
+import { signedInUser } from "@/test/fixtures";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { useNoteDraftAutosave } from "./use-note-draft-autosave";
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
+
+type DraftId = Id<"noteDrafts">;
 
 const USER = "user_1";
 
-const upsertMock = vi.fn();
-const removeMock = vi.fn();
-const connection = { isWebSocketConnected: true };
-const connectionListeners = new Set<
-  (state: { isWebSocketConnected: boolean }) => void
->();
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => ({ id: "user_1" }),
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: (reference: string) => {
-    if (reference === "api.noteDrafts.upsert") return upsertMock;
-    if (reference === "api.noteDrafts.remove") return removeMock;
-    throw new Error(reference);
-  },
-  useConvex: () => ({
-    connectionState: () => connection,
-    subscribeToConnectionState: (
-      callback: (state: { isWebSocketConnected: boolean }) => void,
-    ) => {
-      connectionListeners.add(callback);
-      return () => {
-        connectionListeners.delete(callback);
-      };
-    },
-  }),
-}));
-
-vi.mock("../../convex/_generated/api", () => ({
-  api: {
-    noteDrafts: {
-      upsert: "api.noteDrafts.upsert",
-      remove: "api.noteDrafts.remove",
-    },
-    users: {
-      getMe: "api.users.getMe",
-    },
-  },
-}));
+const upsertDraft = convexMock.mutation(api.noteDrafts.upsert);
+const removeDraft = convexMock.mutation(api.noteDrafts.remove);
 
 const clientKey = newDraftClientKey("John", 1, "new:1:1");
 const verseRef = {
@@ -73,12 +43,9 @@ const verseRef = {
 
 describe("useNoteDraftAutosave", () => {
   beforeEach(() => {
-    upsertMock.mockReset();
-    removeMock.mockReset();
-    upsertMock.mockResolvedValue("draft_1");
-    removeMock.mockResolvedValue(null);
-    connection.isWebSocketConnected = true;
-    connectionListeners.clear();
+    convexMock.query(api.users.getMe).mockReturnValue(signedInUser(USER));
+    upsertDraft.mockResolvedValue("draft_1" as DraftId);
+    removeDraft.mockResolvedValue(null);
     clearLocalDraft(USER, clientKey);
     vi.useFakeTimers();
   });
@@ -106,13 +73,13 @@ describe("useNoteDraftAutosave", () => {
     rerender("he");
     rerender("hel");
     rerender("hello");
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(upsertDraft).not.toHaveBeenCalled();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
-    expect(upsertMock).toHaveBeenCalledWith(
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledWith(
       expect.objectContaining({
         body: createPlainTextNoteBody("hello"),
       }),
@@ -138,7 +105,7 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(upsertDraft).not.toHaveBeenCalled();
 
     const saved = {
       body: createPlainTextNoteBody("saved"),
@@ -160,13 +127,13 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(upsertDraft).not.toHaveBeenCalled();
   });
 
   it("retries a failed save and surfaces the network error until it works", async () => {
-    upsertMock
+    upsertDraft
       .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValueOnce("draft_1");
+      .mockResolvedValueOnce("draft_1" as DraftId);
 
     const { result, rerender } = renderHook(
       (body: string) =>
@@ -191,13 +158,13 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(2);
+    expect(upsertDraft).toHaveBeenCalledTimes(2);
     expect(result.current.saveFailed).toBe(false);
     expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
   });
 
   it("does not mark the local copy synced when a write is rejected", async () => {
-    upsertMock.mockRejectedValue(new Error("Note not found or access denied"));
+    upsertDraft.mockRejectedValue(new Error("Note not found or access denied"));
     const { result, rerender } = renderHook(
       (body: string) =>
         useNoteDraftAutosave({
@@ -218,7 +185,7 @@ describe("useNoteDraftAutosave", () => {
     expect(readLocalDraft(USER, clientKey)?.body).toEqual(
       createPlainTextNoteBody("keep this"),
     );
-    expect(upsertMock.mock.calls[0]?.[0]).not.toHaveProperty("editedAt");
+    expect(upsertDraft.mock.calls[0]?.[0]).not.toHaveProperty("editedAt");
   });
 
   it("deletes the draft after the text is cleared", async () => {
@@ -237,13 +204,13 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalled();
+    expect(upsertDraft).toHaveBeenCalled();
 
     rerender("");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(removeMock).toHaveBeenCalledWith({ clientKey });
+    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
     expect(readLocalDraft(USER, clientKey)).toBeNull();
   });
 
@@ -263,22 +230,22 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalled();
+    expect(upsertDraft).toHaveBeenCalled();
     expect(readLocalDraft(USER, clientKey)).toBeTruthy();
 
     act(() => {
       result.current.discardOnUnmount();
     });
     unmount();
-    expect(removeMock).toHaveBeenCalledWith({ clientKey });
+    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
     expect(readLocalDraft(USER, clientKey)).toBeNull();
   });
 
   it("does not rewrite the local copy when a late upsert ack follows Delete", async () => {
-    let resolveUpsert: ((id: string) => void) | undefined;
-    upsertMock.mockImplementation(
+    let resolveUpsert: ((id: DraftId) => void) | undefined;
+    upsertDraft.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise((resolve) => {
           resolveUpsert = resolve;
         }),
     );
@@ -298,7 +265,7 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledOnce();
+    expect(upsertDraft).toHaveBeenCalledOnce();
     expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
 
     act(() => {
@@ -308,11 +275,11 @@ describe("useNoteDraftAutosave", () => {
     expect(readLocalDraft(USER, clientKey)).toBeNull();
 
     await act(async () => {
-      resolveUpsert?.("draft_1");
+      resolveUpsert?.("draft_1" as DraftId);
       await Promise.resolve();
     });
     expect(readLocalDraft(USER, clientKey)).toBeNull();
-    expect(removeMock).toHaveBeenCalled();
+    expect(removeDraft).toHaveBeenCalled();
   });
 
   it("deletes the draft when it is marked for discard before unmount", async () => {
@@ -333,19 +300,19 @@ describe("useNoteDraftAutosave", () => {
     });
     markDraftForDiscard(clientKey, USER);
     unmount();
-    expect(removeMock).toHaveBeenCalledWith({ clientKey });
+    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
     expect(readLocalDraft(USER, clientKey)).toBeNull();
   });
 
   it("shows the error when disconnected and the write is never rejected", async () => {
-    let resolveUpsert: ((id: string) => void) | undefined;
-    upsertMock.mockImplementation(
+    let resolveUpsert: ((id: DraftId) => void) | undefined;
+    upsertDraft.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise((resolve) => {
           resolveUpsert = resolve;
         }),
     );
-    connection.isWebSocketConnected = false;
+    convexMock.setConnected(false);
 
     const { result, rerender } = renderHook(
       (body: string) =>
@@ -363,19 +330,19 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalled();
+    expect(upsertDraft).toHaveBeenCalled();
     expect(result.current.saveFailed).toBe(true);
     expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
 
     await act(async () => {
-      resolveUpsert?.("draft_1");
+      resolveUpsert?.("draft_1" as DraftId);
       await Promise.resolve();
     });
     expect(result.current.saveFailed).toBe(false);
   });
 
   it("shows the error when a hanging write is not acknowledged", async () => {
-    upsertMock.mockImplementation(() => new Promise(() => undefined));
+    upsertDraft.mockImplementation(() => new Promise(() => undefined));
 
     const { result, rerender } = renderHook(
       (body: string) =>
@@ -402,10 +369,10 @@ describe("useNoteDraftAutosave", () => {
   });
 
   it("sends one upsert for a typing burst; connected ticks do not send more", async () => {
-    let resolveUpsert: ((id: string) => void) | undefined;
-    upsertMock.mockImplementation(
+    let resolveUpsert: ((id: DraftId) => void) | undefined;
+    upsertDraft.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise((resolve) => {
           resolveUpsert = resolve;
         }),
     );
@@ -428,32 +395,28 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
     expect(result.current.saveFailed).toBe(false);
 
     act(() => {
-      for (const callback of connectionListeners) {
-        callback({ isWebSocketConnected: true });
-        callback({ isWebSocketConnected: true });
-      }
+      convexMock.setConnected(true);
+      convexMock.setConnected(true);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
     expect(result.current.saveFailed).toBe(false);
 
     await act(async () => {
-      resolveUpsert?.("draft_1");
+      resolveUpsert?.("draft_1" as DraftId);
       await Promise.resolve();
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
     expect(result.current.saveFailed).toBe(false);
 
     await act(async () => {
-      for (const callback of connectionListeners) {
-        callback({ isWebSocketConnected: true });
-      }
+      convexMock.setConnected(true);
       await vi.advanceTimersByTimeAsync(8000);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
     expect(result.current.saveFailed).toBe(false);
   });
 
@@ -478,8 +441,8 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
-    expect(upsertMock).toHaveBeenCalledWith(
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledWith(
       expect.objectContaining({
         body: createPlainTextNoteBody("typed then left"),
       }),
@@ -502,7 +465,7 @@ describe("useNoteDraftAutosave", () => {
       window.dispatchEvent(new Event("pagehide"));
     });
     unmount();
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(upsertDraft).not.toHaveBeenCalled();
     expect(readLocalDraft(USER, clientKey)).toBeNull();
 
     const resolved = resolveDraftForOpen({
@@ -543,7 +506,7 @@ describe("useNoteDraftAutosave", () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
     unmount();
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(upsertDraft).not.toHaveBeenCalled();
 
     const resolved = resolveDraftForOpen({
       userId: USER,
@@ -561,10 +524,10 @@ describe("useNoteDraftAutosave", () => {
   });
 
   it("after reconnect, a second offline burst reaches the server before the local copy is marked synced", async () => {
-    const resolvers: Array<(id: string) => void> = [];
-    upsertMock.mockImplementation(
+    const resolvers: Array<(id: DraftId) => void> = [];
+    upsertDraft.mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise((resolve) => {
           resolvers.push(resolve);
         }),
     );
@@ -585,25 +548,20 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
     await act(async () => {
-      resolvers.shift()?.("draft_1");
+      resolvers.shift()?.("draft_1" as DraftId);
       await Promise.resolve();
     });
     expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
 
-    connection.isWebSocketConnected = false;
-    act(() => {
-      for (const callback of connectionListeners) {
-        callback({ isWebSocketConnected: false });
-      }
-    });
+    act(() => convexMock.setConnected(false));
 
     rerender("Base text F15BASE OFF1");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(2);
+    expect(upsertDraft).toHaveBeenCalledTimes(2);
     expect(result.current.saveFailed).toBe(true);
     expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
 
@@ -611,23 +569,18 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(2);
+    expect(upsertDraft).toHaveBeenCalledTimes(2);
 
-    connection.isWebSocketConnected = true;
-    act(() => {
-      for (const callback of connectionListeners) {
-        callback({ isWebSocketConnected: true });
-      }
-    });
+    act(() => convexMock.setConnected(true));
 
     await act(async () => {
-      resolvers.shift()?.("draft_1");
+      resolvers.shift()?.("draft_1" as DraftId);
       await Promise.resolve();
       await Promise.resolve();
     });
 
-    expect(upsertMock).toHaveBeenCalledTimes(3);
-    expect(upsertMock).toHaveBeenLastCalledWith(
+    expect(upsertDraft).toHaveBeenCalledTimes(3);
+    expect(upsertDraft).toHaveBeenLastCalledWith(
       expect.objectContaining({
         body: createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
       }),
@@ -638,7 +591,7 @@ describe("useNoteDraftAutosave", () => {
     );
 
     await act(async () => {
-      resolvers.shift()?.("draft_1");
+      resolvers.shift()?.("draft_1" as DraftId);
       await Promise.resolve();
     });
     expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
@@ -664,7 +617,7 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
     expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(1);
 
     rerender({
@@ -672,13 +625,13 @@ describe("useNoteDraftAutosave", () => {
       verseRef: { ...verseRef, endVerse: 3 },
     });
     expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(3);
-    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock).toHaveBeenCalledTimes(2);
-    expect(upsertMock.mock.calls.at(-1)?.[0]).toMatchObject({
+    expect(upsertDraft).toHaveBeenCalledTimes(2);
+    expect(upsertDraft.mock.calls.at(-1)?.[0]).toMatchObject({
       verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
     });
   });
@@ -716,7 +669,7 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(upsertMock.mock.calls.at(-1)?.[0]).toMatchObject({
+    expect(upsertDraft.mock.calls.at(-1)?.[0]).toMatchObject({
       verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
     });
   });
@@ -738,13 +691,11 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    const sent = upsertMock.mock.calls[0]?.[0] as {
-      clientUpdatedAt: number;
-    };
-    expect(sent.clientUpdatedAt).toBe(checkedNow());
-    expect(sent.clientUpdatedAt).not.toBe(Date.now());
+    const sentAt = upsertDraft.mock.calls[0]?.[0].clientUpdatedAt;
+    expect(sentAt).toBe(checkedNow());
+    expect(sentAt).not.toBe(Date.now());
     expect(readLocalDraft(USER, clientKey)?.updatedAt).toBe(
-      sent.clientUpdatedAt - NOTE_DRAFT_IDLE_MS,
+      checkedNow() - NOTE_DRAFT_IDLE_MS,
     );
   });
 });

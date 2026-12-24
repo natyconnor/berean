@@ -1,20 +1,24 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
+import { convexMock, pageOf } from "@/test/convex-mock";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { NewPack } from "./new-pack";
 
 const mocks = vi.hoisted(() => ({
-  createAndMemorize: vi.fn(),
   navigate: vi.fn(),
   openSheet: vi.fn(),
   toastSuccess: vi.fn(),
-  hearts: [] as unknown[],
 }));
+
+const createAndMemorize = convexMock.mutation(api.packs.createAndMemorize);
+const listHearted = convexMock.query(api.savedVerses.listHearted);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
@@ -33,33 +37,8 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: () => mocks.createAndMemorize,
-  useQuery: () => undefined,
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
-  usePaginatedQuery: () => ({
-    results: mocks.hearts,
-    status: "Exhausted",
-    loadMore: () => {},
-  }),
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    packs: {
-      createAndMemorize: "packs.createAndMemorize",
-      get: "packs.get",
-    },
-    verseMemory: { verseDetail: "verseMemory.verseDetail" },
-    savedVerses: {
-      listHearted: "savedVerses.listHearted",
-      listForChapter: "savedVerses.listForChapter",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/components/memory/memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: mocks.openSheet }),
@@ -84,11 +63,7 @@ vi.mock("sonner", () => ({
 }));
 
 function renderNewPack(startSpan: VerseSpan | null = null) {
-  return render(
-    <TooltipProvider>
-      <NewPack startSpan={startSpan} />
-    </TooltipProvider>,
-  );
+  return renderWithProviders(<NewPack startSpan={startSpan} />);
 }
 
 async function addByReference(reference: string) {
@@ -109,12 +84,12 @@ function pickedNames() {
 }
 
 beforeEach(() => {
-  mocks.createAndMemorize.mockReset();
-  mocks.createAndMemorize.mockResolvedValue({ packId: "pack1" });
+  createAndMemorize.mockResolvedValue({ packId: "pack1" as Id<"packs"> });
+  convexMock.query(api.savedVerses.listForChapter).mockReturnValue([]);
+  listHearted.mockReturnValue(pageOf([]));
   mocks.navigate.mockReset();
   mocks.openSheet.mockReset();
   mocks.toastSuccess.mockReset();
-  mocks.hearts = [];
 });
 
 describe("NewPack", () => {
@@ -199,7 +174,7 @@ describe("NewPack", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Create pack" }));
 
-    expect(mocks.createAndMemorize).toHaveBeenCalledWith({
+    expect(createAndMemorize).toHaveBeenCalledWith({
       name: "Peace when I'm anxious",
       spans: [
         { book: "Philippians", chapter: 4, startVerse: 6, endVerse: 7 },
@@ -274,29 +249,31 @@ describe("NewPack", () => {
   });
 
   it("adds from your hearts and marks what is already in", async () => {
-    mocks.hearts = [
-      {
-        savedVerseId: "s1",
-        verseRefId: "v1",
-        book: "Philippians",
-        chapter: 4,
-        startVerse: 6,
-        endVerse: 7,
-        createdAt: 1,
-        inMemory: false,
-      },
-      {
-        savedVerseId: "s2",
-        verseRefId: "v2",
-        book: "Psalms",
-        chapter: 16,
-        startVerse: 1,
-        endVerse: 11,
-        createdAt: 2,
-        inMemory: true,
-        passage: { packId: "p16", title: "Psalm 16" },
-      },
-    ];
+    listHearted.mockReturnValue(
+      pageOf([
+        {
+          savedVerseId: "s1" as Id<"savedVerses">,
+          verseRefId: "v1" as Id<"verseRefs">,
+          book: "Philippians",
+          chapter: 4,
+          startVerse: 6,
+          endVerse: 7,
+          createdAt: 1,
+          inMemory: false,
+        },
+        {
+          savedVerseId: "s2" as Id<"savedVerses">,
+          verseRefId: "v2" as Id<"verseRefs">,
+          book: "Psalms",
+          chapter: 16,
+          startVerse: 1,
+          endVerse: 11,
+          createdAt: 2,
+          inMemory: true,
+          passage: { packId: "p16" as Id<"packs">, title: "Psalm 16" },
+        },
+      ]),
+    );
     renderNewPack({ book: "John", chapter: 14, startVerse: 27, endVerse: 27 });
 
     expect(pickedNames()).toEqual(["John 14:27"]);

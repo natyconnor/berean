@@ -54,6 +54,9 @@ class MockIntersectionObserver implements IntersectionObserver {
 
 globalThis.IntersectionObserver = MockIntersectionObserver;
 
+/** JSDOM has no layout, so its scrollTo only prints "Not implemented". */
+globalThis.scrollTo = () => {};
+
 afterEach(() => {
   cleanup();
 });

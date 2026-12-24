@@ -3,27 +3,17 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { convexMock, pageOf } from "@/test/convex-mock";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { HeartsPage } from "./hearts-page";
 
-type Heart = {
-  savedVerseId: string;
-  verseRefId: string;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  createdAt: number;
-  inMemory: boolean;
-};
-
 const mocks = vi.hoisted(() => ({
-  paginated: {
-    results: [] as Heart[],
-    status: "Exhausted",
-  },
-  loadMore: vi.fn(),
   openSheet: vi.fn(),
 }));
+
+const listHearted = convexMock.query(api.savedVerses.listHearted);
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
@@ -33,12 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
   useNavigate: () => vi.fn(),
 }));
-vi.mock("convex-helpers/react/cache", () => ({
-  usePaginatedQuery: () => ({ ...mocks.paginated, loadMore: mocks.loadMore }),
-}));
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: { savedVerses: { listHearted: "savedVerses.listHearted" } },
-}));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 vi.mock("@/components/memory/memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: mocks.openSheet }),
 }));
@@ -53,11 +38,11 @@ function heart(
   startVerse: number,
   endVerse = startVerse,
   inMemory = false,
-): Heart {
+) {
   nextId += 1;
   return {
-    savedVerseId: `s${nextId}`,
-    verseRefId: `r${nextId}`,
+    savedVerseId: `s${nextId}` as Id<"savedVerses">,
+    verseRefId: `r${nextId}` as Id<"verseRefs">,
     book,
     chapter,
     startVerse,
@@ -67,18 +52,18 @@ function heart(
   };
 }
 
+const HEARTS = [
+  heart("Romans", 12, 2),
+  heart("Psalms", 23, 1),
+  heart("Genesis", 1, 1),
+  heart("Romans", 8, 28),
+  heart("John", 3, 16, 16, true),
+  heart("Psalms", 1, 2),
+];
+
 beforeEach(() => {
-  mocks.loadMore.mockClear();
   mocks.openSheet.mockClear();
-  mocks.paginated.status = "Exhausted";
-  mocks.paginated.results = [
-    heart("Romans", 12, 2),
-    heart("Psalms", 23, 1),
-    heart("Genesis", 1, 1),
-    heart("Romans", 8, 28),
-    heart("John", 3, 16, 16, true),
-    heart("Psalms", 1, 2),
-  ];
+  listHearted.mockReturnValue(pageOf(HEARTS));
 });
 
 function bookHeadings(): string[] {
@@ -100,10 +85,10 @@ describe("HeartsPage", () => {
   });
 
   it("loads every page of hearts", () => {
-    mocks.paginated.status = "CanLoadMore";
+    listHearted.mockReturnValue(pageOf(HEARTS, false));
     render(<HeartsPage />);
 
-    expect(mocks.loadMore).toHaveBeenCalledWith(100);
+    expect(convexMock.loadMore).toHaveBeenCalledWith(100);
     expect(screen.getByText("Loading more hearts…")).toBeInTheDocument();
   });
 

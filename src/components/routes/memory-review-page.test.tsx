@@ -2,38 +2,14 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetApplyLeftoverHeldAttemptsForTests } from "@/hooks/use-apply-leftover-held-attempts";
+import { convexMock } from "@/test/convex-mock";
+import { inMemoryVerse, memoryStats } from "@/test/fixtures";
 import { MemoryReviewPage } from "./memory-review-page";
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-const { queryResults, useQueryMock, leftoverApply } = vi.hoisted(() => ({
-  queryResults: new Map<string, unknown>(),
-  useQueryMock: vi.fn(),
-  leftoverApply: vi.fn<
-    () => Promise<{
-      applied: number;
-      verses: unknown[];
-      passages: unknown[];
-    }>
-  >(() => Promise.resolve({ applied: 0, verses: [], passages: [] })),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (query: string, args: unknown) => {
-    useQueryMock(query, args);
-    if (args === "skip") return undefined;
-    return queryResults.get(query);
-  },
-}));
-
-vi.mock("convex/react", () => ({
-  useQuery: (query: string, args: unknown) => {
-    useQueryMock(query, args);
-    if (args === "skip") return undefined;
-    return queryResults.get(query);
-  },
-  useMutation: () => leftoverApply,
-  useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
@@ -60,54 +36,44 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
   ),
 }));
 
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    packs: { get: "packs.get" },
-    verseMemory: {
-      dueQueue: "verseMemory.dueQueue",
-      dueForVerse: "verseMemory.dueForVerse",
-      memoryStats: "verseMemory.memoryStats",
-      verseDetail: "verseMemory.verseDetail",
-      applyLeftoverHeldAttempts: "verseMemory.applyLeftoverHeldAttempts",
-    },
-  },
-}));
+const dueQueue = convexMock.query(api.verseMemory.dueQueue);
+const getMemoryStats = convexMock.query(api.verseMemory.memoryStats);
+const leftoverApply = convexMock.mutation(
+  api.verseMemory.applyLeftoverHeldAttempts,
+);
+type LeftoverResult = Awaited<ReturnType<typeof leftoverApply>>;
 
 function dueVerse(startVerse: number) {
+  const { memory } = inMemoryVerse("Psalms", 23, startVerse, {
+    status: "reviewing",
+    learnStage: 3,
+    dueAt: 1,
+  });
   return {
+    ...memory,
     kind: "verse" as const,
+    _id: `vm_${startVerse}` as Id<"verseMemory">,
     verseRefId: `vr_${startVerse}` as Id<"verseRefs">,
     book: "Psalms",
     chapter: 23,
     startVerse,
     endVerse: startVerse,
-    learnStage: 3,
-    status: "reviewing" as const,
-    dueAt: 1,
+    createdAt: 0,
   };
 }
 
 describe("MemoryReviewPage", () => {
   beforeEach(() => {
     resetApplyLeftoverHeldAttemptsForTests();
-    leftoverApply.mockReset();
     leftoverApply.mockResolvedValue({
       applied: 0,
       verses: [],
       passages: [],
     });
-    queryResults.clear();
-    useQueryMock.mockClear();
-    queryResults.set("verseMemory.dueQueue", [dueVerse(1), dueVerse(2)]);
-    queryResults.set("verseMemory.memoryStats", {
-      new: 0,
-      learning: 0,
-      reviewing: 10,
-      mastered: 0,
-      total: 10,
-      due: 80,
-      learningDue: 0,
-    });
+    dueQueue.mockReturnValue([dueVerse(1), dueVerse(2)]);
+    getMemoryStats.mockReturnValue(
+      memoryStats({ reviewing: 10, total: 10, due: 80 }),
+    );
   });
 
   it("freezes dueQueue and memoryStats then skips them", async () => {
@@ -119,23 +85,12 @@ describe("MemoryReviewPage", () => {
     expect(screen.getByTestId("remaining-due")).toHaveTextContent("78");
     expect(screen.getByTestId("verse-ref-id")).toHaveTextContent("vr_1");
 
-    const skipped = useQueryMock.mock.calls.filter(
-      (call) => call[1] === "skip",
-    );
-    expect(skipped).toEqual(
-      expect.arrayContaining([
-        ["verseMemory.dueQueue", "skip"],
-        ["verseMemory.memoryStats", "skip"],
-      ]),
-    );
+    expect(convexMock.lastQueryArgs(api.verseMemory.dueQueue)).toBe("skip");
+    expect(convexMock.lastQueryArgs(api.verseMemory.memoryStats)).toBe("skip");
   });
 
   it("after a held-card reload, waits for leftover apply then omits the counted verse from due", async () => {
-    let release: (value: {
-      applied: number;
-      verses: unknown[];
-      passages: unknown[];
-    }) => void = () => {};
+    let release: (value: LeftoverResult) => void = () => {};
     leftoverApply.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
@@ -144,19 +99,14 @@ describe("MemoryReviewPage", () => {
 
     render(<MemoryReviewPage />);
     expect(screen.queryByTestId("verse-count")).not.toBeInTheDocument();
-    expect(useQueryMock).toHaveBeenCalledWith("verseMemory.dueQueue", "skip");
+    expect(convexMock.lastQueryArgs(api.verseMemory.dueQueue)).toBe("skip");
+    expect(dueQueue).not.toHaveBeenCalled();
     expect(leftoverApply).toHaveBeenCalledWith({});
 
-    queryResults.set("verseMemory.dueQueue", [dueVerse(2)]);
-    queryResults.set("verseMemory.memoryStats", {
-      new: 0,
-      learning: 0,
-      reviewing: 10,
-      mastered: 0,
-      total: 10,
-      due: 79,
-      learningDue: 0,
-    });
+    dueQueue.mockReturnValue([dueVerse(2)]);
+    getMemoryStats.mockReturnValue(
+      memoryStats({ reviewing: 10, total: 10, due: 79 }),
+    );
     release({ applied: 1, verses: [], passages: [] });
 
     await waitFor(() => {
@@ -167,11 +117,7 @@ describe("MemoryReviewPage", () => {
   });
 
   it("after a mid-step-2 reload, waits for leftover apply then omits the counted verse from due", async () => {
-    let release: (value: {
-      applied: number;
-      verses: unknown[];
-      passages: unknown[];
-    }) => void = () => {};
+    let release: (value: LeftoverResult) => void = () => {};
     leftoverApply.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
@@ -181,7 +127,7 @@ describe("MemoryReviewPage", () => {
     render(<MemoryReviewPage />);
     expect(screen.queryByTestId("verse-count")).not.toBeInTheDocument();
 
-    queryResults.set("verseMemory.dueQueue", [dueVerse(2)]);
+    dueQueue.mockReturnValue([dueVerse(2)]);
     release({ applied: 1, verses: [], passages: [] });
 
     await waitFor(() => {

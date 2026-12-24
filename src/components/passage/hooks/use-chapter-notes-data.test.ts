@@ -1,6 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { signedInUser } from "@/test/fixtures";
 import {
   createPlainTextNoteBody,
   type NoteBody,
@@ -16,82 +19,29 @@ import {
 } from "@/lib/note-draft";
 import { useChapterNotesData } from "./use-chapter-notes-data";
 
-const useQueryMock = vi.fn<(...args: unknown[]) => unknown>();
-const draftsQueryMock = vi.fn<() => unknown[] | undefined>(() => []);
-const createNoteMock = vi.fn();
-const updateNoteMock = vi.fn();
-const removeNoteMock = vi.fn();
-const findOrCreateRefMock = vi.fn();
-const linkNoteMock = vi.fn();
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
+
+const chapterNotes = convexMock.query(api.noteVerseLinks.getNotesForChapter);
+const serverDrafts = convexMock.query(api.noteDrafts.listForChapter);
+const createNote = convexMock.mutation(api.notes.create);
+const updateNote = convexMock.mutation(api.notes.update);
+const removeNote = convexMock.mutation(api.notes.remove);
+const findOrCreateRef = convexMock.mutation(api.verseRefs.findOrCreate);
+const linkNote = convexMock.mutation(api.noteVerseLinks.link);
 
 const USER = "user_1";
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (reference: unknown, ...args: unknown[]) => {
-    const result = useQueryMock(reference, ...args);
-    if (reference === "api.users.getMe") return { id: "user_1" };
-    if (reference === "api.noteDrafts.listForChapter") return draftsQueryMock();
-    return result;
-  },
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: (reference: string) => {
-    switch (reference) {
-      case "api.notes.create":
-        return createNoteMock;
-      case "api.notes.update":
-        return updateNoteMock;
-      case "api.notes.remove":
-        return removeNoteMock;
-      case "api.verseRefs.findOrCreate":
-        return findOrCreateRefMock;
-      case "api.noteVerseLinks.link":
-        return linkNoteMock;
-      default:
-        throw new Error(`Unexpected mutation reference: ${reference}`);
-    }
-  },
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    noteVerseLinks: {
-      getNotesForChapter: "api.noteVerseLinks.getNotesForChapter",
-      link: "api.noteVerseLinks.link",
-    },
-    notes: {
-      create: "api.notes.create",
-      update: "api.notes.update",
-      remove: "api.notes.remove",
-    },
-    verseRefs: {
-      findOrCreate: "api.verseRefs.findOrCreate",
-    },
-    noteDrafts: {
-      listForChapter: "api.noteDrafts.listForChapter",
-    },
-    users: {
-      getMe: "api.users.getMe",
-    },
-  },
-}));
-
 describe("useChapterNotesData", () => {
   beforeEach(() => {
-    useQueryMock.mockReset();
-    draftsQueryMock.mockReset();
-    draftsQueryMock.mockReturnValue([]);
-    createNoteMock.mockReset();
-    updateNoteMock.mockReset();
-    removeNoteMock.mockReset();
-    findOrCreateRefMock.mockReset();
-    linkNoteMock.mockReset();
+    convexMock.query(api.users.getMe).mockReturnValue(signedInUser(USER));
+    chapterNotes.mockReturnValue([]);
+    serverDrafts.mockReturnValue([]);
     localStorage.clear();
   });
 
   it("builds single-verse and passage note maps from chapter query data", () => {
-    useQueryMock.mockReturnValue([
+    chapterNotes.mockReturnValue([
       {
         verseRef: {
           book: "Genesis",
@@ -101,7 +51,7 @@ describe("useChapterNotesData", () => {
         },
         notes: [
           {
-            _id: "note-1",
+            _id: "note-1" as Id<"notes">,
             content: "Single verse note",
             tags: ["creation"],
             createdAt: 10,
@@ -118,7 +68,7 @@ describe("useChapterNotesData", () => {
         },
         notes: [
           {
-            _id: "note-2",
+            _id: "note-2" as Id<"notes">,
             content: "Passage note",
             tags: ["context"],
             createdAt: 20,
@@ -130,13 +80,10 @@ describe("useChapterNotesData", () => {
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
 
-    expect(useQueryMock).toHaveBeenCalledWith(
-      "api.noteVerseLinks.getNotesForChapter",
-      {
-        book: "Genesis",
-        chapter: 1,
-      },
-    );
+    expect(chapterNotes).toHaveBeenCalledWith({
+      book: "Genesis",
+      chapter: 1,
+    });
     expect(result.current.singleVerseNotes.get(1)).toEqual([
       {
         noteId: "note-1",
@@ -171,7 +118,7 @@ describe("useChapterNotesData", () => {
   });
 
   it("maps a retargeted single-to-span note as a full passage hover range", () => {
-    useQueryMock.mockReturnValue([
+    chapterNotes.mockReturnValue([
       {
         verseRef: {
           book: "John",
@@ -181,7 +128,7 @@ describe("useChapterNotesData", () => {
         },
         notes: [
           {
-            _id: "note-was-single",
+            _id: "note-was-single" as Id<"notes">,
             content: "Children of God",
             tags: [],
             createdAt: 10,
@@ -205,7 +152,7 @@ describe("useChapterNotesData", () => {
   });
 
   it("separates chapter-scoped notes from verse 1 notes", () => {
-    useQueryMock.mockReturnValue([
+    chapterNotes.mockReturnValue([
       {
         verseRef: {
           book: "John",
@@ -216,7 +163,7 @@ describe("useChapterNotesData", () => {
         },
         notes: [
           {
-            _id: "chapter-note",
+            _id: "chapter-note" as Id<"notes">,
             content: "Whole chapter",
             tags: ["overview"],
             createdAt: 30,
@@ -233,7 +180,7 @@ describe("useChapterNotesData", () => {
         },
         notes: [
           {
-            _id: "verse-1-note",
+            _id: "verse-1-note" as Id<"notes">,
             content: "Verse one only",
             tags: [],
             createdAt: 40,
@@ -277,19 +224,18 @@ describe("useChapterNotesData", () => {
   });
 
   it("creates and links a new note in order", async () => {
-    useQueryMock.mockReturnValue([]);
     const callOrder: string[] = [];
-    createNoteMock.mockImplementation(() => {
+    createNote.mockImplementation(() => {
       callOrder.push("create");
-      return Promise.resolve("note-new");
+      return Promise.resolve("note-new" as Id<"notes">);
     });
-    findOrCreateRefMock.mockImplementation(() => {
+    findOrCreateRef.mockImplementation(() => {
       callOrder.push("findRef");
-      return Promise.resolve("ref-1");
+      return Promise.resolve("ref-1" as Id<"verseRefs">);
     });
-    linkNoteMock.mockImplementation(() => {
+    linkNote.mockImplementation(() => {
       callOrder.push("link");
-      return Promise.resolve(undefined);
+      return Promise.resolve("link-1" as Id<"noteVerseLinks">);
     });
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
@@ -308,19 +254,19 @@ describe("useChapterNotesData", () => {
       );
     });
 
-    expect(createNoteMock).toHaveBeenCalledWith(
+    expect(createNote).toHaveBeenCalledWith(
       expect.objectContaining({
         body,
         tags: ["promise"],
       }),
     );
-    expect(findOrCreateRefMock).toHaveBeenCalledWith({
+    expect(findOrCreateRef).toHaveBeenCalledWith({
       book: "Genesis",
       chapter: 1,
       startVerse: 4,
       endVerse: 5,
     });
-    expect(linkNoteMock).toHaveBeenCalledWith({
+    expect(linkNote).toHaveBeenCalledWith({
       noteId: "note-new",
       verseRefId: "ref-1",
     });
@@ -328,10 +274,9 @@ describe("useChapterNotesData", () => {
   });
 
   it("passes scope when creating a chapter-scoped note", async () => {
-    useQueryMock.mockReturnValue([]);
-    createNoteMock.mockResolvedValue("note-chapter");
-    findOrCreateRefMock.mockResolvedValue("ref-chapter");
-    linkNoteMock.mockResolvedValue(undefined);
+    createNote.mockResolvedValue("note-chapter" as Id<"notes">);
+    findOrCreateRef.mockResolvedValue("ref-chapter" as Id<"verseRefs">);
+    linkNote.mockResolvedValue("link-chapter" as Id<"noteVerseLinks">);
 
     const { result } = renderHook(() => useChapterNotesData("John", 3));
     const body = { segments: [] } as unknown as NoteBody;
@@ -350,7 +295,7 @@ describe("useChapterNotesData", () => {
       );
     });
 
-    expect(findOrCreateRefMock).toHaveBeenCalledWith({
+    expect(findOrCreateRef).toHaveBeenCalledWith({
       book: "John",
       chapter: 3,
       startVerse: 1,
@@ -360,9 +305,8 @@ describe("useChapterNotesData", () => {
   });
 
   it("forwards edit and delete operations to their mutations", async () => {
-    useQueryMock.mockReturnValue([]);
-    updateNoteMock.mockResolvedValue(undefined);
-    removeNoteMock.mockResolvedValue(undefined);
+    updateNote.mockResolvedValue(null);
+    removeNote.mockResolvedValue(null);
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
     const body = { segments: [] } as unknown as NoteBody;
@@ -373,17 +317,16 @@ describe("useChapterNotesData", () => {
       await result.current.deleteNote(noteId);
     });
 
-    expect(updateNoteMock).toHaveBeenCalledWith({
+    expect(updateNote).toHaveBeenCalledWith({
       id: noteId,
       body,
       tags: ["updated"],
     });
-    expect(removeNoteMock).toHaveBeenCalledWith({ id: noteId });
+    expect(removeNote).toHaveBeenCalledWith({ id: noteId });
   });
 
   it("forwards a retargeted verseRef on save edit", async () => {
-    useQueryMock.mockReturnValue([]);
-    updateNoteMock.mockResolvedValue(undefined);
+    updateNote.mockResolvedValue(null);
 
     const { result } = renderHook(() => useChapterNotesData("John", 1));
     const body = { segments: [] } as unknown as NoteBody;
@@ -399,7 +342,7 @@ describe("useChapterNotesData", () => {
       await result.current.saveEditedNote(noteId, body, ["updated"], verseRef);
     });
 
-    expect(updateNoteMock).toHaveBeenCalledWith({
+    expect(updateNote).toHaveBeenCalledWith({
       id: noteId,
       body,
       tags: ["updated"],
@@ -408,8 +351,7 @@ describe("useChapterNotesData", () => {
   });
 
   it("clears the edit-draft local key after the note is deleted", async () => {
-    useQueryMock.mockReturnValue([]);
-    removeNoteMock.mockResolvedValue(undefined);
+    removeNote.mockResolvedValue(null);
     const noteId = "note-7" as Id<"notes">;
     const key = editDraftClientKey(noteId);
     writeLocalDraft(USER, {
@@ -437,10 +379,12 @@ describe("useChapterNotesData", () => {
   });
 
   it("drops an edit draft whose saved note no longer exists", () => {
-    const noteId = "gone";
+    const noteId = "gone" as Id<"notes">;
     const key = editDraftClientKey(noteId);
-    draftsQueryMock.mockReturnValue([
+    serverDrafts.mockReturnValue([
       {
+        _id: "draft_1" as Id<"noteDrafts">,
+        createdAt: 0,
         clientKey: key,
         noteId,
         content: "stale",
@@ -453,7 +397,6 @@ describe("useChapterNotesData", () => {
         updatedAt: 5,
       },
     ]);
-    useQueryMock.mockReturnValue([]);
     writeLocalDraft(USER, {
       clientKey: key,
       noteId,
@@ -475,8 +418,6 @@ describe("useChapterNotesData", () => {
   });
 
   it("includes an unsynced local draft after the server list has settled", () => {
-    draftsQueryMock.mockReturnValue([]);
-    useQueryMock.mockReturnValue([]);
     const { result } = renderHook(() => useChapterNotesData("John", 1));
     expect(result.current.chapterDrafts).toEqual([]);
     expect(result.current.chapterDraftsReady).toBe(true);
@@ -507,8 +448,7 @@ describe("useChapterNotesData", () => {
   });
 
   it("includes an unsynced local draft while the server list is still loading", () => {
-    draftsQueryMock.mockReturnValue(undefined);
-    useQueryMock.mockReturnValue([]);
+    serverDrafts.mockReturnValue(LOADING);
     const key = newDraftClientKey("John", 1, "new:12:12");
     writeLocalDraft(USER, {
       clientKey: key,
@@ -532,8 +472,7 @@ describe("useChapterNotesData", () => {
   });
 
   it("includes an unsynced edit draft for the Edit-pencil ring", () => {
-    draftsQueryMock.mockReturnValue([]);
-    useQueryMock.mockReturnValue([
+    chapterNotes.mockReturnValue([
       {
         verseRef: {
           book: "John",
@@ -543,7 +482,7 @@ describe("useChapterNotesData", () => {
         },
         notes: [
           {
-            _id: "note-6",
+            _id: "note-6" as Id<"notes">,
             content: "Saved six",
             tags: [],
             createdAt: 1,
@@ -578,8 +517,10 @@ describe("useChapterNotesData", () => {
 
   it("drops a server draft from the merged list after a local delete", () => {
     const key = newDraftClientKey("John", 1, "new:12:12");
-    draftsQueryMock.mockReturnValue([
+    serverDrafts.mockReturnValue([
       {
+        _id: "draft_1" as Id<"noteDrafts">,
+        createdAt: 0,
         clientKey: key,
         content: "Offline only draft v12",
         body: createPlainTextNoteBody("Offline only draft v12"),
@@ -591,7 +532,6 @@ describe("useChapterNotesData", () => {
         updatedAt: 5,
       },
     ]);
-    useQueryMock.mockReturnValue([]);
     const { result } = renderHook(() => useChapterNotesData("John", 1));
     expect(result.current.chapterDrafts).toEqual([
       expect.objectContaining({ clientKey: key }),
@@ -605,8 +545,10 @@ describe("useChapterNotesData", () => {
   });
 
   it("includes a server draft this device has never stored", () => {
-    draftsQueryMock.mockReturnValue([
+    serverDrafts.mockReturnValue([
       {
+        _id: "draft_1" as Id<"noteDrafts">,
+        createdAt: 0,
         clientKey: "new/Genesis/1/phone",
         content: "typed on my phone",
         body: createPlainTextNoteBody("typed on my phone"),
@@ -618,7 +560,6 @@ describe("useChapterNotesData", () => {
         updatedAt: 88,
       },
     ]);
-    useQueryMock.mockReturnValue([]);
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
     expect(result.current.chapterDrafts).toEqual([

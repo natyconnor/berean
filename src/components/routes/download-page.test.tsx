@@ -2,16 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STORAGE_KEY as TABS_STORAGE_KEY } from "@/lib/tab-context-internal";
+import { useConvexAuth } from "@/test/convex-mock";
 import { DownloadPage } from "./download-page";
 
 const mocks = vi.hoisted(() => ({
-  auth: { isAuthenticated: false, isLoading: false },
   navigate: vi.fn(),
 }));
 
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => mocks.auth,
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useCanGoBack: () => false,
@@ -55,7 +53,7 @@ function downloadLink() {
 }
 
 beforeEach(() => {
-  mocks.auth = { isAuthenticated: false, isLoading: false };
+  useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
   mocks.navigate.mockReset();
 });
 
@@ -66,7 +64,7 @@ describe("DownloadPage ← Back with no history", () => {
     expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/" });
     signedOut.unmount();
 
-    mocks.auth = { isAuthenticated: true, isLoading: false };
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     render(<DownloadPage />);
     fireEvent.click(screen.getByRole("button", { name: "← Back" }));
     expect(mocks.navigate).toHaveBeenLastCalledWith({
@@ -125,7 +123,7 @@ describe("DownloadPage off a Mac", () => {
       TABS_STORAGE_KEY,
       JSON.stringify([{ id: "t1", passageId: "Romans-8", label: "Romans 8" }]),
     );
-    mocks.auth = { isAuthenticated: true, isLoading: false };
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     render(<DownloadPage />);
 
     expect(screen.getByRole("link", { name: "Open Berean" })).toHaveAttribute(
@@ -144,7 +142,7 @@ describe("DownloadPage off a Mac", () => {
   });
 
   it("points at the home page while auth is loading", () => {
-    mocks.auth = { isAuthenticated: false, isLoading: true };
+    useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: true });
     render(<DownloadPage />);
 
     expect(screen.getByRole("link", { name: "Open Berean" })).toHaveAttribute(

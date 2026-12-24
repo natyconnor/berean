@@ -1,47 +1,30 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FunctionReturnType } from "convex/server";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock, pageOf } from "@/test/convex-mock";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { AddToPack } from "./add-to-pack";
 
 const mocks = vi.hoisted(() => ({
-  addVerse: vi.fn(),
-  createAndMemorize: vi.fn(),
   navigate: vi.fn(),
-  packs: [] as unknown[],
 }));
+
+const listMine = convexMock.query(api.packs.listMine);
+const addVerse = convexMock.mutation(api.packs.addVerse);
+const createAndMemorize = convexMock.mutation(api.packs.createAndMemorize);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) =>
-    name === "packs.createAndMemorize"
-      ? mocks.createAndMemorize
-      : mocks.addVerse,
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  usePaginatedQuery: () => ({
-    results: mocks.packs,
-    status: "Exhausted",
-    loadMore: () => {},
-  }),
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    packs: {
-      listMine: "packs.listMine",
-      addVerse: "packs.addVerse",
-      createAndMemorize: "packs.createAndMemorize",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 const NOW = Date.UTC(2026, 9, 12, 18);
 const ROMANS_8_28 = {
@@ -60,14 +43,32 @@ function chapterScope(book: string, chapter: number) {
   };
 }
 
-const packSummary = {
-  kind: "pack",
-  verseCount: 2,
-  learned: 0,
-  mastered: 0,
-  today: 0,
-};
-const passageSummary = {
+type ListedPack = FunctionReturnType<typeof api.packs.listMine>["page"][number];
+
+function listedPack(
+  id: string,
+  name: string,
+  extra: Partial<ListedPack> = {},
+): ListedPack {
+  return {
+    _id: id as Id<"packs">,
+    name,
+    kind: "custom",
+    scope: undefined,
+    passageRange: undefined,
+    lastOpenedAt: 1,
+    summary: {
+      kind: "pack",
+      verseCount: 2,
+      learned: 0,
+      mastered: 0,
+      today: 0,
+    },
+    ...extra,
+  };
+}
+
+const passageSummary: ListedPack["summary"] = {
   kind: "passage",
   status: "building",
   verseCount: 39,
@@ -76,19 +77,11 @@ const passageSummary = {
   nextDueAt: NOW,
   masteryFraction: 0,
 };
-const MERCED = {
-  _id: "merced",
-  name: "Merced Team",
-  kind: "custom",
-  lastOpenedAt: 1,
-  summary: packSummary,
-};
+const MERCED = listedPack("merced", "Merced Team");
 
 function renderPicker(props: Partial<ComponentProps<typeof AddToPack>> = {}) {
-  render(
-    <TooltipProvider>
-      <AddToPack reference={ROMANS_8_28} now={NOW} {...props} />
-    </TooltipProvider>,
+  renderWithProviders(
+    <AddToPack reference={ROMANS_8_28} now={NOW} {...props} />,
   );
 }
 
@@ -102,42 +95,32 @@ async function openPopover(
 }
 
 beforeEach(() => {
-  mocks.addVerse.mockReset();
-  mocks.addVerse.mockResolvedValue(null);
-  mocks.createAndMemorize.mockReset();
-  mocks.createAndMemorize.mockResolvedValue({ packId: "hope" });
-  mocks.packs = [];
+  addVerse.mockResolvedValue(null);
+  createAndMemorize.mockResolvedValue({ packId: "hope" as Id<"packs"> });
+  listMine.mockReturnValue(pageOf([]));
 });
 
 describe("AddToPack", () => {
   it("lists every pack it can join, and passages that already hold it as disabled", async () => {
-    mocks.packs = [
-      MERCED,
-      {
-        _id: "rom8",
-        name: "Romans 8",
-        kind: "scope",
-        scope: chapterScope("Romans", 8),
-        lastOpenedAt: 1,
-        summary: passageSummary,
-      },
-      {
-        _id: "ps23",
-        name: "Psalm 23",
-        kind: "scope",
-        scope: chapterScope("Psalms", 23),
-        lastOpenedAt: 1,
-        summary: passageSummary,
-      },
-      {
-        _id: "rom8-pack",
-        name: "Romans 8 unstarted",
-        kind: "scope",
-        scope: chapterScope("Romans", 8),
-        lastOpenedAt: 1,
-        summary: packSummary,
-      },
-    ];
+    listMine.mockReturnValue(
+      pageOf([
+        MERCED,
+        listedPack("rom8", "Romans 8", {
+          kind: "scope",
+          scope: chapterScope("Romans", 8),
+          summary: passageSummary,
+        }),
+        listedPack("ps23", "Psalm 23", {
+          kind: "scope",
+          scope: chapterScope("Psalms", 23),
+          summary: passageSummary,
+        }),
+        listedPack("rom8-pack", "Romans 8 unstarted", {
+          kind: "scope",
+          scope: chapterScope("Romans", 8),
+        }),
+      ]),
+    );
     await openPopover();
 
     const newPack = await screen.findByRole("link", { name: "New pack…" });
@@ -154,7 +137,7 @@ describe("AddToPack", () => {
     expect(screen.queryByText("Romans 8 unstarted")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Merced Team" }));
-    expect(mocks.addVerse).toHaveBeenCalledWith({
+    expect(addVerse).toHaveBeenCalledWith({
       id: "merced",
       ...ROMANS_8_28,
     });
@@ -184,7 +167,7 @@ describe("AddToPack", () => {
     expect(name).toHaveFocus();
     await userEvent.type(name, "  Verses on hope {Enter}");
 
-    expect(mocks.createAndMemorize).toHaveBeenCalledWith({
+    expect(createAndMemorize).toHaveBeenCalledWith({
       name: "Verses on hope",
       spans: [ROMANS_8_28],
       now: expect.any(Number) as number,
@@ -196,7 +179,7 @@ describe("AddToPack", () => {
   });
 
   it("keeps the name and says so when making the pack fails", async () => {
-    mocks.createAndMemorize.mockRejectedValue(new Error("offline"));
+    createAndMemorize.mockRejectedValue(new Error("offline"));
     await openPopover({});
 
     await userEvent.click(screen.getByRole("button", { name: "New pack…" }));
@@ -215,7 +198,7 @@ describe("AddToPack", () => {
   });
 
   it("is an icon button named for the verse, and remembers what it added", async () => {
-    mocks.packs = [MERCED];
+    listMine.mockReturnValue(pageOf([MERCED]));
     renderPicker({ variant: "icon" });
 
     const trigger = screen.getByRole("button", {
@@ -237,6 +220,6 @@ describe("AddToPack", () => {
     expect(
       await screen.findByRole("button", { name: /Merced Team\s*Added/ }),
     ).toBeDisabled();
-    expect(mocks.addVerse).toHaveBeenCalledTimes(1);
+    expect(addVerse).toHaveBeenCalledTimes(1);
   });
 });

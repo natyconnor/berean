@@ -1,28 +1,15 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock } from "@/test/convex-mock";
+import { renderWithProviders } from "@/test/render-with-providers";
 
 import { SearchDialog } from "./search-dialog";
+import { api } from "../../../convex/_generated/api";
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: () => vi.fn(),
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    tags: {
-      listCatalog: "tags.listCatalog",
-      backfillCatalogFromNotes: "tags.backfillCatalogFromNotes",
-    },
-    notes: { searchWorkspace: "notes.searchWorkspace" },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
@@ -38,17 +25,21 @@ vi.mock("@/lib/tag-color-styles", () => ({
 
 async function openSearchDialog() {
   const user = userEvent.setup();
-  render(
-    <TooltipProvider>
-      <SearchDialog />
-    </TooltipProvider>,
-  );
+  renderWithProviders(<SearchDialog />);
   await user.click(screen.getByRole("button", { name: /Search notes/ }));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   return user;
 }
 
 describe("SearchDialog on browser Back and Forward", () => {
+  beforeEach(() => {
+    convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+    convexMock.query(api.notes.searchWorkspace).mockReturnValue([]);
+    convexMock
+      .mutation(api.tags.backfillCatalogFromNotes)
+      .mockResolvedValue({ notesScanned: 0, uniqueTagsSynced: 0 });
+  });
+
   afterEach(() => {
     window.history.replaceState(null, "", "/");
   });
