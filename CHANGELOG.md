@@ -30,6 +30,15 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.30.2](https://github.com/natyconnor/berean/compare/v1.30.1...v1.30.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* import notes with the same text on different verses ([#568](https://github.com/natyconnor/berean/issues/568)) ([d5dbf7a](https://github.com/natyconnor/berean/commit/d5dbf7a9803824ffc470a0218c2950a96041dd49))
+* keep Year in Review letters private and dates on the day they happened ([#562](https://github.com/natyconnor/berean/issues/562)) ([4edf97c](https://github.com/natyconnor/berean/commit/4edf97c5a9de875a1a2a5d55f7caf932a1ed14a9))
+* save pending tag colors, show failed practice saves, reject writes from deleted accounts ([#558](https://github.com/natyconnor/berean/issues/558)) ([32cccc4](https://github.com/natyconnor/berean/commit/32cccc4684c3235da73960700b3dd9b01e938d58))
+
 ## [1.30.1](https://github.com/natyconnor/berean/compare/v1.30.0...v1.30.1) (2026-12-24)
 
 
