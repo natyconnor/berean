@@ -409,9 +409,7 @@ describe("practice mutations use accepted time", () => {
   const holdHandler = handlerOf(holdAttempt);
 
   function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {
-    (fake.ctx as { auth: unknown }).auth = {
-      getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
-    };
+    fake.signIn(USER);
     return fake;
   }
 

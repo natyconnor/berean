@@ -1,3 +1,4 @@
+import { getFunctionName } from "convex/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
@@ -18,10 +19,16 @@ const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
 const seedHandler = handlerOf(seedPreviewMemory);
 
 function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {
-  (fake.ctx as { auth: unknown }).auth = {
-    getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
-  };
+  fake.signIn(USER);
   return fake;
+}
+
+/** Seeding rebuilds the year stats, but must not start a practice backfill. */
+function expectOnlyYearStatsScheduled(
+  fake: ReturnType<typeof createFakeConvexCtx>,
+) {
+  const names = fake.scheduled.map(([, ref]) => getFunctionName(ref as never));
+  expect(new Set(names)).toEqual(new Set(["yearStats:buildYear"]));
 }
 
 const previousFlag = process.env[PREVIEW_SEED_FLAG];
@@ -87,7 +94,7 @@ describe("dormant-slice-1 preview seed", () => {
     ).toBe(true);
     expect(fake.rows("userPracticeDays")).toEqual([]);
     expect(fake.rows("userTimeState")).toEqual([]);
-    expect(fake.scheduled).toEqual([]);
+    expectOnlyYearStatsScheduled(fake);
   });
 });
 
@@ -147,6 +154,6 @@ describe("notes-highlights-only preview seed", () => {
     expect(fake.rows("passageReviews")).toEqual([]);
     expect(fake.rows("userPracticeDays")).toEqual([]);
     expect(fake.rows("userTimeState")).toEqual([]);
-    expect(fake.scheduled).toEqual([]);
+    expectOnlyYearStatsScheduled(fake);
   });
 });
