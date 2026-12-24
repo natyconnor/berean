@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   dismissYearInReviewModal,
-  loadAvailableYears,
   loadYearHighlights,
   loadYearInReviewState,
   loadYearLinks,
@@ -10,11 +9,18 @@ import {
   loadYearNotes,
   markYearInReviewOpened,
 } from "../../../convex/lib/yearInReview";
+import {
+  listYearsWithActivity,
+  yearStatsFrom,
+} from "../../../convex/lib/yearStats";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { runYearStatsFunction } from "@/test/year-stats-job";
 import { buildYearInReview, isEmptyYear } from "./model";
+import type { YirInput } from "./types";
 import { zonedYearRange } from "./year-range";
 
-const USER = "users:u" as Id<"users">;
+/** The first row {@link fakeWithUser} inserts. */
+const USER = "users:1" as Id<"users">;
 const NY = "America/New_York";
 const LA = "America/Los_Angeles";
 const NOTE_AT = Date.parse("2026-06-15T17:00:00.000Z");
@@ -36,13 +42,34 @@ async function ref(fake: Fake, book: string, chapter: number, verse: number) {
   });
 }
 
-async function yearsFromLoaders(fake: Fake, maxYear: number) {
-  const available = await loadAvailableYears(fake.ctx, USER, {
-    viewerZone: NY,
-    maxYear,
+/** A signed-up user in New York with nothing saved yet. */
+async function fakeWithUser() {
+  const fake = createFakeConvexCtx();
+  await fake.ctx.db.insert("users", {});
+  await fake.ctx.db.insert("userTimeState", {
+    userId: USER,
+    lastTimeZone: NY,
+    updatedAt: 0,
   });
+  return fake;
+}
+
+/** Run the background job for each year from everything in `fake`. */
+async function buildYears(fake: Fake, maxYear: number) {
+  for (let year = 2022; year <= maxYear; year++) {
+    await runYearStatsFunction(fake, "yearStats:buildYear", {
+      userId: USER,
+      year,
+    });
+  }
+}
+
+/** The years the job lists, and the ones the recap page would fill. */
+async function yearsFromLoaders(fake: Fake, maxYear: number) {
+  await buildYears(fake, maxYear);
+  const available = await listYearsWithActivity(fake.ctx, USER, maxYear);
   const fromModel: number[] = [];
-  for (let year = 2023; year <= maxYear; year++) {
+  for (let year = 2022; year <= maxYear; year++) {
     const bound = {
       year,
       viewerZone: NY,
@@ -52,27 +79,28 @@ async function yearsFromLoaders(fake: Fake, maxYear: number) {
     const links = await loadYearLinks(fake.ctx, USER, bound);
     const marks = await loadYearHighlights(fake.ctx, USER, bound);
     const memory = await loadYearMemory(fake.ctx, USER, bound);
-    const empty = isEmptyYear(
-      buildYearInReview({
-        year,
-        timeZone: NY,
-        now: Date.UTC(year, 11, 15),
-        notes,
-        links,
-        highlights: marks.highlights,
-        hearts: marks.hearts,
-        memory,
-        texts: new Map(),
-      }),
-    );
-    if (!empty) fromModel.push(year);
+    const input: YirInput = {
+      year,
+      timeZone: NY,
+      now: Date.now(),
+      notes,
+      links,
+      highlights: marks.highlights,
+      hearts: marks.hearts,
+      memory,
+      texts: new Map(),
+    };
+    if (!isEmptyYear(buildYearInReview(input))) fromModel.push(year);
+    // The job reads page by page with other indexes; the counts still agree.
+    const row = fake.rows("userYearStats").find((r) => r.year === year);
+    expect(row).toMatchObject(yearStatsFrom(input));
   }
   return { available, fromModel: fromModel.sort((a, b) => b - a) };
 }
 
-describe("loadAvailableYears", () => {
-  it("matches isEmptyYear across notes, links, highlights, hearts and Memory", async () => {
-    const fake = createFakeConvexCtx();
+describe("years listed by the stats job", () => {
+  it("matches the recap across notes, links, highlights, hearts and Memory", async () => {
+    const fake = await fakeWithUser();
     const john1 = await ref(fake, "John", 1, 1);
     const john3 = await ref(fake, "John", 3, 16);
     const romans = await ref(fake, "Romans", 8, 28);
@@ -190,7 +218,7 @@ describe("loadAvailableYears", () => {
   });
 
   it("does not count a same-verse @ link or a held Memory try", async () => {
-    const fake = createFakeConvexCtx();
+    const fake = await fakeWithUser();
     const john1 = await ref(fake, "John", 1, 1);
     const noteId = await fake.ctx.db.insert("notes", {
       userId: USER,
@@ -245,8 +273,8 @@ describe("loadAvailableYears", () => {
     expect(available).toEqual(fromModel);
   });
 
-  it("caps at maxYear and uses the item stamp, not the viewer zone", async () => {
-    const fake = createFakeConvexCtx();
+  it("caps at maxYear and uses the item stamp, not the fallback zone", async () => {
+    const fake = await fakeWithUser();
     await fake.ctx.db.insert("notes", {
       userId: USER,
       content: "nye",
@@ -256,18 +284,9 @@ describe("loadAvailableYears", () => {
       localDate: "2026-12-31",
       timeZone: LA,
     });
-    expect(
-      await loadAvailableYears(fake.ctx, USER, {
-        viewerZone: NY,
-        maxYear: 2026,
-      }),
-    ).toEqual([2026]);
-    expect(
-      await loadAvailableYears(fake.ctx, USER, {
-        viewerZone: NY,
-        maxYear: 2025,
-      }),
-    ).toEqual([]);
+    await buildYears(fake, 2027);
+    expect(await listYearsWithActivity(fake.ctx, USER, 2027)).toEqual([2026]);
+    expect(await listYearsWithActivity(fake.ctx, USER, 2025)).toEqual([]);
   });
 });
 

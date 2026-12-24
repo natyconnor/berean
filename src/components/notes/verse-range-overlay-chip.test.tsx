@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NoteEditor } from "@/components/notes/note-editor";
-import type { NoteBody } from "@/lib/note-inline-content";
+import {
+  createPlainTextNoteBody,
+  type NoteBody,
+} from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import { VerseRangeOverlayChip } from "./verse-range-overlay-chip";
 
@@ -209,6 +212,7 @@ describe("NoteEditor retarget gate", () => {
     expect(onRetargetVerse).toHaveBeenCalledWith(john(16, 17), {
       body: "Draft stays",
       tags: [],
+      noteBody: createPlainTextNoteBody("Draft stays"),
     });
   });
 
@@ -240,6 +244,7 @@ describe("NoteEditor retarget gate", () => {
     expect(onRetargetVerse).toHaveBeenCalledWith(john(16, 17), {
       body: "Saved body",
       tags: ["hope"],
+      noteBody: createPlainTextNoteBody("Saved body"),
     });
   });
 

@@ -48,7 +48,7 @@ function checkedAction(
     now: NOW,
     preview: SCHEDULE,
     packMemberResults: null,
-    reviewSaveNow: NOW,
+    saveNow: NOW,
     ...overrides,
   };
 }
@@ -93,6 +93,19 @@ describe("practiceCardReducer", () => {
     expect(practiceCardReducer(failed, { type: "saved" }).saveError).toBe(null);
   });
 
+  it("keeps a try's save time for a retry until the save goes through", () => {
+    const failedCheck = run(checkedAction(), { type: "saveFailed" });
+    expect(failedCheck.saveNow).toBe(NOW);
+    const failedRead = run(
+      { type: "readStarted", now: NOW, saveNow: NOW + 1 },
+      { type: "saveFailed" },
+    );
+    expect(failedRead.saveNow).toBe(NOW + 1);
+    expect(practiceCardReducer(failedRead, { type: "saved" }).saveNow).toBe(
+      null,
+    );
+  });
+
   it("keeps pack member rows unless Check sends new ones", () => {
     const row = {
       reference: { book: "Psalms", chapter: 23, startVerse: 1, endVerse: 1 },
@@ -120,7 +133,7 @@ describe("practiceCardReducer", () => {
       checked: null,
       saveError: null,
       nextSchedule: null,
-      reviewSaveNow: null,
+      saveNow: null,
       packMemberResults: [],
       staleCue: "off",
       heldMissPreview: SCHEDULE,
@@ -151,7 +164,6 @@ function viewInput(
     refresherCard: true,
     showScheduleOutcome: true,
     practiceOnly: false,
-    practiceReview: false,
     advancesOnContinue: true,
     offerRefresher: true,
     textReady: true,
@@ -164,10 +176,9 @@ function viewInput(
 }
 
 describe("practiceCardView", () => {
-  it("counts a due review typed from memory and saves it as the review", () => {
+  it("counts a due review typed from memory", () => {
     const view = practiceCardView(viewInput());
     expect(view.countedFromMemory).toBe(true);
-    expect(view.savesReview).toBe(true);
     expect(view.promptLine).toBe("Type the verse from memory");
   });
 

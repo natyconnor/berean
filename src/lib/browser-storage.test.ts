@@ -54,6 +54,16 @@ describe("browser storage", () => {
     expect(() => removeStorageItem("session", KEY)).not.toThrow();
   });
 
+  it("reports whether a write was kept", () => {
+    expect(writeStorageItem("local", KEY, "x")).toBe(true);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    expect(writeStorageItem("local", KEY, "y")).toBe(false);
+    vi.stubGlobal("localStorage", undefined);
+    expect(writeStorageItem("local", KEY, "z")).toBe(false);
+  });
+
   it("treats a missing storage global as unavailable, read at call time", () => {
     vi.stubGlobal("localStorage", undefined);
 

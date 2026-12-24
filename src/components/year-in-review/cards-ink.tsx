@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { displayBookName } from "@/lib/bible-books";
+import { formatBookChapter } from "@/lib/bible-books";
 import {
   HIGHLIGHT_ORDER,
   highlightHex,
   type Phrase,
 } from "@/lib/year-in-review/highlights";
+import { verseLabel } from "@/lib/year-in-review/links";
 import { waffleLayout } from "@/lib/year-in-review/notes";
 import { MONTHS_LONG } from "@/lib/year-in-review/year-range";
 import {
@@ -21,9 +22,6 @@ import {
 import { CountUp, Foot, Two } from "./stage";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-const phraseRef = (p: { book: string; chapter: number; verse: number }) =>
-  `${displayBookName(p.book)} ${p.chapter}:${p.verse}`;
 
 /** Act 2: words written, as a waffle beside books of similar length. */
 export function WordsCard({ model }: CardProps) {
@@ -218,9 +216,9 @@ export function PoemCard({ model }: CardProps) {
               tip(
                 e,
                 <>
-                  <b>{phraseRef(p)}</b>
+                  <b>{verseLabel(p)}</b>
                   <br />
-                  Highlighted {dateLabel(model, p.createdAt)}
+                  Highlighted {dateLabel(model, p.day)}
                 </>,
               )
             }
@@ -330,7 +328,7 @@ export function PageCard({ model }: CardProps) {
     return () => ro.disconnect();
   }, [lo, hi, lines.length]);
   if (!page?.lines) return null;
-  const title = `${displayBookName(page.book)} ${page.chapter}`;
+  const title = formatBookChapter(page.book, page.chapter);
   let ink = 0;
   return (
     <Two
@@ -373,13 +371,11 @@ export function PageCard({ model }: CardProps) {
                           tip(
                             e,
                             <>
-                              <b>
-                                {title}:{l.verse}
-                              </b>
+                              <b>{verseLabel({ ...page, verse: l.verse })}</b>
                               <br />
                               {cap(s.color ?? "yellow")} ·{" "}
-                              {s.createdAt
-                                ? `Highlighted ${dateLabel(model, s.createdAt)}`
+                              {s.day !== undefined
+                                ? `Highlighted ${dateLabel(model, s.day)}`
                                 : "Highlighted"}
                             </>,
                           )
@@ -498,8 +494,7 @@ export function ColorCard({ model }: CardProps) {
                         tip(
                           e,
                           <>
-                            <b>{phraseRef(t)}</b> ·{" "}
-                            {dateLabel(model, t.createdAt)}
+                            <b>{verseLabel(t)}</b> · {dateLabel(model, t.day)}
                             {p ? (
                               <>
                                 <br />“

@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
 import { resetNoteMilestones } from "./lib/onboarding";
+import { rebuildYearStats } from "./lib/yearStats";
 import {
   assertDevOnlySeedAllowed,
   buildVerseAnchorsForChapter,
@@ -2061,14 +2062,12 @@ export const seedDevChapterNotes = mutation({
 
     await upsertStarterTagsInCatalog(ctx, userId, usedTags, now);
 
-    const otSelected = chapterSummaries.filter(
-      (chapter) => chapter.testament === "OT",
-    ).length;
-    const ntSelected = chapterSummaries.filter(
-      (chapter) => chapter.testament === "NT",
-    ).length;
+    const selectedIn = (testament: Testament) =>
+      chapterSummaries.filter((chapter) => chapter.testament === testament)
+        .length;
 
     await resetNoteMilestones(ctx, userId);
+    await rebuildYearStats(ctx, userId, now);
 
     return {
       seed,
@@ -2079,8 +2078,8 @@ export const seedDevChapterNotes = mutation({
       verseRefsCreated,
       linksCreated,
       testamentDistribution: {
-        ot: otSelected,
-        nt: ntSelected,
+        ot: selectedIn("OT"),
+        nt: selectedIn("NT"),
       },
       cleanup: {
         notesDeleted,

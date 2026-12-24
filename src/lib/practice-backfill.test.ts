@@ -34,9 +34,7 @@ type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
 const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
 
 function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {
-  (fake.ctx as { auth: unknown }).auth = {
-    getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
-  };
+  fake.signIn(USER);
   return fake;
 }
 

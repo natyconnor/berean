@@ -1,4 +1,6 @@
+import { useQuery } from "convex-helpers/react/cache";
 import { useEffect, useRef, useState } from "react";
+import { api } from "../../../convex/_generated/api";
 import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
 import { firstLetters, reciteHits } from "@/lib/year-in-review/recite";
 import { MONTHS_LONG } from "@/lib/year-in-review/year-range";
@@ -463,25 +465,48 @@ export function ReciteCard({ model }: CardProps) {
 }
 
 /**
- * Act 5: a letter to next year. Kept in this browser only for the preview;
- * saving it as a note on the verse of the year comes later.
+ * Act 5: a letter to next year. Kept only in this browser, under the account
+ * that wrote it, so someone else signing in here doesn't see it.
+ *
+ * Letters saved before the key had an account (`…-letter-<year>`) could be
+ * anyone's, so they're never read. They're left in storage, not deleted:
+ * it's the only copy.
  */
 export function LetterCard({ model }: CardProps) {
   const { sample } = useStage();
-  const key = `berean:year-in-review-letter-${model.clock.year}${sample ? "-sample" : ""}`;
-  const [text, setText] = useState(() => readStorageItem("local", key) ?? "");
+  const userId = useQuery(api.users.getMe)?.id;
+  const year = model.clock.year;
+  const key = userId
+    ? `berean:year-in-review-letter-${year}-${userId}${sample ? "-sample" : ""}`
+    : null;
+  // Remounted per key, so one account's text never carries over to another.
+  return <LetterForm key={key} year={year} storageKey={key} />;
+}
+
+/** `storageKey` is null until the account is known; nothing can be typed yet. */
+function LetterForm({
+  year,
+  storageKey,
+}: {
+  year: number;
+  storageKey: string | null;
+}) {
+  const [text, setText] = useState(
+    () => (storageKey && readStorageItem("local", storageKey)) ?? "",
+  );
   const [status, setStatus] = useState("");
   return (
     <Solo>
-      <h2>Your {model.clock.year}, in your words</h2>
+      <h2>Your {year}, in your words</h2>
       <p className="sub">
         What has God been teaching you through His Word this year? Write a few
         lines to remember it by.
       </p>
       <textarea
-        aria-label={`Your ${model.clock.year}, in your words`}
+        aria-label={`Your ${year}, in your words`}
         placeholder="This year I learned…"
         value={text}
+        disabled={storageKey === null}
         onChange={(e) => {
           setText(e.target.value);
           setStatus("");
@@ -492,15 +517,20 @@ export function LetterCard({ model }: CardProps) {
         <button
           type="button"
           className="btn pri"
+          disabled={storageKey === null}
           onClick={(e) => {
             stop(e);
+            if (storageKey === null) return;
             const v = text.trim();
             if (!v) {
               setStatus("There’s nothing to save yet.");
               return;
             }
-            writeStorageItem("local", key, v);
-            setStatus("Saved in this browser.");
+            setStatus(
+              writeStorageItem("local", storageKey, v)
+                ? "Saved in this browser."
+                : "This browser couldn’t save your letter. Copy it somewhere safe before you leave.",
+            );
           }}
         >
           Save

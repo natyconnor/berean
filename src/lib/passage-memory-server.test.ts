@@ -442,9 +442,7 @@ describe("passage saves use server arrival time", () => {
   }
 
   function withAuth(fake: Fake) {
-    (fake.ctx as { auth: unknown }).auth = {
-      getUserIdentity: () => Promise.resolve({ subject: `${USER}|session` }),
-    };
+    fake.signIn(USER);
     return fake;
   }
 

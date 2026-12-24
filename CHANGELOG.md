@@ -30,6 +30,28 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.30.1](https://github.com/natyconnor/berean/compare/v1.30.0...v1.30.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* keep verse links when a note's range changes ([#555](https://github.com/natyconnor/berean/issues/555)) ([0f645d9](https://github.com/natyconnor/berean/commit/0f645d95c2567364776d12357670edd22072f334))
+* list Year in Review years from nightly stats instead of scanning history ([#556](https://github.com/natyconnor/berean/issues/556)) ([680f4d4](https://github.com/natyconnor/berean/commit/680f4d4ec60d01282e6fafcca2787aae6cf4afc3))
+
+## [1.30.0](https://github.com/natyconnor/berean/compare/v1.29.0...v1.30.0) (2026-12-24)
+
+
+### Features
+
+* launch Year in Review for eligible signed-in users ([#549](https://github.com/natyconnor/berean/issues/549)) ([35b231e](https://github.com/natyconnor/berean/commit/35b231e8ed10a64906de063d5a8bac158564ce7b))
+* replace Year in Review hold card with time-to-learn and remove preview chrome ([#546](https://github.com/natyconnor/berean/issues/546)) ([#548](https://github.com/natyconnor/berean/issues/548)) ([bd6890e](https://github.com/natyconnor/berean/commit/bd6890e409dc1d406f19c8e6bf40feaf44dc7da5))
+
+
+### Bug Fixes
+
+* delete all user rows when an account is deleted ([#504](https://github.com/natyconnor/berean/issues/504)) ([#552](https://github.com/natyconnor/berean/issues/552)) ([c658919](https://github.com/natyconnor/berean/commit/c65891932ebef1db5a9912e1df5138586735b97e))
+* **deps:** patch vulnerable web and desktop dependencies ([#553](https://github.com/natyconnor/berean/issues/553)) ([17bdf0c](https://github.com/natyconnor/berean/commit/17bdf0cf106a2060cc367870ef580ac2724de9dd))
+
 ## [1.29.0](https://github.com/natyconnor/berean/compare/v1.28.2...v1.29.0) (2026-12-22)
 
 

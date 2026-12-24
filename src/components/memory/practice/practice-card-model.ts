@@ -75,8 +75,11 @@ export interface PracticeCardState {
   nextSchedule: MemorySchedule | null;
   /** When the shown result was graded; its dates count from here. */
   outcomeNow: number;
-  /** The checked try's time when it is saved as the review; a retry resends it. */
-  reviewSaveNow: number | null;
+  /**
+   * The time the current try was first sent with, until its save goes through.
+   * A retry resends it, and the server skips a try it already has.
+   */
+  saveNow: number | null;
   packMemberResults: PackMemberResult[];
   /**
    * The schedule a held cold miss would save. The after-miss refresher's
@@ -107,7 +110,7 @@ export type PracticeCardAction =
       preview: MemorySchedule | null;
       /** Null leaves the current rows. */
       packMemberResults: PackMemberResult[] | null;
-      reviewSaveNow: number | null;
+      saveNow: number;
     }
   /** A cold miss is held on the server, not yet counted. */
   | { type: "held"; preview: MemorySchedule | null }
@@ -116,7 +119,7 @@ export type PracticeCardAction =
   | { type: "saved"; schedule?: MemorySchedule | null; counted?: boolean }
   /** A held miss was applied when leaving the card. */
   | { type: "heldApplied" }
-  | { type: "readStarted"; now: number }
+  | { type: "readStarted"; now: number; saveNow: number }
   /** Back to an empty answer box (Continue, Try again, a refresher step). */
   | { type: "reset" };
 
@@ -127,7 +130,7 @@ export function initialPracticeCardState(now: number): PracticeCardState {
     saveError: null,
     nextSchedule: null,
     outcomeNow: now,
-    reviewSaveNow: null,
+    saveNow: null,
     packMemberResults: [],
     heldMissPreview: null,
     countedToday: false,
@@ -162,7 +165,7 @@ export function practiceCardReducer(
         checked: action.checked,
         outcomeNow: action.now,
         nextSchedule: action.preview,
-        reviewSaveNow: action.reviewSaveNow,
+        saveNow: action.saveNow,
         packMemberResults: action.packMemberResults ?? state.packMemberResults,
       };
     case "held":
@@ -177,13 +180,19 @@ export function practiceCardReducer(
       return {
         ...state,
         saveError: null,
+        saveNow: null,
         nextSchedule: action.schedule ?? state.nextSchedule,
         countedToday: state.countedToday || action.counted === true,
       };
     case "heldApplied":
       return { ...state, countedToday: true };
     case "readStarted":
-      return { ...state, outcomeNow: action.now, nextSchedule: null };
+      return {
+        ...state,
+        outcomeNow: action.now,
+        nextSchedule: null,
+        saveNow: action.saveNow,
+      };
     case "reset":
       return {
         ...state,
@@ -191,7 +200,7 @@ export function practiceCardReducer(
         checked: null,
         saveError: null,
         nextSchedule: null,
-        reviewSaveNow: null,
+        saveNow: null,
         packMemberResults: [],
         staleCue: "off",
       };
@@ -288,7 +297,6 @@ export interface PracticeCardViewInput {
   refresherCard: boolean;
   showScheduleOutcome: boolean;
   practiceOnly: boolean;
-  practiceReview: boolean;
   advancesOnContinue: boolean;
   offerRefresher: boolean;
   /** The verse text loaded, with no error. */
@@ -327,10 +335,6 @@ export function practiceCardView(input: PracticeCardViewInput) {
     input.refresherCard &&
     !refresher.firstLetters &&
     !practiceRound;
-  // A try saved as the verse's review: a failed save shows the save error, and
-  // its retry resends the first try's time.
-  const savesReview =
-    countedFromMemory || (input.practiceReview && !refresher.firstLetters);
 
   // "Refresh it first" on a stale Memorized verse or passage, decided before
   // the first keystroke and gone for good once a try or refresher starts.
@@ -443,7 +447,6 @@ export function practiceCardView(input: PracticeCardViewInput) {
     practiceFromMemory,
     afterMissStep2,
     countedFromMemory,
-    savesReview,
     showRefresherLink,
     staleNow,
     showStaleCue,

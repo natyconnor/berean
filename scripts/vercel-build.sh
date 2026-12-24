@@ -60,3 +60,5 @@ kickoff() {
 
 kickoff migrations:backfillNoteMilestones
 kickoff migrations:backfillPracticeDays
+# Last: it dates old items with the zone the practice backfill sets.
+kickoff migrations:backfillYearStats

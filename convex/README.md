@@ -12,6 +12,7 @@ and the domain glossary.
 | `<module>.ts`                                  | Public and internal functions, called from the client as `api.<module>.<fn>`. One module per area: `notes`, `noteDrafts`, `savedVerses`, `verseMemory`, `passageMemory`, `packs`, `memoryHome`, `esv`, … |
 | `lib/`                                         | Helpers that take a `ctx` (load, write, keep caches in step), plus validators shared between modules (`publicValues.ts`, `passageValues.ts`).                                                            |
 | `../src/lib`, `../shared`                      | Pure rules both sides use (scheduler, passage pieces, Today model, verse refs). Imported by relative path.                                                                                               |
+| `crons.ts`                                     | Scheduled jobs, in UTC.                                                                                                                                                                                  |
 | `migrations.ts`                                | One-off backfills and checks (`internalMutation` / `internalQuery`).                                                                                                                                     |
 | `seed.ts`, `seedPreviewMemory.ts`, `lib/seed/` | Dev and preview sample data.                                                                                                                                                                             |
 | `auth.ts`, `auth.config.ts`, `http.ts`         | Convex Auth (Google and Anonymous providers) and its HTTP routes.                                                                                                                                        |
@@ -47,10 +48,11 @@ export const rename = mutation({
   today; keep it that way. Reuse validators from `lib/*Values.ts` when another
   module already defines the shape.
 - **Auth first.** Use `lib/auth.ts`:
-  - `getCurrentUserId(ctx)` throws "Not authenticated". Use it in mutations
-    and in queries that make no sense signed out.
-  - `getCurrentUserIdOrNull(ctx)` for queries that should return an empty
-    result while signed out (`dueQueue` returns `[]`).
+  - `getCurrentUserId(ctx)` in mutations. It throws "Not authenticated" when
+    signed out, and "User not found" when the account was deleted but the
+    sign-in token has not expired yet, so a late write can't leave rows behind.
+  - `getCurrentUserIdOrNull(ctx)` in queries, which should return an empty
+    result while signed out (`dueQueue` returns `[]`). It doesn't read `users`.
   - `requireActionIdentity(ctx)` in actions (`esv.ts`).
   - The only functions without a user check are `internal*` functions
     (migrations, scheduled backstops, recounts) and `gospelParallels.findParallels`,
@@ -109,6 +111,31 @@ and `userOnboardingMilestones.builtAt` (`onboarding.ensureNoteMilestones`).
 `migrations:backfillPracticeDays`. Readers of `userPracticeDays` do not wait
 on that flag.
 
+## Yearly stats (`userYearStats`)
+
+One row per user per year: counts of notes, words, highlights, links, hearts
+and Memory practice, plus top books, chapter and verse by reference. No note or
+verse text. Year in Review lists the years with `hasActivity`; a year with no
+row yet is hidden.
+
+- **Saves don't touch it.** A background job (`yearStats.ts`) counts from the
+  source tables, a page at a time in an action. Don't add writes to save paths,
+  and never scan history in `availableYears`: the app shell keeps it open.
+- **When it runs.** `crons.ts` rebuilds the current year for every user each
+  night in December at 11:30pm Pacific. The last run is December 31, and its
+  numbers are final: later edits and deletes don't change them.
+- **Missing years** are built by `migrations:backfillYearStats` after each
+  deploy. It never rebuilds an existing row.
+- **Same counts as the recap.** The job uses the recap's own row mapping
+  (`toYearInReview*` in `lib/yearInReview.ts`) and `buildYearInReview`. To add a stat,
+  extend `yearStatsFields` (as optional, since old rows lack it) and
+  `yearStatsFrom`.
+- **Emptied years.** Opening a listed year with nothing left calls
+  `yearInReview.recheckYear`, which counts again and only turns off
+  `hasActivity`.
+- **Bulk changes** to a user's history (seeds, `backfillInMemoryForUser`) call
+  `rebuildYearStats`.
+
 ## Schema changes, migrations, backfills
 
 - Existing documents must still validate. Add new fields as `v.optional(...)`,
@@ -121,7 +148,8 @@ on that flag.
   until done. They are idempotent and return counts. Run one with
   `pnpm exec convex run migrations:<name> '{}'` (add `--prod` or
   `--preview-name <name>`). `scripts/vercel-build.sh` starts
-  `backfillNoteMilestones` and `backfillPracticeDays` after each deploy.
+  `backfillNoteMilestones`, `backfillPracticeDays` and `backfillYearStats` after
+  each deploy.
 - Prefer a per-user helper in `lib/` that both the migration and a lazy
   client-triggered `ensure*` mutation can call (`backfillInMemoryForUser`,
   `ensurePassageDueBackfill`).

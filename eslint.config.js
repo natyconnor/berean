@@ -32,7 +32,7 @@ const MAX_LINES = 800;
 const OVERSIZED_FILE_CAPS = {
   "src/components/memory/practice/practice-board.tsx": 2377,
   "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1344,
-  "convex/seed.ts": 1901,
+  "convex/seed.ts": 1900,
   "src/components/memory/passage/passage-session.tsx": 1505,
   "convex/verseMemory.ts": 1487,
   "src/components/memory/packs/pack-detail.tsx": 1543,

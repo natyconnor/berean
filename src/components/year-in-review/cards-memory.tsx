@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { compareBibleOrder } from "@/lib/year-in-review/books";
 import { timeToLearnPhrase } from "@/lib/year-in-review/memory-stats";
-import { monthStarts, MONTHS_LONG } from "@/lib/year-in-review/year-range";
+import {
+  monthOfDay,
+  monthStarts,
+  MONTHS_LONG,
+} from "@/lib/year-in-review/year-range";
 import {
   MONTHS,
   dateLabel,
@@ -23,6 +27,7 @@ type Brick = {
   mastered: boolean;
   passage: boolean;
   memorizedAt: number;
+  memorizedDay: number;
   text: string | null;
   book: string;
   chapter: number;
@@ -55,6 +60,7 @@ export function HeartCard({ model }: CardProps) {
       mastered: p.mastered,
       passage: true,
       memorizedAt: p.memorizedAt,
+      memorizedDay: p.memorizedDay,
       text: p.text,
       book: p.book,
       chapter: p.chapter,
@@ -158,7 +164,7 @@ export function HeartCard({ model }: CardProps) {
                       <br />
                       {b.words} words · {b.mastered ? "Mastered" : "Memorized"}
                       {b.passage ? " · passage" : ""} · learned{" "}
-                      {dateLabel(model, b.memorizedAt)}
+                      {dateLabel(model, b.memorizedDay)}
                     </>,
                   )
                 }
@@ -352,11 +358,12 @@ export function ClimbCard({ model }: CardProps) {
     };
   const starts = monthStarts(model.clock.year);
   const sorted = [...mem.memorized].sort(
-    (a, b2) => a.memorizedAt - b2.memorizedAt,
+    (a, b2) =>
+      a.memorizedDay - b2.memorizedDay || a.memorizedAt - b2.memorizedAt,
   );
   const perMonth = new Array<number>(12).fill(0);
   for (const m of sorted) {
-    const mo = model.clock.month(m.memorizedAt);
+    const mo = monthOfDay(model.clock.year, m.memorizedDay);
     perMonth[mo] = (perMonth[mo] ?? 0) + 1;
   }
   const bestCount = Math.max(...perMonth);
@@ -383,7 +390,7 @@ export function ClimbCard({ model }: CardProps) {
   // Passages are always labeled; in step mode every verse is too.
   const points: ClimbLabelInput[] = [
     ...mem.passages.map((p) => {
-      const d = model.clock.day(p.memorizedAt);
+      const d = p.memorizedDay;
       return {
         id: p.id,
         text: p.name,
@@ -396,7 +403,7 @@ export function ClimbCard({ model }: CardProps) {
       ? sorted.map((m, k) => ({
           id: m.id,
           text: m.label,
-          px: X(model.clock.day(m.memorizedAt)),
+          px: X(m.memorizedDay),
           py: Y(k + 1),
           passage: false,
         }))
@@ -414,13 +421,11 @@ export function ClimbCard({ model }: CardProps) {
     );
     setHx(d);
     const p = at(d);
-    const learned = sorted.filter(
-      (m) => Math.abs(model.clock.day(m.memorizedAt) - d) <= 1,
-    );
+    const learned = sorted.filter((m) => Math.abs(m.memorizedDay - d) <= 1);
     tip(
       e,
       <>
-        <b>{dateLabel(model, model.yearStart + d * 86_400_000 + 43_200_000)}</b>
+        <b>{dateLabel(model, d)}</b>
         <br />
         {p.memorized} memorized · {p.mastered} mastered
         {learned.length ? (

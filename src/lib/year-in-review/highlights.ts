@@ -49,13 +49,15 @@ export type Phrase = {
   verse: number;
   /** Start offset in the verse, to order phrases within a verse. */
   start: number;
-  createdAt: number;
+  /** Day-of-year it was made, by its stamp. */
+  day: number;
 };
 
 /** Every highlight with loaded text, in Bible order (then by offset). */
 export function buildPhrases(
   highlights: readonly YirHighlight[],
   texts: YirTexts,
+  clock: YirClock,
 ): Phrase[] {
   const out: Phrase[] = [];
   for (const h of highlights) {
@@ -68,7 +70,7 @@ export function buildPhrases(
       book: h.book,
       chapter: h.chapter,
       verse: h.verse,
-      createdAt: h.createdAt,
+      day: stampedParts(h, clock.timeZone).dayOfYear,
       start: h.startOffset,
     });
   }
@@ -118,7 +120,8 @@ export function findMarkedPage(
 
 export type PageVerse = {
   verse: number;
-  segments: (TextSegmentWithHighlight & { createdAt?: number })[];
+  /** `day` is the day-of-year the highlight was made, by its stamp. */
+  segments: (TextSegmentWithHighlight & { day?: number })[];
 };
 
 /** The chapter's verses split into highlighted and plain runs. */
@@ -126,9 +129,12 @@ export function pageSegments(
   page: MarkedPage,
   highlights: readonly YirHighlight[],
   texts: YirTexts,
+  clock: YirClock,
 ): PageVerse[] | null {
   const out: PageVerse[] = [];
-  const created = new Map(highlights.map((h) => [h.id, h.createdAt]));
+  const days = new Map(
+    highlights.map((h) => [h.id, stampedParts(h, clock.timeZone).dayOfYear]),
+  );
   for (let v = 1; v < 200; v++) {
     const text = texts.get(verseKey(page.book, page.chapter, v));
     if (text === undefined) {
@@ -151,7 +157,7 @@ export function pageSegments(
       verse: v,
       segments: splitTextByHighlights(text, ranges).map((s) => ({
         ...s,
-        ...(s.highlightId ? { createdAt: created.get(s.highlightId) } : {}),
+        ...(s.highlightId ? { day: days.get(s.highlightId) } : {}),
       })),
     });
   }
@@ -161,7 +167,8 @@ export function pageSegments(
 export type ColorTile = {
   id: string;
   color: string;
-  createdAt: number;
+  /** Day-of-year it was made, by its stamp. */
+  day: number;
   book: string;
   chapter: number;
   verse: number;
@@ -175,10 +182,11 @@ export function colorMonths(
   const months: ColorTile[][] = Array.from({ length: 12 }, () => []);
   const sorted = [...highlights].sort((a, b) => a.createdAt - b.createdAt);
   for (const h of sorted) {
-    months[stampedParts(h, clock.timeZone).month]?.push({
+    const { month, dayOfYear } = stampedParts(h, clock.timeZone);
+    months[month]?.push({
       id: h.id,
       color: h.color,
-      createdAt: h.createdAt,
+      day: dayOfYear,
       book: h.book,
       chapter: h.chapter,
       verse: h.verse,

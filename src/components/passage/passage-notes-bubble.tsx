@@ -18,6 +18,7 @@ import {
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import type { NoteBody } from "@/lib/note-inline-content";
+import type { NewDraftSnapshot } from "./hooks/passage-note-editors";
 import type { SavedEditOverride } from "./hooks/use-passage-notes-ui-state";
 import {
   HoverEditButton,
@@ -62,7 +63,7 @@ interface PassageNotesBubbleProps {
   onRetargetVerse?: (
     noteId: Id<"notes">,
     nextRef: VerseRef,
-    snapshot: { body: string; tags: string[] },
+    snapshot: NewDraftSnapshot,
   ) => void;
   savedEditOverrides?: Map<Id<"notes">, SavedEditOverride>;
   onOpen: () => void;

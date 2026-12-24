@@ -2,6 +2,7 @@ import { BOOK_STATS, NT_START, bookIndex } from "./books";
 import type { YirClock } from "./context";
 import { stampedParts } from "./stamp";
 import type { YirNote, YirRef } from "./types";
+import { monthOfDay } from "./year-range";
 
 /** The note's own writing: quoted verse lines ("> …") are left out. */
 export function ownNoteText(text: string): string {
@@ -293,13 +294,13 @@ export function buildCompass(
   writingDayList: readonly number[],
 ): CompassMonth[] {
   const byMonth: YirNote[][] = Array.from({ length: 12 }, () => []);
-  for (const n of notes) byMonth[clock.month(n.createdAt)]?.push(n);
-  const monthOfDay = (d: number) =>
-    new Date(Date.UTC(clock.year, 0, 1 + d)).getUTCMonth();
+  for (const n of notes)
+    byMonth[stampedParts(n, clock.timeZone).month]?.push(n);
   const memDays = new Array<number>(12).fill(0);
   const writeDays = new Array<number>(12).fill(0);
-  for (const d of new Set(memoryDayList)) memDays[monthOfDay(d)]++;
-  for (const d of new Set(writingDayList)) writeDays[monthOfDay(d)]++;
+  for (const d of new Set(memoryDayList)) memDays[monthOfDay(clock.year, d)]++;
+  for (const d of new Set(writingDayList))
+    writeDays[monthOfDay(clock.year, d)]++;
   const out: CompassMonth[] = [];
   byMonth.forEach((list, month) => {
     if (list.length === 0) return;

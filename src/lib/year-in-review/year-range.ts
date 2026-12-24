@@ -110,6 +110,11 @@ export function monthStarts(year: number): number[] {
   return out;
 }
 
+/** Month (0–11) of a day-of-year index. */
+export function monthOfDay(year: number, dayOfYear: number): number {
+  return new Date(Date.UTC(year, 0, 1 + dayOfYear)).getUTCMonth();
+}
+
 /** Weekday (0 = Sunday) of a day-of-year index. */
 export function weekdayOfDay(year: number, dayOfYear: number): number {
   return new Date(Date.UTC(year, 0, 1 + dayOfYear)).getUTCDay();
