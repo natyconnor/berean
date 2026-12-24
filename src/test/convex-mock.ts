@@ -61,7 +61,14 @@ type AsyncMock<F extends Mutation | Action> = Mock<
   (args: FunctionArgs<F>) => Promise<FunctionReturnType<F>>
 >;
 
+type ConnectionListener = (state: { isWebSocketConnected: boolean }) => void;
+
 const mocks = new Map<string, Mock>();
+const connectionListeners = new Set<ConnectionListener>();
+const connectionState = vi.fn(() => ({
+  isWebSocketConnected: true,
+  hasInflightRequests: false,
+}));
 const lastQueryArgs = new Map<string, unknown>();
 const mistakes = new Set<string>();
 
@@ -125,13 +132,20 @@ export const convexMock = {
   /** What the hook last got for this query: its args, or `"skip"`. */
   lastQueryArgs: (ref: Query): unknown => lastQueryArgs.get(nameOf(ref)),
   loadMore: vi.fn<(numItems: number) => void>(),
+  /** Drop or restore the connection, telling the client's subscribers. */
+  setConnected(isWebSocketConnected: boolean) {
+    const state = { isWebSocketConnected, hasInflightRequests: false };
+    connectionState.mockReturnValue(state);
+    for (const listener of connectionListeners) listener(state);
+  },
 };
 
 beforeEach(() => {
   for (const mock of mocks.values()) mock.mockReset();
   convexMock.loadMore.mockReset();
   useConvexAuth.mockReset();
-  useConvexConnectionState.mockReset();
+  connectionState.mockReset();
+  connectionListeners.clear();
   lastQueryArgs.clear();
   mistakes.clear();
 });
@@ -190,6 +204,13 @@ const client = {
     mockFor("mutation", ref)(args),
   action: (ref: Action, args: unknown = {}): unknown =>
     mockFor("action", ref)(args),
+  connectionState,
+  subscribeToConnectionState: (listener: ConnectionListener) => {
+    connectionListeners.add(listener);
+    return () => {
+      connectionListeners.delete(listener);
+    };
+  },
 };
 
 export const useConvex = () => client;
@@ -201,7 +222,4 @@ export const useConvexAuth = vi.fn(() => ({
 }));
 
 /** Connected and idle, unless the test says otherwise in the same way. */
-export const useConvexConnectionState = vi.fn(() => ({
-  isWebSocketConnected: true,
-  hasInflightRequests: false,
-}));
+export const useConvexConnectionState = connectionState;

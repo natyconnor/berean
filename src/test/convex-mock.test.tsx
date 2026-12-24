@@ -135,6 +135,24 @@ it("signs the viewer in by default", () => {
   expect(result.current).toEqual({ isAuthenticated: true, isLoading: false });
 });
 
+it("tells the client's subscribers when the connection changes", () => {
+  const { result } = renderHook(() => useConvex());
+  const client = result.current;
+  const listener = vi.fn();
+  expect(client.connectionState().isWebSocketConnected).toBe(true);
+
+  const unsubscribe = client.subscribeToConnectionState(listener);
+  convexMock.setConnected(false);
+  expect(client.connectionState().isWebSocketConnected).toBe(false);
+  expect(listener).toHaveBeenLastCalledWith(
+    expect.objectContaining({ isWebSocketConnected: false }),
+  );
+
+  unsubscribe();
+  convexMock.setConnected(true);
+  expect(listener).toHaveBeenCalledOnce();
+});
+
 it("rejects misspelled functions and wrong results at typecheck", () => {
   // @ts-expect-error -- no such function
   convexMock.query(api.verseMemory.memoryStatz);

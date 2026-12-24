@@ -24,6 +24,10 @@ type DueVerse = Extract<
 type DuePassage = FunctionReturnType<
   typeof api.passageMemory.dueForLearning
 >[number];
+type SignedInUser = NonNullable<FunctionReturnType<typeof api.users.getMe>>;
+type TutorialStatus = FunctionReturnType<
+  typeof api.userSettings.getTutorialStatus
+>;
 type OnboardingStatus = NonNullable<
   FunctionReturnType<typeof api.onboarding.getOnboardingStatus>
 >;
@@ -129,13 +133,25 @@ export function duePassage(
   };
 }
 
-/** `onboarding.getOnboardingStatus`: tutorials done, nothing else yet. */
-export function onboardingStatus(): OnboardingStatus {
+/** The viewer as `users.getMe` returns them. */
+export function signedInUser(id = "user_1"): SignedInUser {
+  return { id: id as Id<"users">, email: null, name: null, image: null };
+}
+
+/** `userSettings.getTutorialStatus`: tutorials done, default tag colors. */
+export function tutorialStatus(): TutorialStatus {
   return {
     mainTutorialCompletedAt: 1,
     advancedSearchTutorialCompletedAt: 1,
     focusModeTutorialCompletedAt: 1,
     categoryColors: {},
+  };
+}
+
+/** `onboarding.getOnboardingStatus`: tutorials done, nothing else yet. */
+export function onboardingStatus(): OnboardingStatus {
+  return {
+    ...tutorialStatus(),
     milestones: {
       notesCount: 0,
       taggedNotesCount: 0,

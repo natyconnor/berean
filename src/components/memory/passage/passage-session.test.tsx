@@ -8,9 +8,12 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { passageView as passageRow } from "@/test/fixtures";
 import { mockStepLabelLayout } from "@/test/step-label-layout";
 import { getSessionNow, resetSessionNowForTests } from "@/hooks/use-live-now";
 import {
@@ -30,6 +33,7 @@ import {
 import { testerSectionRecitalPacks } from "@/lib/preview-passage-seed";
 import { maskVerseText } from "@/lib/verse-hint";
 import type { EsvChapterData } from "../../../../shared/esv-api";
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
 import {
@@ -51,25 +55,29 @@ import { PassageSession, type PassageSummarySnapshot } from "./passage-session";
 import type { PassageView } from "./passage-session-types";
 import { CARRIED_OVER_SEEN_KEY_PREFIX } from "./use-carried-over-notice";
 
-const { mutationMocks, fetchChaptersBatchMock, queryMock, router } = vi.hoisted(
-  () => ({
-    mutationMocks: new Map<string, ReturnType<typeof vi.fn>>(),
-    fetchChaptersBatchMock: vi.fn(),
-    queryMock: vi.fn<(name: string, args: unknown) => unknown>(),
-    router: {
-      location: { href: "/memory/pack_1/review", state: {} },
-      navigate: vi.fn(),
-    },
-  }),
-);
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
-function mutationMock(name: string) {
-  const existing = mutationMocks.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutationMocks.set(name, created);
-  return created;
-}
+type ChapterResults = FunctionReturnType<typeof api.esv.getChaptersBatch>;
+type HeldId = Id<"heldPassageAttempts">;
+
+const fetchChapters = convexMock.action(api.esv.getChaptersBatch);
+const recentReviews = convexMock.query(api.passageMemory.recentReviews);
+const introduceNext = convexMock.mutation(api.passageMemory.introduceNext);
+const recordAttempt = convexMock.mutation(api.passageMemory.recordAttempt);
+const holdAttempt = convexMock.mutation(api.passageMemory.holdAttempt);
+const applyHeldAttempt = convexMock.mutation(
+  api.passageMemory.applyHeldAttempt,
+);
+const notePracticeRecital = convexMock.mutation(
+  api.passageMemory.notePracticeRecital,
+);
+const markCelebrated = convexMock.mutation(api.passageMemory.markCelebrated);
+
+const router = vi.hoisted(() => ({
+  location: { href: "/memory/pack_1/review", state: {} },
+  navigate: vi.fn(),
+}));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => router.navigate,
@@ -77,39 +85,11 @@ vi.mock("@tanstack/react-router", () => ({
     select(router.location),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutationMock(name),
-  useAction: (name: string) =>
-    name === "esv.getChaptersBatch" ? fetchChaptersBatchMock : vi.fn(),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) => queryMock(name, args),
-}));
-
 // Refresh's first First letters step letters the first half of each hinted
 // verse, so its hint is predictable here (the random pick is unit-tested).
 vi.mock("@/lib/verse-hint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/verse-hint")>()),
   seededRandom: () => () => 0,
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getChaptersBatch: "esv.getChaptersBatch",
-      getPassage: "esv.getPassage",
-    },
-    passageMemory: {
-      introduceNext: "passageMemory.introduceNext",
-      recordAttempt: "passageMemory.recordAttempt",
-      notePracticeRecital: "passageMemory.notePracticeRecital",
-      holdAttempt: "passageMemory.holdAttempt",
-      applyHeldAttempt: "passageMemory.applyHeldAttempt",
-      markCelebrated: "passageMemory.markCelebrated",
-      recentReviews: "passageMemory.recentReviews",
-    },
-  },
 }));
 
 const PACK_ID = "pack_1" as Id<"packs">;
@@ -156,7 +136,6 @@ function passageView(
   pieces: PassagePiece[],
   extra?: Partial<PassageView>,
 ): PassageView {
-  const now = getSessionNow();
   const ropePieceIndexes = [];
   for (let index = 0; index < pieces.length; index += 1) {
     const item = pieces[index];
@@ -169,27 +148,22 @@ function passageView(
     ropePieceIndexes.push(index);
   }
   const frontierIndex = pieces.findIndex((item) => item.attachment !== "solid");
-  return {
-    _id: "passage_1" as Id<"passageMemory">,
+  return passageRow(pieces, {
     packId: PACK_ID,
-    status: "building",
-    pieces,
-    addsOnDay: 0,
-    ease: 2.3,
-    intervalDays: 0,
-    dueAt: now,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    stageReps: 0,
-    needsCelebration: false,
-    createdAt: now,
-    updatedAt: now,
-    remainingIntroduces: 5,
     frontierIndex: frontierIndex === -1 ? pieces.length : frontierIndex,
     rehearsalStartIndex: ropePieceIndexes[0] ?? 0,
     ropePieceIndexes,
     ...extra,
-  };
+  });
+}
+
+/** Forgets the saves so far, so a second run in one test counts afresh. */
+function clearSaves() {
+  introduceNext.mockClear();
+  recordAttempt.mockClear();
+  holdAttempt.mockClear();
+  applyHeldAttempt.mockClear();
+  notePracticeRecital.mockClear();
 }
 
 function renderSession(view: PassageView, onExit: () => void = () => {}) {
@@ -207,24 +181,20 @@ function renderSession(view: PassageView, onExit: () => void = () => {}) {
 
 describe("PassageSession", () => {
   beforeEach(() => {
-    mutationMocks.clear();
     // The passage's own review history: none, so never stale by misses.
-    queryMock.mockReset();
-    queryMock.mockImplementation((_name: string, args: unknown) =>
-      args === "skip" ? undefined : [],
-    );
+    recentReviews.mockReturnValue([]);
+    markCelebrated.mockResolvedValue(null);
     clearPassageStepInProgress(PACK_ID);
     sessionStorage.clear();
-    fetchChaptersBatchMock.mockReset();
-    fetchChaptersBatchMock.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
-    mutationMock("passageMemory.introduceNext").mockResolvedValue(
+    fetchChapters.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+    introduceNext.mockResolvedValue(
       passageView([piece(0, "learning"), piece(1, "unreached")], {
         addsOnDay: 1,
         remainingIntroduces: 4,
         frontierIndex: 0,
       }),
     );
-    mutationMock("passageMemory.recordAttempt").mockResolvedValue(
+    recordAttempt.mockResolvedValue(
       passageView([piece(0, "attached", { learnStage: 2 })], {
         updatedAt: getSessionNow() + 1,
       }),
@@ -277,7 +247,7 @@ describe("PassageSession", () => {
 
   function warmupView(attachment: "attached" | "solid"): PassageView {
     const now = getSessionNow();
-    fetchChaptersBatchMock.mockResolvedValue([
+    fetchChapters.mockResolvedValue([
       {
         chapter: 23,
         data: {
@@ -523,14 +493,15 @@ describe("PassageSession", () => {
     ).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(mutationMock("passageMemory.introduceNext")).toHaveBeenCalled();
+      expect(introduceNext).toHaveBeenCalled();
     });
-    const [args] = mutationMock("passageMemory.introduceNext").mock
-      .calls[0] as [{ packId: string; now: number; tzOffsetMinutes: number }];
+    const [args] = introduceNext.mock.calls[0] as [
+      { packId: string; now: number; tzOffsetMinutes: number },
+    ];
     expect(args.packId).toBe(PACK_ID);
     expect(args.now).toEqual(expect.any(Number));
     expect(args.tzOffsetMinutes).toEqual(expect.any(Number));
-    expect(mutationMock("passageMemory.recordAttempt")).not.toHaveBeenCalled();
+    expect(recordAttempt).not.toHaveBeenCalled();
 
     expect(
       await screen.findByText("Read it through, then continue"),
@@ -547,10 +518,11 @@ describe("PassageSession", () => {
     renderSession(passageView([piece(0, "unreached"), piece(1, "unreached")]));
 
     await waitFor(() => {
-      expect(mutationMock("passageMemory.introduceNext")).toHaveBeenCalled();
+      expect(introduceNext).toHaveBeenCalled();
     });
-    const [args] = mutationMock("passageMemory.introduceNext").mock
-      .calls[0] as [{ packId: string; now: number; tzOffsetMinutes: number }];
+    const [args] = introduceNext.mock.calls[0] as [
+      { packId: string; now: number; tzOffsetMinutes: number },
+    ];
     expect(args.now).toBe(getSessionNow());
     expect(Math.abs(args.now - Date.now())).toBeGreaterThan(DAY_MS / 2);
     resetServerClockForTests();
@@ -559,9 +531,7 @@ describe("PassageSession", () => {
 
   it("lets the learner retry when auto-start fails", async () => {
     const onExit = vi.fn();
-    mutationMock("passageMemory.introduceNext").mockRejectedValue(
-      new Error("ConvexError"),
-    );
+    introduceNext.mockRejectedValue(new Error("ConvexError"));
     renderSession(
       passageView([piece(0, "unreached"), piece(1, "unreached")]),
       onExit,
@@ -579,15 +549,13 @@ describe("PassageSession", () => {
     expect(
       screen.getByRole("button", { name: DONE_FOR_NOW_LABEL }),
     ).toBeInTheDocument();
-    expect(mutationMock("passageMemory.recordAttempt")).not.toHaveBeenCalled();
+    expect(recordAttempt).not.toHaveBeenCalled();
 
     await userEvent.click(
       screen.getByRole("button", { name: DONE_FOR_NOW_LABEL }),
     );
     expect(onExit).toHaveBeenCalledTimes(1);
-    expect(mutationMock("passageMemory.introduceNext")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(introduceNext).toHaveBeenCalledTimes(1);
   });
 
   it("prompts the next verse without a recitation box after today's work", async () => {
@@ -623,7 +591,7 @@ describe("PassageSession", () => {
       screen.getByRole("button", { name: DONE_FOR_NOW_LABEL }),
     );
     expect(onExit).toHaveBeenCalledTimes(1);
-    expect(mutationMock("passageMemory.introduceNext")).not.toHaveBeenCalled();
+    expect(introduceNext).not.toHaveBeenCalled();
   });
 
   it("does not render a blank Learn screen when the current verse is locked", async () => {
@@ -672,7 +640,7 @@ describe("PassageSession", () => {
       screen.getByRole("button", { name: DONE_FOR_NOW_LABEL }),
     );
     expect(onExit).toHaveBeenCalledTimes(1);
-    expect(mutationMock("passageMemory.introduceNext")).not.toHaveBeenCalled();
+    expect(introduceNext).not.toHaveBeenCalled();
   });
 
   it("shows the end of the previous verse at From Memory", async () => {
@@ -755,10 +723,11 @@ describe("PassageSession", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     await waitFor(() => {
-      expect(mutationMock("passageMemory.recordAttempt")).toHaveBeenCalled();
+      expect(recordAttempt).toHaveBeenCalled();
     });
-    const [args] = mutationMock("passageMemory.recordAttempt").mock
-      .calls[0] as [{ kind: string; wordCount?: number }];
+    const [args] = recordAttempt.mock.calls[0] as [
+      { kind: string; wordCount?: number },
+    ];
     expect(args.kind).toBe("frontier");
     expect(args.wordCount).toBeGreaterThan(0);
   });
@@ -766,9 +735,7 @@ describe("PassageSession", () => {
   it("advances the journey bar on a qualifying check before Continue", async () => {
     const started = piece(0, "learning", { learnStage: 1, stageReps: 0 });
     const progressed = piece(0, "learning", { learnStage: 1, stageReps: 1 });
-    mutationMock("passageMemory.recordAttempt").mockResolvedValue(
-      passageView([progressed]),
-    );
+    recordAttempt.mockResolvedValue(passageView([progressed]));
 
     renderSession(passageView([started]));
 
@@ -812,7 +779,7 @@ describe("PassageSession", () => {
       learnStage: 3,
       stageReps: 0,
     });
-    mutationMock("passageMemory.recordAttempt").mockResolvedValue(
+    recordAttempt.mockResolvedValue(
       passageView([graduated], { status: "reviewing" }),
     );
 
@@ -833,7 +800,7 @@ describe("PassageSession", () => {
 
   it("marks a newly finished passage with the by-heart moment once", async () => {
     const onExit = vi.fn();
-    mutationMock("passageMemory.recordAttempt").mockResolvedValue(
+    recordAttempt.mockResolvedValue(
       passageView([piece(0, "solid", { learnStage: 3 })], {
         status: "reviewing",
         needsCelebration: true,
@@ -854,7 +821,7 @@ describe("PassageSession", () => {
     // The result that finished it stays up first.
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(mutationMock("passageMemory.markCelebrated")).not.toHaveBeenCalled();
+    expect(markCelebrated).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
 
@@ -863,22 +830,18 @@ describe("PassageSession", () => {
     });
     expect(moment).toHaveTextContent("1 verse · 3 days");
     expect(moment).toHaveTextContent(PASSAGE_ONE);
-    expect(mutationMock("passageMemory.markCelebrated")).toHaveBeenCalledTimes(
-      1,
-    );
-    expect(mutationMock("passageMemory.markCelebrated")).toHaveBeenCalledWith({
+    expect(markCelebrated).toHaveBeenCalledTimes(1);
+    expect(markCelebrated).toHaveBeenCalledWith({
       packId: PACK_ID,
     });
 
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onExit).toHaveBeenCalledTimes(1);
-    expect(mutationMock("passageMemory.markCelebrated")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(markCelebrated).toHaveBeenCalledTimes(1);
   });
 
   it("skips the moment for a passage already celebrated", async () => {
-    mutationMock("passageMemory.recordAttempt").mockResolvedValue(
+    recordAttempt.mockResolvedValue(
       passageView([piece(0, "solid", { learnStage: 3 })], {
         status: "reviewing",
         celebratedAt: getSessionNow() - DAY_MS,
@@ -897,7 +860,7 @@ describe("PassageSession", () => {
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(mutationMock("passageMemory.markCelebrated")).not.toHaveBeenCalled();
+    expect(markCelebrated).not.toHaveBeenCalled();
   });
 
   it("shows a missed by-heart moment when the session reopens", async () => {
@@ -914,18 +877,14 @@ describe("PassageSession", () => {
       name: "You can say all of Psalm 23 by heart.",
     });
     expect(moment).toHaveTextContent(PASSAGE_ONE);
-    expect(mutationMock("passageMemory.markCelebrated")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(markCelebrated).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(onExit).not.toHaveBeenCalled();
-    expect(mutationMock("passageMemory.markCelebrated")).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(markCelebrated).toHaveBeenCalledTimes(1);
   });
 
   it("never shows the moment for an older passage without the flag", async () => {
@@ -938,7 +897,7 @@ describe("PassageSession", () => {
     await screen.findByText("Recite the whole passage from memory");
     await screen.findByRole("textbox");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(mutationMock("passageMemory.markCelebrated")).not.toHaveBeenCalled();
+    expect(markCelebrated).not.toHaveBeenCalled();
   });
 
   describe("carried-over notice", () => {
@@ -1005,11 +964,9 @@ describe("PassageSession", () => {
         status: "reviewing",
         dueAt: savedDueAt(),
       });
-      mutationMock("passageMemory.recordAttempt").mockResolvedValue(saved);
-      mutationMock("passageMemory.holdAttempt").mockResolvedValue({
-        heldId: "held_1",
-      });
-      mutationMock("passageMemory.applyHeldAttempt").mockResolvedValue(saved);
+      recordAttempt.mockResolvedValue(saved);
+      holdAttempt.mockResolvedValue({ heldId: "held_1" as HeldId });
+      applyHeldAttempt.mockResolvedValue(saved);
     });
 
     function renderReview(onExit: () => void = () => {}) {
@@ -1038,8 +995,8 @@ describe("PassageSession", () => {
     /** The one counted try: saved directly, or held and then applied. */
     function savedAccuracy(): number {
       const calls = [
-        ...mutationMock("passageMemory.recordAttempt").mock.calls,
-        ...mutationMock("passageMemory.holdAttempt").mock.calls,
+        ...recordAttempt.mock.calls,
+        ...holdAttempt.mock.calls,
       ] as [{ accuracy: number }][];
       expect(calls).toHaveLength(1);
       return calls[0]?.[0].accuracy ?? -1;
@@ -1047,8 +1004,7 @@ describe("PassageSession", () => {
 
     function countedSaves(): number {
       return (
-        mutationMock("passageMemory.recordAttempt").mock.calls.length +
-        mutationMock("passageMemory.applyHeldAttempt").mock.calls.length
+        recordAttempt.mock.calls.length + applyHeldAttempt.mock.calls.length
       );
     }
 
@@ -1124,9 +1080,7 @@ describe("PassageSession", () => {
     });
 
     it("keeps the error and shows no summary when the save fails", async () => {
-      mutationMock("passageMemory.recordAttempt").mockRejectedValue(
-        new Error("offline"),
-      );
+      recordAttempt.mockRejectedValue(new Error("offline"));
       renderReview();
 
       await check(`${PASSAGE_ONE} ${PASSAGE_TWO}`);
@@ -1174,14 +1128,14 @@ describe("PassageSession", () => {
     }
 
     beforeEach(() => {
-      mutationMock("passageMemory.recordAttempt").mockResolvedValue(
+      recordAttempt.mockResolvedValue(
         passageView(memorized(), { status: "reviewing", dueAt: SAVED_DUE() }),
       );
-      mutationMock("passageMemory.notePracticeRecital").mockResolvedValue(
+      notePracticeRecital.mockResolvedValue(
         passageView(memorized(), { status: "reviewing", dueAt: SAVED_DUE() }),
       );
-      hold().mockResolvedValue({ heldId: "held_1" });
-      applyHeld().mockResolvedValue(
+      holdAttempt.mockResolvedValue({ heldId: "held_1" as HeldId });
+      applyHeldAttempt.mockResolvedValue(
         passageView(memorized(), { status: "reviewing", dueAt: SAVED_DUE() }),
       );
     });
@@ -1200,9 +1154,6 @@ describe("PassageSession", () => {
       );
     }
 
-    const record = () => mutationMock("passageMemory.recordAttempt");
-    const hold = () => mutationMock("passageMemory.holdAttempt");
-    const applyHeld = () => mutationMock("passageMemory.applyHeldAttempt");
     const answerBox = () => screen.getByLabelText("Your recited passage");
 
     async function check(answer: string) {
@@ -1229,8 +1180,8 @@ describe("PassageSession", () => {
     }
 
     it("offers a quiet link only once a due passage's text is loaded", async () => {
-      let resolve: (value: unknown) => void = () => {};
-      fetchChaptersBatchMock.mockReturnValue(
+      let resolve: (value: ChapterResults) => void = () => {};
+      fetchChapters.mockReturnValue(
         new Promise((done) => {
           resolve = done;
         }),
@@ -1250,7 +1201,7 @@ describe("PassageSession", () => {
     });
 
     it("shows no link on a text error or while learning", async () => {
-      fetchChaptersBatchMock.mockRejectedValue(new Error("offline"));
+      fetchChapters.mockRejectedValue(new Error("offline"));
       const { unmount } = renderReview();
       expect(
         await screen.findByText("Couldn't load verse text."),
@@ -1261,9 +1212,7 @@ describe("PassageSession", () => {
       ).toBeNull();
       unmount();
 
-      fetchChaptersBatchMock.mockResolvedValue([
-        { chapter: 23, data: psalm23 },
-      ]);
+      fetchChapters.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
       // Recite it all while learning shows the same empty panel, without a
       // link: only the warm-up and the section recital refresh (S15).
       renderSession(passageView(memorized()));
@@ -1313,11 +1262,11 @@ describe("PassageSession", () => {
       expect(
         screen.getByText("Recite the whole passage from memory"),
       ).toBeInTheDocument();
-      expect(record()).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
 
       await check(FULL);
-      expect(record()).toHaveBeenCalledTimes(1);
-      expect(record()).toHaveBeenCalledWith(
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "review",
           accuracy: 100,
@@ -1363,7 +1312,7 @@ describe("PassageSession", () => {
       await clickButton(/Continue/);
       await expectFreshStep("Refresh · From memory · 2 of 2");
       expect(screen.queryByLabelText("Hint")).toBeNull();
-      expect(record()).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
     });
 
     it("gives every word only to the verses step 1 missed (F4, S11)", async () => {
@@ -1379,7 +1328,7 @@ describe("PassageSession", () => {
       await check(FULL);
       await clickButton(/Continue/);
       await expectFreshStep("Refresh · From memory · 3 of 3");
-      expect(record()).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
     });
 
     // Top bar ends at 105; the new step's answer box starts below the fold.
@@ -1450,27 +1399,27 @@ describe("PassageSession", () => {
       expect(screen.getByText(PASSAGE_TOOLTIP)).toBeInTheDocument();
       expect(screen.getByText(/65% correct/)).toBeInTheDocument();
       expect(screen.getByText(/^Next review /)).toBeInTheDocument();
-      expect(hold()).toHaveBeenCalledTimes(1);
-      expect(hold()).toHaveBeenCalledWith(
+      expect(holdAttempt).toHaveBeenCalledTimes(1);
+      expect(holdAttempt).toHaveBeenCalledWith(
         expect.objectContaining({ accuracy: 65, verseScores: scores(100, 25) }),
       );
-      expect(record()).not.toHaveBeenCalled();
-      expect(applyHeld()).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
+      expect(applyHeldAttempt).not.toHaveBeenCalled();
 
       await clickButton(/Continue/);
-      expect(applyHeld()).toHaveBeenCalledTimes(1);
-      expect(applyHeld()).toHaveBeenCalledWith(
+      expect(applyHeldAttempt).toHaveBeenCalledTimes(1);
+      expect(applyHeldAttempt).toHaveBeenCalledWith(
         expect.objectContaining({ heldId: "held_1", packId: PACK_ID }),
       );
       expect(
         await screen.findByRole("heading", { name: "Review complete" }),
       ).toBeInTheDocument();
       expect(screen.getByText("65%")).toBeInTheDocument();
-      expect(record()).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
     });
 
     it("shows no offer until the miss is held, and retries the same hold", async () => {
-      hold().mockRejectedValueOnce(new Error("offline"));
+      holdAttempt.mockRejectedValueOnce(new Error("offline"));
       renderReview();
       await check(WEAK_TWO);
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -1486,7 +1435,7 @@ describe("PassageSession", () => {
         name: "Need a refresher?",
       });
       await waitFor(() => expect(offer).toHaveFocus());
-      const [first, second] = hold().mock.calls as unknown[][];
+      const [first, second] = holdAttempt.mock.calls as unknown[][];
       expect(second?.[0]).toEqual(first?.[0]);
     });
 
@@ -1494,7 +1443,7 @@ describe("PassageSession", () => {
       renderReview();
       // 16 of 17 words: 94%.
       await check(`${PASSAGE_ONE} He makes me lie down in green`);
-      expect(record()).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
       await screen.findByRole("button", { name: /Continue/ });
       expect(
         screen.queryByRole("button", { name: "Need a refresher?" }),
@@ -1547,15 +1496,15 @@ describe("PassageSession", () => {
       await clickButton("Need a refresher?");
       await expectFreshStep("Refresh · First letters · 1 of 2");
       expect(hintText()).toMatch(/^[_\s;.]+ H_ m____/);
-      expect(record()).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
 
       await check(FULL);
       await clickButton(/Continue/);
       await expectFreshStep("Refresh · From memory · 2 of 2");
       await check(FULL);
 
-      expect(record()).toHaveBeenCalledTimes(1);
-      expect(record()).toHaveBeenCalledWith(
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledWith(
         expect.objectContaining({
           accuracy: 100,
           refresherUsed: true,
@@ -1571,8 +1520,8 @@ describe("PassageSession", () => {
       expect(
         screen.getByText("65% → 100% · Refresher used"),
       ).toBeInTheDocument();
-      expect(record()).toHaveBeenCalledTimes(1);
-      expect(applyHeld()).not.toHaveBeenCalled();
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
+      expect(applyHeldAttempt).not.toHaveBeenCalled();
     });
 
     it("counts a seen miss by its held id when leaving the result or its refresher", async () => {
@@ -1580,25 +1529,25 @@ describe("PassageSession", () => {
       await check(WEAK_TWO);
       await screen.findByRole("button", { name: "Need a refresher?" });
       first.unmount();
-      expect(applyHeld()).toHaveBeenCalledTimes(1);
-      expect(applyHeld()).toHaveBeenLastCalledWith(
+      expect(applyHeldAttempt).toHaveBeenCalledTimes(1);
+      expect(applyHeldAttempt).toHaveBeenLastCalledWith(
         expect.objectContaining({ heldId: "held_1" }),
       );
 
-      hold().mockResolvedValue({ heldId: "held_2" });
+      holdAttempt.mockResolvedValue({ heldId: "held_2" as HeldId });
       const second = renderReview();
       await check(WEAK_TWO);
       await clickButton("Need a refresher?");
       await screen.findByText("Refresh · First letters · 1 of 2");
       window.dispatchEvent(new Event("pagehide"));
-      expect(applyHeld()).toHaveBeenCalledTimes(2);
-      expect(applyHeld()).toHaveBeenLastCalledWith(
+      expect(applyHeldAttempt).toHaveBeenCalledTimes(2);
+      expect(applyHeldAttempt).toHaveBeenLastCalledWith(
         expect.objectContaining({ heldId: "held_2" }),
       );
       // Already applied on pagehide: unmounting does not apply it again.
       second.unmount();
-      expect(applyHeld()).toHaveBeenCalledTimes(2);
-      expect(record()).not.toHaveBeenCalled();
+      expect(applyHeldAttempt).toHaveBeenCalledTimes(2);
+      expect(recordAttempt).not.toHaveBeenCalled();
     });
 
     it("leaves a held miss to the server when the tab dies, and a reload opens fresh", async () => {
@@ -1607,9 +1556,9 @@ describe("PassageSession", () => {
       await screen.findByRole("button", { name: "Need a refresher?" });
       // The leave-time apply never lands; the held row stays for the next
       // load or the backstop, which apply it once (held-passage-attempts.test).
-      applyHeld().mockRejectedValueOnce(new Error("tab closed"));
+      applyHeldAttempt.mockRejectedValueOnce(new Error("tab closed"));
       first.unmount();
-      expect(applyHeld()).toHaveBeenCalledTimes(1);
+      expect(applyHeldAttempt).toHaveBeenCalledTimes(1);
 
       // After the reload the passage is no longer due: a miss is practice.
       renderReview(reviewView({ dueAt: SAVED_DUE() }));
@@ -1617,8 +1566,8 @@ describe("PassageSession", () => {
       await screen.findByText(
         "This was just practice, so your progress didn't change.",
       );
-      expect(hold()).toHaveBeenCalledTimes(1);
-      expect(record()).not.toHaveBeenCalled();
+      expect(holdAttempt).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).not.toHaveBeenCalled();
     });
 
     it("counts nothing when leaving a pre-try refresher", async () => {
@@ -1628,20 +1577,18 @@ describe("PassageSession", () => {
       await clickButton(/Continue/);
       await screen.findByText("Refresh · From memory · 2 of 2");
       unmount();
-      expect(record()).not.toHaveBeenCalled();
-      expect(hold()).not.toHaveBeenCalled();
-      expect(applyHeld()).not.toHaveBeenCalled();
-      expect(
-        mutationMock("passageMemory.notePracticeRecital"),
-      ).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
+      expect(holdAttempt).not.toHaveBeenCalled();
+      expect(applyHeldAttempt).not.toHaveBeenCalled();
+      expect(notePracticeRecital).not.toHaveBeenCalled();
     });
 
     it("retries the same From memory result after a failed save", async () => {
-      let finish: (value: unknown) => void = () => {};
-      const pendingSave = new Promise((done) => {
+      let finish: (value: PassageView) => void = () => {};
+      const pendingSave = new Promise<PassageView>((done) => {
         finish = done;
       });
-      record()
+      recordAttempt
         .mockRejectedValueOnce(new Error("offline"))
         .mockReturnValueOnce(pendingSave);
       renderReview();
@@ -1661,8 +1608,8 @@ describe("PassageSession", () => {
       expect(
         await screen.findByRole("button", { name: "Saving…" }),
       ).toBeDisabled();
-      expect(record()).toHaveBeenCalledTimes(2);
-      const [first, second] = record().mock.calls as unknown[][];
+      expect(recordAttempt).toHaveBeenCalledTimes(2);
+      const [first, second] = recordAttempt.mock.calls as unknown[][];
       expect(second?.[0]).toEqual(first?.[0]);
 
       finish(
@@ -1672,11 +1619,11 @@ describe("PassageSession", () => {
       expect(screen.queryByRole("alert")).toBeNull();
       await clickButton(/Continue/);
       await screen.findByRole("heading", { name: "Review complete" });
-      expect(record()).toHaveBeenCalledTimes(2);
+      expect(recordAttempt).toHaveBeenCalledTimes(2);
     });
 
     it("keeps a held miss when applying it fails, then applies the same one", async () => {
-      applyHeld().mockRejectedValueOnce(new Error("offline"));
+      applyHeldAttempt.mockRejectedValueOnce(new Error("offline"));
       renderReview();
       await check(WEAK_TWO);
       await clickButton(/Continue/);
@@ -1685,11 +1632,13 @@ describe("PassageSession", () => {
       );
       await clickButton(/Try again/);
       await screen.findByRole("heading", { name: "Review complete" });
-      expect(applyHeld()).toHaveBeenCalledTimes(2);
-      const [first, second] = applyHeld().mock.calls as [{ heldId: string }][];
+      expect(applyHeldAttempt).toHaveBeenCalledTimes(2);
+      const [first, second] = applyHeldAttempt.mock.calls as [
+        { heldId: string },
+      ][];
       expect(second?.[0].heldId).toBe(first?.[0].heldId);
-      expect(hold()).toHaveBeenCalledTimes(1);
-      expect(record()).not.toHaveBeenCalled();
+      expect(holdAttempt).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).not.toHaveBeenCalled();
     });
 
     it("lets a counted refresher miss stand; another refresher is practice only", async () => {
@@ -1699,7 +1648,7 @@ describe("PassageSession", () => {
       await clickButton(/Continue/);
       await screen.findByText("Refresh · From memory · 2 of 2");
       await check(WEAK_TWO);
-      expect(record()).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
 
       await clickButton("Try another refresher");
       await expectFreshStep("Refresh · First letters · 1 of 2");
@@ -1713,10 +1662,10 @@ describe("PassageSession", () => {
           "This was just practice, so your progress didn't change.",
         ),
       ).toBeInTheDocument();
-      expect(mutationMock("passageMemory.notePracticeRecital")).toBeCalledWith(
+      expect(notePracticeRecital).toBeCalledWith(
         expect.objectContaining({ verseScores: scores(100, 100) }),
       );
-      expect(record()).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
       // A 100% practice pass leaves only Continue.
       expect(
         screen.queryByRole("button", { name: "Try another refresher" }),
@@ -1731,7 +1680,6 @@ describe("PassageSession", () => {
       const COUNTED = "This counted as today's review.";
       const PRACTICE_ONLY =
         "This was just practice, so your progress didn't change.";
-      const practice = () => mutationMock("passageMemory.notePracticeRecital");
 
       beforeEach(() => {
         router.navigate.mockReset();
@@ -1772,14 +1720,14 @@ describe("PassageSession", () => {
       }
 
       function expectNothingCounted() {
-        expect(record()).not.toHaveBeenCalled();
-        expect(hold()).not.toHaveBeenCalled();
-        expect(applyHeld()).not.toHaveBeenCalled();
+        expect(recordAttempt).not.toHaveBeenCalled();
+        expect(holdAttempt).not.toHaveBeenCalled();
+        expect(applyHeldAttempt).not.toHaveBeenCalled();
       }
 
       it("opens at First letters over the whole passage, never a cold prompt", async () => {
-        let resolve: (value: unknown) => void = () => {};
-        fetchChaptersBatchMock.mockReturnValue(
+        let resolve: (value: ChapterResults) => void = () => {};
+        fetchChapters.mockReturnValue(
           new Promise((done) => {
             resolve = done;
           }),
@@ -1885,7 +1833,7 @@ describe("PassageSession", () => {
         await clickButton(/Continue/);
         await expectFreshStep("Refresh · From memory · 3 of 3");
         expectNothingCounted();
-        expect(practice()).not.toHaveBeenCalled();
+        expect(notePracticeRecital).not.toHaveBeenCalled();
       });
 
       it.each([
@@ -1908,8 +1856,8 @@ describe("PassageSession", () => {
           ).toBeInTheDocument();
           expect(screen.getByText(COUNTED)).toBeInTheDocument();
           expect(screen.queryByText(PRACTICE_ONLY)).toBeNull();
-          expect(record()).toHaveBeenCalledTimes(1);
-          expect(record()).toHaveBeenCalledWith(
+          expect(recordAttempt).toHaveBeenCalledTimes(1);
+          expect(recordAttempt).toHaveBeenCalledWith(
             expect.objectContaining({
               kind: "review",
               accuracy,
@@ -1918,8 +1866,8 @@ describe("PassageSession", () => {
             }),
           );
           // No held cold miss, so no post-miss softening.
-          expect(hold()).not.toHaveBeenCalled();
-          expect(practice()).not.toHaveBeenCalled();
+          expect(holdAttempt).not.toHaveBeenCalled();
+          expect(notePracticeRecital).not.toHaveBeenCalled();
           expect(
             screen.queryByRole("button", { name: "Try another refresher" }),
           ).toSatisfy((offer) => (accuracy < 85 ? offer !== null : !offer));
@@ -1929,14 +1877,14 @@ describe("PassageSession", () => {
           expect(
             screen.queryByRole("heading", { name: "Review complete" }),
           ).toBeNull();
-          expect(record()).toHaveBeenCalledTimes(1);
-          expect(applyHeld()).not.toHaveBeenCalled();
+          expect(recordAttempt).toHaveBeenCalledTimes(1);
+          expect(applyHeldAttempt).not.toHaveBeenCalled();
         },
       );
 
       it("shows no counted line or date until the save lands, then retries the same result", async () => {
-        let finish: (value: unknown) => void = () => {};
-        record()
+        let finish: (value: PassageView) => void = () => {};
+        recordAttempt
           .mockRejectedValueOnce(new Error("offline"))
           .mockReturnValueOnce(
             new Promise((done) => {
@@ -1959,8 +1907,8 @@ describe("PassageSession", () => {
           await screen.findByRole("button", { name: "Saving…" }),
         ).toBeDisabled();
         expect(screen.queryByText(COUNTED)).toBeNull();
-        expect(record()).toHaveBeenCalledTimes(2);
-        const [first, second] = record().mock.calls as unknown[][];
+        expect(recordAttempt).toHaveBeenCalledTimes(2);
+        const [first, second] = recordAttempt.mock.calls as unknown[][];
         expect(second?.[0]).toEqual(first?.[0]);
 
         finish(
@@ -1970,7 +1918,7 @@ describe("PassageSession", () => {
         expect(onExit).not.toHaveBeenCalled();
         await clickButton(/Continue/);
         expect(onExit).toHaveBeenCalledTimes(1);
-        expect(record()).toHaveBeenCalledTimes(2);
+        expect(recordAttempt).toHaveBeenCalledTimes(2);
       });
 
       it.each(["First letters", "every-word First letters", "From memory"])(
@@ -1987,7 +1935,7 @@ describe("PassageSession", () => {
           await userEvent.click(screen.getByRole("button", { name: BACK }));
           expect(onExit).toHaveBeenCalledTimes(1);
           expectNothingCounted();
-          expect(practice()).not.toHaveBeenCalled();
+          expect(notePracticeRecital).not.toHaveBeenCalled();
         },
       );
 
@@ -2012,20 +1960,20 @@ describe("PassageSession", () => {
           await clickButton(/Continue/);
           await expectFreshStep("Refresh · From memory · 3 of 3");
           // First letters never touches shaky metadata.
-          expect(practice()).not.toHaveBeenCalled();
+          expect(notePracticeRecital).not.toHaveBeenCalled();
 
           await check(WEAK_TWO);
           expect(await screen.findByText(PRACTICE_ONLY)).toBeInTheDocument();
           expect(screen.queryByText(COUNTED)).toBeNull();
           expect(screen.queryByText(/^Next review /)).toBeNull();
-          expect(practice()).toHaveBeenCalledWith(
+          expect(notePracticeRecital).toHaveBeenCalledWith(
             expect.objectContaining({ verseScores: scores(100, 25) }),
           );
           await clickButton("Try another refresher");
           await toFromMemory();
           await check(FULL);
           expect(await screen.findByText(PRACTICE_ONLY)).toBeInTheDocument();
-          expect(practice()).toHaveBeenLastCalledWith(
+          expect(notePracticeRecital).toHaveBeenLastCalledWith(
             expect.objectContaining({ verseScores: scores(100, 100) }),
           );
           // A 100% practice pass leaves only Continue.
@@ -2044,7 +1992,7 @@ describe("PassageSession", () => {
 
       it("adopts the shaky verses a practice recital leaves (AC29)", async () => {
         // The server cleared verse 1 at 85%+ and kept verse 2 at 84%.
-        practice().mockResolvedValue(
+        notePracticeRecital.mockResolvedValue(
           passageView(memorized(), {
             status: "reviewing",
             dueAt: SAVED_DUE(),
@@ -2064,7 +2012,7 @@ describe("PassageSession", () => {
       });
 
       it("keeps the practice result when shaky metadata can't save", async () => {
-        practice().mockRejectedValue(new Error("offline"));
+        notePracticeRecital.mockRejectedValue(new Error("offline"));
         renderRefresh("practice", reviewView({ dueAt: SAVED_DUE() }));
         await toFromMemory();
         await check(FULL);
@@ -2108,7 +2056,7 @@ describe("PassageSession", () => {
           expect(await refreshButton()).toBeInTheDocument();
           unmount();
 
-          hold().mockClear();
+          holdAttempt.mockClear();
           await finishedSummary(() => check("nothing here matches"));
           expectSummary("0%");
           expect(await refreshButton()).toBeInTheDocument();
@@ -2197,13 +2145,16 @@ describe("PassageSession", () => {
 
         it("shows the R34 error in the row, keeps the summary and focus, then retries into step 1", async () => {
           await finishedSummary(() => check(WEAK_TWO));
-          const saves = [record(), hold(), applyHeld(), practice()].map(
-            (mock) => mock.mock.calls.length,
-          );
+          const saves = [
+            recordAttempt,
+            holdAttempt,
+            applyHeldAttempt,
+            notePracticeRecital,
+          ].map((mock) => mock.mock.calls.length);
           sessionStorage.clear();
           let fail: (error: Error) => void = () => {};
-          let resolve: (value: unknown) => void = () => {};
-          fetchChaptersBatchMock
+          let resolve: (value: ChapterResults) => void = () => {};
+          fetchChapters
             .mockReturnValueOnce(
               new Promise((_, reject) => {
                 fail = reject;
@@ -2245,14 +2196,17 @@ describe("PassageSession", () => {
           await userEvent.dblClick(button);
           expect(button).toBeDisabled();
           expect(button).toHaveAttribute("aria-busy", "true");
-          expect(fetchChaptersBatchMock).toHaveBeenCalledTimes(3);
+          expect(fetchChapters).toHaveBeenCalledTimes(3);
           resolve([{ chapter: 23, data: psalm23 }]);
           await waitFor(() => expect(router.navigate).toHaveBeenCalledTimes(2));
           expect(screen.queryByRole("alert")).toBeNull();
           expect(
-            [record(), hold(), applyHeld(), practice()].map(
-              (mock) => mock.mock.calls.length,
-            ),
+            [
+              recordAttempt,
+              holdAttempt,
+              applyHeldAttempt,
+              notePracticeRecital,
+            ].map((mock) => mock.mock.calls.length),
           ).toEqual(saves);
 
           // The practice route it opened starts at First letters.
@@ -2281,7 +2235,8 @@ describe("PassageSession", () => {
             ];
             const snapshot = state.sessionSummary;
             first.unmount();
-            const saves = record().mock.calls.length + hold().mock.calls.length;
+            const saves =
+              recordAttempt.mock.calls.length + holdAttempt.mock.calls.length;
 
             // The practice-only Refresh, on its own history entry.
             const { onExit, unmount } = renderRefresh(
@@ -2299,9 +2254,9 @@ describe("PassageSession", () => {
             }
             expect(onExit).toHaveBeenCalledTimes(1);
             expect(router.navigate).toHaveBeenCalledTimes(2);
-            expect(record().mock.calls.length + hold().mock.calls.length).toBe(
-              saves,
-            );
+            expect(
+              recordAttempt.mock.calls.length + holdAttempt.mock.calls.length,
+            ).toBe(saves);
             unmount();
 
             // Back on the summary's entry, as the route restores it.
@@ -2329,9 +2284,9 @@ describe("PassageSession", () => {
               expect(await refreshButton()).toHaveFocus(),
             );
             expect(screen.queryByLabelText("Your recited passage")).toBeNull();
-            expect(record().mock.calls.length + hold().mock.calls.length).toBe(
-              saves,
-            );
+            expect(
+              recordAttempt.mock.calls.length + holdAttempt.mock.calls.length,
+            ).toBe(saves);
           },
         );
       });
@@ -2342,7 +2297,7 @@ describe("PassageSession", () => {
       it("marks and hints only an omitted first verse, not its piece-mate", async () => {
         renderReview(reviewView({ pieces: onePiece() }));
         await check(PASSAGE_TWO);
-        expect(hold()).toHaveBeenCalledWith(
+        expect(holdAttempt).toHaveBeenCalledWith(
           expect.objectContaining({ verseScores: scores(0, 100) }),
         );
         await clickButton("Need a refresher?");
@@ -2353,7 +2308,7 @@ describe("PassageSession", () => {
       it("marks and hints only an omitted second verse, not its piece-mate", async () => {
         renderReview(reviewView({ pieces: onePiece() }));
         await check(PASSAGE_ONE);
-        expect(hold()).toHaveBeenCalledWith(
+        expect(holdAttempt).toHaveBeenCalledWith(
           expect.objectContaining({ verseScores: scores(100, 0) }),
         );
         await clickButton("Need a refresher?");
@@ -2387,17 +2342,13 @@ describe("PassageSession", () => {
         await clickButton(/Continue/);
         await screen.findByText("Refresh · From memory · 2 of 2");
         await check(WEAK_TWO);
-        expect(
-          mutationMock("passageMemory.notePracticeRecital"),
-        ).toHaveBeenCalledWith(
+        expect(notePracticeRecital).toHaveBeenCalledWith(
           expect.objectContaining({ verseScores: scores(100, 25) }),
         );
       });
     });
 
     describe("S12: Practice anytime on a not-due passage (R40)", () => {
-      const notePractice = () =>
-        mutationMock("passageMemory.notePracticeRecital");
       const notDueView = (extra?: Partial<PassageView>) =>
         reviewView({ dueAt: SAVED_DUE(), ...extra });
 
@@ -2417,9 +2368,9 @@ describe("PassageSession", () => {
 
       /** Practice saves nothing and never reaches a session summary. */
       function expectNothingCounted() {
-        expect(record()).not.toHaveBeenCalled();
-        expect(hold()).not.toHaveBeenCalled();
-        expect(applyHeld()).not.toHaveBeenCalled();
+        expect(recordAttempt).not.toHaveBeenCalled();
+        expect(holdAttempt).not.toHaveBeenCalled();
+        expect(applyHeldAttempt).not.toHaveBeenCalled();
         expect(screen.queryByText(/^Next review /)).toBeNull();
         expect(
           screen.queryByRole("heading", { name: "Review complete" }),
@@ -2478,8 +2429,8 @@ describe("PassageSession", () => {
           expect(
             screen.queryByRole("button", { name: /refresher/ }),
           ).toBeNull();
-          expect(notePractice()).toHaveBeenCalledTimes(1);
-          expect(notePractice()).toHaveBeenCalledWith(
+          expect(notePracticeRecital).toHaveBeenCalledTimes(1);
+          expect(notePracticeRecital).toHaveBeenCalledWith(
             expect.objectContaining({
               packId: PACK_ID,
               verseScores: scores(first, second),
@@ -2514,7 +2465,7 @@ describe("PassageSession", () => {
           await expectFreshStep("Refresh · First letters · 2 of 3");
           // A hinted 100% never clears shakiness.
           await check(FULL);
-          expect(notePractice()).not.toHaveBeenCalled();
+          expect(notePracticeRecital).not.toHaveBeenCalled();
           await clickButton(/Continue/);
           await expectFreshStep("Refresh · From memory · 3 of 3");
           expect(
@@ -2529,8 +2480,8 @@ describe("PassageSession", () => {
               "This was just practice, so your progress didn't change.",
             ),
           ).toBeInTheDocument();
-          expect(notePractice()).toHaveBeenCalledTimes(1);
-          expect(notePractice()).toHaveBeenCalledWith(
+          expect(notePracticeRecital).toHaveBeenCalledTimes(1);
+          expect(notePracticeRecital).toHaveBeenCalledWith(
             expect.objectContaining({ verseScores: scores(first, second) }),
           );
           // Try another shows under 100% only.
@@ -2558,7 +2509,7 @@ describe("PassageSession", () => {
         await screen.findByText(
           "This was just practice, so your progress didn't change.",
         );
-        expect(notePractice()).toHaveBeenCalledTimes(2);
+        expect(notePracticeRecital).toHaveBeenCalledTimes(2);
         expect(
           screen.queryByRole("button", { name: "Try another refresher" }),
         ).toBeNull();
@@ -2580,7 +2531,7 @@ describe("PassageSession", () => {
       });
 
       it("R40: a failed shaky-verse save keeps the practice result, with no error or retry", async () => {
-        notePractice().mockRejectedValue(new Error("offline"));
+        notePracticeRecital.mockRejectedValue(new Error("offline"));
         const onExit = renderPractice(notDueView({ shakyVerses: [verse(2)] }));
         await check(FULL);
         expect(await screen.findByText(/100% correct/)).toBeInTheDocument();
@@ -2592,7 +2543,7 @@ describe("PassageSession", () => {
         expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
         await continueBack(onExit);
-        expect(notePractice()).toHaveBeenCalledTimes(1);
+        expect(notePracticeRecital).toHaveBeenCalledTimes(1);
       });
 
       it("R40: Back out of its refresher counts nothing and uses the session exit", async () => {
@@ -2603,15 +2554,13 @@ describe("PassageSession", () => {
         await screen.findByText("Refresh · From memory · 2 of 2");
         await clickButton("Back to Memory");
         expect(onExit).toHaveBeenCalledTimes(1);
-        expect(notePractice()).not.toHaveBeenCalled();
+        expect(notePracticeRecital).not.toHaveBeenCalled();
         expectNothingCounted();
       });
     });
 
     describe("S12: stale passage prompt (R48)", () => {
       const REFRESH_FIRST = "Refresh it first";
-      const notePractice = () =>
-        mutationMock("passageMemory.notePracticeRecital");
       const reviews = (...accuracies: number[]) =>
         accuracies.map((accuracy, index) => ({
           accuracy,
@@ -2620,12 +2569,6 @@ describe("PassageSession", () => {
       // Due 8 days ago on a 2-day gap: stale by time.
       const staleDue = () =>
         reviewView({ dueAt: getSessionNow() - 8 * DAY_MS });
-
-      function history(value: unknown) {
-        queryMock.mockImplementation((_name: string, args: unknown) =>
-          args === "skip" ? undefined : value,
-        );
-      }
 
       function renderPractice(view: PassageView) {
         return render(
@@ -2671,20 +2614,14 @@ describe("PassageSession", () => {
 
       it("R48: reads only this passage's own review history", () => {
         renderReview();
-        expect(queryMock).toHaveBeenCalledWith("passageMemory.recentReviews", {
-          packId: PACK_ID,
-        });
+        expect(recentReviews).toHaveBeenCalledWith({ packId: PACK_ID });
         cleanup();
-        queryMock.mockClear();
+        recentReviews.mockClear();
         renderSession(passageView(memorized()));
-        expect(queryMock).toHaveBeenCalledWith(
-          "passageMemory.recentReviews",
+        expect(convexMock.lastQueryArgs(api.passageMemory.recentReviews)).toBe(
           "skip",
         );
-        expect(queryMock).not.toHaveBeenCalledWith(
-          "passageMemory.recentReviews",
-          expect.objectContaining({ packId: PACK_ID }),
-        );
+        expect(recentReviews).not.toHaveBeenCalled();
       });
 
       it("R48: a stale due passage stacks the cue; Refresh it first opens the counted refresher", async () => {
@@ -2703,8 +2640,8 @@ describe("PassageSession", () => {
           screen.queryByRole("button", { name: REFRESH_FIRST }),
         ).toBeNull();
         await check(FULL);
-        expect(record()).toHaveBeenCalledTimes(1);
-        expect(record()).toHaveBeenCalledWith(
+        expect(recordAttempt).toHaveBeenCalledTimes(1);
+        expect(recordAttempt).toHaveBeenCalledWith(
           expect.objectContaining({ refresherUsed: true, accuracy: 100 }),
         );
         expect(await screen.findByText(/^Next review /)).toBeInTheDocument();
@@ -2714,11 +2651,11 @@ describe("PassageSession", () => {
         await clickButton(/Continue/);
         await screen.findByRole("heading", { name: "Review complete" });
         expect(screen.getByText("100% · Refresher used")).toBeInTheDocument();
-        expect(notePractice()).not.toHaveBeenCalled();
+        expect(notePracticeRecital).not.toHaveBeenCalled();
       });
 
       it("R48: two of the last three tries under 60% make a not-due passage stale; its cue opens practice", async () => {
-        history(reviews(59, 100, 40));
+        recentReviews.mockReturnValue(reviews(59, 100, 40));
         renderPractice(reviewView({ dueAt: SAVED_DUE() }));
         const refreshFirst = await expectCueStack();
         await userEvent.dblClick(refreshFirst);
@@ -2732,9 +2669,9 @@ describe("PassageSession", () => {
             "This was just practice, so your progress didn't change.",
           ),
         ).toBeInTheDocument();
-        expect(notePractice()).toHaveBeenCalledTimes(1);
-        expect(record()).not.toHaveBeenCalled();
-        expect(hold()).not.toHaveBeenCalled();
+        expect(notePracticeRecital).toHaveBeenCalledTimes(1);
+        expect(recordAttempt).not.toHaveBeenCalled();
+        expect(holdAttempt).not.toHaveBeenCalled();
       });
 
       it.each([
@@ -2758,7 +2695,7 @@ describe("PassageSession", () => {
       ] as const)(
         "R48: not stale, link only: %s",
         async (_label, tries, extra) => {
-          history(tries);
+          recentReviews.mockReturnValue([...tries]);
           renderReview(reviewView(extra));
           await expectLinkOnly();
         },
@@ -2775,7 +2712,7 @@ describe("PassageSession", () => {
       });
 
       it("R48: shows no link or cue until the history loads, and none while learning", async () => {
-        history(undefined);
+        recentReviews.mockReturnValue(LOADING);
         const { rerender } = renderReview(staleDue());
         await screen.findByText(/No hint text/);
         expect(
@@ -2785,7 +2722,7 @@ describe("PassageSession", () => {
           screen.queryByRole("button", { name: REFRESH_FIRST }),
         ).toBeNull();
 
-        history([]);
+        recentReviews.mockReturnValue([]);
         rerender(
           <TooltipProvider delayDuration={0}>
             <PassageSession
@@ -2801,7 +2738,7 @@ describe("PassageSession", () => {
         cleanup();
 
         // A warm-up while learning: never a cue, even on old misses.
-        history(reviews(10, 10, 10));
+        recentReviews.mockReturnValue(reviews(10, 10, 10));
         renderSession(passageView(memorized()));
         await screen.findByText(/No hint text/);
         expect(
@@ -2810,7 +2747,7 @@ describe("PassageSession", () => {
       });
 
       it("R48: the cue never appears once typing has started, but stays if already shown", async () => {
-        history(undefined);
+        recentReviews.mockReturnValue(LOADING);
         const view = staleDue();
         const ui = () => (
           <TooltipProvider delayDuration={0}>
@@ -2828,7 +2765,7 @@ describe("PassageSession", () => {
           await screen.findByLabelText("Your recited passage"),
           "The",
         );
-        history([]);
+        recentReviews.mockReturnValue([]);
         rerender(ui());
         await expectLinkOnly();
         cleanup();
@@ -2842,7 +2779,7 @@ describe("PassageSession", () => {
       });
 
       it("R48: shows no cue on a text error or a graded result", async () => {
-        fetchChaptersBatchMock.mockRejectedValue(new Error("offline"));
+        fetchChapters.mockRejectedValue(new Error("offline"));
         renderReview(staleDue());
         expect(
           await screen.findByText("Couldn't load verse text."),
@@ -2856,9 +2793,7 @@ describe("PassageSession", () => {
         ).toBeNull();
         cleanup();
 
-        fetchChaptersBatchMock.mockResolvedValue([
-          { chapter: 23, data: psalm23 },
-        ]);
+        fetchChapters.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
         renderReview(staleDue());
         await expectCueStack();
         await check(FULL);
@@ -2887,7 +2822,7 @@ describe("PassageSession", () => {
         screen.getByRole("button", { name: /Check answer/ }),
       );
       await screen.findByText(/^Next review /);
-      expect(record()).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
     });
 
     it("checks with Enter", async () => {
@@ -2902,7 +2837,7 @@ describe("PassageSession", () => {
       await userEvent.paste(FULL);
       await userEvent.keyboard("{Enter}");
       await screen.findByRole("button", { name: /Continue/ });
-      expect(record()).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -2939,7 +2874,6 @@ describe("PassageSession", () => {
     const longEvery = (text: string) => text.split(" ").map(lettered).join(" ");
     const longBlank = (text: string) => text.split(" ").map(blank).join(" ");
 
-    const record = () => mutationMock("passageMemory.recordAttempt");
     const answerBox = () => screen.getByLabelText("Your recited passage");
     const queryLink = () => screen.queryByRole("button", { name: LINK });
 
@@ -2954,7 +2888,7 @@ describe("PassageSession", () => {
     ];
 
     function serveChapter(texts: readonly string[]) {
-      fetchChaptersBatchMock.mockResolvedValue(chapter(texts));
+      fetchChapters.mockResolvedValue(chapter(texts));
     }
 
     /** Learning passage: verses 1–2 learned, verse 3 being learned. */
@@ -2978,7 +2912,7 @@ describe("PassageSession", () => {
       );
       // The server echoes the same passage back, as a warm-up try changes
       // no piece.
-      record().mockResolvedValue(view);
+      recordAttempt.mockResolvedValue(view);
       return view;
     }
 
@@ -2995,7 +2929,7 @@ describe("PassageSession", () => {
         [solid(0), solid(1), solid(2), piece(3, "learning", { dueAt: now })],
         { lastSessionAt: now - 60_000 },
       );
-      record().mockResolvedValue(view);
+      recordAttempt.mockResolvedValue(view);
       return view;
     }
     const LONG_WARMUP = LONG.slice(0, 3).join(" ");
@@ -3019,7 +2953,7 @@ describe("PassageSession", () => {
           stageReps: requiredRepsFor(3, 40) - 1,
           dueAt: now,
         });
-      record().mockResolvedValue(
+      recordAttempt.mockResolvedValue(
         passageView([
           piece(0, "solid", { learnStage: 3 }),
           second("solid"),
@@ -3038,7 +2972,7 @@ describe("PassageSession", () => {
       serveChapter(LONG.slice(0, 2));
       resumeMidStep();
       const now = getSessionNow();
-      record().mockResolvedValue(
+      recordAttempt.mockResolvedValue(
         passageView([
           piece(0, "attached", { learnStage: 3, dueAt: now + DAY_MS }),
           piece(1, "attached", { learnStage: 2, dueAt: now + DAY_MS }),
@@ -3104,15 +3038,11 @@ describe("PassageSession", () => {
 
     /** Only the logged try reaches the server, and nothing else is called. */
     function expectOnlyLoggedTries(count: number) {
-      expect(record()).toHaveBeenCalledTimes(count);
-      for (const name of [
-        "passageMemory.holdAttempt",
-        "passageMemory.applyHeldAttempt",
-        "passageMemory.notePracticeRecital",
-        "passageMemory.introduceNext",
-      ]) {
-        expect(mutationMock(name)).not.toHaveBeenCalled();
-      }
+      expect(recordAttempt).toHaveBeenCalledTimes(count);
+      expect(holdAttempt).not.toHaveBeenCalled();
+      expect(applyHeldAttempt).not.toHaveBeenCalled();
+      expect(notePracticeRecital).not.toHaveBeenCalled();
+      expect(introduceNext).not.toHaveBeenCalled();
     }
 
     function hintText(): string {
@@ -3247,8 +3177,8 @@ describe("PassageSession", () => {
 
       // The warm-up try itself is then logged once, as on main.
       await check(WARMUP);
-      expect(record()).toHaveBeenCalledTimes(1);
-      expect(record()).toHaveBeenCalledWith(
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
+      expect(recordAttempt).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "rope", accuracy: 100 }),
       );
     });
@@ -3314,10 +3244,13 @@ describe("PassageSession", () => {
       await clickButton(/Continue/);
       expect(header("Fix a tricky spot")).toBeInTheDocument();
       expect(screen.getByText("Try this part again")).toBeInTheDocument();
-      const loggedTry = record().mock.calls[0]?.[0] as Record<string, unknown>;
+      const loggedTry = recordAttempt.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
       expectOnlyLoggedTries(1);
       control.unmount();
-      mutationMocks.clear();
+      clearSaves();
 
       // The same miss, then the refresher, then Continue.
       renderSession(longWarmup());
@@ -3359,7 +3292,7 @@ describe("PassageSession", () => {
       expect(header("Read")).toBeInTheDocument();
       expect(screen.queryByText("Try this part again")).toBeNull();
       expectOnlyLoggedTries(1);
-      const refreshedTry = record().mock.calls[0]?.[0] as Record<
+      const refreshedTry = recordAttempt.mock.calls[0]?.[0] as Record<
         string,
         unknown
       >;
@@ -3388,7 +3321,7 @@ describe("PassageSession", () => {
       expect(screen.queryByText(WARMUP_PROMPT_COPY)).toBeNull();
       // Only the logged miss is saved; the refresher adds nothing.
       expectOnlyLoggedTries(1);
-      expect(record()).toHaveBeenCalledWith(
+      expect(recordAttempt).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "rope", accuracy: 67 }),
       );
 
@@ -3451,7 +3384,7 @@ describe("PassageSession", () => {
       const atPass = await reciteSection(85);
       expect(queryLink()).toBeNull();
       atPass.unmount();
-      mutationMocks.clear();
+      clearSaves();
 
       const control = await reciteSection(84);
       expect(screen.getByRole("button", { name: LINK })).toBeInTheDocument();
@@ -3465,7 +3398,7 @@ describe("PassageSession", () => {
       const nextScreen = screenText();
       expectOnlyLoggedTries(2);
       control.unmount();
-      mutationMocks.clear();
+      clearSaves();
 
       await reciteSection(84);
       await clickButton(LINK);
@@ -3589,7 +3522,7 @@ describe("PassageSession", () => {
           ],
           { lastSessionAt: now - 60_000 },
         );
-        record().mockResolvedValue(view);
+        recordAttempt.mockResolvedValue(view);
         return view;
       }
 
@@ -3654,8 +3587,8 @@ describe("PassageSession", () => {
           ).toHaveFocus(),
         );
         // Only recorded, as a repair.
-        expect(record()).toHaveBeenCalledTimes(2);
-        expect(record().mock.calls[1]?.[0]).toMatchObject({
+        expect(recordAttempt).toHaveBeenCalledTimes(2);
+        expect(recordAttempt.mock.calls[1]?.[0]).toMatchObject({
           kind: "repair",
           accuracy: 100,
         });
@@ -3674,11 +3607,13 @@ describe("PassageSession", () => {
         expect(screen.getByText("How you did")).toBeInTheDocument();
         expect(screen.queryByText(/you need 85% to pass/)).toBeNull();
         expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
-        expect(record().mock.calls[1]?.[0]).toMatchObject({ kind: "repair" });
+        expect(recordAttempt.mock.calls[1]?.[0]).toMatchObject({
+          kind: "repair",
+        });
         await clickButton(/Continue/);
         expect(await screen.findByText("Psalm 23:4")).toBeInTheDocument();
         expect(screen.queryByText("Try this part again")).toBeNull();
-        expect(record()).toHaveBeenCalledTimes(2);
+        expect(recordAttempt).toHaveBeenCalledTimes(2);
       });
 
       it.each([
@@ -3764,14 +3699,14 @@ describe("PassageSession", () => {
         ).toBeInTheDocument();
         expect(queryLink()).toBeNull();
         run.unmount();
-        mutationMocks.clear();
+        clearSaves();
       }
     });
 
     it("shows no link while loading or on a text error, then once Retry loads it", async () => {
-      let resolve: (value: unknown) => void = () => {};
+      let resolve: (value: ChapterResults) => void = () => {};
       const view = warmup(["solid", "solid"]);
-      fetchChaptersBatchMock.mockReturnValue(
+      fetchChapters.mockReturnValue(
         new Promise((done) => {
           resolve = done;
         }),
@@ -3789,7 +3724,7 @@ describe("PassageSession", () => {
       // Drop the text the first render cached, so this one fetches again.
       sessionStorage.clear();
 
-      fetchChaptersBatchMock.mockRejectedValueOnce(new Error("offline"));
+      fetchChapters.mockRejectedValueOnce(new Error("offline"));
       renderSession(view);
       expect(
         await screen.findByText("Couldn't load verse text."),
@@ -3813,7 +3748,7 @@ describe("PassageSession", () => {
           { length: item.endVerse - item.startVerse + 1 },
           (_, offset) => text(item.startVerse + offset),
         ).join(" ");
-      fetchChaptersBatchMock.mockResolvedValue([
+      fetchChapters.mockResolvedValue([
         {
           chapter: 112,
           data: {
@@ -3831,7 +3766,7 @@ describe("PassageSession", () => {
         },
       ]);
       // The server marks the due piece solid on that pass.
-      record().mockResolvedValue(
+      recordAttempt.mockResolvedValue(
         passageView(
           pieces.map((item) =>
             item.index === due.index
@@ -3914,7 +3849,7 @@ describe("PassageSession", () => {
           ],
           { lastSessionAt: now - 60_000 },
         );
-        record().mockResolvedValue(view);
+        recordAttempt.mockResolvedValue(view);
         return view;
       }
 
@@ -4038,7 +3973,7 @@ describe("PassageSession", () => {
 
     /** The chapter as served: only `texts`, so later verses have no text. */
     function serveChapter(texts: readonly string[]) {
-      fetchChaptersBatchMock.mockResolvedValue([
+      fetchChapters.mockResolvedValue([
         {
           chapter: 23,
           data: {
@@ -4113,9 +4048,12 @@ describe("PassageSession", () => {
 
     /** No mutation ran: nothing about the passage was saved. */
     function expectNothingSaved() {
-      for (const [name, fn] of mutationMocks) {
-        expect(fn, name).not.toHaveBeenCalled();
-      }
+      expect(introduceNext).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
+      expect(holdAttempt).not.toHaveBeenCalled();
+      expect(applyHeldAttempt).not.toHaveBeenCalled();
+      expect(notePracticeRecital).not.toHaveBeenCalled();
+      expect(markCelebrated).not.toHaveBeenCalled();
     }
 
     it("opens at First letters over the learned verses only, with no warm-up chrome", async () => {
@@ -4313,7 +4251,7 @@ describe("PassageSession", () => {
 
     it("shows the text error with Retry, and no score, until the text loads", async () => {
       const view = learningView();
-      fetchChaptersBatchMock.mockRejectedValueOnce(new Error("offline"));
+      fetchChapters.mockRejectedValueOnce(new Error("offline"));
       renderRefresh(view);
       expect(
         await screen.findByText("Couldn't load verse text."),

@@ -1,26 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NoteEditor } from "@/components/notes/note-editor";
 import {
   createPlainTextNoteBody,
   type NoteBody,
 } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
+import { convexMock } from "@/test/convex-mock";
+import { signedInUser, tutorialStatus } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
 import { VerseRangeOverlayChip } from "./verse-range-overlay-chip";
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: () => vi.fn().mockResolvedValue(null),
-  useConvex: () => ({
-    connectionState: () => ({ isWebSocketConnected: true }),
-    subscribeToConnectionState: () => () => undefined,
-  }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
@@ -47,14 +41,12 @@ function john(startVerse: number, endVerse = startVerse): VerseRef {
 function renderChip(verseRef: VerseRef, onNudge = vi.fn(), disabled = false) {
   return {
     onNudge,
-    ...render(
-      <TooltipProvider>
-        <VerseRangeOverlayChip
-          verseRef={verseRef}
-          disabled={disabled}
-          onNudge={onNudge}
-        />
-      </TooltipProvider>,
+    ...renderWithProviders(
+      <VerseRangeOverlayChip
+        verseRef={verseRef}
+        disabled={disabled}
+        onNudge={onNudge}
+      />,
     ),
   };
 }
@@ -179,11 +171,17 @@ describe("VerseRangeOverlayChip", () => {
 });
 
 describe("NoteEditor retarget gate", () => {
+  beforeEach(() => {
+    convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
+    convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+    convexMock
+      .query(api.userSettings.getTutorialStatus)
+      .mockReturnValue(tutorialStatus());
+  });
+
   it("keeps a static badge when onRetargetVerse is absent", () => {
-    render(
-      <TooltipProvider>
-        <NoteEditor verseRef={john(16)} onSave={vi.fn()} onCancel={vi.fn()} />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor verseRef={john(16)} onSave={vi.fn()} onCancel={vi.fn()} />,
     );
 
     expect(screen.getByText("John 1:16")).toBeInTheDocument();
@@ -194,15 +192,13 @@ describe("NoteEditor retarget gate", () => {
   it("snapshots body and tags before nudging a new draft", async () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={john(16)}
-          onSave={vi.fn()}
-          onCancel={vi.fn()}
-          onRetargetVerse={onRetargetVerse}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={john(16)}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onRetargetVerse={onRetargetVerse}
+      />,
     );
 
     await user.type(screen.getByLabelText("Note"), "Draft stays");
@@ -220,19 +216,17 @@ describe("NoteEditor retarget gate", () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();
     const onDirtyChange = vi.fn();
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={john(16)}
-          initialContent="Saved body"
-          initialTags={["hope"]}
-          onSave={vi.fn()}
-          onCancel={vi.fn()}
-          onDirtyChange={onDirtyChange}
-          onRetargetVerse={onRetargetVerse}
-          dirtyAsNewDraft={false}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={john(16)}
+        initialContent="Saved body"
+        initialTags={["hope"]}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDirtyChange={onDirtyChange}
+        onRetargetVerse={onRetargetVerse}
+        dirtyAsNewDraft={false}
+      />,
     );
 
     expect(document.querySelector("[data-verse-range-chip]")).not.toBeNull();
