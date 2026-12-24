@@ -26,8 +26,6 @@ export type PlanStartArgs = {
   pieces: readonly PassagePieceBase[];
   hearts: readonly HeartedMemorySpan[];
   scope: VerseScope;
-  /** Pack flag at opt-in; start always clears unified recitation. */
-  unifiedEnabled: boolean;
   memberSchedules: readonly MemorySchedule[];
   now: number;
   tzOffsetMinutes?: number;

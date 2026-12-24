@@ -42,7 +42,6 @@ beforeEach(() => {
         kind: "custom" as const,
         scope: undefined,
         passageRange: undefined,
-        unifiedReviewEnabled: undefined,
         lastOpenedAt: 1,
         summary: {
           kind: "pack" as const,

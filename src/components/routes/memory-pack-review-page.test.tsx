@@ -23,7 +23,6 @@ const { navigateMock, leftovers, router } = vi.hoisted(() => ({
   },
 }));
 
-const recordVerseAttempt = convexMock.mutation(api.verseMemory.recordAttempt);
 const recordPassageAttempt = convexMock.mutation(
   api.passageMemory.recordAttempt,
 );
@@ -83,15 +82,9 @@ const psalm23 = esvChapter("Psalm 23", [
   "Surely goodness and mercy shall follow me.",
 ]);
 
-type MemberStatus = "new" | "learning" | "reviewing" | "mastered";
-
-function member(
-  startVerse: number,
-  endVerse: number,
-  status: MemberStatus = "reviewing",
-) {
+function member(startVerse: number, endVerse: number) {
   return packMember("Psalms", 23, [startVerse, endVerse], {
-    status,
+    status: "reviewing",
     learnStage: 3,
     intervalDays: 1,
     consecutiveCorrect: 1,
@@ -102,24 +95,18 @@ function member(
 }
 
 function renderReview({
-  unified,
-  members = [member(1, 3), member(4, 6)],
   passage = null,
   page = <MemoryPackReviewPage />,
 }: {
-  unified: boolean;
-  members?: ReturnType<typeof member>[];
   passage?: PassageView | null;
   page?: ReactElement;
-}) {
-  convexMock.query(api.packs.get).mockReturnValue(
-    packRow("pack_1", {
-      name: "Psalm 23",
-      kind: "scope",
-      unifiedReviewEnabled: unified,
-    }),
-  );
-  convexMock.query(api.packs.resolveMembers).mockReturnValue(members);
+} = {}) {
+  convexMock
+    .query(api.packs.get)
+    .mockReturnValue(packRow("pack_1", { name: "Psalm 23", kind: "scope" }));
+  convexMock
+    .query(api.packs.resolveMembers)
+    .mockReturnValue([member(1, 3), member(4, 6)]);
   convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
   convexMock.query(api.passageMemory.getForPack).mockReturnValue(passage);
   convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
@@ -142,8 +129,8 @@ describe("MemoryPackReviewPage", () => {
       .mockResolvedValue([{ chapter: 23, data: psalm23 }]);
   });
 
-  it("queues one card per due span while unified review is off", async () => {
-    renderReview({ unified: false });
+  it("queues one card per due span", async () => {
+    renderReview();
 
     expect(await screen.findByText("Verse 1 of 2")).toBeInTheDocument();
     expect(
@@ -155,60 +142,9 @@ describe("MemoryPackReviewPage", () => {
     expect(screen.queryByText(/one recitation/)).not.toBeInTheDocument();
   });
 
-  it("queues a single composite card while unified review is on", async () => {
-    const { container } = renderReview({ unified: true });
-
-    // Six verses across two memory units, recited as one passage.
-    expect(
-      await screen.findByText("6 verses · one recitation"),
-    ).toBeInTheDocument();
-    expect(
-      container.querySelector('[data-slot="card-title"]'),
-    ).toHaveTextContent("Psalm 23");
-    // One rail row for the pack, none for the individual spans.
-    expect(
-      screen.getByRole("button", { name: /^Psalm 23 \(/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Psalm 23:1–3 \(/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("blocks the session instead of grading spans when a unified member is still learning", async () => {
-    renderReview({
-      unified: true,
-      members: [member(1, 3), { ...member(4, 6, "learning"), learnStage: 1 }],
-    });
-
-    expect(
-      await screen.findByRole("heading", {
-        name: "Finish learning this pack first",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/1 is still in progress/)).toBeInTheDocument();
-
-    // No recitation card, and — critically — no per-span cards that would grade
-    // through verseMemory.recordAttempt while the pack is flagged as one item.
-    expect(screen.queryByText(/one recitation/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Verse 1 of/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Psalm 23:1–3 \(/ }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Your verse")).not.toBeInTheDocument();
-    expect(recordVerseAttempt).not.toHaveBeenCalled();
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Learn this pack" }),
-    );
-    expect(navigateMock).toHaveBeenCalledWith({
-      to: "/memory/$packId/learn",
-      params: { packId: "pack_1" },
-    });
-  });
-
   it("opens a reviewing passage only after leftover held misses are applied", async () => {
     leftovers.ready = false;
-    const view = renderReview({ unified: false, passage: reviewingPassage() });
+    const view = renderReview({ passage: reviewingPassage() });
     expect(screen.queryByLabelText("Your recited passage")).toBeNull();
 
     leftovers.ready = true;
@@ -218,8 +154,8 @@ describe("MemoryPackReviewPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("recites a reviewing passage instead of a unified composite from hearts", async () => {
-    renderReview({ unified: true, passage: reviewingPassage() });
+  it("recites a reviewing passage instead of its verses' cards", async () => {
+    renderReview({ passage: reviewingPassage() });
 
     expect(
       await screen.findByRole("status", {
@@ -248,7 +184,7 @@ describe("MemoryPackReviewPage", () => {
 
     it("opens a due ••• Refresh in the refresher and goes back to the passage page", async () => {
       router.search = { refresh: true, return: "/memory/pack_1" };
-      renderReview({ unified: false, passage: reviewingPassage() });
+      renderReview({ passage: reviewingPassage() });
 
       expect(
         await screen.findByText("Refresh · First letters · 1 of 2"),
@@ -269,7 +205,6 @@ describe("MemoryPackReviewPage", () => {
     it("opens a not-due ••• Refresh from Practice, back to the passage page", async () => {
       router.search = { refresh: true, return: "/memory/pack_1" };
       renderReview({
-        unified: false,
         passage: notDue(),
         page: <MemoryPackPracticePage />,
       });
@@ -291,7 +226,6 @@ describe("MemoryPackReviewPage", () => {
       router.search = { refresh: true, return: "/memory" };
       router.state = { summaryRefresh: true };
       renderReview({
-        unified: false,
         passage: notDue(),
         page: <MemoryPackPracticePage />,
       });
@@ -347,7 +281,6 @@ describe("MemoryPackReviewPage", () => {
 
       it("runs First letters, From memory and Continue back to the passage page, saving nothing", async () => {
         renderReview({
-          unified: false,
           passage: learning(),
           page: <MemoryPackPracticePage />,
         });
@@ -378,7 +311,6 @@ describe("MemoryPackReviewPage", () => {
 
       it("goes back to the passage page on Back, saving nothing", async () => {
         renderReview({
-          unified: false,
           passage: learning(),
           page: <MemoryPackPracticePage />,
         });
@@ -418,7 +350,7 @@ describe("MemoryPackReviewPage", () => {
         status: "reviewing",
       };
       router.state = { sessionSummary: snapshot, refreshedPassage: "pack_1" };
-      const kept = renderReview({ unified: false, passage: notDue() });
+      const kept = renderReview({ passage: notDue() });
       expect(
         screen.getByRole("heading", { name: "Review complete" }),
       ).toBeInTheDocument();
@@ -430,7 +362,7 @@ describe("MemoryPackReviewPage", () => {
       kept.unmount();
 
       router.state = { sessionSummary: { ...snapshot, packId: "pack_2" } };
-      renderReview({ unified: false, passage: reviewingPassage() });
+      renderReview({ passage: reviewingPassage() });
       expect(
         await screen.findByLabelText("Your recited passage"),
       ).toBeInTheDocument();

@@ -20,15 +20,7 @@ import type { CardReference } from "./study-card-model";
 export type VerseAttemptMode = "learn" | "review" | "practice";
 
 export type RecordVerseAttemptResult =
-  | {
-      ok: true;
-      schedule: MemorySchedule | null;
-      unifiedMembers?: ReadonlyArray<{
-        verseRefId: string;
-        schedule: MemorySchedule & { lastReviewedAt?: number };
-      }>;
-    }
-  | { ok: false };
+  { ok: true; schedule: MemorySchedule | null } | { ok: false };
 
 const NOTHING_TO_GRADE: RecordVerseAttemptResult = {
   ok: true,

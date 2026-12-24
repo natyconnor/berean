@@ -4,7 +4,6 @@ import {
   type MutableRefObject,
   type ReactNode,
   type Ref,
-  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -94,7 +93,6 @@ import {
 } from "@/lib/reader-typography";
 import {
   averageReviewAccuracy,
-  nextReviewLine,
   type ReviewSessionAttempt,
 } from "@/lib/review-session-attempts";
 import { cn } from "@/lib/utils";
@@ -140,7 +138,6 @@ import {
   scheduleSnapshotFrom,
   sessionLabelFor,
   sessionVersesCanSkipLibraryIds,
-  toRecordedComposite,
 } from "./practice-board-helpers";
 import { verseScores } from "../passage/passage-session-model";
 import {
@@ -161,8 +158,6 @@ import {
   journeyFillFrom,
   practiceCardReducer,
   practiceCardView,
-  previewPackMembers,
-  segmentWordCount,
 } from "./practice-card-model";
 import {
   LearningJourneyBar,
@@ -183,27 +178,17 @@ import { SessionHeaderProgress } from "./session-header-progress";
 export type { MemorySessionLabel } from "@/lib/memory-session";
 
 /**
- * A pack recited as one passage: every hearted span, in Bible order, graded
- * once. The board loads the concatenated text and sends the grade to
- * `packs.recordUnifiedReview`, which copies it onto every member — no
- * per-verse `verseMemory.recordAttempt`, and no mega verse reference.
+ * A passage recited as one card: its pieces, in Bible order, graded once. The
+ * board loads the concatenated text and sends the grade to
+ * `passageMemory.recordAttempt` — no per-verse `verseMemory.recordAttempt`,
+ * and no mega verse reference.
  */
 export interface PracticeCompositeSet {
   packId: Id<"packs">;
   members: CardReference[];
-  /**
-   * Each member's live schedule when Review together opened from a pack.
-   * Used to preview that verse's own bar after a miss.
-   */
-  memberSchedules?: MemoryScheduleSnapshot[];
   /** Pack name, used when this card sits in a mixed global review queue. */
   packName?: string;
-  /**
-   * Present on passage-mode pack cards. Reviewing/mastered grade through
-   * `passageMemory.recordAttempt`. Absent on unified recitation cards — those
-   * stay on `packs.recordUnifiedReview` until the user opts in on the pack.
-   */
-  passageStatus?: "building" | "reviewing" | "mastered";
+  passageStatus: "building" | "reviewing" | "mastered";
 }
 
 export interface PracticeVerse {
@@ -242,8 +227,8 @@ export interface PracticeVerse {
   lapses?: number;
   earlyReviewApplied?: boolean;
   /**
-   * Present on the single card of a unified pack review: the members whose
-   * text is concatenated into one recitation.
+   * Present on a passage's review card: the pieces whose text is concatenated
+   * into one recitation.
    */
   composite?: PracticeCompositeSet;
 }
@@ -434,8 +419,6 @@ export function PracticeBoard({
   const holdAttempt = useMutation(api.verseMemory.holdAttempt);
   const applyHeldAttempt = useMutation(api.verseMemory.applyHeldAttempt);
   const [cardSaving, setCardSaving] = useState(false);
-  const recordUnifiedReview = useMutation(api.packs.recordUnifiedReview);
-  const recordPassageAttempt = useMutation(api.passageMemory.recordAttempt);
   const celebrateMastered = useFirstMasteredToast();
   const sessionLabel = sessionLabelFor(kind);
   const isReview = kind === "review";
@@ -598,8 +581,8 @@ export function PracticeBoard({
         dueAt: now,
       };
 
-  // The active card's passage: a unified pack is one concatenated recitation,
-  // even when it sits next to ordinary verses in the global review queue.
+  // The active card's passage: one concatenated recitation, even when it sits
+  // next to ordinary verses in the global review queue.
   const composite = currentVerse?.composite ?? null;
   // Practice more on a locked Learning verse: practice only, and the lock
   // that ended today's step does not apply.
@@ -760,63 +743,6 @@ export function PracticeBoard({
       ? countVerseWords(activeVerseData.verses.map((v) => v.text).join(" "))
       : undefined;
   }, [activeVerseData, composite, compositePassage.text]);
-
-  // One recitation grade. Unified packs copy onto every hearted member.
-  // Passage-mode reviewing packs grade the frozen passage row. Never
-  // auto-starts passage mode from global Review.
-  const recordComposite = useCallback(
-    async (
-      packId: Id<"packs">,
-      tokens: ReadonlyArray<DiffToken>,
-      wordCount: number,
-      passageStatus: PracticeCompositeSet["passageStatus"],
-      attemptedAt: number,
-    ): Promise<{
-      schedule: MemorySchedule;
-      members?: Extract<
-        RecordVerseAttemptResult,
-        { ok: true }
-      >["unifiedMembers"];
-    } | null> => {
-      const quality = classifyVerseAttempt(tokens);
-      if (!quality) return null;
-      const tzOffsetMinutes = new Date(attemptedAt).getTimezoneOffset();
-      const accuracy = verseAttemptAccuracy(tokens);
-      try {
-        if (passageStatus === "reviewing" || passageStatus === "mastered") {
-          const view = await recordPassageAttempt({
-            packId,
-            kind: "review",
-            quality,
-            accuracy,
-            now: attemptedAt,
-            tzOffsetMinutes,
-            ...saveStamp(attemptedAt),
-          });
-          return { schedule: scheduleFromPassageView(view) };
-        }
-        return await recordUnifiedReview({
-          id: packId,
-          quality,
-          accuracy,
-          now: attemptedAt,
-          wordCount,
-          tzOffsetMinutes,
-          ...saveStamp(attemptedAt),
-        });
-      } catch (error) {
-        devLog.warn(
-          "packs",
-          passageStatus
-            ? "passageMemory.recordAttempt failed"
-            : "recordUnifiedReview failed",
-          error,
-        );
-        return null;
-      }
-    },
-    [recordPassageAttempt, recordUnifiedReview],
-  );
 
   useEffect(() => {
     if (!isShuffling) return;
@@ -1089,8 +1015,6 @@ export function PracticeBoard({
               onSavingChange={setCardSaving}
               passageHint={passageHint}
               passageStale={passageStale === true}
-              packMemberSchedules={composite?.memberSchedules}
-              packMemberRefs={composite?.members}
               onJourneyPreview={setJourneyPreview}
               onHold={async (tokens, wordCount, answer, now) => {
                 if (reviewPassage) {
@@ -1147,10 +1071,6 @@ export function PracticeBoard({
                   if (result.schedule) {
                     adoptVerseSchedule(verseId, result.schedule);
                     notePracticeBoardDueBadge({
-                      unifiedPackId:
-                        composite && !reviewPassage
-                          ? composite.packId
-                          : undefined,
                       passagePackId: reviewPassage?.packId,
                       verseRefId: currentVerse.verseRefId,
                       before: currentProgress,
@@ -1195,50 +1115,37 @@ export function PracticeBoard({
                 const hold = opts?.holdSchedule === true;
                 const counted: RecordVerseAttemptResult = reviewPassage
                   ? await recordPassageTry(reviewPassage.packId, tokens, opts)
-                  : composite
-                    ? await recordComposite(
-                        composite.packId,
-                        tokens,
-                        wordCount,
-                        composite.passageStatus,
-                        opts?.now ?? Date.now(),
-                      ).then(toRecordedComposite)
-                    : opts?.skipSessionRow
-                      ? // Try another on a verse is practice: neither step saves.
-                        { ok: true as const, schedule: null }
-                      : await recordWithSeqAdopt(
-                          verseId,
-                          {
-                            reference: currentVerse.reference,
-                            verseRefId: currentVerse.verseRefId,
-                            tokens,
-                            stage: currentProgress.learnStage,
-                            wordCount,
-                            now: opts?.now,
-                            hint: opts?.hint,
-                            holdSchedule: opts?.holdSchedule,
-                            refresherUsed: opts?.refresherUsed,
-                            replaceHeldId: opts?.replaceHeldId as
-                              Id<"heldVerseAttempts"> | undefined,
-                          },
-                          (schedule) => {
-                            if (hold) return;
-                            adoptVerseSchedule(verseId, schedule);
-                          },
-                        );
+                  : opts?.skipSessionRow
+                    ? // Try another on a verse is practice: neither step saves.
+                      { ok: true as const, schedule: null }
+                    : await recordWithSeqAdopt(
+                        verseId,
+                        {
+                          reference: currentVerse.reference,
+                          verseRefId: currentVerse.verseRefId,
+                          tokens,
+                          stage: currentProgress.learnStage,
+                          wordCount,
+                          now: opts?.now,
+                          hint: opts?.hint,
+                          holdSchedule: opts?.holdSchedule,
+                          refresherUsed: opts?.refresherUsed,
+                          replaceHeldId: opts?.replaceHeldId as
+                            Id<"heldVerseAttempts"> | undefined,
+                        },
+                        (schedule) => {
+                          if (hold) return;
+                          adoptVerseSchedule(verseId, schedule);
+                        },
+                      );
                 if (hold || !counted.ok) return counted;
                 if (counted.schedule) {
                   notePracticeBoardDueBadge({
-                    unifiedPackId:
-                      composite && !reviewPassage
-                        ? composite.packId
-                        : undefined,
                     passagePackId: reviewPassage?.packId,
                     verseRefId: currentVerse.verseRefId,
                     before: currentProgress,
                     after: counted.schedule,
                     now,
-                    members: counted.unifiedMembers,
                   });
                 }
                 if (opts?.skipSessionRow) {
@@ -1264,65 +1171,31 @@ export function PracticeBoard({
                   setGradedIds((prev) =>
                     prev.has(verseId) ? prev : new Set(prev).add(verseId),
                   );
-                  const accuracy = verseAttemptAccuracy(tokens);
-                  const quality = classifyVerseAttempt(tokens);
-                  const memberRows =
-                    composite?.memberSchedules && quality
-                      ? composite.members.flatMap((member, index) => {
-                          const snapshot = composite.memberSchedules?.[index];
-                          if (!snapshot) return [];
-                          const next = previewNextSchedule(snapshot, {
-                            quality,
-                            accuracy,
-                            mode: "review",
-                            now: checkedNow(opts?.now ?? Date.now()),
-                            wordCount,
-                            item: "verse",
-                          });
-                          return [
-                            {
-                              reference: member,
-                              accuracy,
-                              offerPractice: false as const,
-                              ...(next
-                                ? {
-                                    schedule: next,
-                                    wordCount: segmentWordCount(
-                                      compositePassage.segments,
-                                      index,
-                                    ),
-                                  }
-                                : {}),
-                            },
-                          ];
-                        })
-                      : [
-                          ...(opts?.heldMissAccuracy !== undefined
-                            ? [
-                                {
-                                  reference: currentVerse.reference,
-                                  accuracy: opts.heldMissAccuracy,
-                                  label: rowLabel,
-                                  offerPractice: composite === null,
-                                  ...passageRow,
-                                },
-                              ]
-                            : []),
+                  setSessionAttempts((prev) => [
+                    ...prev,
+                    ...(opts?.heldMissAccuracy !== undefined
+                      ? [
                           {
                             reference: currentVerse.reference,
-                            accuracy,
+                            accuracy: opts.heldMissAccuracy,
                             label: rowLabel,
                             offerPractice: composite === null,
                             ...passageRow,
-                            ...(opts?.refresherUsed
-                              ? { refresherUsed: true }
-                              : {}),
-                            ...(counted.schedule
-                              ? { schedule: counted.schedule, wordCount }
-                              : {}),
                           },
-                        ];
-                  setSessionAttempts((prev) => [...prev, ...memberRows]);
+                        ]
+                      : []),
+                    {
+                      reference: currentVerse.reference,
+                      accuracy: verseAttemptAccuracy(tokens),
+                      label: rowLabel,
+                      offerPractice: composite === null,
+                      ...passageRow,
+                      ...(opts?.refresherUsed ? { refresherUsed: true } : {}),
+                      ...(counted.schedule
+                        ? { schedule: counted.schedule, wordCount }
+                        : {}),
+                    },
+                  ]);
                 }
                 return counted;
               }}
@@ -1514,9 +1387,6 @@ interface PracticeCardProps {
   onContinueAfterResult?: () => void;
   /** Continue on a held miss: the verse is spent, but this render still thinks it is due. */
   onContinueAfterHeld?: () => void;
-  /** Pack Review together: each member's schedule for per-verse result bars. */
-  packMemberSchedules?: MemoryScheduleSnapshot[];
-  packMemberRefs?: CardReference[];
   onJourneyPreview?: (
     preview: { from: JourneyBarFill; to: JourneyBarFill } | null,
   ) => void;
@@ -1590,8 +1460,6 @@ function PracticeCard({
   advancesOnContinue = false,
   onContinueAfterResult,
   onContinueAfterHeld,
-  packMemberSchedules,
-  packMemberRefs,
   onJourneyPreview,
 }: PracticeCardProps): JSX.Element {
   const reduceMotion = useReducedMotion();
@@ -1872,19 +1740,6 @@ function PracticeCard({
         },
         now: checkedNow(now),
         preview,
-        packMemberResults:
-          composite && packMemberSchedules && packMemberRefs && quality
-            ? previewPackMembers({
-                refs: packMemberRefs,
-                schedules: packMemberSchedules,
-                segments: composite.segments,
-                quality,
-                accuracy,
-                now: checkedNow(now),
-                wordCount,
-                timeZone: getViewerTimeZone(),
-              })
-            : null,
         saveNow: now,
       });
       if (preview && !practiceRound) {
@@ -2169,29 +2024,6 @@ function PracticeCard({
                     : undefined
               }
             />
-          ) : null}
-          {state.packMemberResults.length > 0 ? (
-            <ul className="space-y-3">
-              {state.packMemberResults.map((row) => (
-                <li key={formatVerseRefTitle(row.reference)}>
-                  <p className="text-xs font-medium">
-                    {formatVerseRefTitle(row.reference)}
-                  </p>
-                  <LearningJourneyBar
-                    learnStage={row.next.learnStage}
-                    stageReps={row.next.stageReps}
-                    wordCount={row.wordCount}
-                    status={row.next.status}
-                    intervalDays={row.next.intervalDays}
-                    ease={row.next.ease}
-                    from={row.from}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {nextReviewLine(row.next, state.outcomeNow)}
-                  </p>
-                </li>
-              ))}
-            </ul>
           ) : null}
           {locked ? (
             <p className="text-xs text-muted-foreground">

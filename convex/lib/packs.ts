@@ -10,7 +10,6 @@ import {
 } from "../../src/lib/passage-range";
 import type { VerseScope } from "../../src/lib/verse-scope-match";
 import { sortByVerseRef } from "../../shared/compare-verse-refs";
-import { isDueForReview, isReviewPhase } from "../../src/lib/memory-scheduler";
 import { planPackReorder, planRestoreAt } from "../../src/lib/pack-order";
 
 /** Every `passageMemory` row for this user (`by_userId`, never `.filter`). */
@@ -22,12 +21,6 @@ export async function loadPassageMemoryByUser(
     .query("passageMemory")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect();
-}
-
-export function passageMemoryByPackId(
-  rows: readonly Doc<"passageMemory">[],
-): Map<Id<"packs">, Doc<"passageMemory">> {
-  return new Map(rows.map((row) => [row.packId, row]));
 }
 
 /** Frozen piece spans for a passage pack card (composite recitation members). */
@@ -293,114 +286,6 @@ export async function loadVersePackLabels(
         kind: "passage" as const,
       })),
   ];
-}
-
-/**
- * Scope packs with unified recitation on, joined to their members.
- * Used to hide those verses from the global due queue and count each pack
- * as a single due item. Packs that already have a `passageMemory` row are
- * excluded: leftover hearts stay in the verse due scan, and review goes
- * through `passageMemory` (the unified flag is cleared on start).
- */
-export async function loadUnifiedReviewPacks(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-  passagePackIds?: ReadonlySet<Id<"packs">>,
-): Promise<Array<{ pack: Doc<"packs">; members: PackMember[] }>> {
-  const packs = await ctx.db
-    .query("packs")
-    .withIndex("by_userId_lastOpenedAt", (q) => q.eq("userId", userId))
-    .collect();
-
-  const flagged = packs.filter((pack) => pack.unifiedReviewEnabled);
-  if (flagged.length === 0) return [];
-
-  const passageIds = passagePackIds ?? (await loadPassagePackIds(ctx, userId));
-  const unifiedPacks = flagged.filter((pack) => !passageIds.has(pack._id));
-  if (unifiedPacks.length === 0) return [];
-
-  return await Promise.all(
-    unifiedPacks.map(async (pack) => ({
-      pack,
-      members: await loadCustomMembers(ctx, userId, pack._id),
-    })),
-  );
-}
-
-/** Review-phase members of unified packs (hidden from the global review due). */
-export function unifiedReviewPhaseVerseRefIds(
-  packs: readonly { members: readonly PackMember[] }[],
-): Set<string> {
-  const ids = new Set<string>();
-  for (const { members } of packs) {
-    for (const member of members) {
-      if (isReviewPhase(member.status)) ids.add(member.verseRefId);
-    }
-  }
-  return ids;
-}
-
-/**
- * Review-phase verse ref ids in the user's unified-review packs.
- * Learning / new members stay visible to learningDue even while the flag is on
- * (a unified recitation can lapse everyone back into learning).
- */
-export async function loadUnifiedReviewVerseRefIds(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-): Promise<Set<string>> {
-  return unifiedReviewPhaseVerseRefIds(
-    await loadUnifiedReviewPacks(ctx, userId),
-  );
-}
-
-function everyMemberInReview(members: readonly PackMember[]): boolean {
-  return (
-    members.length > 0 &&
-    members.every((member) => isReviewPhase(member.status))
-  );
-}
-
-/**
- * How many unified packs are due as a single item. Only packs whose members
- * are all in review phase can be recited; mixed packs (a lapse still learning)
- * stay out of the due queue until Learn finishes. If schedules drift, any due
- * member counts the pack as 1.
- */
-export function dueUnifiedPackDueAt(
-  members: readonly PackMember[],
-  now: number,
-): number | null {
-  if (!everyMemberInReview(members)) return null;
-  let min: number | null = null;
-  for (const member of members) {
-    if (!isDueForReview(member, now)) continue;
-    if (min === null || member.dueAt < min) min = member.dueAt;
-  }
-  return min;
-}
-
-/** Shared dueAt for forecast: soonest member, even if not due yet. */
-export function unifiedPackForecastDueAt(
-  members: readonly PackMember[],
-): number | null {
-  if (!everyMemberInReview(members)) return null;
-  let min: number | null = null;
-  for (const member of members) {
-    if (min === null || member.dueAt < min) min = member.dueAt;
-  }
-  return min;
-}
-
-export function countDueUnifiedReviewPacks(
-  packs: readonly { members: readonly PackMember[] }[],
-  now: number,
-): number {
-  let due = 0;
-  for (const { members } of packs) {
-    if (dueUnifiedPackDueAt(members, now) !== null) due += 1;
-  }
-  return due;
 }
 
 /** A custom pack's `packVerses` rows in saved order, in Memory or not. */

@@ -1,7 +1,6 @@
 import {
   isDueForLearning,
   isDueForReview,
-  isReviewPhase,
   type MemoryAvailability,
   type MemorySchedule,
 } from "./memory-scheduler";
@@ -15,11 +14,6 @@ export type DueBadgeItemSignal = {
   key: string;
   countedBefore: boolean;
   countsAfter: boolean;
-};
-
-export type UnifiedDueBadgeMember = {
-  verseRefId: string;
-  schedule: MemoryAvailability;
 };
 
 /** Per-key contribution vs the held dueCount (set, not add). */
@@ -36,10 +30,6 @@ export function dueBadgeVerseKey(verseRefId: string): string {
 
 export function dueBadgePassageKey(packId: string): string {
   return `passage:${packId}`;
-}
-
-export function dueBadgeUnifiedKey(packId: string): string {
-  return `unified:${packId}`;
 }
 
 export function verseCountsInDueBadge(
@@ -70,9 +60,8 @@ export function passageCountsInDueBadge(
 
 /**
  * Net badge change vs the held count: −1 when an item leaves today's due
- * set, +1 when a unified miss splits a verse back into the count.
- * A later no-op (delta 0) leaves the existing contribution; F6/F7 same-day
- * work must not undo a release.
+ * set, +1 when one joins it. A later no-op (delta 0) leaves the existing
+ * contribution; F6/F7 same-day work must not undo a release.
  */
 export function noteDueBadgeItem(signal: DueBadgeItemSignal): void {
   const delta = (signal.countsAfter ? 1 : 0) - (signal.countedBefore ? 1 : 0);
@@ -109,7 +98,7 @@ export function noteVerseDueBadgeAfterSave(
 ): void {
   const countedBefore = verseCountsInDueBadge(before, now);
   // Pack Up-next `new` verses are already in the held count. Do not +1
-  // when they start learning; only F9 member verses may increment.
+  // when they start learning.
   if (!countedBefore) return;
   noteDueBadgeItem({
     key: dueBadgeVerseKey(verseRefId),
@@ -145,68 +134,14 @@ export function notePassageDismissedDueBadge(
   });
 }
 
-function unifiedPackCountsInDueBadge(
-  members: readonly MemoryAvailability[],
-  now: number,
-): boolean {
-  return (
-    members.length > 0 &&
-    members.every((member) => isReviewPhase(member.status)) &&
-    members.some((member) => isDueForReview(member, now))
-  );
-}
-
-/**
- * #506 F9: a unified pack is 1 in the held count. After a save, −1 when it
- * no longer counts as a unified review pack. Members that lapse into
- * learning are +1 each when they count as due (`isDueForLearning` /
- * `isDueForReview`); review-phase members stay hidden in the pack.
- */
-export function noteUnifiedReviewDueBadgeItem(
-  packId: string,
-  before: MemoryAvailability,
-  after: MemorySchedule,
-  now: number,
-  members: readonly UnifiedDueBadgeMember[] = [],
-): void {
-  const memberSchedules = members.map((member) => member.schedule);
-  noteDueBadgeItem({
-    key: dueBadgeUnifiedKey(packId),
-    countedBefore: isDueForReview(before, now),
-    countsAfter:
-      memberSchedules.length > 0
-        ? unifiedPackCountsInDueBadge(memberSchedules, now)
-        : isDueForReview(after, now),
-  });
-  for (const member of members) {
-    noteDueBadgeItem({
-      key: dueBadgeVerseKey(member.verseRefId),
-      countedBefore: false,
-      countsAfter: isDueForLearning(member.schedule, now),
-    });
-  }
-}
-
-/** Practice / Review board: one card, one key (plus member keys on a lapse). */
+/** Practice / Review board: one card, one key. */
 export function notePracticeBoardDueBadge(args: {
-  unifiedPackId?: string;
   passagePackId?: string;
   verseRefId?: string;
   before: MemoryAvailability;
   after: MemorySchedule;
   now: number;
-  members?: readonly UnifiedDueBadgeMember[];
 }): void {
-  if (args.unifiedPackId) {
-    noteUnifiedReviewDueBadgeItem(
-      args.unifiedPackId,
-      args.before,
-      args.after,
-      args.now,
-      args.members,
-    );
-    return;
-  }
   if (args.passagePackId) {
     const countedBefore = isDueForReview(args.before, args.now);
     if (!countedBefore) return;

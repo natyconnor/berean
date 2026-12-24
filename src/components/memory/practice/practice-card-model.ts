@@ -7,20 +7,14 @@ import {
   type MemorySchedule,
   type MemoryStatus,
 } from "@/lib/memory-scheduler";
-import {
-  previewNextSchedule,
-  type MemoryScheduleSnapshot,
-} from "@/lib/memory-schedule-preview";
 import { nextReviewResultLine } from "@/lib/review-session-attempts";
-import { countVerseWords, type HintStage } from "@/lib/verse-hint";
-import type { CompositePassageSegment } from "@/hooks/use-esv-composite-passage";
+import type { HintStage } from "@/lib/verse-hint";
 
 import {
   fromMemoryPromptLine,
   isFromMemoryLearning,
 } from "../../study/from-memory-messages";
 import type { VerseAttemptQuality } from "../../study/study-attempt-quality";
-import type { CardReference } from "../../study/study-card-model";
 import type { JourneyBarFill } from "./learning-journey-bar";
 import { currentStageStep, PRACTICE_STAGES } from "./practice-stages";
 import type {
@@ -36,14 +30,6 @@ import type {
  * props into the flags the card renders, so the rules for which button or line
  * shows live here and can be tested without rendering.
  */
-
-/** One pack member's line under a Review together result. */
-export interface PackMemberResult {
-  reference: CardReference;
-  from: JourneyBarFill;
-  next: MemorySchedule;
-  wordCount: number | undefined;
-}
 
 /**
  * The context of a checked try, frozen at Check. Saving the try can
@@ -80,7 +66,6 @@ export interface PracticeCardState {
    * A retry resends it, and the server skips a try it already has.
    */
   saveNow: number | null;
-  packMemberResults: PackMemberResult[];
   /**
    * The schedule a held cold miss would save. The after-miss refresher's
    * result bar starts from it.
@@ -108,8 +93,6 @@ export type PracticeCardAction =
       checked: CheckedTry;
       now: number;
       preview: MemorySchedule | null;
-      /** Null leaves the current rows. */
-      packMemberResults: PackMemberResult[] | null;
       saveNow: number;
     }
   /** A cold miss is held on the server, not yet counted. */
@@ -131,7 +114,6 @@ export function initialPracticeCardState(now: number): PracticeCardState {
     nextSchedule: null,
     outcomeNow: now,
     saveNow: null,
-    packMemberResults: [],
     heldMissPreview: null,
     countedToday: false,
     staleCue: "pending",
@@ -166,7 +148,6 @@ export function practiceCardReducer(
         outcomeNow: action.now,
         nextSchedule: action.preview,
         saveNow: action.saveNow,
-        packMemberResults: action.packMemberResults ?? state.packMemberResults,
       };
     case "held":
       return {
@@ -201,7 +182,6 @@ export function practiceCardReducer(
         saveError: null,
         nextSchedule: null,
         saveNow: null,
-        packMemberResults: [],
         staleCue: "off",
       };
   }
@@ -221,55 +201,6 @@ export function journeyFillFrom(schedule: {
     intervalDays: schedule.intervalDays,
     ease: schedule.ease,
   };
-}
-
-/**
- * A pack member's own word count, from the composite segment for that member
- * (segments follow the member order). Its bar then reads the same learned
- * percent as that verse's learn page.
- */
-export function segmentWordCount(
-  segments: readonly CompositePassageSegment[] | undefined,
-  index: number,
-): number | undefined {
-  const segment = segments?.[index];
-  return segment ? countVerseWords(segment.text) : undefined;
-}
-
-/** Review together: each member's own next schedule after this grade. */
-export function previewPackMembers(args: {
-  refs: readonly CardReference[];
-  schedules: readonly MemoryScheduleSnapshot[];
-  segments: readonly CompositePassageSegment[] | undefined;
-  quality: VerseAttemptQuality;
-  accuracy: number;
-  now: number;
-  wordCount: number;
-  timeZone: string | undefined;
-}): PackMemberResult[] {
-  return args.refs.flatMap((reference, index) => {
-    const snapshot = args.schedules[index];
-    if (!snapshot) return [];
-    const next = previewNextSchedule(snapshot, {
-      quality: args.quality,
-      accuracy: args.accuracy,
-      mode: "review",
-      now: args.now,
-      wordCount: args.wordCount,
-      tzOffsetMinutes: new Date(args.now).getTimezoneOffset(),
-      timeZone: args.timeZone,
-      item: "verse",
-    });
-    if (!next) return [];
-    return [
-      {
-        reference,
-        from: journeyFillFrom(snapshot),
-        next,
-        wordCount: segmentWordCount(args.segments, index),
-      },
-    ];
-  });
 }
 
 export interface PracticeCardViewInput {
@@ -471,5 +402,3 @@ export function practiceCardView(input: PracticeCardViewInput) {
     resultAction,
   };
 }
-
-export type PracticeCardView = ReturnType<typeof practiceCardView>;

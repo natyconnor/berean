@@ -116,7 +116,6 @@ const HOPE_PACK: FunctionReturnType<typeof api.packs.listMine>["page"][number] =
     scope: undefined,
     passageRange: undefined,
     lastOpenedAt: 1,
-    unifiedReviewEnabled: undefined,
     summary: { kind: "pack", verseCount: 2, learned: 0, mastered: 0, today: 0 },
   };
 

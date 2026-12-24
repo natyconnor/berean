@@ -1,4 +1,3 @@
-import { packAllowsUnifiedRecitation } from "./contiguous-spans";
 import {
   PRACTICE_ANYTIME_LABEL,
   EXTRA_PRACTICE_TOOLTIP,
@@ -17,7 +16,6 @@ import { formatNextReviewDay } from "./memory-today";
 import {
   isDueForReview,
   isLearningLocked,
-  isReviewPhase,
   type MemoryStatus,
 } from "./memory-scheduler";
 import type { MemorySessionKind } from "./memory-session-path";
@@ -59,7 +57,6 @@ export interface PackDetailPack {
   scope?: VerseScope;
   passageRange?: PassageRange;
   createdAt: number;
-  unifiedReviewEnabled?: boolean;
 }
 
 /** A pack member in pack order (`packs.resolveMembers`). */
@@ -415,11 +412,7 @@ export interface PackMemberRow {
 /** One pack verse: its status line and the sessions it offers. */
 export function packMemberRow(
   member: PackDetailMember,
-  {
-    now,
-    timeZone,
-    reviewTogether = false,
-  }: { now: number; timeZone?: string; reviewTogether?: boolean },
+  { now, timeZone }: { now: number; timeZone?: string },
 ): PackMemberRow {
   const { status } = member;
   if (status === "new") {
@@ -468,7 +461,7 @@ export function packMemberRow(
   return {
     status,
     line: parts.join(" · "),
-    actions: due && !reviewTogether ? ["review", "practice"] : ["practice"],
+    actions: due ? ["review", "practice"] : ["practice"],
   };
 }
 
@@ -547,31 +540,4 @@ export function offersLearnAsPassage(
     (pack.passageRange === undefined ||
       rangeAllowsPassageMode(pack.passageRange))
   );
-}
-
-export interface ReviewTogetherOption {
-  checked: boolean;
-  /** Turning it on needs every verse memorized; turning it off always works. */
-  disabled: boolean;
-}
-
-/**
- * The ⋯ "Review together as one recitation" checkbox: legacy chapter packs
- * whose verses form one block. `null` when it does not apply.
- */
-export function reviewTogetherOption(
-  pack: PackDetailPack,
-  passage: PackDetailPassage | null,
-  members: readonly PackDetailMember[],
-): ReviewTogetherOption | null {
-  if (passage !== null || pack.kind !== "scope" || !pack.scope) return null;
-  const checked = pack.unifiedReviewEnabled === true;
-  if (checked) return { checked, disabled: false };
-  if (members.length < 2 || !packAllowsUnifiedRecitation(members, pack.scope)) {
-    return null;
-  }
-  return {
-    checked,
-    disabled: !members.every((member) => isReviewPhase(member.status)),
-  };
 }

@@ -106,13 +106,6 @@ export interface GoalsInput<
   passages: readonly GoalPassageInput<P>[];
   /** Each pack's Up-next verses joining learning today (before dedupe). */
   upNextByPackId: ReadonlyMap<P, readonly V[]>;
-  /**
-   * Packs reviewed together as one recitation, mapped to when that recitation
-   * is due (`null` when it is not due).
-   */
-  reviewTogether: ReadonlyMap<P, number | null>;
-  /** Review-phase members of those packs; they are never reviewed alone. */
-  reviewTogetherVerseRefIds: ReadonlySet<string>;
 }
 
 export interface PassageTodayStep {
@@ -177,8 +170,6 @@ export interface PackGoalCard<
   reviewsDue: PackGoalReview<V>[];
   /** Learning members open today plus Up-next members joining today. */
   learningToday: number;
-  /** Reviewed as one recitation instead of verse by verse. */
-  reviewTogether: boolean;
   hasWorkToday: boolean;
   /** Soonest due time among members that have started. */
   nextDueAt: number | null;
@@ -464,8 +455,6 @@ function packGoal<P extends string, V extends string>(
   input: GoalsInput<P, V>,
 ): PackGoalCard<P, V> {
   const { now } = input;
-  const reviewTogether = input.reviewTogether.has(pack.packId);
-  const togetherDue = input.reviewTogether.get(pack.packId) ?? null;
 
   let learned = 0;
   let learning = 0;
@@ -487,11 +476,7 @@ function packGoal<P extends string, V extends string>(
     if (member.status !== "new") nextDueAt = minOrNull(nextDueAt, member.dueAt);
     lastPracticedAt = maxOrNull(lastPracticedAt, member.lastReviewedAt);
 
-    const reviewDue = reviewTogether
-      ? togetherDue !== null && isDueForReview(member, now)
-      : isDueForReview(member, now) &&
-        !input.reviewTogetherVerseRefIds.has(member.verseRefId);
-    if (reviewDue) {
+    if (isDueForReview(member, now)) {
       reviewsDue.push({
         verseRefId: member.verseRefId,
         label: formatVerseRefTitle(member),
@@ -514,7 +499,6 @@ function packGoal<P extends string, V extends string>(
     masteryFraction: members.length === 0 ? 0 : masterySum / members.length,
     reviewsDue,
     learningToday,
-    reviewTogether,
     hasWorkToday: learningToday > 0 || reviewsDue.length > 0,
     nextDueAt,
     createdAt: pack.createdAt,

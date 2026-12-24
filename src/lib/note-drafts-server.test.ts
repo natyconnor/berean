@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
 import { createPlainTextNoteBody } from "../../convex/lib/noteContent";
-import { search, allTags, create, remove } from "../../convex/notes";
+import { create, remove } from "../../convex/notes";
 import {
   upsert,
   remove as removeDraft,
@@ -28,8 +28,6 @@ function asId(value: unknown): string {
 const upsertDraft = handlerOf(upsert);
 const removeDraftHandler = handlerOf(removeDraft);
 const listDrafts = handlerOf(listForChapter);
-const searchNotes = handlerOf(search);
-const listAllTags = handlerOf(allTags);
 const createNote = handlerOf(create);
 const removeNote = handlerOf(remove);
 const onboardingStatus = handlerOf(getOnboardingStatus);
@@ -74,35 +72,6 @@ function fakeCtx(tables: Record<string, object[]> = {}) {
     const chain = {
       withIndex: (_name: string, build?: (q: typeof range) => unknown) => {
         build?.(range);
-        return chain;
-      },
-      withSearchIndex: (
-        _name: string,
-        build?: (search: {
-          search: (
-            field: string,
-            value: string,
-          ) => {
-            eq: (field: string, value: unknown) => unknown;
-          };
-        }) => unknown,
-      ) => {
-        const searchApi = {
-          search: (field: string, value: string) => {
-            filters.push((row) => {
-              const cell = row[field];
-              const text = typeof cell === "string" ? cell : "";
-              return text.toLowerCase().includes(value.toLowerCase());
-            });
-            return {
-              eq: (eqField: string, eqValue: unknown) => {
-                filters.push((row) => row[eqField] === eqValue);
-                return searchApi;
-              },
-            };
-          },
-        };
-        build?.(searchApi);
         return chain;
       },
       order: () => chain,
@@ -291,7 +260,7 @@ describe("note draft storage", () => {
     );
   });
 
-  it("keeps drafts out of search, tag lists, and onboarding", async () => {
+  it("keeps drafts out of saved notes and onboarding", async () => {
     const fake = fakeCtx({
       userOnboardingMilestones: [
         {
@@ -310,10 +279,6 @@ describe("note draft storage", () => {
       verseRef: john,
     });
     expect(fake.rows("notes")).toHaveLength(0);
-    expect(
-      await searchNotes(fake.ctx, { query: "secret draft phrase" }),
-    ).toEqual([]);
-    expect(await listAllTags(fake.ctx, {})).toEqual([]);
     const status = (await onboardingStatus(fake.ctx, {})) as {
       milestones: { notesCount: number; distinctTagCount: number };
     };

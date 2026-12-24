@@ -5,7 +5,6 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
 import { memorize, startOver } from "../../convex/verseMemory";
 import { createAndMemorize } from "../../convex/packs";
-import { heartMany } from "../../convex/savedVerses";
 import {
   ensurePassageHearts,
   loadMemorizeStartStatus,
@@ -498,7 +497,6 @@ describe("non-practice saves use server arrival time", () => {
   const memorizeHandler = handlerOf(memorize);
   const startOverHandler = handlerOf(startOver);
   const createPackHandler = handlerOf(createAndMemorize);
-  const heartManyHandler = handlerOf(heartMany);
 
   function withAuth(fake: Fake) {
     fake.signIn(USER);
@@ -554,14 +552,5 @@ describe("non-practice saves use server arrival time", () => {
       lastOpenedAt: SERVER,
     });
     expect(fake.rows("verseMemory")[0]).toMatchObject({ createdAt: SERVER });
-  });
-
-  it("hearts many at server time", async () => {
-    const fake = withAuth(createFakeConvexCtx());
-    await heartManyHandler(fake.ctx, {
-      spans: [JOHN_3_16],
-      now: DEVICE_NOW,
-    });
-    expect(fake.rows("savedVerses")[0]).toMatchObject({ createdAt: SERVER });
   });
 });

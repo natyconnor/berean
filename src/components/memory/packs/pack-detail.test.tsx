@@ -24,12 +24,7 @@ import {
   startOverPassageBody,
 } from "@/lib/memory-copy";
 import type { GoalVerseInput } from "@/lib/memory-goals";
-import {
-  DAY_MS,
-  initialSchedule,
-  isDueForReview,
-  isReviewPhase,
-} from "@/lib/memory-scheduler";
+import { DAY_MS, initialSchedule } from "@/lib/memory-scheduler";
 import { buildTodayModel } from "@/lib/memory-today";
 import { packUpNextAcrossPacks } from "@/lib/pack-pacing";
 import { localDayIndex } from "@/lib/passage-frontier";
@@ -68,7 +63,6 @@ const reorder = convexMock.mutation(api.packs.reorder);
 const rename = convexMock.mutation(api.packs.rename);
 const removePack = convexMock.mutation(api.packs.remove);
 const stopMemorizing = convexMock.mutation(api.packs.stopMemorizing);
-const setUnifiedReview = convexMock.mutation(api.packs.setUnifiedReview);
 const startOverPassage = convexMock.mutation(api.passageMemory.startOver);
 const startOverVerse = convexMock.mutation(api.verseMemory.startOver);
 
@@ -82,7 +76,6 @@ function expectNothingWritten() {
     rename,
     removePack,
     stopMemorizing,
-    setUnifiedReview,
     startOverPassage,
     startOverVerse,
   ]) {
@@ -315,7 +308,6 @@ const PSALM_23_MEMBERS = [
   }),
 ];
 
-let packsById = PACKS;
 let passages: Record<string, PassageView | undefined> = {};
 let membersByPack: Record<string, Member[] | undefined> = {};
 
@@ -330,7 +322,7 @@ function todayFixture({
   now: number;
   tzOffsetMinutes: number;
 }) {
-  const packs = Object.values(packsById)
+  const packs = Object.values(PACKS)
     .filter((pack) => pack !== undefined)
     .map((pack) => ({ ...pack, members: membersByPack[pack._id] ?? [] }));
   const verses = new Map<string, GoalVerseInput<Id<"verseRefs">>>();
@@ -343,10 +335,6 @@ function todayFixture({
     const row = passages[pack._id];
     return row ? [{ ...row, packId: pack._id, title: pack.name }] : [];
   });
-  const passagePackIds = new Set(passageInputs.map((row) => row.packId));
-  const together = packs.filter(
-    (pack) => pack.unifiedReviewEnabled && !passagePackIds.has(pack._id),
-  );
   const upNext = packUpNextAcrossPacks(
     packs.map((pack) => ({
       packId: pack._id,
@@ -368,22 +356,6 @@ function todayFixture({
     passages: passageInputs,
     upNextByPackId: upNext.byPackId,
     upNextVerseRefIds: upNext.members.map((member) => member.verseRefId),
-    reviewTogether: new Map(
-      together.map((pack) => {
-        const inReview = pack.members.every((m) => isReviewPhase(m.status));
-        const due = pack.members
-          .filter((m) => isDueForReview(m, now))
-          .map((m) => m.dueAt);
-        return [pack._id, inReview && due.length > 0 ? Math.min(...due) : null];
-      }),
-    ),
-    reviewTogetherVerseRefIds: new Set(
-      together.flatMap((pack) =>
-        pack.members
-          .filter((m) => isReviewPhase(m.status))
-          .map((m) => m.verseRefId),
-      ),
-    ),
     verseLogs: [],
     passageLogs: [],
   });
@@ -399,14 +371,13 @@ beforeEach(() => {
   mocks.startPassage.mockResolvedValue(undefined);
   mocks.toast.mockReset();
   mocks.toastSuccess.mockReset();
-  packsById = PACKS;
   passages = { psalm16x: psalm16Passage() };
   membersByPack = {
     psalm16x: [],
     mercedxx: MERCED_MEMBERS,
     psalm23x: PSALM_23_MEMBERS,
   };
-  getPack.mockImplementation(({ id }) => packsById[id] ?? null);
+  getPack.mockImplementation(({ id }) => PACKS[id] ?? null);
   resolveMembers.mockImplementation(({ id }) => membersByPack[id] ?? []);
   getForPack.mockImplementation(({ packId }) => passages[packId] ?? null);
   convexMock.query(api.memoryHome.today).mockImplementation(todayFixture);
@@ -440,7 +411,6 @@ beforeEach(() => {
   rename.mockResolvedValue(null);
   removePack.mockResolvedValue(null);
   stopMemorizing.mockResolvedValue(null);
-  setUnifiedReview.mockResolvedValue(null);
 });
 
 describe("PackDetail for a passage", () => {
@@ -566,11 +536,6 @@ describe("PackDetail for a passage", () => {
     renderHost("pack:psalm16x");
 
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(
-      screen.queryByRole("menuitemcheckbox", {
-        name: /Review together as one recitation/,
-      }),
-    ).not.toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Stop memorizing" }),
     );
@@ -718,36 +683,6 @@ describe("PackDetail for a pack", () => {
       screen.getByRole("button", { name: "Learn it as a passage" }),
     );
     expect(mocks.startPassage).toHaveBeenCalledTimes(1);
-  });
-
-  it("turns on Review together from the ⋯ menu and goes to recite", async () => {
-    renderHost("pack:psalm23x");
-
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    await userEvent.click(
-      await screen.findByRole("menuitemcheckbox", {
-        name: "Review together as one recitation",
-      }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: "Review Psalm 23 together?",
-    });
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "Turn on and recite" }),
-    );
-
-    await waitFor(() =>
-      expect(setUnifiedReview).toHaveBeenCalledWith({
-        id: "psalm23x",
-        enabled: true,
-        now: NOW,
-      }),
-    );
-    await waitFor(() =>
-      expect(mocks.navigate).toHaveBeenLastCalledWith({
-        href: "/memory/psalm23x/review?return=%2Fmemory%2Fpsalm23x",
-      }),
-    );
   });
 
   it("says so when the pack is gone", () => {
@@ -1445,25 +1380,9 @@ describe("PackDetail row Refresh", () => {
     expect(href.searchParams.get("refresh")).toBe("1");
   });
 
-  it("hides Refresh on every row of a Review together pack, due or not", async () => {
-    packsById = Object.fromEntries(
-      Object.entries(PACKS).map(([id, pack]) => [
-        id,
-        pack && { ...pack, unifiedReviewEnabled: true },
-      ]),
-    );
-    const together = renderHost("pack:psalm23x");
-    // Psalm 23:1–3 is not due; Psalm 23:4–6 is due.
-    for (const reference of ["Psalm 23:1–3", "Psalm 23:4–6"]) {
-      const items = await openRow(reference);
-      expect(items).not.toContain(REFRESH_MENU_LABEL);
-      expect(items).toEqual([expect.stringContaining(START_OVER_MENU_LABEL)]);
-      await userEvent.keyboard("{Escape}");
-    }
-    together.unmount();
-
-    packsById = PACKS;
+  it("offers Refresh on every row of a legacy chapter pack, due or not", async () => {
     renderHost("pack:psalm23x");
+    // Psalm 23:1–3 is not due; Psalm 23:4–6 is due.
     for (const reference of ["Psalm 23:1–3", "Psalm 23:4–6"]) {
       const items = await openRow(reference);
       expect(items[0]).toBe(REFRESH_MENU_LABEL);

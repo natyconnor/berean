@@ -26,7 +26,7 @@ describe("sessionOrderRef", () => {
     );
   });
 
-  it("uses the earliest member of a unified pack, not Convex lead order", () => {
+  it("uses the earliest member of a passage, not Convex lead order", () => {
     expect(
       sessionOrderRef({
         reference: ref("Psalms", 8, 5),
@@ -70,7 +70,7 @@ describe("sortSessionVerses", () => {
     expect(input).toEqual(original);
   });
 
-  it("places a unified pack with its passage among mixed due verses", () => {
+  it("places a passage in Bible order among mixed due verses", () => {
     const psalmPack = {
       id: "pack",
       reference: ref("Psalms", 8, 5),

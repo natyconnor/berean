@@ -4,10 +4,7 @@ import { v } from "convex/values";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import {
   chapterNoteEntryValue,
-  noteSummaryValue,
-  verseRefLinkValue,
   type NoteSummary,
-  type VerseRefLink,
   type VerseRefSummary,
 } from "./lib/publicValues";
 
@@ -42,13 +39,6 @@ function toVerseRefSummary(ref: Doc<"verseRefs">): VerseRefSummary {
   };
 }
 
-function toVerseRefLink(ref: Doc<"verseRefs">): VerseRefLink {
-  return {
-    _id: ref._id,
-    ...toVerseRefSummary(ref),
-  };
-}
-
 export const link = mutation({
   args: { noteId: v.id("notes"), verseRefId: v.id("verseRefs") },
   returns: v.id("noteVerseLinks"),
@@ -75,63 +65,6 @@ export const link = mutation({
       .unique();
     if (existing) return existing._id;
     return await ctx.db.insert("noteVerseLinks", { ...args, userId });
-  },
-});
-
-export const unlink = mutation({
-  args: { noteId: v.id("notes"), verseRefId: v.id("verseRefs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const existing = await ctx.db
-      .query("noteVerseLinks")
-      .withIndex("by_userId_noteId_verseRefId", (q) =>
-        q
-          .eq("userId", userId)
-          .eq("noteId", args.noteId)
-          .eq("verseRefId", args.verseRefId),
-      )
-      .unique();
-    if (existing) {
-      await ctx.db.delete(existing._id);
-    }
-    return null;
-  },
-});
-
-export const getNotesForVerseRef = query({
-  args: { verseRefId: v.id("verseRefs") },
-  returns: v.array(noteSummaryValue),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-    const links = await ctx.db
-      .query("noteVerseLinks")
-      .withIndex("by_userId_verseRefId", (q) =>
-        q.eq("userId", userId).eq("verseRefId", args.verseRefId),
-      )
-      .collect();
-    const rawNotes = await Promise.all(links.map((l) => ctx.db.get(l.noteId)));
-    return rawNotes.filter(isNote).map(toNoteSummary);
-  },
-});
-
-export const getVerseRefsForNote = query({
-  args: { noteId: v.id("notes") },
-  returns: v.array(verseRefLinkValue),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-    const links = await ctx.db
-      .query("noteVerseLinks")
-      .withIndex("by_userId_noteId", (q) =>
-        q.eq("userId", userId).eq("noteId", args.noteId),
-      )
-      .collect();
-    const refs = await Promise.all(links.map((l) => ctx.db.get(l.verseRefId)));
-    return refs
-      .filter((ref): ref is Doc<"verseRefs"> => !!ref && ref.userId === userId)
-      .map(toVerseRefLink);
   },
 });
 

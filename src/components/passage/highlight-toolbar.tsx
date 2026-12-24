@@ -4,10 +4,6 @@ import { cn } from "@/lib/utils";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-colors";
 import { getSelectionOffsets } from "@/lib/highlight-selection";
 
-export interface HighlightToolbarHandle {
-  refreshPosition: () => void;
-}
-
 interface HighlightToolbarProps {
   verseTextRef: React.RefObject<HTMLSpanElement | null>;
   onHighlight: (startOffset: number, endOffset: number, color: string) => void;

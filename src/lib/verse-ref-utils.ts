@@ -388,10 +388,6 @@ export function buildVerseSuggestions(
   );
 }
 
-export function verseInRange(verseNum: number, ref: VerseRef): boolean {
-  return verseNum >= ref.startVerse && verseNum <= ref.endVerse;
-}
-
 export function parsePassageId(passageId: string): {
   book: string;
   chapter: number;
@@ -411,8 +407,4 @@ export function toPassageId(book: string, chapter: number): string {
   // "1 Corinthians" -> "1Corinthians", "Song of Solomon" -> "SongOfSolomon"
   const urlBook = book.replace(/ of /g, " Of ").replace(/\s/g, "");
   return `${urlBook}-${chapter}`;
-}
-
-export function isPassageNote(ref: VerseRef): boolean {
-  return ref.startVerse !== ref.endVerse;
 }

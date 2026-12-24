@@ -48,7 +48,6 @@ export function packRow(id: string, extra: Partial<Pack> = {}): Pack {
     passageRange: undefined,
     createdAt: 0,
     lastOpenedAt: 0,
-    unifiedReviewEnabled: undefined,
     ...extra,
   };
 }
@@ -258,7 +257,6 @@ export function packGoal(now: number, extra: Partial<PackGoal> = {}): PackGoal {
       { verseRefId: "matt" as Id<"verseRefs">, label: "Matthew 6:33" },
     ],
     learningToday: 0,
-    reviewTogether: false,
     hasWorkToday: true,
     nextDueAt: now,
     createdAt: now - 30 * DAY_MS,

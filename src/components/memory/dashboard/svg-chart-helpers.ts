@@ -41,33 +41,6 @@ export function scaleLinear(
   return rMin + t * (rMax - rMin);
 }
 
-/**
- * SVG path for a bar with rounded top corners. Bottoms stay square so bars sit
- * flush on the axis. Radius is clamped so it never exceeds half the width or
- * the full height.
- */
-export function roundedTopBarPath(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): string {
-  if (height <= 0 || width <= 0) return "";
-  const r = Math.max(0, Math.min(radius, width / 2, height));
-  const right = x + width;
-  const bottom = y + height;
-  return [
-    `M ${x} ${bottom}`,
-    `L ${x} ${y + r}`,
-    `Q ${x} ${y} ${x + r} ${y}`,
-    `L ${right - r} ${y}`,
-    `Q ${right} ${y} ${right} ${y + r}`,
-    `L ${right} ${bottom}`,
-    "Z",
-  ].join(" ");
-}
-
 /** Build a polyline `d` attribute from pixel-space points. */
 export function linePath(points: readonly { x: number; y: number }[]): string {
   if (points.length === 0) return "";

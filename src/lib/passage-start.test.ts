@@ -334,7 +334,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts,
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -361,7 +360,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts,
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -399,7 +397,6 @@ describe("planStart", () => {
       pieces,
       hearts,
       scope: JOHN_3,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -419,7 +416,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts,
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -441,7 +437,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts,
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -462,7 +457,6 @@ describe("planStart", () => {
         psalmHeart(1, 2, { status: "learning", learnStage: 2, stageReps: 0 }),
       ],
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -484,7 +478,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts: [],
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -515,7 +508,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts,
       scope: PSALM_1,
-      unifiedEnabled: true,
       memberSchedules: [loose, tight],
       now: NOW,
     });
@@ -547,7 +539,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts,
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [mastered, mastered],
       now: NOW,
     });
@@ -568,7 +559,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts,
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });
@@ -583,7 +573,6 @@ describe("planStart", () => {
       pieces: PSALM_PIECES,
       hearts: [],
       scope: PSALM_1,
-      unifiedEnabled: false,
       memberSchedules: [],
       now: NOW,
     });

@@ -1,7 +1,7 @@
 import { BOOK_STATS, NT_START, bookIndex } from "./books";
 import type { YirClock } from "./context";
 import { stampedParts } from "./stamp";
-import type { YirNote, YirRef } from "./types";
+import type { YirNote } from "./types";
 import { monthOfDay } from "./year-range";
 
 /** The note's own writing: quoted verse lines ("> …") are left out. */
@@ -195,14 +195,6 @@ function compareChapterKeys(a: string, b: string): number {
   const x = parseChapterKey(a);
   const y = parseChapterKey(b);
   return bookIndex(x.book) - bookIndex(y.book) || x.chapter - y.chapter;
-}
-
-export function refTouchesChapter(
-  ref: YirRef,
-  book: string,
-  chapter: number,
-): boolean {
-  return ref.book === book && ref.chapter === chapter;
 }
 
 export type WordsColumn = { name: string; words: number; you?: boolean };

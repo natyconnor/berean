@@ -57,7 +57,6 @@ function listedPack(
     scope: undefined,
     passageRange: undefined,
     lastOpenedAt: 1,
-    unifiedReviewEnabled: undefined,
     summary: {
       kind: "pack",
       verseCount: 2,

@@ -25,6 +25,7 @@ function packEntry(
     status: "reviewing",
     learnStage: 3,
     members: PSALM_23_PIECES,
+    passageStatus: "reviewing",
     ...overrides,
   };
 }
@@ -49,7 +50,7 @@ describe("dueQueueEntryToPracticeVerse", () => {
     expect(verse.composite).toBeUndefined();
   });
 
-  it("turns a unified pack into one composite card led by its first member", () => {
+  it("turns a passage into one composite card led by its first piece", () => {
     const verse = dueQueueEntryToPracticeVerse(packEntry());
     expect(verse.reference).toEqual(PSALM_23_PIECES[0]);
     expect(verse.dueAt).toBe(50);
@@ -57,17 +58,8 @@ describe("dueQueueEntryToPracticeVerse", () => {
       packId: PACK_ID,
       packName: "Psalm 23",
       members: PSALM_23_PIECES,
+      passageStatus: "reviewing",
     });
-  });
-
-  it("carries passageStatus through only for passage-mode packs", () => {
-    const passage = dueQueueEntryToPracticeVerse(
-      packEntry({ passageStatus: "reviewing" }),
-    );
-    expect(passage.composite?.passageStatus).toBe("reviewing");
-
-    const unified = dueQueueEntryToPracticeVerse(packEntry());
-    expect(unified.composite).not.toHaveProperty("passageStatus");
   });
 
   it("refuses a pack entry with no members rather than inventing a reference", () => {
