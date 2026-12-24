@@ -125,6 +125,7 @@ import {
 import { referenceKey, type CardReference } from "../../study/study-card-model";
 import { useVersePracticeAttempt } from "../../study/use-verse-practice-attempt";
 import type { RecordVerseAttemptResult } from "../../study/use-record-verse-attempt";
+import { SaveErrorLine } from "../../study/save-error-line";
 import { VerseAttemptResult } from "../../study/verse-attempt-result";
 import {
   EmptyHintPrompt,
@@ -769,6 +770,7 @@ export function PracticeBoard({
       tokens: ReadonlyArray<DiffToken>,
       wordCount: number,
       passageStatus: PracticeCompositeSet["passageStatus"],
+      attemptedAt: number,
     ): Promise<{
       schedule: MemorySchedule;
       members?: Extract<
@@ -778,7 +780,6 @@ export function PracticeBoard({
     } | null> => {
       const quality = classifyVerseAttempt(tokens);
       if (!quality) return null;
-      const attemptedAt = Date.now();
       const tzOffsetMinutes = new Date(attemptedAt).getTimezoneOffset();
       const accuracy = verseAttemptAccuracy(tokens);
       try {
@@ -1200,6 +1201,7 @@ export function PracticeBoard({
                         tokens,
                         wordCount,
                         composite.passageStatus,
+                        opts?.now ?? Date.now(),
                       ).then(toRecordedComposite)
                     : opts?.skipSessionRow
                       ? // Try another on a verse is practice: neither step saves.
@@ -1732,7 +1734,6 @@ function PracticeCard({
     practiceFromMemory,
     afterMissStep2,
     countedFromMemory,
-    savesReview,
     showRefresherLink,
     staleNow,
     showStaleCue,
@@ -1769,7 +1770,6 @@ function PracticeCard({
     refresherCard,
     showScheduleOutcome,
     practiceOnly,
-    practiceReview,
     advancesOnContinue,
     offerRefresher,
     textReady: !loading && !error && versePlainText !== "",
@@ -1779,10 +1779,11 @@ function PracticeCard({
     submitPending,
   });
 
-  function recordFlags(): RecordOptions {
+  function recordOptions(now: number): RecordOptions {
     const hold = refresher.firstLetters;
     const heldMiss = afterMissStep2 ? held.peek() : null;
     return {
+      now,
       hint: hold ? "first-letters" : undefined,
       holdSchedule: hold || undefined,
       refresherUsed: refresher.phase === "step2" || undefined,
@@ -1792,9 +1793,12 @@ function PracticeCard({
     };
   }
 
-  /** A counted save settled; a failed one shows the save error if `showError`. */
-  function settleRecord(result: RecordVerseAttemptResult, showError: boolean) {
-    if (!result.ok) return void (showError && dispatch({ type: "saveFailed" }));
+  /**
+   * A try's save settled; a failed one shows the save error. Practice that
+   * saves nothing always comes back `ok`, so it never shows one.
+   */
+  function settleRecord(result: RecordVerseAttemptResult) {
+    if (!result.ok) return dispatch({ type: "saveFailed" });
     // The after-miss refresher's try replaced the held miss as the review.
     if (afterMissStep2) held.clear();
     dispatch({
@@ -1881,7 +1885,7 @@ function PracticeCard({
                 timeZone: getViewerTimeZone(),
               })
             : null,
-        reviewSaveNow: savesReview ? now : null,
+        saveNow: now,
       });
       if (preview && !practiceRound) {
         const savedFill = journeyFillFrom({
@@ -1909,15 +1913,13 @@ function PracticeCard({
         dispatch({ type: "held", preview });
         return;
       }
-      const result = await onRecord(tokens, wordCount, {
-        now,
-        ...recordFlags(),
-      });
+      const result = await onRecord(tokens, wordCount, recordOptions(now));
       if (refresher.firstLetters) {
+        // A hinted round changes no progress, so losing its log stays quiet.
         dispatch({ type: "saved" });
         return;
       }
-      settleRecord(result, savesReview);
+      settleRecord(result);
     });
   }
 
@@ -1925,7 +1927,7 @@ function PracticeCard({
   function retryCountedSave() {
     dispatch({ type: "submitting", kind: "grade" });
     submit(async () => {
-      const now = state.reviewSaveNow ?? Date.now();
+      const now = state.saveNow ?? Date.now();
       const tokens = diffWords(state.answer, versePlainText);
       if (!refresher.isOpen && showHeldOffer) {
         if (held.peek()) {
@@ -1938,10 +1940,7 @@ function PracticeCard({
         dispatch({ type: "held", preview: state.nextSchedule });
         return;
       }
-      settleRecord(
-        await onRecord(tokens, wordCount, { now, ...recordFlags() }),
-        false,
-      );
+      settleRecord(await onRecord(tokens, wordCount, recordOptions(now)));
     });
   }
 
@@ -1961,13 +1960,11 @@ function PracticeCard({
     if (!canContinueRead) return;
     dispatch({ type: "submitting", kind: "read" });
     submit(async () => {
-      dispatch({ type: "readStarted", now: checkedNow() });
-      const result = await onRecord(
-        diffWords(versePlainText, versePlainText),
-        wordCount,
-      );
-      if (result.ok && result.schedule)
-        dispatch({ type: "saved", schedule: result.schedule });
+      // Still set after a failed save, so trying again can't count twice.
+      const now = state.saveNow ?? Date.now();
+      dispatch({ type: "readStarted", now: checkedNow(), saveNow: now });
+      const tokens = diffWords(versePlainText, versePlainText);
+      settleRecord(await onRecord(tokens, wordCount, { now }));
     });
   }
 
@@ -2283,6 +2280,12 @@ function PracticeCard({
                     )}
                   </div>
 
+                  <SaveErrorLine
+                    id={errorId}
+                    error={saveError}
+                    className="text-center"
+                  />
+
                   {!isReadPrime && (
                     <Textarea
                       ref={answerInputRef}
@@ -2487,6 +2490,7 @@ function PracticeCard({
                 onClick={continueRead}
                 disabled={!canContinueRead}
                 loading={submitPending}
+                aria-describedby={saveError ? errorId : undefined}
               >
                 Continue
                 <ArrowRight className="h-4 w-4" aria-hidden />

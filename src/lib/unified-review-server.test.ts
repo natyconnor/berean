@@ -134,6 +134,30 @@ describe("packs.recordUnifiedReview", () => {
     }
   });
 
+  it("counts a resent recitation once, even after it lapsed a member", async () => {
+    const fake = createFakeConvexCtx();
+    const { packId, result } = await missUnifiedPack(fake);
+    const resend = (now: number) =>
+      commitUnifiedReview(fake.ctx, USER, {
+        id: packId,
+        quality: "off",
+        accuracy: 40,
+        now: now + 5000,
+        clientNow: now,
+        wordCount: 40,
+      });
+
+    const again = await resend(NOW);
+    expect(again.members).toEqual(result.members);
+    expect(again.schedule.dueAt).toBe(
+      Math.min(...result.members.map((member) => member.schedule.dueAt)),
+    );
+    expect(fake.rows("verseMemoryReviews")).toHaveLength(MEMBER_COUNT);
+
+    // A different try is not taken for the saved one.
+    await expect(resend(NOW + 1)).rejects.toThrow(/still learning/);
+  });
+
   it("held badge goes −1 for a missed pack and +1 for each member now due", async () => {
     const fake = createFakeConvexCtx();
     const { packId, before, result } = await missUnifiedPack(fake);

@@ -7,6 +7,7 @@ import type { MemorySchedule } from "@/lib/memory-scheduler";
 import { READER_VERSE_TEXT_CLASS } from "@/lib/reader-typography";
 import { cn } from "@/lib/utils";
 
+import { SaveErrorLine } from "./save-error-line";
 import {
   classifyVerseAttempt,
   countAttemptErrors,
@@ -213,11 +214,7 @@ export function VerseAttemptResult({
           mainLine={mainLine}
         />
       ) : null}
-      {saveError ? (
-        <p id={errorId} role="alert" className="text-sm text-destructive">
-          {saveError}
-        </p>
-      ) : null}
+      <SaveErrorLine id={errorId} error={saveError} />
       <motion.div
         initial={{ opacity: 0, y: -4 }}
         animate={{ opacity: 1, y: 0 }}

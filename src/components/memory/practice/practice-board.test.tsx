@@ -310,6 +310,30 @@ describe("PracticeBoard composite recitation", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a failed pack save and resends the same try", async () => {
+    const record = mutationMock("packs.recordUnifiedReview");
+    record.mockRejectedValueOnce(new Error("offline"));
+    renderComposite();
+    await userEvent.click(await screen.findByLabelText("Your recited passage"));
+    await userEvent.paste(`${PASSAGE_ONE} ${PASSAGE_TWO}`);
+    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      REFRESH_SAVE_ERROR,
+    );
+    // A slow retry must not look like a new try to the server.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await userEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(
+      await screen.findByRole("button", { name: /Continue/ }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    const calls = record.mock.calls as Array<[{ now: number }]>;
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.[0].now).toBe(calls[0]?.[0].now);
+  });
+
   it("celebrates a word-for-word recitation in one banner with particles", async () => {
     renderComposite();
 
@@ -837,6 +861,42 @@ describe("PracticeBoard learning Read prime", () => {
     });
   });
 
+  it("shows a failed Read save, and Continue resends the same try", async () => {
+    const record = mutationMock("verseMemory.recordAttempt");
+    record.mockRejectedValueOnce(new Error("offline"));
+    render(
+      <TooltipProvider delayDuration={0}>
+        <PracticeBoard
+          kind="learning"
+          verses={[learningVerse]}
+          scopeLabel="Memory"
+          onExit={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    await waitFor(() => {
+      expect(continueButton).toBeEnabled();
+    });
+    await userEvent.click(continueButton);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      REFRESH_SAVE_ERROR,
+    );
+    expect(screen.getByText("Read it through, then continue")).toBeVisible();
+    // A slow retry must not look like a new try to the server.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
+
+    expect(await screen.findByLabelText("Your verse")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const calls = record.mock.calls as Array<[{ now: number }]>;
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.[0].now).toBe(calls[0]?.[0].now);
+  });
+
   it("skips the hearted-id list when every card already has verseRefId", () => {
     render(
       <TooltipProvider delayDuration={0}>
@@ -1195,6 +1255,56 @@ describe("PracticeBoard recall submit loading", () => {
     expect(
       screen.queryByRole("button", { name: "Saving…" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows a failed Learning save until a retry of the same try goes through", async () => {
+    const record = mutationMock("verseMemory.recordAttempt");
+    record
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("still offline"))
+      .mockResolvedValueOnce({
+        status: "learning",
+        learnStage: 1,
+        stageReps: 1,
+        ease: 2.3,
+        intervalDays: 0,
+        dueAt: getSessionNow() + 1000,
+        consecutiveCorrect: 1,
+        lapses: 0,
+        earlyReviewApplied: false,
+      });
+    render(
+      <TooltipProvider delayDuration={0}>
+        <PracticeBoard
+          kind="learning"
+          verses={[guidedVerse]}
+          scopeLabel="Memory"
+          onExit={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    await userEvent.click(await screen.findByLabelText("Your verse"));
+    await userEvent.paste(PASSAGE_ONE);
+    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+
+    for (const sends of [1, 2]) {
+      await waitFor(() => {
+        expect(record).toHaveBeenCalledTimes(sends);
+        expect(screen.getByRole("button", { name: /Try again/ })).toBeEnabled();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(REFRESH_SAVE_ERROR);
+      // A slow retry must not look like a new try to the server.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await userEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    }
+
+    expect(
+      await screen.findByRole("button", { name: /Continue/ }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const calls = record.mock.calls as Array<[{ now: number }]>;
+    expect(calls).toHaveLength(3);
+    expect(new Set(calls.map(([args]) => args.now)).size).toBe(1);
   });
 
   it("keeps a counted result when Enter is held through Check after Saving…", async () => {
