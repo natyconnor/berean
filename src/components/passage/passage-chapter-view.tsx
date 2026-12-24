@@ -5,13 +5,10 @@ import { useMutation } from "convex/react";
 import { Loader2 } from "lucide-react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { api } from "../../../convex/_generated/api";
-import type { EsvVerse, EsvVerseHeading } from "../../../shared/esv-api";
+import type { EsvVerse } from "../../../shared/esv-api";
 import type { ChapterMemorizeControl } from "@/components/bible/chapter-header";
 import { useMemorizeSheet } from "@/components/memory/memorize/memorize-context";
-import {
-  collectPassageNotesStartingInRange,
-  type NoteWithRef,
-} from "@/components/notes/model/note-model";
+import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { useTutorial } from "@/components/tutorial/tutorial-context";
 import { Button } from "@/components/ui/button";
 import { useEsvPassage } from "@/hooks/use-esv-passage";
@@ -22,12 +19,14 @@ import { saveStamp } from "@/lib/server-clock";
 import type { HighlightRange } from "@/lib/highlight-utils";
 import { useTabs } from "@/lib/use-tabs";
 import { cn } from "@/lib/utils";
+import { passageNotesInBlock } from "./hooks/passage-note-groups";
 import { usePassageKeyboardShortcuts } from "./hooks/use-passage-keyboard-shortcuts";
 import { usePassageNotesInteraction } from "./hooks/use-passage-notes-interaction";
 import { usePassageScrollRestoration } from "./hooks/use-passage-scroll-restoration";
 import { usePassageViewTour } from "./hooks/use-passage-view-tour";
 import { useSectionHeaders } from "./hooks/use-section-headers";
 import { PASSAGE_COLUMNS_CLASS } from "./passage-columns";
+import type { VerseItem } from "./passage-verse-items";
 import { PassageViewBody } from "./passage-view-body";
 import { DragOpenNotes } from "./view/drag-open-notes";
 import { PassageViewHeader } from "./passage-view-header";
@@ -52,31 +51,6 @@ interface PassageChapterViewProps {
   isFocusMode: boolean;
   toggleFocusMode: () => void;
 }
-
-type VerseItem =
-  | {
-      kind: "single";
-      verseNumber: number;
-      text: string;
-      heading?: string;
-      subheading?: string;
-      midHeadings?: EsvVerseHeading[];
-      singleNotes: NoteWithRef[];
-      passageNotes: NoteWithRef[];
-    }
-  | {
-      kind: "passageGroup";
-      anchorVerse: number;
-      heading?: string;
-      subheading?: string;
-      verses: Array<{
-        verseNumber: number;
-        text: string;
-        midHeadings?: EsvVerseHeading[];
-      }>;
-      passageNotes: NoteWithRef[];
-      singleNotesByVerse: Map<number, NoteWithRef[]>;
-    };
 
 export function PassageChapterView({
   book,
@@ -171,6 +145,8 @@ export function PassageChapterView({
     singleVerseNotes,
     passageNotesByAnchor,
     openVerseKeys,
+    openPassageKeys,
+    editingNoteIds,
     openEditors,
     handleAddNote,
     handleClickAway,
@@ -507,6 +483,12 @@ export function PassageChapterView({
           }
           const inRange = (v: EsvVerse) =>
             v.number >= range.startVerse && v.number <= range.endVerse;
+          const passageNotes = passageNotesInBlock(
+            range,
+            passageNotesByAnchor,
+            openPassageKeys,
+            editingNoteIds,
+          );
           items.push({
             kind: "passageGroup",
             anchorVerse: range.anchorVerse,
@@ -516,11 +498,8 @@ export function PassageChapterView({
             subheading: data.verses.find((v) => inRange(v) && v.subheading)
               ?.subheading,
             verses: blockVerses,
-            passageNotes: collectPassageNotesStartingInRange(
-              passageNotesByAnchor,
-              range.startVerse,
-              range.endVerse,
-            ),
+            passageNotes: passageNotes.shown,
+            closedPassageGroups: passageNotes.closed,
             singleNotesByVerse,
           });
         }
@@ -545,7 +524,9 @@ export function PassageChapterView({
     return items;
   }, [
     data,
+    editingNoteIds,
     expandedPassageRanges,
+    openPassageKeys,
     passageNotesByAnchor,
     displaySingleVerseNotes,
     showSectionHeaders,

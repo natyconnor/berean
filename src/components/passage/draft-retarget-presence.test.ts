@@ -20,10 +20,18 @@ describe("draft retarget presence", () => {
   it("keeps one presence key from 16 through 16–17 to 15–17", () => {
     const spanId = draftSpanLayoutId(EDITOR_KEY);
     expect(spanId).toBe("draft-span-new:16:16");
-    expect(draftGroupPresenceKey(16, [{ editorKey: EDITOR_KEY }])).toBe(spanId);
-    expect(draftGroupPresenceKey(15, [{ editorKey: EDITOR_KEY }])).toBe(spanId);
+    const editorOn = (startVerse: number, endVerse: number) => ({
+      editorKey: EDITOR_KEY,
+      verseRef: { startVerse, endVerse },
+    });
+    expect(draftGroupPresenceKey(16, [editorOn(16, 17)])).toBe(spanId);
+    expect(draftGroupPresenceKey(15, [editorOn(15, 17)])).toBe(spanId);
     expect(draftComposerLayoutId(EDITOR_KEY)).toBe("draft-new:16:16");
     expect(draftGroupPresenceKey(9, [])).toBe("passage-group-9");
+    // A one-verse editor inside an open passage leaves the group mounted.
+    expect(draftGroupPresenceKey(9, [editorOn(16, 16)])).toBe(
+      "passage-group-9",
+    );
   });
 
   it("skips note-enter on a nudge remount and keeps it for the first open", () => {

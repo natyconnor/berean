@@ -15,13 +15,13 @@ import {
 import {
   usePassageNotesUiState,
   type EditorSlot,
-  type ExpandedPassageRange,
   type FocusTarget,
   type NewDraftAtAnchor,
   type NewDraftSnapshot,
   type EditComposerAtAnchor,
   type SavedEditOverride,
 } from "./use-passage-notes-ui-state";
+import type { ExpandedPassageRange, VerseSpan } from "./passage-note-groups";
 
 const CHAPTER_NOTES_DIRTY_KEY = "chapter-notes";
 const EMPTY_CHAPTER_DRAFTS: PersistableDraft[] = [];
@@ -103,6 +103,7 @@ export interface PassageNotesInteraction {
   closeVerseNotes: (verseNumber: number) => void;
   openPassageNotes: (verseNumber: number) => void;
   closePassageNotes: (verseNumber: number) => void;
+  closeNotesInSpan: (span: VerseSpan) => void;
   startEditingNote: (
     noteId: Id<"notes">,
     verseRef: VerseRef,

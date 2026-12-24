@@ -144,30 +144,6 @@ export function openPassageAnchorsIntersectingRange(
   return anchors;
 }
 
-/**
- * Passage notes whose start verse sits inside a grouped range. Used so a
- * draft (or drag-select) group still shows closed notes whose start was
- * absorbed, instead of dropping them with the swallowed verse row.
- */
-export function collectPassageNotesStartingInRange(
-  passageNotesByAnchor: Map<number, NoteWithRef[]>,
-  startVerse: number,
-  endVerse: number,
-): NoteWithRef[] {
-  const notes: NoteWithRef[] = [];
-  const seen = new Set<Id<"notes">>();
-  for (let verse = startVerse; verse <= endVerse; verse += 1) {
-    const atVerse = passageNotesByAnchor.get(verse);
-    if (!atVerse) continue;
-    for (const note of atVerse) {
-      if (seen.has(note.noteId)) continue;
-      seen.add(note.noteId);
-      notes.push(note);
-    }
-  }
-  return notes;
-}
-
 export function buildVerseToPassageAnchor(
   chapterNotes: ChapterNoteEntry[] | undefined,
 ): Map<number, number> {

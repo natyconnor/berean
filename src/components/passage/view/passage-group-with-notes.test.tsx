@@ -42,7 +42,8 @@ function renderGroup(
         singleNotesByVerse={new Map()}
         currentChapter={{ book: "John", chapter: 1 }}
         highlightsByVerse={new Map()}
-        isPassageOpen={false}
+        closedPassageGroups={[]}
+        openVerseKeys={new Set()}
         editingNoteIds={new Set()}
         draftsForAnchor={[
           {
@@ -55,7 +56,8 @@ function renderGroup(
         inPlaceRetargetActive={inPlaceRetargetActive}
         onRetargetNewDraft={withCallback ? vi.fn() : undefined}
         onOpenPassageNotes={vi.fn()}
-        onClosePassageNotes={vi.fn()}
+        onCloseVerseNotes={vi.fn()}
+        onAddNote={vi.fn()}
         onOpenVerseNotes={vi.fn()}
         onEditNote={vi.fn()}
         onDelete={vi.fn().mockResolvedValue(undefined)}
@@ -95,11 +97,13 @@ function renderSelectedGroup(
         singleNotesByVerse={new Map()}
         currentChapter={{ book: "John", chapter: 1 }}
         highlightsByVerse={new Map()}
-        isPassageOpen={false}
+        closedPassageGroups={[]}
+        openVerseKeys={new Set()}
         editingNoteIds={new Set()}
         draftsForAnchor={[]}
         onOpenPassageNotes={vi.fn()}
-        onClosePassageNotes={vi.fn()}
+        onCloseVerseNotes={vi.fn()}
+        onAddNote={vi.fn()}
         onOpenVerseNotes={vi.fn()}
         onEditNote={vi.fn()}
         onDelete={vi.fn().mockResolvedValue(undefined)}
@@ -255,12 +259,14 @@ describe("PassageGroupWithNotes retarget scope", () => {
           singleNotesByVerse={new Map()}
           currentChapter={{ book: "Genesis", chapter: 1 }}
           highlightsByVerse={new Map()}
-          isPassageOpen
+          closedPassageGroups={[]}
+          openVerseKeys={new Set()}
           editingNoteIds={new Set()}
           draftsForAnchor={[]}
           retargetingEditorKey="new:16:16"
           onOpenPassageNotes={vi.fn()}
-          onClosePassageNotes={vi.fn()}
+          onCloseVerseNotes={vi.fn()}
+          onAddNote={vi.fn()}
           onOpenVerseNotes={vi.fn()}
           onEditNote={vi.fn()}
           onDelete={vi.fn().mockResolvedValue(undefined)}
@@ -293,24 +299,30 @@ describe("PassageGroupWithNotes retarget scope", () => {
             { verseNumber: 4, text: "In him was life" },
             { verseNumber: 12, text: "But to all who did receive him" },
           ]}
-          passageNotes={[
+          passageNotes={[]}
+          closedPassageGroups={[
             {
-              noteId: "john-12-15" as never,
-              content: "Children of God",
-              tags: [],
-              verseRef: {
-                book: "John",
-                chapter: 1,
-                startVerse: 12,
-                endVerse: 15,
-              },
-              createdAt: 1,
+              anchorVerse: 12,
+              notes: [
+                {
+                  noteId: "john-12-15" as never,
+                  content: "Children of God",
+                  tags: [],
+                  verseRef: {
+                    book: "John",
+                    chapter: 1,
+                    startVerse: 12,
+                    endVerse: 15,
+                  },
+                  createdAt: 1,
+                },
+              ],
             },
           ]}
+          openVerseKeys={new Set()}
           singleNotesByVerse={new Map()}
           currentChapter={{ book: "John", chapter: 1 }}
           highlightsByVerse={new Map()}
-          isPassageOpen={false}
           editingNoteIds={new Set()}
           draftsForAnchor={[
             {
@@ -324,7 +336,8 @@ describe("PassageGroupWithNotes retarget scope", () => {
             },
           ]}
           onOpenPassageNotes={vi.fn()}
-          onClosePassageNotes={vi.fn()}
+          onCloseVerseNotes={vi.fn()}
+          onAddNote={vi.fn()}
           onOpenVerseNotes={vi.fn()}
           onEditNote={vi.fn()}
           onDelete={vi.fn().mockResolvedValue(undefined)}
@@ -342,8 +355,10 @@ describe("PassageGroupWithNotes retarget scope", () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByText("John 1:12-15")).toBeInTheDocument();
-    expect(screen.queryByText("New note")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open John 1:12-15" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Children of God")).not.toBeInTheDocument();
   });
 
   it("wires overlay retarget for a saved passage note being edited", () => {
@@ -367,7 +382,8 @@ describe("PassageGroupWithNotes retarget scope", () => {
           singleNotesByVerse={new Map()}
           currentChapter={{ book: "John", chapter: 1 }}
           highlightsByVerse={new Map()}
-          isPassageOpen
+          closedPassageGroups={[]}
+          openVerseKeys={new Set()}
           editingNoteIds={new Set(["note-15-17" as never])}
           draftsForAnchor={[]}
           onRetargetEditNote={vi.fn()}
@@ -375,7 +391,8 @@ describe("PassageGroupWithNotes retarget scope", () => {
             new Map([["note-15-17" as never, { verseRef, rangeDirty: false }]])
           }
           onOpenPassageNotes={vi.fn()}
-          onClosePassageNotes={vi.fn()}
+          onCloseVerseNotes={vi.fn()}
+          onAddNote={vi.fn()}
           onOpenVerseNotes={vi.fn()}
           onEditNote={vi.fn()}
           onDelete={vi.fn().mockResolvedValue(undefined)}
@@ -448,7 +465,8 @@ describe("PassageGroupWithNotes retarget scope", () => {
           }
           currentChapter={{ book: "John", chapter: 1 }}
           highlightsByVerse={new Map()}
-          isPassageOpen={false}
+          closedPassageGroups={[]}
+          openVerseKeys={new Set()}
           editingNoteIds={new Set(["note-12" as never])}
           draftsForAnchor={[]}
           editComposersForAnchor={[
@@ -472,7 +490,8 @@ describe("PassageGroupWithNotes retarget scope", () => {
           ]}
           onRetargetEditNote={vi.fn()}
           onOpenPassageNotes={vi.fn()}
-          onClosePassageNotes={vi.fn()}
+          onCloseVerseNotes={vi.fn()}
+          onAddNote={vi.fn()}
           onOpenVerseNotes={vi.fn()}
           onEditNote={vi.fn()}
           onDelete={vi.fn().mockResolvedValue(undefined)}
