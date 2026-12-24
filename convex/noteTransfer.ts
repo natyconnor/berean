@@ -1,5 +1,6 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import {
@@ -83,6 +84,49 @@ export const listExportableNotes = query({
   },
 });
 
+/**
+ * What makes an imported note a duplicate: the same text on the same starting
+ * verse. A workbook has one row per verse, so export writes a range or
+ * whole-chapter note on its first verse.
+ */
+function importKey(
+  ref: { book: string; chapter: number },
+  startVerse: number,
+  content: string,
+): string {
+  return JSON.stringify([ref.book, ref.chapter, startVerse, content]);
+}
+
+/** Import keys of the user's saved notes whose text is in `contents`. */
+async function loadSavedImportKeys(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  contents: ReadonlySet<string>,
+): Promise<Set<string>> {
+  const notes = await ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect();
+  const keys = new Set<string>();
+  for (const note of notes) {
+    const content = note.content.replace(/\r\n/g, "\n");
+    if (!contents.has(content)) continue;
+    const links = await ctx.db
+      .query("noteVerseLinks")
+      .withIndex("by_userId_noteId", (q) =>
+        q.eq("userId", userId).eq("noteId", note._id),
+      )
+      .collect();
+    for (const link of links) {
+      const ref = await ctx.db.get(link.verseRefId);
+      if (!ref || ref.userId !== userId) continue;
+      keys.add(importKey(ref, ref.startVerse, content));
+    }
+  }
+  return keys;
+}
+
+/** Import notes, skipping blank ones and ones already on the same verse. */
 export const importNotesBatch = mutation({
   args: {
     notes: v.array(importedNoteInput),
@@ -94,29 +138,28 @@ export const importNotesBatch = mutation({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
     const now = Date.now();
-    const existingNotes = await ctx.db
-      .query("notes")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .collect();
-    const seenContents = new Set(
-      existingNotes
-        .map((note) => note.content.replace(/\r\n/g, "\n"))
-        .filter((content) => content.length > 0),
+    const incoming = args.notes
+      .map((note) => {
+        const body = createPlainTextNoteBody(note.content);
+        return { ...note, body, content: noteBodyToPlainText(body) };
+      })
+      .filter((note) => note.content.trim().length > 0);
+    const seenKeys = await loadSavedImportKeys(
+      ctx,
+      userId,
+      new Set(incoming.map((note) => note.content)),
     );
 
     let importedCount = 0;
     let duplicateCount = 0;
-    for (const importedNote of args.notes) {
-      const tags = normalizeTags(importedNote.tags);
-      const body = createPlainTextNoteBody(importedNote.content);
-      const content = noteBodyToPlainText(body);
-      if (content.trim().length === 0) {
-        continue;
-      }
-      if (seenContents.has(content)) {
+    for (const importedNote of incoming) {
+      const { body, content } = importedNote;
+      const key = importKey(importedNote, importedNote.verse, content);
+      if (seenKeys.has(key)) {
         duplicateCount += 1;
         continue;
       }
+      const tags = normalizeTags(importedNote.tags);
 
       const noteId = await ctx.db.insert("notes", {
         userId,
@@ -155,7 +198,7 @@ export const importNotesBatch = mutation({
       }
 
       await syncUserTagsFromNote(ctx, userId, tags, now);
-      seenContents.add(content);
+      seenKeys.add(key);
       importedCount += 1;
     }
 

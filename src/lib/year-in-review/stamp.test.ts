@@ -408,9 +408,7 @@ describe("year in review stamps", () => {
       verseRefId1: refA,
       verseRefId2: refB,
     });
-    const linkRow = fake.get(linkId);
-    expect(linkRow).not.toBeNull();
-    linkRow!._creationTime = NYE_PST;
+    fake.setCreationTime(linkId, NYE_PST);
     await fake.ctx.db.insert("savedVerses", {
       userId: USER,
       verseRefId: refA,

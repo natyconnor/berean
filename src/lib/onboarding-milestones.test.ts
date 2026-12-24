@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getFunctionName, type FunctionReference } from "convex/server";
 
+import type { Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../convex/_generated/server";
 import {
   NOTE_RECOUNT_PAGE_SIZE,
@@ -17,7 +18,9 @@ import {
   getOnboardingStatus,
   recountNoteMilestones,
 } from "../../convex/onboarding";
+import { update as updateNote } from "../../convex/notes";
 import { resolveTutorialStatus } from "../../convex/lib/tutorial";
+import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import {
   EXPAND_NOTES_MIN_TOTAL_NOTES,
   SEARCH_MIN_DISTINCT_TAGS,
@@ -33,9 +36,8 @@ import {
   shouldRevealVerseLinks,
 } from "./staged-onboarding-thresholds";
 
-const USER_ID = "user_1";
+const USER_ID = "users:u1" as Id<"users">;
 
-type Row = Record<string, unknown> & { _id: string; _creationTime: number };
 type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
 
 function handlerOf(fn: unknown): Handler {
@@ -48,148 +50,55 @@ const HANDLERS: Record<string, Handler> = {
 };
 
 /**
- * In-memory stand-in for a Convex ctx: index reads with eq/gt, inserts,
- * patches, deletes, pagination, and a scheduler queue that `drain` runs.
- * Records every table queried and every `db.get`.
+ * The shared fake with `tables` seeded for the user (rows only need the fields
+ * a test reads), plus a queue that `step` and `drain` run scheduled jobs from.
  */
-function fakeCtx(tables: Record<string, object[]> = {}, signedIn = true) {
-  let clock = 0;
-  const reads: string[] = [];
-  const scheduled: { name: string; args: object }[] = [];
-  const db: Record<string, Row[]> = {};
-  const insertRow = (table: string, doc: object) => {
-    clock += 1;
-    const row: Row = { _id: `${table}_${clock}`, _creationTime: clock };
-    for (const [key, value] of Object.entries({ userId: USER_ID, ...doc })) {
-      if (value !== undefined) row[key] = value;
-    }
-    (db[table] ??= []).push(row);
-    return row._id;
-  };
+async function fakeCtx(tables: Record<string, object[]> = {}) {
+  const fake = createFakeConvexCtx();
+  fake.signIn(USER_ID);
   for (const [table, rows] of Object.entries(tables)) {
-    for (const row of rows) insertRow(table, row);
-  }
-  (db.users ??= []).push({ _id: USER_ID, _creationTime: 0 });
-  const findRow = (id: string) => {
-    for (const rows of Object.values(db)) {
-      const index = rows.findIndex((row) => row._id === id);
-      if (index >= 0) return { rows, index };
+    for (const row of rows) {
+      await fake.ctx.db.insert(
+        table as "notes",
+        { userId: USER_ID, ...row } as never,
+      );
     }
-    return null;
-  };
+  }
 
-  const query = (table: string) => {
-    reads.push(table);
-    const filters: ((row: Row) => boolean)[] = [];
-    const rows = () =>
-      (db[table] ?? [])
-        .filter((row) => filters.every((keep) => keep(row)))
-        .sort((a, b) => a._creationTime - b._creationTime);
-    const range = {
-      eq: (field: string, value: unknown) => {
-        filters.push((row) => row[field] === value);
-        return range;
-      },
-      gt: (field: string, value: number) => {
-        filters.push((row) => (row[field] as number) > value);
-        return range;
-      },
-    };
-    const chain = {
-      withIndex: (_name: string, build?: (q: typeof range) => unknown) => {
-        build?.(range);
-        return chain;
-      },
-      first: () => Promise.resolve(rows()[0] ?? null),
-      unique: () => Promise.resolve(rows()[0] ?? null),
-      take: (n: number) => Promise.resolve(rows().slice(0, n)),
-      collect: () => Promise.resolve(rows()),
-      paginate: (opts: { cursor: string | null; numItems: number }) => {
-        const offset = Number(opts.cursor ?? 0);
-        const all = rows();
-        const end = offset + opts.numItems;
-        return Promise.resolve({
-          page: all.slice(offset, end),
-          isDone: end >= all.length,
-          continueCursor: String(end),
-        });
-      },
-    };
-    return chain;
+  const jobs = () =>
+    fake.scheduled.map(([, ref, args]) => ({
+      name: getFunctionName(ref as FunctionReference<"mutation", "internal">),
+      args: args as object,
+    }));
+  /** Run the next scheduled job (FIFO). */
+  const step = async () => {
+    const [job] = jobs();
+    fake.scheduled.shift();
+    await HANDLERS[job.name](fake.ctx, job.args);
   };
-
-  const ctx = {
-    auth: {
-      getUserIdentity: () =>
-        Promise.resolve(signedIn ? { subject: `${USER_ID}|session_1` } : null),
-    },
-    db: {
-      query,
-      get: (id: string) => {
-        reads.push(`get:${id}`);
-        const found = findRow(id);
-        return Promise.resolve(found ? found.rows[found.index] : null);
-      },
-      insert: (table: string, doc: object) =>
-        Promise.resolve(insertRow(table, doc)),
-      patch: (id: string, fields: object) => {
-        const found = findRow(id);
-        if (!found) throw new Error(`missing ${id}`);
-        const row = found.rows[found.index];
-        for (const [key, value] of Object.entries(fields)) {
-          if (value === undefined) delete row[key];
-          else row[key] = value;
-        }
-        return Promise.resolve();
-      },
-      delete: (id: string) => {
-        const found = findRow(id);
-        if (found) found.rows.splice(found.index, 1);
-        return Promise.resolve();
-      },
-    },
-    scheduler: {
-      runAfter: (
-        _delay: number,
-        ref: FunctionReference<"mutation", "internal">,
-        args: object,
-      ) => {
-        scheduled.push({ name: getFunctionName(ref), args });
-        return Promise.resolve();
-      },
-    },
-  };
-  const typed = ctx as unknown as MutationCtx;
 
   return {
-    ctx: typed,
-    reads,
-    scheduled,
-    rows: (table: string) => db[table] ?? [],
-    rollup: () => db.userOnboardingMilestones?.[0],
-    /** Run the next scheduled job (FIFO). */
-    step: async () => {
-      const job = scheduled.shift();
-      if (!job) return false;
-      await HANDLERS[job.name](typed, job.args);
-      return true;
-    },
+    ...fake,
+    jobs,
+    step,
+    rollup: () => fake.rows("userOnboardingMilestones")[0],
     drain: async () => {
-      while (scheduled.length > 0) {
-        const job = scheduled.shift()!;
-        await HANDLERS[job.name](typed, job.args);
-      }
+      while (fake.scheduled.length > 0) await step();
     },
   };
 }
+
+type Fake = Awaited<ReturnType<typeof fakeCtx>>;
 
 function rollupRow(counts: NoteMilestoneCounts) {
   return { ...counts, updatedAt: 0, builtAt: 1 };
 }
 
 async function milestonesFor(counts: NoteMilestoneCounts) {
-  const { ctx } = fakeCtx({ userOnboardingMilestones: [rollupRow(counts)] });
-  const milestones = await computeOnboardingMilestones(ctx, USER_ID as never);
+  const { ctx } = await fakeCtx({
+    userOnboardingMilestones: [rollupRow(counts)],
+  });
+  const milestones = await computeOnboardingMilestones(ctx, USER_ID);
   if (!milestones) throw new Error("expected milestones");
   return milestones;
 }
@@ -199,7 +108,7 @@ function notes(count: number, tags: string[] = []) {
 }
 
 /** What the row should hold: a full count of the notes that exist now. */
-function expectRowMatchesNotes(fake: ReturnType<typeof fakeCtx>) {
+function expectRowMatchesNotes(fake: Fake) {
   const row = fake.rollup();
   expect(row?.builtAt).toBeDefined();
   expect(row?.scannedThrough).toBeUndefined();
@@ -222,39 +131,41 @@ function expectRowMatchesNotes(fake: ReturnType<typeof fakeCtx>) {
 }
 
 /** Simulate a note writer: change the note, then record it (as notes.ts does). */
-async function retag(
-  fake: ReturnType<typeof fakeCtx>,
-  index: number,
-  tags: string[],
-) {
+async function retag(fake: Fake, index: number, tags: string[]) {
   const note = fake.rows("notes")[index];
   const before = { ...note };
   await fake.ctx.db.patch(note._id as never, { tags });
   await recordNoteChange(
     fake.ctx,
-    USER_ID as never,
+    USER_ID,
     before as never,
     before.tags as string[],
     tags,
   );
 }
 
-async function removeNote(fake: ReturnType<typeof fakeCtx>, index: number) {
+async function removeNote(fake: Fake, index: number) {
   const note = { ...fake.rows("notes")[index] };
   await fake.ctx.db.delete(note._id as never);
   await recordNoteChange(
     fake.ctx,
-    USER_ID as never,
+    USER_ID,
     note as never,
     note.tags as string[],
     null,
   );
 }
 
-async function addNote(fake: ReturnType<typeof fakeCtx>, tags: string[]) {
-  const id = await fake.ctx.db.insert("notes", { tags } as never);
+async function addNote(fake: Fake, tags: string[]) {
+  const id = await fake.ctx.db.insert("notes", {
+    userId: USER_ID,
+    content: "note",
+    tags,
+    createdAt: 1,
+    updatedAt: 1,
+  });
   const note = await fake.ctx.db.get(id);
-  await recordNoteChange(fake.ctx, USER_ID as never, note!, null, tags);
+  await recordNoteChange(fake.ctx, USER_ID, note!, null, tags);
 }
 
 /** A library bigger than one recount page, with a few tags spread through. */
@@ -378,7 +289,7 @@ describe("tutorial thresholds from the rollup", () => {
 
 describe("getOnboardingStatus", () => {
   it("returns the signed-out defaults without reading anything (F4)", async () => {
-    const { ctx, reads } = fakeCtx({}, false);
+    const { ctx, reads } = createFakeConvexCtx();
     expect(await getOnboardingStatusHandler(ctx, {})).toEqual({
       ...resolveTutorialStatus(null),
       milestones: {
@@ -397,7 +308,7 @@ describe("getOnboardingStatus", () => {
   });
 
   it("reads the rollup row and bounded flags, never note documents (F1, F5)", async () => {
-    const { ctx, reads } = fakeCtx({
+    const { ctx, reads } = await fakeCtx({
       userOnboardingMilestones: [
         rollupRow(countNotes([...notes(30), { tags: ["grace"] }])),
       ],
@@ -427,13 +338,13 @@ describe("getOnboardingStatus", () => {
   });
 
   it("returns null until the rollup exists, without scanning notes", async () => {
-    const { ctx, reads } = fakeCtx({ notes: notes(20) });
+    const { ctx, reads } = await fakeCtx({ notes: notes(20) });
     expect(await getOnboardingStatusHandler(ctx, {})).toBeNull();
     expect(reads).toEqual(["userOnboardingMilestones"]);
   });
 
   it("returns null while a recount is still in progress", async () => {
-    const fake = fakeCtx({ notes: bigLibrary() });
+    const fake = await fakeCtx({ notes: bigLibrary() });
     await ensureHandler(fake.ctx, {});
     expect(fake.rollup()?.builtAt).toBeUndefined();
     expect(await getOnboardingStatusHandler(fake.ctx, {})).toBeNull();
@@ -447,11 +358,11 @@ describe("getOnboardingStatus", () => {
 
 describe("paged note recount", () => {
   it("counts a library larger than one page across scheduled pages", async () => {
-    const fake = fakeCtx({ notes: bigLibrary() });
+    const fake = await fakeCtx({ notes: bigLibrary() });
 
     await ensureHandler(fake.ctx, {});
     expect(fake.rollup()).toMatchObject({ notesCount: NOTE_RECOUNT_PAGE_SIZE });
-    expect(fake.scheduled).toEqual([
+    expect(fake.jobs()).toEqual([
       { name: "onboarding:recountNoteMilestones", args: { userId: USER_ID } },
     ]);
 
@@ -460,7 +371,7 @@ describe("paged note recount", () => {
   });
 
   it("builds a zero row for a user with no notes in one call", async () => {
-    const fake = fakeCtx();
+    const fake = await fakeCtx();
     await ensureHandler(fake.ctx, {});
     expect(fake.scheduled).toEqual([]);
     expect(fake.rollup()).toMatchObject({ notesCount: 0, tagCounts: [] });
@@ -468,7 +379,7 @@ describe("paged note recount", () => {
   });
 
   it("applies writes made during a recount exactly once", async () => {
-    const fake = fakeCtx({ notes: bigLibrary() });
+    const fake = await fakeCtx({ notes: bigLibrary() });
     await ensureHandler(fake.ctx, {});
     const scannedThrough = fake.rollup()?.scannedThrough as number;
     const notesNow = fake.rows("notes");
@@ -501,14 +412,14 @@ describe("paged note recount", () => {
   });
 
   it("starts a recount when a writer finds no row, counting its note once", async () => {
-    const fake = fakeCtx({ notes: notes(3, ["a"]) });
+    const fake = await fakeCtx({ notes: notes(3, ["a"]) });
     await addNote(fake, ["b"]);
     expect(fake.rollup()).toMatchObject({ notesCount: 4 });
     expectRowMatchesNotes(fake);
   });
 
   it("keeps deltas once the row is complete", async () => {
-    const fake = fakeCtx({ notes: notes(3, ["a"]) });
+    const fake = await fakeCtx({ notes: notes(3, ["a"]) });
     await ensureHandler(fake.ctx, {});
     await addNote(fake, ["b"]);
     await retag(fake, 0, []);
@@ -516,11 +427,25 @@ describe("paged note recount", () => {
     expectRowMatchesNotes(fake);
     expect(fake.rollup()).toMatchObject({ notesCount: 3, taggedNotesCount: 2 });
   });
+
+  it("moves the totals when notes.update changes a note's tags", async () => {
+    const fake = await fakeCtx({ notes: notes(2, ["a"]) });
+    await ensureHandler(fake.ctx, {});
+    await handlerOf(updateNote)(fake.ctx, {
+      id: fake.rows("notes")[0]._id,
+      tags: ["b"],
+    });
+    expectRowMatchesNotes(fake);
+    expect(fake.rollup()?.tagCounts).toEqual([
+      { tag: "a", count: 1 },
+      { tag: "b", count: 1 },
+    ]);
+  });
 });
 
 describe("backfillNoteMilestones", () => {
   it("walks one user's pages before moving on, then stops", async () => {
-    const fake = fakeCtx({ notes: bigLibrary() });
+    const fake = await fakeCtx({ notes: bigLibrary() });
     const first = await backfillHandler(fake.ctx, {});
     expect(first).toMatchObject({ isDone: false });
     expect(fake.rollup()?.builtAt).toBeUndefined();
@@ -531,7 +456,7 @@ describe("backfillNoteMilestones", () => {
 
   it("skips a user whose row is already complete", async () => {
     const complete = rollupRow(countNotes(notes(2)));
-    const fake = fakeCtx({
+    const fake = await fakeCtx({
       notes: notes(5),
       userOnboardingMilestones: [complete],
     });
@@ -543,7 +468,7 @@ describe("backfillNoteMilestones", () => {
   });
 
   it("stays correct when the app's ensure runs alongside it", async () => {
-    const fake = fakeCtx({ notes: bigLibrary() });
+    const fake = await fakeCtx({ notes: bigLibrary() });
     await backfillHandler(fake.ctx, {});
     await ensureHandler(fake.ctx, {});
     await addNote(fake, ["mid"]);

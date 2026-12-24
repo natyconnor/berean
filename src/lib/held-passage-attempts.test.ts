@@ -10,82 +10,9 @@ import {
   holdPassageMiss,
 } from "../../convex/lib/heldPassageAttempts";
 import { toPassageSchedule } from "../../convex/lib/passageMemory";
+import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { HELD_ATTEMPT_BACKSTOP_MS } from "./held-verse-attempt";
 import { DAY_MS, keepReviewingSchedule } from "./memory-scheduler";
-
-/** Just enough of Convex's `ctx` for these helpers: equality/range filters. */
-function fakeCtx() {
-  type Row = Record<string, unknown> & { _id: string };
-  const tables = new Map<string, Map<string, Row>>();
-  const scheduled: unknown[][] = [];
-  let nextId = 0;
-  const table = (name: string): Map<string, Row> => {
-    let rows = tables.get(name);
-    if (!rows) {
-      rows = new Map<string, Row>();
-      tables.set(name, rows);
-    }
-    return rows;
-  };
-  const tableOf = (id: string) => id.split(":")[0] ?? "";
-  const db = {
-    get: (id: string) => Promise.resolve(table(tableOf(id)).get(id) ?? null),
-    insert: (name: string, doc: Record<string, unknown>) => {
-      const _id = `${name}:${nextId++}`;
-      table(name).set(_id, { ...doc, _id, _creationTime: nextId });
-      return Promise.resolve(_id);
-    },
-    patch: (id: string, patch: Record<string, unknown>) => {
-      const row = table(tableOf(id)).get(id);
-      if (!row) return Promise.reject(new Error(`missing ${id}`));
-      for (const [key, value] of Object.entries(patch)) {
-        if (value === undefined) delete row[key];
-        else row[key] = value;
-      }
-      return Promise.resolve();
-    },
-    delete: (id: string) => {
-      table(tableOf(id)).delete(id);
-      return Promise.resolve();
-    },
-    query: (name: string) => {
-      const tests: Array<(row: Row) => boolean> = [];
-      const range = {
-        eq: (field: string, value: unknown) => {
-          tests.push((row) => row[field] === value);
-          return range;
-        },
-        gte: (field: string, value: number) => {
-          tests.push((row) => (row[field] as number) >= value);
-          return range;
-        },
-      };
-      const rows = () =>
-        [...table(name).values()].filter((row) => tests.every((t) => t(row)));
-      const chain = {
-        withIndex: (_index: string, build?: (q: typeof range) => unknown) => {
-          build?.(range);
-          return chain;
-        },
-        first: () => Promise.resolve(rows()[0] ?? null),
-        take: (count: number) => Promise.resolve(rows().slice(0, count)),
-        collect: () => Promise.resolve(rows()),
-      };
-      return chain;
-    },
-  };
-  const scheduler = {
-    runAfter: (...args: unknown[]) => {
-      scheduled.push(args);
-      return Promise.resolve();
-    },
-  };
-  return {
-    ctx: { db, scheduler } as unknown as MutationCtx,
-    rows: (name: string) => [...table(name).values()],
-    scheduled,
-  };
-}
 
 const NOW = 1_700_000_000_000;
 const USER = "users:u" as Id<"users">;
@@ -146,7 +73,7 @@ const MISS = {
 
 describe("held passage misses (server)", () => {
   it("holds a due miss without counting it and schedules the 24h backstop", async () => {
-    const { ctx, rows, scheduled } = fakeCtx();
+    const { ctx, rows, scheduled } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     const heldId = await holdPassageMiss(ctx, row, MISS, BACKSTOP);
 
@@ -158,7 +85,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("refuses to hold a pass or a not-due passage", async () => {
-    const { ctx } = fakeCtx();
+    const { ctx } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     await expect(
       holdPassageMiss(ctx, row, { ...MISS, accuracy: 85 }, BACKSTOP),
@@ -169,7 +96,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("survives a reload: the next load counts it once, and nothing after does", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const heldId = await holdPassageMiss(
       ctx,
       await seedDuePassage(ctx),
@@ -195,7 +122,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("returns a passage view for each leftover it applied", async () => {
-    const { ctx } = fakeCtx();
+    const { ctx } = createFakeConvexCtx();
     await holdPassageMiss(ctx, await seedDuePassage(ctx), MISS, BACKSTOP);
 
     const applied = await applyLeftoverHeldPassagesForUser(ctx, USER);
@@ -207,7 +134,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("follows an overall pass but marks the sub-85 verse inside it", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     await commitPassageReview(ctx, row, {
       quality: "close",
@@ -229,7 +156,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("counts once when the 24h backstop fires after nobody came back", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const heldId = await holdPassageMiss(
       ctx,
       await seedDuePassage(ctx),
@@ -242,7 +169,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("drops the held miss once a finished From memory try replaces it", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     const heldId = await holdPassageMiss(ctx, row, MISS, BACKSTOP);
 
@@ -275,7 +202,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("keeps the Psalm 23 sample's 1-day gap after a close miss and a refresher pass", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     // The preview sample's schedule: daily gap, nothing banked yet.
     const sample = { intervalDays: 1, stageReps: 0, consecutiveCorrect: 2 };
     const row = await seedDuePassage(ctx, sample);
@@ -310,7 +237,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("drops a held miss whose passage was reviewed since", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     await holdPassageMiss(ctx, row, MISS, BACKSTOP);
     await ctx.db.patch(row._id, { dueAt: NOW + DAY_MS });
@@ -321,7 +248,7 @@ describe("held passage misses (server)", () => {
   });
 
   it("ignores another user's held id", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const heldId = await holdPassageMiss(
       ctx,
       await seedDuePassage(ctx),
@@ -363,7 +290,7 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
   it.each([85, 100])(
     "keeps the gap on a %i%% pass, counted once",
     async (accuracy) => {
-      const { ctx, rows } = fakeCtx();
+      const { ctx, rows } = createFakeConvexCtx();
       const row = await seedDuePassage(ctx);
       await commitPassageReview(ctx, row, scored(accuracy));
 
@@ -391,7 +318,7 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
     [60, 1],
     [59, 0],
   ])("follows R49 once on a %i%% miss", async (accuracy, stageReps) => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     await commitPassageReview(ctx, row, scored(accuracy));
 
@@ -406,7 +333,7 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
   });
 
   it("stores one review when retried with the same client now", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     const args = {
       quality: "exact" as const,
@@ -425,7 +352,7 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
   });
 
   it("treats a retry of a pre-deploy passage review as the same save", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx);
     await ctx.db.insert("passageReviews", {
       userId: USER,
@@ -448,7 +375,7 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
   });
 
   it("floors a 0% miss at the start of Memorized", async () => {
-    const { ctx, rows } = fakeCtx();
+    const { ctx, rows } = createFakeConvexCtx();
     const row = await seedDuePassage(ctx, {
       intervalDays: 1,
       stageReps: 0,

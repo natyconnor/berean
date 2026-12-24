@@ -1145,10 +1145,9 @@ const dayAccuracyValidator = v.object({
 });
 
 /**
- * Per-day practice count and accuracy aggregates for the dashboard. Prefers
- * `userPracticeDays` once the per-person backfill has finished; otherwise the
- * old per-zone totals, then a scan of recent logs. Passage tries count as
- * practice but never toward accuracy.
+ * Per-day practice count and accuracy aggregates for the dashboard, read from
+ * `userPracticeDays` only, whether or not the user's backfill has finished.
+ * Passage tries count as practice but never toward accuracy.
  */
 export const reviewActivity = query({
   args: {
