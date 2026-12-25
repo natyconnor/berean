@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { isChapterDraft, type PersistableDraft } from "@/lib/note-draft";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -11,8 +12,9 @@ import { verseSpanOfItem, type VerseItem } from "./passage-verse-items";
 
 /*
  * Drafts change on every keystroke, and so does every map built from them.
- * Each row gets only its own part, and `sameRowProps` compares that part by
- * content, so typing re-renders the row being edited and no other.
+ * Each row takes its own part from `RowDraftsContext`, past the list, and
+ * `sameRowProps` compares that part by content, so typing re-renders the row
+ * being edited and no other.
  */
 
 /** The unfinished writing one verse row or open block shows. */
@@ -27,12 +29,21 @@ export interface RowDrafts {
   drafts: PersistableDraft[];
 }
 
-export const NO_ROW_DRAFTS: RowDrafts = {
+const NO_ROW_DRAFTS: RowDrafts = {
   newDrafts: [],
   editComposers: [],
   savedEditOverrides: new Map(),
   drafts: [],
 };
+
+/** Each row's drafts (`draftsByRow`), as they are now. */
+export const RowDraftsContext = createContext<
+  ReadonlyMap<VerseItem, RowDrafts>
+>(new Map());
+
+export function useRowDrafts(item: VerseItem): RowDrafts {
+  return useContext(RowDraftsContext).get(item) ?? NO_ROW_DRAFTS;
+}
 
 function notesOfItem(item: VerseItem): NoteWithRef[] {
   if (item.kind === "single")

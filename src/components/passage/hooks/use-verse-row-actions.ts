@@ -28,7 +28,6 @@ type NoteActions = Pick<
   // Selecting and hovering verses
   | "handleVerseMouseDown"
   | "handleMouseEnter"
-  | "handleMouseLeave"
   | "handleSingleBubbleMouseEnter"
   | "handleSingleBubbleMouseLeave"
   | "handlePassageBubbleMouseEnter"
@@ -68,7 +67,6 @@ export function useVerseRowActions(
   return useStableActions<NoteActions & RetargetActions & ChapterActions>({
     handleVerseMouseDown: notes.handleVerseMouseDown,
     handleMouseEnter: notes.handleMouseEnter,
-    handleMouseLeave: notes.handleMouseLeave,
     handleSingleBubbleMouseEnter: notes.handleSingleBubbleMouseEnter,
     handleSingleBubbleMouseLeave: notes.handleSingleBubbleMouseLeave,
     handlePassageBubbleMouseEnter: notes.handlePassageBubbleMouseEnter,

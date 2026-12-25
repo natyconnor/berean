@@ -161,7 +161,6 @@ const NOOP_HANDLERS: VerseInteractionHandlers = {
   onAddNote: () => {},
   onMouseDown: () => {},
   onMouseEnter: () => {},
-  onMouseLeave: () => {},
 };
 
 const EMPTY_NOTE_INDICATOR = {

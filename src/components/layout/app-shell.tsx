@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { FeedbackFab } from "@/components/feedback/feedback-fab";
 import { GRAIN_CONFIG } from "@/lib/candlelight-grain";
 import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
@@ -19,8 +19,10 @@ function AppShellSurface({ children, webUpdate }: AppShellProps) {
     [],
   );
 
+  const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!GRAIN_CONFIG.grainLightFalloff) return;
+    const shell = shellRef.current;
+    if (!GRAIN_CONFIG.grainLightFalloff || !shell) return;
 
     const root = document.documentElement;
     let rafId = 0;
@@ -28,11 +30,11 @@ function AppShellSurface({ children, webUpdate }: AppShellProps) {
     const onMove = (e: MouseEvent) => {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
-        root.style.setProperty(
+        shell.style.setProperty(
           "--cl-light-x",
           `${(e.clientX / window.innerWidth) * 100}%`,
         );
-        root.style.setProperty(
+        shell.style.setProperty(
           "--cl-light-y",
           `${(e.clientY / window.innerHeight) * 100}%`,
         );
@@ -41,8 +43,8 @@ function AppShellSurface({ children, webUpdate }: AppShellProps) {
 
     const onLeave = () => {
       cancelAnimationFrame(rafId);
-      root.style.removeProperty("--cl-light-x");
-      root.style.removeProperty("--cl-light-y");
+      shell.style.removeProperty("--cl-light-x");
+      shell.style.removeProperty("--cl-light-y");
     };
 
     document.addEventListener("mousemove", onMove);
@@ -52,13 +54,14 @@ function AppShellSurface({ children, webUpdate }: AppShellProps) {
       cancelAnimationFrame(rafId);
       document.removeEventListener("mousemove", onMove);
       root.removeEventListener("mouseleave", onLeave);
-      root.style.removeProperty("--cl-light-x");
-      root.style.removeProperty("--cl-light-y");
+      shell.style.removeProperty("--cl-light-x");
+      shell.style.removeProperty("--cl-light-y");
     };
   }, []);
 
   return (
     <div
+      ref={shellRef}
       data-feedback-capture-root
       className="flex flex-col h-screen w-screen overflow-hidden bg-background cl-theme cl-grain-full cl-grain-lightfalloff"
       style={

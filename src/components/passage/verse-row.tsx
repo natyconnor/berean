@@ -1,11 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { memo, useCallback, useRef, useState, type RefObject } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ChevronUp, Heart, Plus } from "lucide-react";
 import {
@@ -30,6 +23,7 @@ import {
 } from "@/lib/heart-memory-copy";
 import { VERSE_EXPAND_TRANSITION } from "./note-animation-config";
 import { UnheartMemorizingDialog } from "./unheart-memorizing-dialog";
+import { VerseGlint, type VerseGlintHandle } from "./verse-glint";
 
 export interface VerseSelectionState {
   isSelected: boolean;
@@ -58,7 +52,6 @@ export interface VerseInteractionHandlers {
   onAddNote: (verseNumber: number) => void;
   onMouseDown: (verseNumber: number) => void;
   onMouseEnter: (verseNumber: number) => void;
-  onMouseLeave: () => void;
 }
 
 export interface PassageHeartControl {
@@ -480,43 +473,14 @@ export const VerseRowLeft = memo(function VerseRowLeft({
   const isFocusTarget = focus?.isTarget ?? false;
   const shouldFlipTooltipBelow = verseNumber <= 2;
   const addNoteLabel = addNoteButtonName(verseNumber, book, chapter);
-  const { onAddNote, onMouseDown, onMouseEnter, onMouseLeave } = handlers;
+  const { onAddNote, onMouseDown, onMouseEnter } = handlers;
 
-  const glintRef = useRef<{ x: number; y: number } | null>(null);
-  const [glintPos, setGlintPos] = useState<{ x: number; y: number } | null>(
-    null,
-  );
-  const warmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isWarmed, setIsWarmed] = useState(false);
-
+  const glintRef = useRef<VerseGlintHandle>(null);
   const showGlint =
     !isFocusTarget &&
     !isNoteBubbleHovered &&
     !isPassageRangeActive &&
     (isExpanded || (!isSelected && !isInSelectionRange));
-
-  const handleGlintMove = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!showGlint) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      glintRef.current = { x, y };
-      setGlintPos({ x, y });
-    },
-    [showGlint],
-  );
-
-  const handleGlintLeave = useCallback(() => {
-    glintRef.current = null;
-    setGlintPos(null);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (warmTimerRef.current) clearTimeout(warmTimerRef.current);
-    };
-  }, []);
 
   const expandedSizes =
     variant === "groupedPassage" ? GROUPED_EXPANDED : EXPANDED;
@@ -650,11 +614,6 @@ export const VerseRowLeft = memo(function VerseRowLeft({
       transition={VERSE_EXPAND_TRANSITION}
       data-verse-number={verseNumber}
       {...(rowTourId ? { "data-tour-id": rowTourId } : {})}
-      style={
-        showGlint && glintPos
-          ? ({ "--specular-x": `${glintPos.x}px` } as React.CSSProperties)
-          : undefined
-      }
       className={cn(
         "group relative h-full rounded-sm transition-[color,border-color,box-shadow] duration-200 ease-out",
         !isExpanded && "cl-verse-glint",
@@ -700,55 +659,14 @@ export const VerseRowLeft = memo(function VerseRowLeft({
             }
       }
       onMouseUp={isExpanded ? onTextMouseUp : undefined}
-      onMouseMove={handleGlintMove}
+      onMouseMove={(event) => glintRef.current?.move(event)}
       onMouseEnter={() => {
         onMouseEnter(verseNumber);
-        if (showGlint) {
-          warmTimerRef.current = setTimeout(() => setIsWarmed(true), 800);
-        }
+        glintRef.current?.enter();
       }}
-      onMouseLeave={() => {
-        onMouseLeave();
-        handleGlintLeave();
-        if (warmTimerRef.current) {
-          clearTimeout(warmTimerRef.current);
-          warmTimerRef.current = null;
-        }
-        setIsWarmed(false);
-      }}
+      onMouseLeave={() => glintRef.current?.leave()}
     >
-      {showGlint && (
-        <>
-          <div
-            className="absolute inset-0 pointer-events-none rounded-[inherit] overflow-hidden"
-            style={{
-              backgroundImage: glintPos
-                ? `radial-gradient(ellipse ${isExpanded ? "360px 240px" : "220px 140px"} at ${glintPos.x}px ${glintPos.y}px, var(--cl-glint), transparent 70%)`
-                : undefined,
-              opacity: glintPos ? 1 : 0,
-              transition: glintPos
-                ? "opacity 150ms ease-out"
-                : "opacity 200ms ease-out",
-            }}
-          />
-          <div
-            className="absolute inset-0 pointer-events-none rounded-[inherit] overflow-hidden"
-            style={{
-              backgroundImage: glintPos
-                ? `radial-gradient(ellipse ${isExpanded ? "500px 340px" : "320px 210px"} at ${glintPos.x}px ${glintPos.y}px, var(--cl-glint-warm), transparent 70%)`
-                : undefined,
-              opacity: isWarmed ? 1 : 0,
-              transition: "opacity 2.5s ease-out",
-            }}
-          />
-        </>
-      )}
-      {!isExpanded && (
-        <div
-          className="cl-verse-specular-strip rounded-[inherit]"
-          aria-hidden
-        />
-      )}
+      <VerseGlint ref={glintRef} enabled={showGlint} isExpanded={isExpanded} />
       <div
         className={cn(
           "absolute left-0 top-0 bottom-0 w-28 pointer-events-none rounded-l-sm bg-gradient-to-r from-red-500/[0.12] to-transparent dark:from-red-400/10 transition-opacity duration-300 ease-out",

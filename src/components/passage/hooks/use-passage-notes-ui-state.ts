@@ -107,7 +107,6 @@ export interface PassageNotesUiState {
   expandedPassageRanges: ExpandedPassageRange[];
   hasDirtyEditors: boolean;
   notifyEditorDirty: (key: string, isDirty: boolean) => void;
-  hoveredVerse: number | null;
   hoveredSingleBubble: number | null;
   hoveredPassageBubble: number | null;
   openVerseKeys: Set<number>;
@@ -132,7 +131,6 @@ export interface PassageNotesUiState {
   isInSelection: (verseNumber: number) => boolean;
   handleVerseMouseDown: (verseNumber: number) => void;
   handleMouseEnter: (verseNumber: number) => void;
-  handleMouseLeave: () => void;
   handleMouseUp: () => void;
   handleSingleBubbleMouseEnter: (verseNumber: number) => void;
   handleSingleBubbleMouseLeave: () => void;
@@ -386,7 +384,6 @@ export function usePassageNotesUiState({
   const [viewSelectedVerses, setViewSelectedVerses] = useState<Set<number>>(
     new Set(),
   );
-  const [hoveredVerse, setHoveredVerse] = useState<number | null>(null);
   const [hoveredSingleBubble, setHoveredSingleBubble] = useState<number | null>(
     null,
   );
@@ -741,7 +738,7 @@ export function usePassageNotesUiState({
     isDragging,
     isInSelection,
     handleMouseDown,
-    handleMouseEnter: handleSelectionMouseEnter,
+    handleMouseEnter,
     handleMouseUp: selectionHandleMouseUp,
     clearSelection,
   } = useVerseSelection(handleSelectionComplete);
@@ -756,24 +753,11 @@ export function usePassageNotesUiState({
     [clearActiveEditorFocus, handleMouseDown, markTargetActive, selectedVerses],
   );
 
-  const handleMouseEnter = useCallback(
-    (verseNumber: number) => {
-      setHoveredVerse(verseNumber);
-      handleSelectionMouseEnter(verseNumber);
-    },
-    [handleSelectionMouseEnter],
-  );
-
-  const handleMouseLeave = useCallback(() => {
-    setHoveredVerse(null);
-  }, []);
-
   const handleMouseUp = useCallback(() => {
     const didCompleteSelection = selectionHandleMouseUp();
     if (didCompleteSelection) {
       suppressNextDocumentClickRef.current = true;
     }
-    setHoveredVerse(null);
   }, [selectionHandleMouseUp]);
 
   const collapseAllNotes = useCallback(() => {
@@ -1162,7 +1146,6 @@ export function usePassageNotesUiState({
     (noteId: Id<"notes">, verseNumber: number, isPassage: boolean) => {
       removeEditor(editEditorKey(noteId));
       clearSelection();
-      setHoveredVerse(null);
       setHoveredSingleBubble(null);
       setHoveredPassageBubble(null);
       setIsPassageSelection(false);
@@ -1402,7 +1385,6 @@ export function usePassageNotesUiState({
     expandedPassageRanges,
     hasDirtyEditors,
     notifyEditorDirty,
-    hoveredVerse,
     hoveredSingleBubble,
     hoveredPassageBubble,
     openVerseKeys,
@@ -1424,7 +1406,6 @@ export function usePassageNotesUiState({
     isInSelection,
     handleVerseMouseDown,
     handleMouseEnter,
-    handleMouseLeave,
     handleMouseUp,
     handleSingleBubbleMouseEnter,
     handleSingleBubbleMouseLeave,

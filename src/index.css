@@ -818,7 +818,22 @@
   );
 }
 
+/* AppShell moves the light on every mouse move. Without inheritance that restyles
+   the shell and its grain layer, and not every element in the app. */
+@property --cl-light-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+@property --cl-light-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 25%;
+}
+
 .cl-grain-lightfalloff.cl-grain-full::before {
+  --cl-light-x: inherit;
+  --cl-light-y: inherit;
   mask-image: radial-gradient(
     ellipse 70% 55% at var(--cl-light-x, 50%) var(--cl-light-y, 25%),
     rgba(0, 0, 0, 0.55) 25%,
