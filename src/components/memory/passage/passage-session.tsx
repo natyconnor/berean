@@ -88,7 +88,7 @@ interface PassageSessionProps {
 /** Which session a passage opens in. Decided once, when it opens. */
 type Opening =
   | { kind: "learn" }
-  | { kind: "review"; practiceOnly: boolean }
+  | { kind: "review" }
   | {
       kind: "refresh";
       openAs: "pre-try" | "practice";
@@ -110,14 +110,13 @@ function openingFor(
         }
       : { kind: "learn" };
   }
+  if (!refresh) return { kind: "review" };
   const due = isDueForReview({ status, dueAt: view.dueAt }, now);
-  return refresh
-    ? {
-        kind: "refresh",
-        openAs: refresh === "review" && due ? "pre-try" : "practice",
-        learnedPieces: null,
-      }
-    : { kind: "review", practiceOnly: !due };
+  return {
+    kind: "refresh",
+    openAs: refresh === "review" && due ? "pre-try" : "practice",
+    learnedPieces: null,
+  };
 }
 
 /**
@@ -233,7 +232,6 @@ export function PassageSession({
         now={now}
         text={text}
         progress={progress}
-        practiceOnly={opening.kind === "review" && opening.practiceOnly}
         onReviewed={reviewed}
         onPracticed={adoptPractice}
         onSaveError={setSaveError}

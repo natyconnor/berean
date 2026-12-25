@@ -44,11 +44,6 @@ interface ReviewSessionProps {
   now: number;
   text: PassageText;
   progress: PassageProgress;
-  /**
-   * Opened on a Memorized passage that is not due (Practice anytime): every
-   * try and refresher is practice only, and Continue leaves (R40).
-   */
-  practiceOnly: boolean;
   onReviewed: (view: PassageView) => void;
   onPracticed: (view: PassageView) => void;
   /** The header's save error; null clears it. */
@@ -66,14 +61,15 @@ export function ReviewSession({
   now,
   text,
   progress,
-  practiceOnly,
   onReviewed,
   onPracticed,
   onSaveError,
   onContinue,
   onLeave,
 }: ReviewSessionProps): JSX.Element {
-  const { status, dueAt, shakyVerses, session } = progress;
+  // On a Memorized passage that is not due (Practice anytime), every try and
+  // refresher is practice only, and Continue leaves (R40).
+  const { status, dueAt, practiceOnly, shakyVerses, session } = progress;
   const reference = text.references[0];
   const [saved, setSaved] = useState<SavedReview | null>(null);
   // A cold miss on a due passage is held on the server (as S5 holds a verse):

@@ -93,6 +93,23 @@ describe("passageProgressReducer", () => {
     });
   });
 
+  it.each([
+    ["not due yet", NOW + DAY_MS, true],
+    ["already due", NOW - 1, false],
+  ])(
+    "takes the saved due date when a try finds the passage Memorized and %s",
+    (_label, dueAt, practiceOnly) => {
+      const start = initialPassageProgress(LEARNING, NOW);
+      expect(start.practiceOnly).toBe(false);
+      const finished = run(
+        start,
+        learned(start, { ...FINISHED, dueAt, needsCelebration: false }, true),
+        { type: "continued" },
+      );
+      expect(finished).toMatchObject({ learning: false, dueAt, practiceOnly });
+    },
+  );
+
   it("stays in Learn when continuing past a try that didn't finish it", () => {
     const start = initialPassageProgress(LEARNING, NOW);
     expect(
