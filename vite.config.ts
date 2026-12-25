@@ -258,6 +258,7 @@ export default defineConfig({
     // this. A higher limit saves a little more CPU but uses gigabytes more
     // memory. Vitest ignores this option when it is set on a project.
     vmMemoryLimit: "300MB",
+    globalSetup: ["./src/test/global-setup-timezone.ts"],
     projects: [
       {
         extends: true,
