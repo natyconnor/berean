@@ -11,17 +11,17 @@ import {
   timeToLearnPhrase,
 } from "./memory-stats";
 import { calendarDaysBetween } from "./stamp";
-import type { YirTry, YirVerseMemory } from "./types";
+import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
 
 const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 10));
 const day = (d: number, h = 7) => Date.UTC(2026, 0, 1 + d, h);
-const learn = (d: number, stage: number): YirTry => ({
+const learn = (d: number, stage: number): YearInReviewTry => ({
   t: day(d),
   mode: "learn",
   stage,
   accuracy: 90,
 });
-const review = (d: number, accuracy = 95): YirTry => ({
+const review = (d: number, accuracy = 95): YearInReviewTry => ({
   t: day(d),
   mode: "review",
   stage: 3,
@@ -29,8 +29,8 @@ const review = (d: number, accuracy = 95): YirTry => ({
 });
 
 function verse(
-  over: Partial<YirVerseMemory> & { tries: YirTry[] },
-): YirVerseMemory {
+  over: Partial<YearInReviewVerseMemory> & { tries: YearInReviewTry[] },
+): YearInReviewVerseMemory {
   return {
     id: "v1",
     ref: { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 },
@@ -45,8 +45,8 @@ function verse(
 
 function stamped(
   date: string,
-  over: Partial<YirTry> & Pick<YirTry, "mode" | "stage">,
-): YirTry {
+  over: Partial<YearInReviewTry> & Pick<YearInReviewTry, "mode" | "stage">,
+): YearInReviewTry {
   return {
     t: Date.parse(`${date}T20:00:00.000Z`),
     accuracy: 95,
@@ -168,7 +168,7 @@ describe("time to learn", () => {
   const tokyo = "Asia/Tokyo";
   const ny = "America/New_York";
 
-  function modelOf(verses: YirVerseMemory[], zone = "UTC") {
+  function modelOf(verses: YearInReviewVerseMemory[], zone = "UTC") {
     return buildMemoryModel(
       { verses, passages: [] },
       new Map(),

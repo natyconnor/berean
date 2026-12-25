@@ -10,7 +10,7 @@ import {
 } from "../../src/lib/year-in-review/model";
 import { getMaxEligibleSettingsYear } from "../../src/lib/year-in-review/season";
 import { widenCreatedAtRange } from "../../src/lib/year-in-review/stamp";
-import type { YirInput } from "../../src/lib/year-in-review/types";
+import type { YearInReviewInput } from "../../src/lib/year-in-review/types";
 import { zonedYearRange } from "../../src/lib/year-in-review/year-range";
 import { readUserTimeState } from "./dayStamp";
 import {
@@ -242,7 +242,7 @@ export async function readYearPage(
 }
 
 /** The same counts the recap shows, from the same builder. No text is kept. */
-export function yearStatsFrom(input: YirInput): YearStats {
+export function yearStatsFrom(input: YearInReviewInput): YearStats {
   const model = buildYearInReview(input);
   const { totals, memory, shelf, home, verse } = model;
   return {

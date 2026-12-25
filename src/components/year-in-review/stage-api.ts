@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { CardStatus, YirModel } from "@/lib/year-in-review/model";
+import type { CardStatus, YearInReviewModel } from "@/lib/year-in-review/model";
 import { dayLabel } from "@/lib/year-in-review/year-range";
 
 /**
@@ -43,7 +43,7 @@ export function useStage(): StageApi {
   return api;
 }
 
-export type CardProps = { model: YirModel };
+export type CardProps = { model: YearInReviewModel };
 
 /** Measured size of an element, kept current with a ResizeObserver. */
 export function useSize<T extends HTMLElement>(): [
@@ -99,7 +99,7 @@ export function plural(n: number, one: string, many = `${one}s`) {
 }
 
 /** "Jan 5" for a day-of-year index in the model's year. */
-export function dateLabel(model: YirModel, day: number): string {
+export function dateLabel(model: YearInReviewModel, day: number): string {
   return dayLabel(model.clock.year, day);
 }
 

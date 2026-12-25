@@ -7,7 +7,7 @@ import {
   highlightPhrase,
   pageSegments,
 } from "./highlights";
-import { verseKey, type YirHighlight } from "./types";
+import { verseKey, type YearInReviewHighlight } from "./types";
 
 const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 1));
 
@@ -31,7 +31,7 @@ const hl = (
   end: number,
   month = 0,
   color = "yellow",
-): YirHighlight => ({
+): YearInReviewHighlight => ({
   id,
   book,
   chapter,

@@ -42,7 +42,7 @@ function heartMarkup(): string {
     sample: true,
   };
   return renderToStaticMarkup(
-    <div className="yir">
+    <div className="year-in-review">
       <div className="frame" style={{ width: FRAME_WIDTH }}>
         <div className="host">
           <div className={`card t-${card.theme}`} data-card="heart">

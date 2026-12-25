@@ -1,9 +1,9 @@
 /*
  * Year in review preview. Ported from the design mock: every card is one wide
  * spread (words left, one custom graphic right) on a fixed ground per act.
- * Everything is scoped under .yir so nothing leaks into the app.
+ * Everything is scoped under .year-in-review so nothing leaks into the app.
  */
-.yir {
+.year-in-review {
   --bg: var(--background);
   --ink: var(--foreground);
   --mut: var(--muted-foreground);
@@ -17,24 +17,24 @@
   font: 16px/1.55 var(--sans);
   min-height: 100%;
 }
-.yir *,
-.yir *::before,
-.yir *::after {
+.year-in-review *,
+.year-in-review *::before,
+.year-in-review *::after {
   box-sizing: border-box;
   min-width: 0;
 }
-.yir button {
+.year-in-review button {
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
-.yir button:focus-visible,
-.yir textarea:focus-visible,
-.yir input:focus-visible {
+.year-in-review button:focus-visible,
+.year-in-review textarea:focus-visible,
+.year-in-review input:focus-visible {
   outline: 2px solid var(--pr);
   outline-offset: 2px;
 }
-.yir .top {
+.year-in-review .top {
   max-width: 1240px;
   margin: 0 auto;
   padding: 24px max(3vw, 16px) 12px;
@@ -44,24 +44,24 @@
   align-items: end;
   gap: 12px 24px;
 }
-.yir .top h1 {
+.year-in-review .top h1 {
   font: 500 clamp(28px, 3vw, 40px) / 1.05 var(--serif);
   letter-spacing: -0.02em;
   margin: 0 0 4px;
 }
-.yir .top p {
+.year-in-review .top p {
   margin: 0;
   color: var(--mut);
   font-size: 15px;
   max-width: 62ch;
 }
-.yir .seg {
+.year-in-review .seg {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.yir .seg button,
-.yir .seg a {
+.year-in-review .seg button,
+.year-in-review .seg a {
   min-height: 40px;
   padding: 0 14px;
   border-radius: 99px;
@@ -73,18 +73,18 @@
   text-decoration: none;
   color: inherit;
 }
-.yir .seg [aria-pressed="true"],
-.yir .seg [aria-current="page"] {
+.year-in-review .seg [aria-pressed="true"],
+.year-in-review .seg [aria-current="page"] {
   background: var(--ink);
   color: var(--bg);
   border-color: var(--ink);
 }
-.yir main {
+.year-in-review main {
   max-width: 1240px;
   margin: 0 auto;
   padding: 0 max(3vw, 16px) 48px;
 }
-.yir .frame {
+.year-in-review .frame {
   position: relative;
   width: min(100%, calc((100svh - 170px) * 1.6));
   min-width: min(100%, 760px);
@@ -99,7 +99,7 @@
     0 1px 0 var(--line),
     0 24px 48px -30px rgba(0, 0, 0, 0.6);
 }
-.yir .prog {
+.year-in-review .prog {
   position: absolute;
   top: 14px;
   left: 20px;
@@ -109,29 +109,29 @@
   z-index: 3;
   pointer-events: none;
 }
-.yir .prog i {
+.year-in-review .prog i {
   flex: 1;
   height: 3px;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.25);
 }
-.yir .prog i.on {
+.year-in-review .prog i.on {
   background: rgba(255, 255, 255, 0.9);
 }
-.yir .prog i.gap {
+.year-in-review .prog i.gap {
   margin-left: 8px;
 }
-.yir .frame.light .prog i {
+.year-in-review .frame.light .prog i {
   background: rgba(60, 40, 20, 0.16);
 }
-.yir .frame.light .prog i.on {
+.year-in-review .frame.light .prog i.on {
   background: rgba(60, 40, 20, 0.7);
 }
-.yir .host {
+.year-in-review .host {
   position: absolute;
   inset: 0;
 }
-.yir .card {
+.year-in-review .card {
   position: absolute;
   inset: 0;
   display: grid;
@@ -144,45 +144,45 @@
   overflow: auto;
   scrollbar-width: none;
 }
-.yir .card.solo,
-.yir .card:has(> .solo-in) {
+.year-in-review .card.solo,
+.year-in-review .card:has(> .solo-in) {
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   justify-items: center;
 }
-.yir .solo-in {
+.year-in-review .solo-in {
   width: 100%;
   max-width: 820px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-.yir .txt {
+.year-in-review .txt {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-.yir .vis {
+.year-in-review .vis {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
 }
-.yir .card h2 {
+.year-in-review .card h2 {
   font: 500 clamp(28px, 3.5cqw, 46px) / 1.06 var(--serif);
   letter-spacing: -0.018em;
   margin: 0;
   text-wrap: balance;
 }
-.yir .sub {
+.year-in-review .sub {
   margin: 0;
   color: var(--m);
   font-size: clamp(15px, 1.45cqw, 17px);
   line-height: 1.5;
   text-wrap: pretty;
 }
-.yir .foot {
+.year-in-review .foot {
   margin: auto 0 0;
   color: var(--m);
   font-size: 13px;
@@ -192,26 +192,26 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.yir .fig {
+.year-in-review .fig {
   position: relative;
   flex: 1;
   min-height: 260px;
 }
-.yir .fig > svg,
-.yir .fig > canvas {
+.year-in-review .fig > svg,
+.year-in-review .fig > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.yir .fig > svg {
+.year-in-review .fig > svg {
   overflow: visible;
 }
-.yir svg text {
+.year-in-review svg text {
   font-family: var(--sans);
   font-size: 13px;
 }
-.yir .t-candle {
+.year-in-review .t-candle {
   --g: #1d1612;
   --i: #f2e8da;
   --m: #bba78f;
@@ -219,14 +219,14 @@
   --a2: #8f6b40;
   background: radial-gradient(110% 80% at 50% 0%, #3b2817, #1d1612 64%);
 }
-.yir .t-parch {
+.year-in-review .t-parch {
   --g: #f3e9d7;
   --i: #2e2216;
   --m: #6c573f;
   --a: #a5611a;
   --a2: #cdb48d;
 }
-.yir .t-indigo {
+.year-in-review .t-indigo {
   --g: #11162e;
   --i: #e9ecf8;
   --m: #a2abce;
@@ -234,7 +234,7 @@
   --a2: #7f95e8;
   background: radial-gradient(90% 80% at 70% 45%, #1b2350, #11162e 70%);
 }
-.yir .t-night {
+.year-in-review .t-night {
   --g: #0f1720;
   --i: #e6edf3;
   --m: #97a6b8;
@@ -245,12 +245,12 @@
   --mast: #10b981;
   --slip: #fb7185;
 }
-.yir .big {
+.year-in-review .big {
   font: 500 clamp(56px, 7.5cqw, 96px) / 1 var(--serif);
   letter-spacing: -0.03em;
   color: var(--a);
 }
-.yir .btn {
+.year-in-review .btn {
   border: 1px solid color-mix(in srgb, var(--i) 30%, transparent);
   background: transparent;
   border-radius: 99px;
@@ -259,25 +259,25 @@
   font-size: 14px;
   font-weight: 500;
 }
-.yir .btn:hover {
+.year-in-review .btn:hover {
   background: color-mix(in srgb, var(--i) 8%, transparent);
 }
-.yir .btn.pri {
+.year-in-review .btn.pri {
   background: var(--a);
   border-color: var(--a);
   color: var(--g);
 }
-.yir .btn[aria-pressed="true"] {
+.year-in-review .btn[aria-pressed="true"] {
   background: var(--i);
   color: var(--g);
   border-color: var(--i);
 }
-.yir .acts {
+.year-in-review .acts {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
-.yir .legend {
+.year-in-review .legend {
   display: flex;
   gap: 6px 16px;
   font-size: 13px;
@@ -285,7 +285,7 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.yir .legend i {
+.year-in-review .legend i {
   display: inline-block;
   width: 12px;
   height: 12px;
@@ -293,7 +293,7 @@
   margin-right: 6px;
   vertical-align: -1px;
 }
-.yir .legend button {
+.year-in-review .legend button {
   border: 0;
   background: none;
   padding: 4px 8px;
@@ -301,28 +301,28 @@
   color: inherit;
   font-size: 13px;
 }
-.yir .legend button:hover,
-.yir .legend button[aria-pressed="true"] {
+.year-in-review .legend button:hover,
+.year-in-review .legend button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--i) 10%, transparent);
   color: var(--i);
 }
-.yir .kv {
+.year-in-review .kv {
   display: grid;
   gap: 6px;
   font-size: 15px;
 }
-.yir .kv div {
+.year-in-review .kv div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   border-top: 1px solid color-mix(in srgb, var(--i) 14%, transparent);
   padding-top: 6px;
 }
-.yir .kv b {
+.year-in-review .kv b {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.yir .tip {
+.year-in-review .tip {
   position: absolute;
   z-index: 6;
   pointer-events: none;
@@ -337,13 +337,13 @@
   transition: opacity 0.12s;
   max-width: 280px;
 }
-.yir .tip.on {
+.year-in-review .tip.on {
   opacity: 1;
 }
-.yir .tip b {
+.year-in-review .tip b {
   font-weight: 600;
 }
-.yir .toast {
+.year-in-review .toast {
   position: absolute;
   left: 50%;
   bottom: 20px;
@@ -360,31 +360,31 @@
   pointer-events: none;
   white-space: nowrap;
 }
-.yir .toast.on {
+.year-in-review .toast.on {
   opacity: 1;
   transform: translate(-50%, 0);
 }
-.yir .yr {
+.year-in-review .yr {
   font: 500 clamp(110px, 17cqw, 220px) / 0.86 var(--serif);
   color: var(--a);
   letter-spacing: -0.045em;
 }
-.yir .stats {
+.year-in-review .stats {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 36px;
   margin-top: 8px;
 }
-.yir .stats div b {
+.year-in-review .stats div b {
   display: block;
   font: 500 clamp(30px, 3.4cqw, 44px) / 1 var(--serif);
   color: var(--i);
 }
-.yir .stats div span {
+.year-in-review .stats div span {
   font-size: 14px;
   color: var(--m);
 }
-.yir .nav {
+.year-in-review .nav {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -394,19 +394,19 @@
   margin: 12px 0 28px;
   flex-wrap: wrap;
 }
-.yir .nav button {
+.year-in-review .nav button {
   min-width: 44px;
   min-height: 44px;
   border-radius: 99px;
   border: 1px solid var(--line);
   background: var(--panel);
 }
-.yir .small {
+.year-in-review .small {
   font-size: 13px;
   color: var(--mut);
   margin: 20px 0 0;
 }
-.yir .loading {
+.year-in-review .loading {
   position: absolute;
   inset: 0;
   display: grid;
@@ -417,22 +417,22 @@
 }
 
 @media (max-width: 1000px) {
-  .yir .frame {
+  .year-in-review .frame {
     aspect-ratio: 4 / 3;
     width: 100%;
     min-width: 0;
   }
 }
 @media (max-width: 700px) {
-  .yir .frame {
+  .year-in-review .frame {
     aspect-ratio: auto;
     min-height: 780px;
   }
-  .yir .host,
-  .yir .card {
+  .year-in-review .host,
+  .year-in-review .card {
     position: relative;
   }
-  .yir .card {
+  .year-in-review .card {
     grid-template-columns: minmax(0, 1fr);
     min-height: 780px;
   }

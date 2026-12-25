@@ -1,16 +1,16 @@
 import { compareBibleOrder } from "./books";
 import { refLabel } from "./links";
-import type { YirClock } from "./context";
+import type { YearInReviewClock } from "./context";
 import type { MemoryModel } from "./memory-stats";
 import { stampedParts, type StampedInstant } from "./stamp";
 import {
   verseKey,
-  type YirHeart,
-  type YirHighlight,
-  type YirLink,
-  type YirNote,
-  type YirRef,
-  type YirVerseMemory,
+  type YearInReviewHeart,
+  type YearInReviewHighlight,
+  type YearInReviewLink,
+  type YearInReviewNote,
+  type YearInReviewRef,
+  type YearInReviewVerseMemory,
 } from "./types";
 import { dayLabel } from "./year-range";
 
@@ -32,7 +32,7 @@ export type VerseOfYear = {
 };
 
 /** Verse-level refs only: whole-chapter refs and long ranges are skipped. */
-function versesOf(ref: YirRef, maxSpan = 6): number[] {
+function versesOf(ref: YearInReviewRef, maxSpan = 6): number[] {
   if (ref.scope === "chapter") return [];
   if (ref.endVerse - ref.startVerse + 1 > maxSpan) return [];
   const out: number[] = [];
@@ -55,7 +55,7 @@ type Row = {
 
 /** Stamp of the try `memorizedAt` came from; else leftover instant (legacy/viewer). */
 function stampOfMemorized(
-  verse: YirVerseMemory,
+  verse: YearInReviewVerseMemory,
   memorizedAt: number,
 ): StampedInstant {
   const hit = verse.tries.find((t) => t.t === memorizedAt);
@@ -83,13 +83,13 @@ function stampOfMemorized(
  */
 export function findVerseOfYear(
   input: {
-    notes: readonly YirNote[];
-    highlights: readonly YirHighlight[];
-    hearts: readonly YirHeart[];
-    links: readonly YirLink[];
+    notes: readonly YearInReviewNote[];
+    highlights: readonly YearInReviewHighlight[];
+    hearts: readonly YearInReviewHeart[];
+    links: readonly YearInReviewLink[];
     memory: MemoryModel;
   },
-  clock: YirClock,
+  clock: YearInReviewClock,
 ): VerseOfYear | null {
   const rows = new Map<string, Row>();
   const touch = (

@@ -1,14 +1,14 @@
 import { compareBibleOrder } from "./books";
-import type { YirClock } from "./context";
+import type { YearInReviewClock } from "./context";
 import { refLabel } from "./links";
 import { buildVerseHistory, type VerseHistory } from "./memory-history";
 import { countWords } from "./notes";
 import {
   verseKey,
-  type YirMemory,
-  type YirPassage,
-  type YirTexts,
-  type YirVerseMemory,
+  type YearInReviewMemory,
+  type YearInReviewPassage,
+  type YearInReviewTexts,
+  type YearInReviewVerseMemory,
 } from "./types";
 import {
   calendarDaysBetween,
@@ -20,7 +20,7 @@ import {
 /** A verse's ESV text (all verses of its range), or null while loading. */
 export function refText(
   ref: { book: string; chapter: number; startVerse: number; endVerse: number },
-  texts: YirTexts,
+  texts: YearInReviewTexts,
 ): string | null {
   const parts: string[] = [];
   for (let v = ref.startVerse; v <= ref.endVerse; v++) {
@@ -94,7 +94,10 @@ function wordsOf(text: string | null): number {
   return text ? countWords(text) : DEFAULT_VERSE_WORDS;
 }
 
-function passageText(p: YirPassage, texts: YirTexts): string | null {
+function passageText(
+  p: YearInReviewPassage,
+  texts: YearInReviewTexts,
+): string | null {
   const parts: string[] = [];
   for (const piece of p.pieces) {
     const t = refText(piece, texts);
@@ -104,7 +107,7 @@ function passageText(p: YirPassage, texts: YirTexts): string | null {
   return parts.join(" ");
 }
 
-export function passageLabelRef(p: YirPassage) {
+export function passageLabelRef(p: YearInReviewPassage) {
   const first = p.pieces[0];
   return first
     ? { book: first.book, chapter: first.chapter, verse: first.startVerse }
@@ -133,7 +136,7 @@ export function longestStreak(on: readonly boolean[]): {
 }
 
 /** Day-of-year of a local date: -1 before the year, `clock.days` after it. */
-function dayOfDate(localDate: string, clock: YirClock): number {
+function dayOfDate(localDate: string, clock: YearInReviewClock): number {
   const p = stampedParts({ localDate }, clock.timeZone);
   if (p.year === clock.year) return p.dayOfYear;
   return p.year < clock.year ? -1 : clock.days;
@@ -141,15 +144,15 @@ function dayOfDate(localDate: string, clock: YirClock): number {
 
 function tryInYear(
   item: { t: number; localDate?: string; timeZone?: string },
-  clock: YirClock,
+  clock: YearInReviewClock,
 ): boolean {
   return stampInYear(item, clock.year, clock.timeZone);
 }
 
 export function buildMemoryModel(
-  memory: YirMemory,
-  texts: YirTexts,
-  clock: YirClock,
+  memory: YearInReviewMemory,
+  texts: YearInReviewTexts,
+  clock: YearInReviewClock,
 ): MemoryModel {
   const histories = memory.verses.map((v) => buildVerseHistory(v, clock));
   const textById = new Map<string, string | null>();
@@ -330,7 +333,10 @@ export function timeToLearnPhrase(days: number): string {
 export type ClimbPoint = { day: number; memorized: number; mastered: number };
 
 /** Daily totals of verses Memorized (and Mastered) this year. */
-export function climbSeries(model: MemoryModel, clock: YirClock): ClimbPoint[] {
+export function climbSeries(
+  model: MemoryModel,
+  clock: YearInReviewClock,
+): ClimbPoint[] {
   const memoDays = model.memorized.map((m) => m.memorizedDay);
   const mastDays = model.memorized.flatMap((m) =>
     m.history.masteredDate === null
@@ -356,7 +362,7 @@ export function climbSeries(model: MemoryModel, clock: YirClock): ClimbPoint[] {
 }
 
 export type HardestWon = {
-  verse: YirVerseMemory;
+  verse: YearInReviewVerseMemory;
   label: string;
   /** `day` is the day-of-year, by the try's stamp. */
   tries: { day: number; accuracy: number; mode: string }[];
@@ -370,7 +376,7 @@ export type HardestWon = {
 /** A verse that reached Memorized after 3+ slips or 20+ counted tries. */
 export function findHardestWon(
   model: MemoryModel,
-  clock: YirClock,
+  clock: YearInReviewClock,
 ): HardestWon | null {
   let best: HardestWon | null = null;
   let bestScore = -1;

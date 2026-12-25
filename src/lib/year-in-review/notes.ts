@@ -1,7 +1,7 @@
 import { BOOK_STATS, NT_START, bookIndex } from "./books";
-import type { YirClock } from "./context";
+import type { YearInReviewClock } from "./context";
 import { stampedParts } from "./stamp";
-import type { YirNote } from "./types";
+import type { YearInReviewNote } from "./types";
 import { monthOfDay } from "./year-range";
 
 /** The note's own writing: quoted verse lines ("> …") are left out. */
@@ -17,7 +17,7 @@ export function countWords(text: string): number {
   return m ? m.filter((w) => /[A-Za-z0-9À-ɏ]/.test(w)).length : 0;
 }
 
-export function noteWordCount(note: YirNote): number {
+export function noteWordCount(note: YearInReviewNote): number {
   return countWords(ownNoteText(note.text));
 }
 
@@ -34,12 +34,12 @@ export function parseChapterKey(key: string): {
 }
 
 /** Distinct books a note is anchored in. */
-function noteBooks(note: YirNote): Set<string> {
+function noteBooks(note: YearInReviewNote): Set<string> {
   return new Set(note.refs.map((r) => r.book).filter((b) => bookIndex(b) >= 0));
 }
 
 /** Distinct chapters a note is anchored in. */
-export function noteChapters(note: YirNote): Set<string> {
+export function noteChapters(note: YearInReviewNote): Set<string> {
   return new Set(
     note.refs
       .filter((r) => bookIndex(r.book) >= 0)
@@ -48,7 +48,9 @@ export function noteChapters(note: YirNote): Set<string> {
 }
 
 /** Notes per book (a note counts once per book it's anchored in). */
-export function notesPerBook(notes: readonly YirNote[]): Map<string, number> {
+export function notesPerBook(
+  notes: readonly YearInReviewNote[],
+): Map<string, number> {
   const out = new Map<string, number>();
   for (const note of notes) {
     for (const book of noteBooks(note)) out.set(book, (out.get(book) ?? 0) + 1);
@@ -99,7 +101,7 @@ export function buildShelf(
 }
 
 /** Notes with any anchor in each testament (a note can count in both). */
-export function notesPerTestament(notes: readonly YirNote[]): {
+export function notesPerTestament(notes: readonly YearInReviewNote[]): {
   ot: number;
   nt: number;
 } {
@@ -148,12 +150,12 @@ export function homeIsSpread(home: Pick<HomeChapter, "days" | "months">) {
 
 /** The chapter with the most notes, if it has at least `min` of them. */
 export function findHomeChapter(
-  notes: readonly YirNote[],
-  clock: YirClock,
+  notes: readonly YearInReviewNote[],
+  clock: YearInReviewClock,
   min = 3,
   rankSize = 5,
 ): HomeChapter | null {
-  const byChapter = new Map<string, YirNote[]>();
+  const byChapter = new Map<string, YearInReviewNote[]>();
   for (const note of notes) {
     for (const key of noteChapters(note)) {
       const list = byChapter.get(key) ?? [];
@@ -280,12 +282,12 @@ export type CompassMonth = {
  * day-of-year indexes (repeats are fine).
  */
 export function buildCompass(
-  notes: readonly YirNote[],
-  clock: YirClock,
+  notes: readonly YearInReviewNote[],
+  clock: YearInReviewClock,
   memoryDayList: readonly number[],
   writingDayList: readonly number[],
 ): CompassMonth[] {
-  const byMonth: YirNote[][] = Array.from({ length: 12 }, () => []);
+  const byMonth: YearInReviewNote[][] = Array.from({ length: 12 }, () => []);
   for (const n of notes)
     byMonth[stampedParts(n, clock.timeZone).month]?.push(n);
   const memDays = new Array<number>(12).fill(0);

@@ -7,6 +7,7 @@ This file is the canonical, repository-wide instruction set for coding agents.
 - Make the smallest correct change that satisfies the request.
 - Preserve existing behavior unless the user asks for a behavior change.
 - Do not revert or overwrite unrelated user changes.
+- Spell names out. Don't invent acronyms or abbreviations for features (`YearInReviewNote`, not a shortened form); well-known ones such as URL, ID, API and ESV are fine.
 
 ## Orientation
 

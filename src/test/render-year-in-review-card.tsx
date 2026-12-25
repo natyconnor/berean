@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import type { ComponentType } from "react";
-import type { YirModel } from "@/lib/year-in-review/model";
+import type { YearInReviewModel } from "@/lib/year-in-review/model";
 import {
   StageContext,
   type CardProps,
@@ -8,9 +8,9 @@ import {
 } from "@/components/year-in-review/stage-api";
 
 /** Renders one Year in review card on a still stage (no motion). */
-export function renderYirCard(
+export function renderYearInReviewCard(
   Card: ComponentType<CardProps>,
-  model: YirModel,
+  model: YearInReviewModel,
   stage: Partial<StageApi> = {},
 ) {
   const card = model.cards[0];

@@ -5,7 +5,7 @@ import {
   type CardDef,
   type CardId,
 } from "./cards";
-import { makeClock, type YirClock } from "./context";
+import { makeClock, type YearInReviewClock } from "./context";
 import {
   buildPhrases,
   colorMonths,
@@ -51,7 +51,11 @@ import {
   pickNotesOfYear,
   type NoteOfYear,
 } from "./note-of-year";
-import type { YirInput, YirNote, YirRef } from "./types";
+import type {
+  YearInReviewInput,
+  YearInReviewNote,
+  YearInReviewRef,
+} from "./types";
 import { findVerseOfYear, type VerseOfYear } from "./verse-of-year";
 import {
   excerptAround,
@@ -82,8 +86,8 @@ export type CardStatus = CardDef & {
   priority?: number;
 };
 
-export type YirModel = {
-  clock: YirClock;
+export type YearInReviewModel = {
+  clock: YearInReviewClock;
   totals: {
     notes: number;
     noteWords: number;
@@ -139,7 +143,7 @@ export type YirModel = {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-export function buildYearInReview(input: YirInput): YirModel {
+export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
   const clock = makeClock(input.year, input.timeZone, input.now);
   const notes = input.notes.filter((n) =>
     stampInYear(n, input.year, input.timeZone),
@@ -297,7 +301,7 @@ export function buildYearInReview(input: YirInput): YirModel {
     ]).size,
   };
 
-  const partial: Omit<YirModel, "cards" | "memoryPicked"> = {
+  const partial: Omit<YearInReviewModel, "cards" | "memoryPicked"> = {
     clock,
     totals,
     shelf,
@@ -325,7 +329,7 @@ export function buildYearInReview(input: YirInput): YirModel {
 }
 
 /** "Mar 9": the day an item was stamped with. */
-function stampLabel(item: StampedInstant, clock: YirClock): string {
+function stampLabel(item: StampedInstant, clock: YearInReviewClock): string {
   const p = stampedParts(item, clock.timeZone);
   return dayLabel(p.year, p.dayOfYear);
 }
@@ -334,7 +338,10 @@ function stampLabel(item: StampedInstant, clock: YirClock): string {
  * "Mar 9" for the last edit, if it was on a later day than the writing.
  * Edits aren't stamped, so both are read in the zone the note was written in.
  */
-function revisitedLabel(note: YirNote, clock: YirClock): string | null {
+function revisitedLabel(
+  note: YearInReviewNote,
+  clock: YearInReviewClock,
+): string | null {
   const zone = stampZone(note, clock.timeZone);
   const edited = localParts(note.updatedAt, zone);
   if (edited.key === localParts(note.createdAt, zone).key) return null;
@@ -342,19 +349,19 @@ function revisitedLabel(note: YirNote, clock: YirClock): string | null {
 }
 
 /** A ref's first verse ("Romans 8:28"), or its chapter. */
-function firstVerseLabel(ref: YirRef): string {
+function firstVerseLabel(ref: YearInReviewRef): string {
   return refLabel({ ...ref, endVerse: ref.startVerse });
 }
 
 function homeLanes(
   home: HomeChapter,
   src: {
-    notes: YirInput["notes"];
-    links: YirInput["links"];
-    highlights: YirInput["highlights"];
+    notes: YearInReviewInput["notes"];
+    links: YearInReviewInput["links"];
+    highlights: YearInReviewInput["highlights"];
     memory: MemoryModel;
   },
-  clock: YirClock,
+  clock: YearInReviewClock,
 ): HomeLane[] {
   const inCh = (r: { book: string; chapter: number }) =>
     r.book === home.book && r.chapter === home.chapter;
@@ -397,10 +404,10 @@ function homeLanes(
 
 function wordExamples(
   word: WordOfYear,
-  notes: YirInput["notes"],
+  notes: YearInReviewInput["notes"],
   phrases: Phrase[],
   memory: MemoryModel,
-  clock: YirClock,
+  clock: YearInReviewClock,
 ) {
   const ids = (s: "notes" | "highlights" | "verses") => new Set(word.items[s]);
   const noteIds = ids("notes");
@@ -431,7 +438,7 @@ function wordExamples(
   };
 }
 
-function noteMeta(note: YirNote, clock: YirClock): string {
+function noteMeta(note: YearInReviewNote, clock: YearInReviewClock): string {
   const ref = note.refs[0];
   const where = ref ? firstVerseLabel(ref) : "a note";
   const revisited = revisitedLabel(note, clock);
@@ -442,7 +449,9 @@ function noteMeta(note: YirNote, clock: YirClock): string {
  * A year with nothing to look back on: no notes, highlights, links, hearts,
  * memorized verses or passages, and no Memory practice.
  */
-export function isEmptyYear(m: Pick<YirModel, "totals" | "usesMemory">) {
+export function isEmptyYear(
+  m: Pick<YearInReviewModel, "totals" | "usesMemory">,
+) {
   const t = m.totals;
   return (
     !m.usesMemory &&
@@ -451,9 +460,9 @@ export function isEmptyYear(m: Pick<YirModel, "totals" | "usesMemory">) {
 }
 
 function buildRecite(
-  verse: YirModel["verse"],
+  verse: YearInReviewModel["verse"],
   memory: MemoryModel,
-): YirModel["recite"] {
+): YearInReviewModel["recite"] {
   if (verse?.text) {
     const byHeart = memory.histories.some(
       (h) =>
@@ -486,7 +495,7 @@ function buildRecite(
     : null;
 }
 
-type Partial = Omit<YirModel, "cards" | "memoryPicked">;
+type Partial = Omit<YearInReviewModel, "cards" | "memoryPicked">;
 
 function cardStatuses(m: Partial): {
   cards: CardStatus[];
