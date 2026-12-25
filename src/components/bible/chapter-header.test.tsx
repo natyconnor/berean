@@ -1,11 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ChapterMemorizeState } from "@/lib/chapter-memorize";
+import { convexMock } from "@/test/convex-mock";
+import { esvChapter } from "@/test/fixtures";
+import { api } from "../../../convex/_generated/api";
 import { ChapterHeader, type ChapterMemorizeControl } from "./chapter-header";
 
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({
     navigateActiveTab: vi.fn(),
@@ -28,6 +32,30 @@ function renderHeader(
     </TooltipProvider>,
   );
 }
+
+const getPassage = convexMock.action(api.esv.getPassage);
+
+beforeEach(() => {
+  sessionStorage.clear();
+  getPassage.mockImplementation(({ query }) =>
+    Promise.resolve(esvChapter(query, ["text"])),
+  );
+});
+
+describe("ChapterHeader previous and next buttons", () => {
+  it.each([
+    ["Previous chapter (Mark 8)", "Mark 8"],
+    ["Next chapter (Mark 10)", "Mark 10"],
+  ])("prefetches when pointing at %s", async (name, query) => {
+    const user = userEvent.setup();
+    renderHeader();
+
+    await user.hover(screen.getByRole("button", { name }));
+
+    expect(await screen.findByRole("tooltip", { name })).toBeInTheDocument();
+    expect(getPassage).toHaveBeenCalledExactlyOnceWith({ query });
+  });
+});
 
 describe("ChapterHeader chapter-note button", () => {
   it.each([

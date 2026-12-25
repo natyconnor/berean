@@ -18,6 +18,8 @@ import { findChromeExecutable } from "@/test/find-chrome";
 import { PassageViewHeader } from "./passage-view-header";
 import { PASSAGE_COLUMNS_CLASS } from "./passage-columns";
 
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({
     navigateActiveTab: () => undefined,
