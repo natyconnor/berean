@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.30.3](https://github.com/natyconnor/berean/compare/v1.30.2...v1.30.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* drop a held miss when you stop memorizing its verse ([#584](https://github.com/natyconnor/berean/issues/584)) ([b40ca61](https://github.com/natyconnor/berean/commit/b40ca61a0bc473a3e7f9b1683dd12c1382017544))
+* show each verse once when passage notes overlap ([#571](https://github.com/natyconnor/berean/issues/571)) ([01715c8](https://github.com/natyconnor/berean/commit/01715c85c406cac350189251188f27ff2b0125f0))
+
 ## [1.30.2](https://github.com/natyconnor/berean/compare/v1.30.1...v1.30.2) (2026-12-24)
 
 
