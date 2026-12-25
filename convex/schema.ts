@@ -212,20 +212,6 @@ export default defineSchema({
       "verse",
     ]),
 
-  // Retired. Kept so existing rows validate until
-  // `migrations.deleteGospelParallels` has emptied it.
-  gospelParallels: defineTable({
-    label: v.string(),
-    passages: v.array(
-      v.object({
-        book: v.string(),
-        chapter: v.number(),
-        startVerse: v.number(),
-        endVerse: v.number(),
-      }),
-    ),
-  }),
-
   studySessions: defineTable({
     userId: v.id("users"),
     name: v.optional(v.string()),
@@ -284,9 +270,6 @@ export default defineSchema({
      * every passage in a collection). Subset packs leave it unset.
      */
     presetId: v.optional(v.string()),
-    // Retired "Review together" flag. No longer read or set; kept so existing
-    // rows validate until `migrations.clearUnifiedReviewFlag` has run.
-    unifiedReviewEnabled: v.optional(v.boolean()),
   })
     .index("by_userId_lastOpenedAt", ["userId", "lastOpenedAt"])
     .index("by_userId_presetId", ["userId", "presetId"]),
