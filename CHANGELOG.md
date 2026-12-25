@@ -30,6 +30,18 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.30.5](https://github.com/natyconnor/berean/compare/v1.30.4...v1.30.5) (2026-12-25)
+
+
+### Bug Fixes
+
+* only show the new Memorize popover to existing users ([#593](https://github.com/natyconnor/berean/issues/593)) ([2f79ac6](https://github.com/natyconnor/berean/commit/2f79ac673b524bf1da6ac335896b9024a852fe7e))
+
+
+### Performance Improvements
+
+* make hovering, typing and the first visit much lighter ([#595](https://github.com/natyconnor/berean/issues/595)) ([c92d642](https://github.com/natyconnor/berean/commit/c92d6426c306336eae7847958f8900da3d17ad24))
+
 ## [1.30.4](https://github.com/natyconnor/berean/compare/v1.30.3...v1.30.4) (2026-12-25)
 
 
