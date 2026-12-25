@@ -71,6 +71,9 @@ function memorizeStepDescription({ pathname }: TutorialStepContext) {
   );
 }
 
+/** v1.18.0, the first release whose main tour has the Memorize step. */
+const MEMORIZE_STEP_RELEASED_AT = Date.UTC(2026, 9, 20, 20, 7);
+
 const MAIN_TOUR_STEPS: TourStep[] = [
   {
     id: "welcome",
@@ -306,6 +309,10 @@ export function TutorialProvider({
   const isMainComplete =
     locallyCompletedTours.main === true ||
     tutorialStatus.mainTutorialCompletedAt !== undefined;
+  const finishedMainTourBeforeMemorizeStep =
+    locallyCompletedTours.main !== true &&
+    tutorialStatus.mainTutorialCompletedAt !== undefined &&
+    tutorialStatus.mainTutorialCompletedAt < MEMORIZE_STEP_RELEASED_AT;
   const isSearchComplete =
     locallyCompletedTours.search === true ||
     tutorialStatus.advancedSearchTutorialCompletedAt !== undefined;
@@ -581,15 +588,15 @@ export function TutorialProvider({
       isTourActive: (tour) => activeTour === tour,
       isStepActive: (tour, stepId) =>
         activeTour === tour && activeStep?.id === stepId,
-      isMainTutorialComplete: isMainComplete,
+      finishedMainTourBeforeMemorizeStep,
       isFocusModeTutorialComplete,
     }),
     [
       activeStep,
       activeSteps.length,
       activeTour,
+      finishedMainTourBeforeMemorizeStep,
       isFocusModeTutorialComplete,
-      isMainComplete,
       startTour,
       stepIndex,
     ],

@@ -31,7 +31,11 @@ export interface TutorialContextValue {
   startTour: (tour: TutorialTourName) => void;
   isTourActive: (tour: TutorialTourName) => boolean;
   isStepActive: (tour: TutorialTourName, stepId: string) => boolean;
-  isMainTutorialComplete: boolean;
+  /**
+   * Finished the main tour before it had a Memorize step. False for anyone who
+   * joined later, even if they skipped the tour.
+   */
+  finishedMainTourBeforeMemorizeStep: boolean;
   isFocusModeTutorialComplete: boolean;
 }
 

@@ -7,6 +7,7 @@ import { readSearchWorkspaceState } from "@/lib/search-workspace-state";
 import { convexMock } from "@/test/convex-mock";
 
 import { api } from "../../../convex/_generated/api";
+import { useTutorial } from "./tutorial-context";
 import { TutorialProvider } from "./tutorial-provider";
 
 const mocks = vi.hoisted(() => {
@@ -55,6 +56,15 @@ function TutorialTargets({ withMemorize = true }: { withMemorize?: boolean }) {
       ) : null}
       <div data-tour-id="note-editor-body">note body</div>
     </>
+  );
+}
+
+function MemorizeStepProbe() {
+  const { finishedMainTourBeforeMemorizeStep } = useTutorial();
+  return (
+    <output aria-label="Finished before Memorize step">
+      {String(finishedMainTourBeforeMemorizeStep)}
+    </output>
   );
 }
 
@@ -183,6 +193,37 @@ describe("TutorialProvider", () => {
         ([args]) => (args as { to?: string }).to === "/settings",
       ),
     ).toBe(false);
+  });
+
+  it.each([
+    ["before", Date.UTC(2026, 9, 19), "true"],
+    ["after", Date.UTC(2026, 9, 21), "false"],
+  ])(
+    "knows when the tour was finished %s it taught Memorize",
+    (_when, mainTutorialCompletedAt, expected) => {
+      renderProvider(<MemorizeStepProbe />, { mainTutorialCompletedAt });
+
+      expect(
+        screen.getByLabelText("Finished before Memorize step"),
+      ).toHaveTextContent(expected);
+    },
+  );
+
+  it("treats a new user who skips the tour as having had the Memorize step", async () => {
+    const user = userEvent.setup();
+    renderProvider(
+      <>
+        <TutorialTargets />
+        <MemorizeStepProbe />
+      </>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+
+    expect(screen.queryByText("Welcome to Berean")).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Finished before Memorize step"),
+    ).toHaveTextContent("false");
   });
 
   it("spotlights the chapter Memorize button with the chapter's name", async () => {
