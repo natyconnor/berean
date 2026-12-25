@@ -269,6 +269,15 @@ describe("due-day midnight probe", () => {
       const dayCount = 365 + 365;
       const keys: string[] = [];
       const starts: number[] = [];
+      // Most day and interval pairs probe an instant another pair already did.
+      const dateKeys = new Map<number, string>();
+      const probeKey = (probe: number): string => {
+        const known = dateKeys.get(probe);
+        if (known !== undefined) return known;
+        const found = zonedDateKey(probe, timeZone);
+        dateKeys.set(probe, found);
+        return found;
+      };
       for (let dayOffset = 0; dayOffset < dayCount; dayOffset += 1) {
         const [year, month, day] = addCivilDays(2026, 1, 1, dayOffset);
         keys.push(dateKey(year, month, day));
@@ -278,7 +287,7 @@ describe("due-day midnight probe", () => {
         const startToday = starts[dayOffset];
         for (let interval = 1; interval <= 365; interval += 1) {
           const probe = startToday + interval * DAY_MS + DAY_MS / 2;
-          const got = zonedDateKey(probe, timeZone);
+          const got = probeKey(probe);
           const want = keys[dayOffset + interval];
           if (got !== want) {
             misses.push(
