@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   applyNoteLocationOverrides,
-  collectPassageNotesStartingInRange,
   type NoteWithRef,
 } from "@/components/notes/model/note-model";
 import {
@@ -1764,7 +1763,7 @@ describe("usePassageNotesUiState draft overlap with saved passages", () => {
     );
   });
 
-  it("keeps a closed saved note collapsed and on the draft group when its start is covered", () => {
+  it("keeps a closed saved note closed when a draft covers its start", () => {
     const byAnchor = new Map([[12, [saved1215]]]);
     const { result } = renderJohnWithPassages(byAnchor);
 
@@ -1781,9 +1780,6 @@ describe("usePassageNotesUiState draft overlap with saved passages", () => {
     expect(result.current.openPassageKeys.size).toBe(0);
     expect(result.current.expandedPassageRanges).toEqual([
       { anchorVerse: 4, startVerse: 4, endVerse: 12 },
-    ]);
-    expect(collectPassageNotesStartingInRange(byAnchor, 4, 12)).toEqual([
-      saved1215,
     ]);
   });
 

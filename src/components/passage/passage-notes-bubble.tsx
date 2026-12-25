@@ -426,22 +426,28 @@ function CollapsedPassageBubble({
   );
 }
 
-function PassageNotesPill({
+export function PassageNotesPill({
   count,
   verseRefLabel,
   onClick,
-  isGlowing,
+  isGlowing = false,
+  action,
 }: {
   count: number;
   verseRefLabel: string;
   onClick: () => void;
-  isGlowing: boolean;
+  isGlowing?: boolean;
+  /** What a click does, when the pill's place doesn't make it plain. */
+  action?: string;
 }) {
+  const description = `${count} passage ${count === 1 ? "note" : "notes"} for ${verseRefLabel}`;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
+          type="button"
           data-note-trigger
+          aria-label={action}
           className={cn(
             "inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-800 transition-colors hover:bg-amber-100 dark:border-[var(--cl-passage-line)] dark:bg-[var(--cl-passage-surface)] dark:text-[var(--cl-passage-ink)] dark:hover:bg-[var(--cl-passage-surface-hover)]",
             isGlowing &&
@@ -453,9 +459,7 @@ function PassageNotesPill({
           <span>{count}</span>
         </button>
       </TooltipTrigger>
-      <TooltipContent>
-        {count} passage {count === 1 ? "note" : "notes"} for {verseRefLabel}
-      </TooltipContent>
+      <TooltipContent>{action ?? description}</TooltipContent>
     </Tooltip>
   );
 }

@@ -6,12 +6,8 @@ import {
   type RefObject,
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  passageHoverSpanForNotes,
-  type NoteWithRef,
-} from "@/components/notes/model/note-model";
+import { passageHoverSpanForNotes } from "@/components/notes/model/note-model";
 import type { HighlightRange } from "@/lib/highlight-utils";
-import type { EsvVerseHeading } from "../../../shared/esv-api";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ChapterPager } from "@/components/bible/chapter-pager";
 import { CopyrightNotice } from "@/components/bible/copyright-notice";
@@ -33,6 +29,9 @@ import {
   verseListPresenceMode,
   type OpenDraftSpan,
 } from "./draft-retarget-presence";
+import { editorsInSpan, spanHasVerse } from "./hooks/passage-note-groups";
+import { useKeepVerseInPlace } from "./hooks/use-keep-verse-in-place";
+import { verseSpanOfItem, type VerseItem } from "./passage-verse-items";
 import type { PassageNotesInteraction } from "./hooks/use-passage-notes-interaction";
 import {
   FOCUS_MODE_SPOTLIGHT_VERSE_END,
@@ -94,31 +93,6 @@ type RailEntry = {
 };
 
 const EMPTY_FOCUS_MAP = new Map<string, number | null>();
-
-type VerseItem =
-  | {
-      kind: "single";
-      verseNumber: number;
-      text: string;
-      heading?: string;
-      subheading?: string;
-      midHeadings?: EsvVerseHeading[];
-      singleNotes: NoteWithRef[];
-      passageNotes: NoteWithRef[];
-    }
-  | {
-      kind: "passageGroup";
-      anchorVerse: number;
-      heading?: string;
-      subheading?: string;
-      verses: Array<{
-        verseNumber: number;
-        text: string;
-        midHeadings?: EsvVerseHeading[];
-      }>;
-      passageNotes: NoteWithRef[];
-      singleNotesByVerse: Map<number, NoteWithRef[]>;
-    };
 
 interface PassageViewBodyProps {
   book: string;
@@ -215,6 +189,7 @@ export function PassageViewBody({
     closeVerseNotes,
     openPassageNotes,
     closePassageNotes,
+    closeNotesInSpan,
     startEditingNote,
     handleDelete,
     handleNoteDeleteCleanup,
@@ -234,6 +209,12 @@ export function PassageViewBody({
     isActive: isDragging,
     onPointerOverVerse: handleMouseEnter,
   });
+
+  const switchPassage = useKeepVerseInPlace(
+    containerRef,
+    viewportRef,
+    openPassageNotes,
+  );
 
   const savedSpans = useMemo(
     () => savedVersesForChapter ?? [],
@@ -517,17 +498,13 @@ export function PassageViewBody({
     if (!hasAnythingOpen) return EMPTY_FOCUS_MAP;
     if (!currentFocusTarget) return EMPTY_FOCUS_MAP;
 
-    const focusedIndex = filteredVerses.findIndex((item) => {
-      if (currentFocusTarget.kind === "passage") {
-        return item.kind === "passageGroup"
-          ? item.anchorVerse === currentFocusTarget.anchorVerse
-          : item.verseNumber === currentFocusTarget.anchorVerse;
-      }
-      return (
-        item.kind === "single" &&
-        item.verseNumber === currentFocusTarget.verseNumber
-      );
-    });
+    const targetVerse =
+      currentFocusTarget.kind === "passage"
+        ? currentFocusTarget.anchorVerse
+        : currentFocusTarget.verseNumber;
+    const focusedIndex = filteredVerses.findIndex((item) =>
+      spanHasVerse(verseSpanOfItem(item), targetVerse),
+    );
 
     if (focusedIndex === -1) return EMPTY_FOCUS_MAP;
 
@@ -598,7 +575,7 @@ export function PassageViewBody({
     const verseKinds: Array<{ verse: number; kind: string }> = [];
     for (const item of filteredVerses) {
       if (item.kind === "passageGroup") {
-        const drafts = newDraftsByAnchor.get(item.anchorVerse) ?? [];
+        const drafts = editorsInSpan(newDraftsByAnchor, verseSpanOfItem(item));
         groupKeys.push(draftGroupPresenceKey(item.anchorVerse, drafts));
       } else {
         verseKinds.push({
@@ -664,9 +641,8 @@ export function PassageViewBody({
             <AnimatePresence initial={false} mode={listPresenceMode}>
               {filteredVerses.map((item) => {
                 if (item.kind === "passageGroup") {
-                  const gLo = item.verses[0]?.verseNumber ?? 0;
-                  const gHi =
-                    item.verses[item.verses.length - 1]?.verseNumber ?? gLo;
+                  const span = verseSpanOfItem(item);
+                  const { startVerse: gLo, endVerse: gHi } = span;
                   const groupSelected =
                     item.verses.length > 0 &&
                     item.verses.every((v) => selectedVerses.has(v.verseNumber));
@@ -687,10 +663,14 @@ export function PassageViewBody({
                           onClear: requestClearSelection,
                         }
                       : null;
-                  const draftsForAnchor =
-                    newDraftsByAnchor.get(item.anchorVerse) ?? [];
-                  const editComposersForAnchor =
-                    editComposersByAnchor.get(item.anchorVerse) ?? [];
+                  const draftsForAnchor = editorsInSpan(
+                    newDraftsByAnchor,
+                    span,
+                  );
+                  const editComposersForAnchor = editorsInSpan(
+                    editComposersByAnchor,
+                    span,
+                  );
                   const ownsRetarget = groupUsesRetargetMotion(
                     [...draftsForAnchor, ...editComposersForAnchor],
                     retargetingEditorKey,
@@ -774,7 +754,8 @@ export function PassageViewBody({
                         onCreateHighlight={onCreateHighlight}
                         onDeleteHighlight={onDeleteHighlight}
                         onRecolorHighlight={onRecolorHighlight}
-                        isPassageOpen={openPassageKeys.has(item.anchorVerse)}
+                        closedPassageGroups={item.closedPassageGroups}
+                        openVerseKeys={openVerseKeys}
                         editingNoteIds={editingNoteIds}
                         draftsForAnchor={draftsForAnchor}
                         editComposersForAnchor={editComposersForAnchor}
@@ -789,9 +770,10 @@ export function PassageViewBody({
                             `passage-group-${item.anchorVerse}`,
                           ) ?? null
                         }
-                        onOpenPassageNotes={openPassageNotes}
-                        onClosePassageNotes={closePassageNotes}
+                        onOpenPassageNotes={switchPassage}
                         onOpenVerseNotes={openVerseNotes}
+                        onCloseVerseNotes={closeVerseNotes}
+                        onAddNote={handleAddNote}
                         onEditNote={startEditingNote}
                         onDelete={handleDelete}
                         onSaveEdit={handleSaveEdit}
@@ -807,7 +789,7 @@ export function PassageViewBody({
                         onPassageBubbleMouseLeave={
                           handlePassageBubbleMouseLeave
                         }
-                        onCollapse={() => closePassageNotes(item.anchorVerse)}
+                        onCollapse={() => closeNotesInSpan(span)}
                       />
                     </motion.div>
                   );

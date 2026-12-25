@@ -1,7 +1,8 @@
 import { memo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { Pencil, Plus, ChevronUp } from "lucide-react";
+import { Pencil, Plus, ChevronUp, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import {
   Tooltip,
   TooltipContent,
@@ -69,6 +70,12 @@ interface VerseNotesProps {
   onMouseLeave?: () => void;
   /** Saved notes in this group that currently have an edit draft. */
   editDraftNoteIds?: ReadonlySet<string>;
+  /**
+   * The verse, when its notes are open beside a passage's. They get their own
+   * card with the verse named, and a close button that isn't the passage's
+   * Collapse.
+   */
+  besidePassageVerse?: number;
 }
 
 export const VerseNotes = memo(function VerseNotes({
@@ -93,6 +100,7 @@ export const VerseNotes = memo(function VerseNotes({
   onMouseEnter,
   onMouseLeave,
   editDraftNoteIds,
+  besidePassageVerse,
 }: VerseNotesProps) {
   const reduceMotion = useReducedMotion();
   const {
@@ -158,13 +166,37 @@ export const VerseNotes = memo(function VerseNotes({
       expanded={
         <div
           data-note-surface
-          className="min-h-[96px] space-y-1.5"
+          className={cn(
+            "space-y-1.5",
+            besidePassageVerse === undefined
+              ? "min-h-[96px]"
+              : "rounded-lg border bg-card/60 p-2.5",
+          )}
+          role={besidePassageVerse === undefined ? undefined : "group"}
+          aria-label={
+            besidePassageVerse === undefined
+              ? undefined
+              : `Notes on verse ${besidePassageVerse}`
+          }
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
         >
           {visibleNotes.length > 0 && (
-            <div className="flex items-center justify-between">
+            <div
+              className={cn(
+                "flex items-center",
+                besidePassageVerse === undefined
+                  ? "justify-between"
+                  : "gap-2 pl-1",
+              )}
+            >
+              {besidePassageVerse !== undefined && (
+                <div className="mr-auto flex min-w-0 items-center gap-1.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <Pencil className="h-3 w-3 shrink-0" />
+                  Verse {besidePassageVerse}
+                </div>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -177,18 +209,29 @@ export const VerseNotes = memo(function VerseNotes({
                 </TooltipTrigger>
                 <TooltipContent>Add new note for this verse</TooltipContent>
               </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={onClose}
-                  >
-                    <ChevronUp className="h-3 w-3" />
-                    Collapse
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Collapse notes</TooltipContent>
-              </Tooltip>
+              {besidePassageVerse === undefined ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={onClose}
+                    >
+                      <ChevronUp className="h-3 w-3" />
+                      Collapse
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Collapse notes</TooltipContent>
+                </Tooltip>
+              ) : (
+                <button
+                  type="button"
+                  className="-my-1.5 flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  onClick={onClose}
+                  aria-label={`Close verse ${besidePassageVerse} notes`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           )}
           <AnimatePresence mode="popLayout" onExitComplete={handleExitComplete}>
@@ -368,16 +411,30 @@ function StackedBubble({
 export function VerseNotesPill({
   count,
   onClick,
+  toggle,
 }: {
   count: number;
   onClick: () => void;
+  /** Set when the pill shows and hides its notes next to an open passage. */
+  toggle?: { verseNumber: number; isOpen: boolean };
 }) {
+  const noun = count === 1 ? "note" : "notes";
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
+          type="button"
           data-note-trigger
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-full border bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs text-muted-foreground"
+          aria-label={
+            toggle ? `Verse ${toggle.verseNumber} ${noun}` : undefined
+          }
+          aria-pressed={toggle?.isOpen}
+          className={cn(
+            "inline-flex items-center gap-1 px-2 py-1 rounded-full border transition-colors cursor-pointer text-xs",
+            toggle?.isOpen
+              ? "border-primary bg-primary text-primary-foreground hover:bg-primary/85"
+              : "bg-card text-muted-foreground hover:bg-muted/50",
+          )}
           onClick={onClick}
         >
           <Pencil className="h-3 w-3" />
@@ -385,7 +442,9 @@ export function VerseNotesPill({
         </button>
       </TooltipTrigger>
       <TooltipContent>
-        {count} verse {count === 1 ? "note" : "notes"}
+        {toggle
+          ? `${toggle.isOpen ? "Hide" : "Show"} verse ${toggle.verseNumber} ${noun}`
+          : `${count} verse ${noun}`}
       </TooltipContent>
     </Tooltip>
   );
