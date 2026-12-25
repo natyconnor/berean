@@ -19,7 +19,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b",
-    "format": "prettier --write .",
+    "format": "prettier --write . --cache --cache-strategy content --log-level warn",
     "format:check": "prettier --check .",
     "desktop:dev": "pnpm --dir electron run dev",
     "desktop:pack": "pnpm --dir electron run pack",
