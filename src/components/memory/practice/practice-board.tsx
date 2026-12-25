@@ -15,7 +15,6 @@ import {
 } from "react";
 import { ArrowRight, CheckCircle2, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 
 import { Button } from "@/components/ui/button";
@@ -38,10 +37,9 @@ import { useFreshPressActivation } from "@/hooks/use-fresh-press-activation";
 import { useEsvReference } from "@/hooks/use-esv-reference";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
-import { devLog } from "@/lib/dev-log";
 import { getViewerTimeZone, withViewerTimeZone } from "@/lib/viewer-timezone";
-import { checkedNow, saveStamp } from "@/lib/server-clock";
-import { diffWords, type DiffToken } from "@/lib/diff-words";
+import { checkedNow } from "@/lib/server-clock";
+import { diffWords } from "@/lib/diff-words";
 import {
   COUNTED_TODAY_CLOSING,
   NEED_A_REFRESHER_LABEL,
@@ -57,17 +55,14 @@ import { isHoldableColdMiss } from "@/lib/held-verse-attempt";
 import { isStaleVerse } from "@/lib/memory-stale";
 import { nextStepCopy } from "@/lib/memorize-plan";
 import { withReturn } from "@/lib/memory-return";
-import { notePracticeBoardDueBadge } from "@/lib/due-badge-session";
 import {
   LEARN_PROGRESS_ACCURACY,
   isDueForReview,
   isLearningLocked,
   isLearningPhase,
   isReviewPhase,
-  type MemorySchedule,
   type MemoryStatus,
 } from "@/lib/memory-scheduler";
-import { scheduleFromPassageView } from "@/lib/passage-view-schedule";
 import {
   previewNextSchedule,
   type MemoryScheduleSnapshot,
@@ -121,7 +116,6 @@ import {
   verseAttemptAccuracy,
 } from "../../study/study-attempt-quality";
 import { referenceKey, type CardReference } from "../../study/study-card-model";
-import { useVersePracticeAttempt } from "../../study/use-verse-practice-attempt";
 import type { RecordVerseAttemptResult } from "../../study/use-record-verse-attempt";
 import { SaveErrorLine } from "../../study/save-error-line";
 import { VerseAttemptResult } from "../../study/verse-attempt-result";
@@ -129,29 +123,37 @@ import {
   EmptyHintPrompt,
   RefresherOfferButton,
 } from "../memory-refresher-controls";
-import { useFirstMasteredToast } from "../celebrate/use-milestone-hint";
 import { revealStepHeader } from "./reveal-step-header";
 import {
-  recordModeFor,
   reviewedOutcomeLine,
   scheduleFieldsFrom,
   scheduleSnapshotFrom,
   sessionLabelFor,
   sessionVersesCanSkipLibraryIds,
 } from "./practice-board-helpers";
+import type {
+  OrderedVerse,
+  PracticeRunState,
+  PracticeVerse,
+  VerseProgress,
+} from "./practice-board-types";
 import { verseScores } from "../passage/passage-session-model";
 import {
   firstLettersHintText,
   passageVersesIn,
-  usePassageReview,
   usePassageStale,
-  type ReviewSave,
 } from "../passage/use-passage-review";
 import {
   useVerseRefresher,
   type VerseRefresherPhase,
 } from "./use-verse-refresher";
 import { useHeldMiss, type HeldAttemptId } from "./use-held-miss";
+import {
+  usePracticeSaves,
+  type HoldResult,
+  type PracticeSaveCard,
+  type RecordOptions,
+} from "./use-practice-saves";
 import {
   initialPracticeCardState,
   isPracticeMore,
@@ -176,62 +178,12 @@ import {
 import { SessionHeaderProgress } from "./session-header-progress";
 
 export type { MemorySessionLabel } from "@/lib/memory-session";
-
-/**
- * A passage recited as one card: its pieces, in Bible order, graded once. The
- * board loads the concatenated text and sends the grade to
- * `passageMemory.recordAttempt` — no per-verse `verseMemory.recordAttempt`,
- * and no mega verse reference.
- */
-export interface PracticeCompositeSet {
-  packId: Id<"packs">;
-  members: CardReference[];
-  /** Pack name, used when this card sits in a mixed global review queue. */
-  packName?: string;
-  passageStatus: "building" | "reviewing" | "mastered";
-}
-
-export interface PracticeVerse {
-  /**
-   * Owned `verseRefs` id when the session already resolved it (due queue,
-   * library row, pack member). Recording uses this instead of joining every
-   * hearted verse through `savedVerses.listAll`.
-   */
-  verseRefId?: Id<"verseRefs">;
-  reference: CardReference;
-  /** Server-authoritative memory rung for this verse (0..3). */
-  learnStage: number;
-  /**
-   * Server-authoritative strong reps banked on the current band. Optional so
-   * callers that don't (yet) surface it fall back to a fresh band; read
-   * defensively via `stageReps ?? 0`.
-   */
-  stageReps?: number;
-  /**
-   * Lifecycle status. Needed so a verse that has already graduated to
-   * reviewing/mastered shows a full journey bar instead of the From Memory
-   * floor.
-   */
-  status?: MemoryStatus;
-  /**
-   * Next availability timestamp. For learning verses, a future `dueAt` means
-   * today's session is done (soft lock until tomorrow).
-   */
-  dueAt?: number;
-  /** Last graded attempt; with `dueAt`, distinguishes in-progress from locked. */
-  lastReviewedAt?: number;
-  /** Live SM-2 fields so review banners can preview "in N days" on Check. */
-  ease?: number;
-  intervalDays?: number;
-  consecutiveCorrect?: number;
-  lapses?: number;
-  earlyReviewApplied?: boolean;
-  /**
-   * Present on a passage's review card: the pieces whose text is concatenated
-   * into one recitation.
-   */
-  composite?: PracticeCompositeSet;
-}
+export type {
+  PracticeCompositeSet,
+  PracticeRunState,
+  PracticeVerse,
+  VerseProgress,
+} from "./practice-board-types";
 
 /** What a run hands up when it is one part of a longer session. */
 export interface PracticeSessionResult {
@@ -239,19 +191,6 @@ export interface PracticeSessionResult {
   verses: SessionCompleteVerse[];
   /** Review grades, in session order. */
   attempts: ReviewSessionAttempt[];
-}
-
-/**
- * A run's live state, so a longer session can leave the board and open it
- * again later without the frozen queue undoing what was done in between.
- */
-export interface PracticeRunState {
-  /** Each card's live schedule, by card id. */
-  progress: Readonly<Record<string, VerseProgress>>;
-  /** Review grades so far, in session order. */
-  attempts: readonly ReviewSessionAttempt[];
-  /** Cards graded during the run, by id. */
-  graded: readonly string[];
 }
 
 interface PracticeBoardProps {
@@ -316,37 +255,6 @@ interface PracticeBoardProps {
   ) => void;
 }
 
-/** Live learning progress the board tracks per verse this session. */
-export interface VerseProgress {
-  learnStage: number;
-  stageReps: number;
-  status: MemoryStatus;
-  dueAt: number;
-  lastReviewedAt?: number;
-  ease?: number;
-  intervalDays?: number;
-  consecutiveCorrect?: number;
-  lapses?: number;
-  earlyReviewApplied?: boolean;
-}
-
-interface OrderedVerse {
-  id: string;
-  verseRefId?: Id<"verseRefs">;
-  reference: CardReference;
-  learnStage: number;
-  stageReps: number;
-  status: MemoryStatus;
-  dueAt: number;
-  lastReviewedAt?: number;
-  ease?: number;
-  intervalDays?: number;
-  consecutiveCorrect?: number;
-  lapses?: number;
-  earlyReviewApplied?: boolean;
-  composite?: PracticeCompositeSet;
-}
-
 const NO_COMPOSITE_MEMBERS: CardReference[] = [];
 
 const SHUFFLE_DURATION_MS = 750;
@@ -404,22 +312,7 @@ export function PracticeBoard({
   const [seed, setSeed] = useState(0);
   const [shuffleNonce, setShuffleNonce] = useState(0);
   const [isShuffling, setIsShuffling] = useState(false);
-  const [sessionAttempts, setSessionAttempts] = useState<
-    ReviewSessionAttempt[]
-  >(() => [...(runState?.attempts ?? [])]);
-  // A review graded here and no longer due is spent: it opens read-only so a
-  // second same-day recall can't reschedule it again.
-  const [gradedIds, setGradedIds] = useState<ReadonlySet<string>>(
-    () => new Set(runState?.graded),
-  );
-
-  const { recordWithSeqAdopt } = useVersePracticeAttempt(recordModeFor(kind), {
-    skipLibraryIds: sessionVersesCanSkipLibraryIds(verses),
-  });
-  const holdAttempt = useMutation(api.verseMemory.holdAttempt);
-  const applyHeldAttempt = useMutation(api.verseMemory.applyHeldAttempt);
   const [cardSaving, setCardSaving] = useState(false);
-  const celebrateMastered = useFirstMasteredToast();
   const sessionLabel = sessionLabelFor(kind);
   const isReview = kind === "review";
 
@@ -451,27 +344,15 @@ export function PracticeBoard({
     }),
   );
 
-  // Live per-verse learning progress. Seeded from the frozen snapshot, then
-  // advanced by adopting the server-authoritative `learnStage`/`stageReps`/
-  // `status`/`dueAt` returned by each recorded attempt, so the fade dial moves
-  // in-session (and graduation hands the bar over to progress toward mastered).
-  const [progressByVerseId, setProgressByVerseId] = useState<
-    Record<string, VerseProgress>
-  >(() =>
-    Object.fromEntries(
-      baseVerses.map((verse) => [
-        verse.id,
-        runState?.progress[verse.id] ?? {
-          learnStage: verse.learnStage,
-          stageReps: verse.stageReps,
-          status: verse.status,
-          dueAt: verse.dueAt,
-          lastReviewedAt: verse.lastReviewedAt,
-          ...scheduleFieldsFrom(verse),
-        },
-      ]),
-    ),
-  );
+  const saves = usePracticeSaves({
+    kind,
+    scopeLabel,
+    verses: baseVerses,
+    skipLibraryIds: sessionVersesCanSkipLibraryIds(verses),
+    runState,
+    now,
+  });
+  const { progressByVerseId, attempts: sessionAttempts, gradedIds } = saves;
   // Set once every verse has spent its turn and the learner moves on from the
   // last one, so the run ends on a summary instead of a dead card. A run
   // picked back up with nothing left ends straight away.
@@ -628,7 +509,6 @@ export function PracticeBoard({
   );
   // A due Memorized passage in Review: S11's held miss and refresher run on
   // its one card (S16). Its shaky verses come from the passage itself.
-  const passageReview = usePassageReview();
   const reviewPassage =
     isReview &&
     composite !== null &&
@@ -666,67 +546,9 @@ export function PracticeBoard({
     reviewPassage && passageView
       ? {
           segments: compositePassage.segments,
-          targets: passageReview.hintTargets(passageView.shakyVerses ?? []),
+          targets: saves.passageHintTargets(passageView.shakyVerses ?? []),
         }
       : undefined;
-
-  function passageSave(
-    tokens: ReadonlyArray<DiffToken>,
-    now: number,
-  ): ReviewSave | null {
-    const quality = classifyVerseAttempt(tokens);
-    if (!quality) return null;
-    return {
-      quality,
-      accuracy: verseAttemptAccuracy(tokens),
-      now,
-      verseScores: verseScores(
-        tokens,
-        passageVersesIn(compositePassage.segments),
-      ),
-    };
-  }
-
-  /**
-   * One try on the Today passage card. First letters saves nothing; a
-   * practice round only clears shaky verses; any other try counts, and a From
-   * memory try after a held miss replaces it.
-   */
-  async function recordPassageTry(
-    packId: Id<"packs">,
-    tokens: ReadonlyArray<DiffToken>,
-    opts: RecordOptions | undefined,
-  ): Promise<RecordVerseAttemptResult> {
-    if (opts?.hint) return { ok: true, schedule: null };
-    const save = passageSave(tokens, opts?.now ?? Date.now());
-    if (!save) return { ok: false };
-    if (opts?.skipSessionRow) {
-      await passageReview.notePractice(packId, save);
-      return { ok: true, schedule: null };
-    }
-    try {
-      const { view } = await passageReview.record(
-        packId,
-        opts?.refresherUsed ? { ...save, refresherUsed: true } : save,
-        opts?.replaceHeldId !== undefined,
-      );
-      return { ok: true, schedule: scheduleFromPassageView(view) };
-    } catch (error: unknown) {
-      devLog.warn("passageMemory", "recordAttempt failed", error);
-      return { ok: false };
-    }
-  }
-  // A whole pack's summary row goes by its name; a Today passage's row can
-  // also offer its summary Refresh.
-  const rowLabel = composite ? (composite.packName ?? scopeLabel) : undefined;
-  const passageRow = reviewPassage
-    ? {
-        passage: {
-          packId: reviewPassage.packId,
-          references: reviewPassage.members,
-        },
-      }
-    : {};
 
   // Fetch the active verse's text (cache-shared with PracticeCard) so the rail
   // and card can show a length-accurate journey bar via learningJourneyFraction.
@@ -814,35 +636,6 @@ export function PracticeBoard({
 
   function handleSelectVerse(id: string) {
     if (orderedVerses.some((verse) => verse.id === id)) showVerse(id);
-  }
-
-  function adoptVerseSchedule(verseId: string, next: MemorySchedule) {
-    const before = progressByVerseId[verseId]?.status;
-    if (next.status === "mastered" && before && before !== "mastered") {
-      const verse = baseVerses.find((item) => item.id === verseId);
-      if (verse) {
-        celebrateMastered(
-          verse.composite
-            ? (verse.composite.packName ?? scopeLabel)
-            : formatVerseRefTitle(verse.reference),
-        );
-      }
-    }
-    setProgressByVerseId((prev) => ({
-      ...prev,
-      [verseId]: {
-        learnStage: next.learnStage,
-        stageReps: next.stageReps,
-        status: next.status,
-        dueAt: next.dueAt,
-        lastReviewedAt: now,
-        ease: next.ease,
-        intervalDays: next.intervalDays,
-        consecutiveCorrect: next.consecutiveCorrect,
-        lapses: next.lapses,
-        earlyReviewApplied: next.earlyReviewApplied,
-      },
-    }));
   }
 
   function advancePastCurrentVerse() {
@@ -952,6 +745,14 @@ export function PracticeBoard({
     );
   }
 
+  const saveCard: PracticeSaveCard = {
+    verse: currentVerse,
+    progress: currentProgress,
+    practiceOnly,
+    reviewPassage,
+    segments: compositePassage.segments,
+  };
+
   return (
     <PracticeShell {...shellProps} viewportRef={scrollViewportRef}>
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
@@ -1016,189 +817,9 @@ export function PracticeBoard({
               passageHint={passageHint}
               passageStale={passageStale === true}
               onJourneyPreview={setJourneyPreview}
-              onHold={async (tokens, wordCount, answer, now) => {
-                if (reviewPassage) {
-                  const save = passageSave(tokens, now);
-                  if (!save) return { ok: false as const };
-                  try {
-                    const heldId = await passageReview.hold(
-                      reviewPassage.packId,
-                      save,
-                    );
-                    return { ok: true as const, heldId };
-                  } catch (error: unknown) {
-                    devLog.warn("passageMemory", "holdAttempt failed", error);
-                    return { ok: false as const };
-                  }
-                }
-                const quality = classifyVerseAttempt(tokens);
-                if (!quality || !currentVerse.verseRefId) {
-                  return { ok: false as const };
-                }
-                try {
-                  const { heldId } = await holdAttempt({
-                    verseRefId: currentVerse.verseRefId,
-                    quality,
-                    accuracy: verseAttemptAccuracy(tokens),
-                    answer,
-                    stage: currentProgress.learnStage,
-                    mode: "review",
-                    now,
-                    wordCount,
-                    tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-                    ...saveStamp(now),
-                  });
-                  return { ok: true as const, heldId };
-                } catch (error: unknown) {
-                  devLog.warn("verseMemory", "holdAttempt failed", error);
-                  return { ok: false as const };
-                }
-              }}
-              onApplyHeld={async (heldId, accuracy, wordCount) => {
-                const verseId = currentVerse.id;
-                try {
-                  const result = reviewPassage
-                    ? await passageReview.applyHeld().then((applied) => ({
-                        applied: applied !== null,
-                        schedule: applied?.view
-                          ? scheduleFromPassageView(applied.view)
-                          : null,
-                      }))
-                    : await applyHeldAttempt({
-                        // A verse card only holds verse tries.
-                        heldId: heldId as Id<"heldVerseAttempts">,
-                      });
-                  if (result.schedule) {
-                    adoptVerseSchedule(verseId, result.schedule);
-                    notePracticeBoardDueBadge({
-                      passagePackId: reviewPassage?.packId,
-                      verseRefId: currentVerse.verseRefId,
-                      before: currentProgress,
-                      after: result.schedule,
-                      now,
-                    });
-                  }
-                  if (isReview && result.applied) {
-                    setGradedIds((prev) =>
-                      prev.has(verseId) ? prev : new Set(prev).add(verseId),
-                    );
-                    setSessionAttempts((prev) => [
-                      ...prev,
-                      {
-                        reference: currentVerse.reference,
-                        accuracy,
-                        label: rowLabel,
-                        offerPractice: composite === null,
-                        ...passageRow,
-                        // A passage row keeps the applied schedule for its
-                        // bar and date, like its other counted rows.
-                        ...(result.schedule
-                          ? reviewPassage
-                            ? { schedule: result.schedule, wordCount }
-                            : { savedStatus: result.schedule.status }
-                          : {}),
-                      },
-                    ]);
-                  }
-                  return {
-                    ok: true as const,
-                    schedule: result.schedule,
-                  };
-                } catch (error: unknown) {
-                  devLog.warn("verseMemory", "applyHeldAttempt failed", error);
-                  return { ok: false as const };
-                }
-              }}
-              onRecord={async (tokens, wordCount, opts) => {
-                if (practiceOnly) return { ok: true as const, schedule: null };
-                const verseId = currentVerse.id;
-                const hold = opts?.holdSchedule === true;
-                const counted: RecordVerseAttemptResult = reviewPassage
-                  ? await recordPassageTry(reviewPassage.packId, tokens, opts)
-                  : opts?.skipSessionRow
-                    ? // Try another on a verse is practice: neither step saves.
-                      { ok: true as const, schedule: null }
-                    : await recordWithSeqAdopt(
-                        verseId,
-                        {
-                          reference: currentVerse.reference,
-                          verseRefId: currentVerse.verseRefId,
-                          tokens,
-                          stage: currentProgress.learnStage,
-                          wordCount,
-                          now: opts?.now,
-                          hint: opts?.hint,
-                          holdSchedule: opts?.holdSchedule,
-                          refresherUsed: opts?.refresherUsed,
-                          replaceHeldId: opts?.replaceHeldId as
-                            Id<"heldVerseAttempts"> | undefined,
-                        },
-                        (schedule) => {
-                          if (hold) return;
-                          adoptVerseSchedule(verseId, schedule);
-                        },
-                      );
-                if (hold || !counted.ok) return counted;
-                if (counted.schedule) {
-                  notePracticeBoardDueBadge({
-                    passagePackId: reviewPassage?.packId,
-                    verseRefId: currentVerse.verseRefId,
-                    before: currentProgress,
-                    after: counted.schedule,
-                    now,
-                  });
-                }
-                if (opts?.skipSessionRow) {
-                  // Try another's From memory: the row shows it last, but it
-                  // stays practice (no schedule, average, or Refresh).
-                  if (isReview) {
-                    setSessionAttempts((prev) => [
-                      ...prev,
-                      {
-                        reference: currentVerse.reference,
-                        accuracy: verseAttemptAccuracy(tokens),
-                        label: rowLabel,
-                        displayOnly: true,
-                      },
-                    ]);
-                  }
-                  return counted;
-                }
-                if (composite && counted.schedule) {
-                  adoptVerseSchedule(verseId, counted.schedule);
-                }
-                if (isReview && (counted.schedule || composite)) {
-                  setGradedIds((prev) =>
-                    prev.has(verseId) ? prev : new Set(prev).add(verseId),
-                  );
-                  setSessionAttempts((prev) => [
-                    ...prev,
-                    ...(opts?.heldMissAccuracy !== undefined
-                      ? [
-                          {
-                            reference: currentVerse.reference,
-                            accuracy: opts.heldMissAccuracy,
-                            label: rowLabel,
-                            offerPractice: composite === null,
-                            ...passageRow,
-                          },
-                        ]
-                      : []),
-                    {
-                      reference: currentVerse.reference,
-                      accuracy: verseAttemptAccuracy(tokens),
-                      label: rowLabel,
-                      offerPractice: composite === null,
-                      ...passageRow,
-                      ...(opts?.refresherUsed ? { refresherUsed: true } : {}),
-                      ...(counted.schedule
-                        ? { schedule: counted.schedule, wordCount }
-                        : {}),
-                    },
-                  ]);
-                }
-                return counted;
-              }}
+              onRecord={(...tried) => saves.record(saveCard, ...tried)}
+              onHold={(...tried) => saves.hold(saveCard, ...tried)}
+              onApplyHeld={(...held) => saves.applyHeld(saveCard, ...held)}
               advancesOnContinue={!currentHasWorkLeft}
               onContinueAfterHeld={advancePastCurrentVerse}
               onContinueAfterResult={() => {
@@ -1281,17 +902,6 @@ interface CompositeCardPassage {
   retry: () => void;
 }
 
-/** How a card's try is saved, beyond its tokens. */
-interface RecordOptions {
-  now?: number;
-  hint?: "first-letters";
-  holdSchedule?: boolean;
-  refresherUsed?: boolean;
-  replaceHeldId?: HeldAttemptId;
-  skipSessionRow?: boolean;
-  heldMissAccuracy?: number;
-}
-
 interface PracticeCardProps {
   sessionLabel: MemorySessionLabel;
   reference: CardReference;
@@ -1372,7 +982,7 @@ interface PracticeCardProps {
     wordCount: number,
     answer: string,
     now: number,
-  ) => Promise<{ ok: true; heldId: HeldAttemptId } | { ok: false }>;
+  ) => Promise<HoldResult>;
   onApplyHeld: (
     heldId: HeldAttemptId,
     accuracy: number,
