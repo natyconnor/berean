@@ -113,10 +113,21 @@ export function PassageNavigator({
     });
   }, [highlightedChapter, reduceMotion]);
 
+  const contentRef = useRef<HTMLDivElement>(null);
+  /**
+   * The view being swapped out turns `inert` while it animates, which would
+   * drop focus to the page behind the dialog until the next view's input takes
+   * it. Hold focus on the dialog in between.
+   */
+  function holdFocusForViewSwap() {
+    contentRef.current?.focus({ preventScroll: true });
+  }
+
   function selectBook(book: BookInfo) {
     if (book.chapters === 1) {
       selectChapter(book, 1);
     } else {
+      holdFocusForViewSwap();
       setSelectedBookOverride(book);
       setSearch("");
       setChapterDigits("");
@@ -175,6 +186,13 @@ export function PassageNavigator({
       <DialogContent
         className="flex max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] flex-col overflow-hidden p-0 sm:max-w-md"
         data-passage-dismiss-exempt
+        ref={contentRef}
+        onKeyDown={(event) => {
+          // A second Enter mid-swap must not reach page-wide Enter shortcuts.
+          if (event.key === "Enter" && event.target === event.currentTarget) {
+            event.stopPropagation();
+          }
+        }}
       >
         <DialogHeader className="sr-only">
           <DialogTitle>Go to passage</DialogTitle>
@@ -280,6 +298,7 @@ export function PassageNavigator({
                   className="text-sm text-muted-foreground hover:text-foreground cursor-pointer"
                   type="button"
                   onClick={() => {
+                    holdFocusForViewSwap();
                     setChapterDigits("");
                     setSelectedBookOverride(null);
                   }}
