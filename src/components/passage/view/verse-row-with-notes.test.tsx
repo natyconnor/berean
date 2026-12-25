@@ -69,6 +69,39 @@ const HIGHLIGHTS: HighlightRange[] = [
   },
 ];
 
+/** No `retargetNewDraft` or `retargetEditNote`; tests add the one they need. */
+function defaultActions() {
+  return {
+    handleAddNote: vi.fn(),
+    handleVerseMouseDown: vi.fn(),
+    handleMouseEnter: vi.fn(),
+    handleMouseLeave: vi.fn(),
+    handleSingleBubbleMouseEnter: vi.fn(),
+    handleSingleBubbleMouseLeave: vi.fn(),
+    handlePassageBubbleMouseEnter: vi.fn(),
+    handlePassageBubbleMouseLeave: vi.fn(),
+    openVerseNotes: vi.fn(),
+    closeVerseNotes: vi.fn(),
+    openPassageNotes: vi.fn(),
+    closePassageNotes: vi.fn(),
+    startEditingNote: vi.fn(),
+    handleDelete: vi.fn().mockResolvedValue(undefined),
+    handleSaveEdit: vi.fn().mockResolvedValue(undefined),
+    handleSaveNew: vi.fn().mockResolvedValue(undefined),
+    cancelEditor: vi.fn(),
+    notifyEditorDirty: vi.fn(),
+    handleEditorFocus: vi.fn(),
+    startCreatingPassageNote: vi.fn(),
+    handleNoteDeleteCleanup: vi.fn(),
+    handleCreateHighlight: vi.fn(),
+    handleDeleteHighlight: vi.fn(),
+    handleRecolorHighlight: vi.fn(),
+    handleSavedPassageHoverEnter: vi.fn(),
+    handleSavedPassageHoverLeave: vi.fn(),
+    handleToggleSaved: vi.fn(),
+  };
+}
+
 function defaultProps() {
   return {
     verseNumber: 1,
@@ -85,31 +118,8 @@ function defaultProps() {
     openPassageKeys: new Set<number>(),
     draftsForThisAnchor: [] as never[],
     editingNoteIds: new Set<Id<"notes">>(),
-    onAddNote: vi.fn(),
-    onMouseDown: vi.fn(),
-    onMouseEnter: vi.fn(),
-    onMouseLeave: vi.fn(),
-    onSingleBubbleMouseEnter: vi.fn(),
-    onSingleBubbleMouseLeave: vi.fn(),
-    onPassageBubbleMouseEnter: vi.fn(),
-    onPassageBubbleMouseLeave: vi.fn(),
-    onOpenVerseNotes: vi.fn(),
-    onCloseVerseNotes: vi.fn(),
-    onOpenPassageNotes: vi.fn(),
-    onClosePassageNotes: vi.fn(),
-    onEditNote: vi.fn(),
-    onDelete: vi.fn().mockResolvedValue(undefined),
-    onSaveEdit: vi.fn().mockResolvedValue(undefined),
-    onSaveNew: vi.fn().mockResolvedValue(undefined),
-    onCancelEditor: vi.fn(),
-    onEditorDirtyChange: vi.fn(),
-    onEditorFocus: vi.fn(),
-    onStartCreatingPassageNote: vi.fn(),
-    onNoteDeleteCleanup: vi.fn(),
     highlights: HIGHLIGHTS,
-    onCreateHighlight: vi.fn(),
-    onDeleteHighlight: vi.fn(),
-    onRecolorHighlight: vi.fn(),
+    actions: defaultActions(),
   };
 }
 
@@ -164,7 +174,10 @@ describe("VerseRowWithNotes – highlight interaction", () => {
     clickMark(getExpandedMark(container));
     await user.click(screen.getByTitle("Change to Green"));
 
-    expect(props.onRecolorHighlight).toHaveBeenCalledWith("hl_1", "green");
+    expect(props.actions.handleRecolorHighlight).toHaveBeenCalledWith(
+      "hl_1",
+      "green",
+    );
   });
 
   it("invokes the delete callback and closes the popover on delete", async () => {
@@ -176,7 +189,7 @@ describe("VerseRowWithNotes – highlight interaction", () => {
     clickMark(getExpandedMark(container));
     await user.click(screen.getByTitle("Remove highlight"));
 
-    expect(props.onDeleteHighlight).toHaveBeenCalledWith("hl_1");
+    expect(props.actions.handleDeleteHighlight).toHaveBeenCalledWith("hl_1");
   });
 
   it("supports keyboard activation on popover buttons", async () => {
@@ -190,7 +203,10 @@ describe("VerseRowWithNotes – highlight interaction", () => {
     screen.getByTitle("Change to Yellow").focus();
     await user.keyboard("{Enter}");
 
-    expect(props.onRecolorHighlight).toHaveBeenCalledWith("hl_1", "yellow");
+    expect(props.actions.handleRecolorHighlight).toHaveBeenCalledWith(
+      "hl_1",
+      "yellow",
+    );
   });
 
   it("does not open the popover when clicking a collapsed verse with a highlight", () => {
@@ -200,7 +216,7 @@ describe("VerseRowWithNotes – highlight interaction", () => {
     const row = container.querySelector('[data-verse-number="1"]')!;
     fireEvent.mouseDown(row);
 
-    expect(props.onMouseDown).toHaveBeenCalledWith(1);
+    expect(props.actions.handleVerseMouseDown).toHaveBeenCalledWith(1);
     expect(screen.queryByTitle("Change to Green")).not.toBeInTheDocument();
   });
 });
@@ -269,12 +285,10 @@ describe("VerseRowWithNotes – mid-verse headings", () => {
 describe("VerseRowWithNotes – draft retarget", () => {
   it("passes onRetargetVerse and restores a snapshot for a new draft", async () => {
     const user = userEvent.setup();
-    const onRetargetNewDraft = vi.fn();
-    const onCancelEditor = vi.fn();
+    const actions = { ...defaultActions(), retargetNewDraft: vi.fn() };
     renderVerseRow({
       ...defaultProps(),
-      onCancelEditor,
-      onRetargetNewDraft,
+      actions,
       retargetingEditorKey: "new:16:16",
       draftsForThisAnchor: [
         {
@@ -304,7 +318,7 @@ describe("VerseRowWithNotes – draft retarget", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Nudge draft" }));
-    expect(onRetargetNewDraft).toHaveBeenCalledWith(
+    expect(actions.retargetNewDraft).toHaveBeenCalledWith(
       "new:16:16",
       {
         book: "John",
@@ -316,7 +330,7 @@ describe("VerseRowWithNotes – draft retarget", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Cancel draft" }));
-    expect(onCancelEditor).toHaveBeenCalledWith("new:16:16");
+    expect(actions.cancelEditor).toHaveBeenCalledWith("new:16:16");
   });
 
   it("does not pass onRetargetVerse when the parent does not", () => {
@@ -353,7 +367,7 @@ describe("VerseRowWithNotes – draft retarget", () => {
       ...defaultProps(),
       openVerseKeys: new Set([1]),
       editingNoteIds: new Set([noteId]),
-      onRetargetEditNote: vi.fn(),
+      actions: { ...defaultActions(), retargetEditNote: vi.fn() },
       savedEditOverrides: new Map([[noteId, { verseRef, rangeDirty: false }]]),
       singleNotes: [
         {
@@ -386,7 +400,7 @@ describe("VerseRowWithNotes – draft retarget", () => {
       verseNumber: 12,
       text: "But to all who did receive him",
       editingNoteIds: new Set([noteId]),
-      onRetargetEditNote: vi.fn(),
+      actions: { ...defaultActions(), retargetEditNote: vi.fn() },
       savedEditOverrides: new Map([
         [noteId, { verseRef: nextRef, rangeDirty: true }],
       ]),
@@ -419,14 +433,13 @@ describe("VerseRowWithNotes – draft retarget", () => {
 describe("VerseRowWithNotes – add-note name", () => {
   it("names the add-note button for its verse and matches the tooltip", async () => {
     const user = userEvent.setup();
-    const onAddNote = vi.fn();
+    const props = defaultProps();
     render(
       <TooltipProvider delayDuration={0}>
         <VerseRowWithNotes
-          {...defaultProps()}
+          {...props}
           verseNumber={5}
           currentChapter={{ book: "John", chapter: 1 }}
-          onAddNote={onAddNote}
         />
       </TooltipProvider>,
     );
@@ -440,7 +453,7 @@ describe("VerseRowWithNotes – add-note name", () => {
     ).toBeInTheDocument();
 
     await user.click(button);
-    expect(onAddNote).toHaveBeenCalledWith(5);
+    expect(props.actions.handleAddNote).toHaveBeenCalledWith(5);
   });
 
   it("uses the reader-facing psalm name", () => {
@@ -475,7 +488,6 @@ describe("VerseRowWithNotes – clicking a filled heart", () => {
       ...props,
       verseNumber: 5,
       currentChapter: { book: "Psalms", chapter: 1 },
-      onMouseDown: props.onMouseDown,
       passageHeart: {
         filled: true,
         onToggle,
@@ -484,7 +496,7 @@ describe("VerseRowWithNotes – clicking a filled heart", () => {
         onOfferChoices,
       },
     });
-    return { onToggle, onMouseDown: props.onMouseDown };
+    return { onToggle, onMouseDown: props.actions.handleVerseMouseDown };
   }
 
   it("offers Memorize or Unheart, and unhearts only when asked", async () => {
@@ -558,14 +570,12 @@ describe("VerseRowWithNotes – verse heart tooltip", () => {
     >,
     verseNumber = 5,
   ) {
-    const props = defaultProps();
     return render(
       <TooltipProvider delayDuration={0}>
         <VerseRowWithNotes
-          {...props}
+          {...defaultProps()}
           verseNumber={verseNumber}
           currentChapter={{ book: "Psalms", chapter: 1 }}
-          onMouseDown={props.onMouseDown}
           passageHeart={passageHeart}
         />
       </TooltipProvider>,
@@ -660,18 +670,15 @@ describe("VerseRowWithNotes – range pill", () => {
       ComponentProps<typeof VerseRowWithNotes>["savedPassagesAtAnchor"]
     >[number],
   ) {
-    const onToggleSavedPassage = vi.fn();
+    const props = defaultProps();
     renderVerseRow({
-      ...defaultProps(),
+      ...props,
       verseNumber: 5,
       currentChapter: { book: "Psalms", chapter: 1 },
-      onSavedPassageHoverEnter: vi.fn(),
-      onSavedPassageHoverLeave: vi.fn(),
-      onToggleSavedPassage,
       savedPassagesAtAnchor: [span],
     });
     return {
-      onToggleSavedPassage,
+      onToggleSavedPassage: props.actions.handleToggleSaved,
       pill: screen.getByRole("button", { name: /Hearted passage: verses 5–6/ }),
     };
   }
