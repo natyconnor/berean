@@ -8,13 +8,13 @@ import {
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseYearInReviewSearch } from "@/lib/year-in-review/search";
-import type { YirInput } from "@/lib/year-in-review/types";
+import type { YearInReviewInput } from "@/lib/year-in-review/types";
 import { convexMock } from "@/test/convex-mock";
 import {
   emptyYearInput,
   heartsOnlyInput,
   mockYearQueries,
-} from "@/test/yir-live-queries";
+} from "@/test/year-in-review-live-queries";
 import { api } from "../../../convex/_generated/api";
 import { YearInReviewPage } from "./year-in-review-page";
 
@@ -26,7 +26,7 @@ const recheckYear = convexMock.mutation(api.yearInReview.recheckYear);
 
 const YEAR = 2026;
 
-function renderPage(input: YirInput) {
+function renderPage(input: YearInReviewInput) {
   mockYearQueries(input);
   const rootRoute = createRootRoute();
   const router = createRouter({

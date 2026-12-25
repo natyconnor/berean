@@ -671,7 +671,7 @@
   }
 }
 
-@keyframes yir-breathe {
+@keyframes year-in-review-breathe {
   0%,
   100% {
     opacity: 0.35;
@@ -683,8 +683,8 @@
   }
 }
 
-.yir-breathe {
-  animation: yir-breathe 3s ease-in-out infinite;
+.year-in-review-breathe {
+  animation: year-in-review-breathe 3s ease-in-out infinite;
 }
 
 .cl-flicker {
@@ -713,7 +713,7 @@
   .cl-flicker {
     animation: none !important;
   }
-  .yir-breathe {
+  .year-in-review-breathe {
     animation: none;
     opacity: 1;
     transform: scale(1);

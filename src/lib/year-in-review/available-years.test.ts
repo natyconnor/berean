@@ -16,7 +16,7 @@ import {
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { runYearStatsFunction } from "@/test/year-stats-job";
 import { buildYearInReview, isEmptyYear } from "./model";
-import type { YirInput } from "./types";
+import type { YearInReviewInput } from "./types";
 import { zonedYearRange } from "./year-range";
 
 /** The first row {@link fakeWithUser} inserts. */
@@ -79,7 +79,7 @@ async function yearsFromLoaders(fake: Fake, maxYear: number) {
     const links = await loadYearLinks(fake.ctx, USER, bound);
     const marks = await loadYearHighlights(fake.ctx, USER, bound);
     const memory = await loadYearMemory(fake.ctx, USER, bound);
-    const input: YirInput = {
+    const input: YearInReviewInput = {
       year,
       timeZone: NY,
       now: Date.now(),

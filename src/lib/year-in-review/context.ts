@@ -4,7 +4,7 @@ import { daysInYear, localParts } from "./year-range";
  * Year, zone and clock shared by every builder. The zone is the viewer's: a
  * stamped item keeps its own day, so read its date with `stampedParts`.
  */
-export type YirClock = {
+export type YearInReviewClock = {
   year: number;
   timeZone: string;
   now: number;
@@ -18,7 +18,7 @@ export function makeClock(
   year: number,
   timeZone: string,
   now: number,
-): YirClock {
+): YearInReviewClock {
   const days = daysInYear(year);
   const nowParts = localParts(now, timeZone);
   const today =

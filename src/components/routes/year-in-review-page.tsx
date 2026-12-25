@@ -8,7 +8,10 @@ import { useMutation } from "convex/react";
 import { useEffect } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { CardId } from "@/lib/year-in-review/cards";
-import { isEmptyYear, type YirModel } from "@/lib/year-in-review/model";
+import {
+  isEmptyYear,
+  type YearInReviewModel,
+} from "@/lib/year-in-review/model";
 import { getDefaultReviewYear } from "@/lib/year-in-review/season";
 import {
   SAMPLE_PROFILES,
@@ -24,7 +27,7 @@ import "@/components/year-in-review/year-in-review-cards.css";
 
 const route = getRouteApi("/year-in-review");
 
-const FONTS_ID = "yir-fonts";
+const FONTS_ID = "year-in-review-fonts";
 const FONTS_HREF =
   "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap";
 
@@ -86,7 +89,7 @@ function SampleView({
   const model = useSampleYearInReview(profile, year);
   const onCardChange = useCardInUrl();
   return (
-    <div className="yir h-dvh overflow-y-auto">
+    <div className="year-in-review h-dvh overflow-y-auto">
       <header className="top">
         <div>
           <h1>Your {year} in the Word</h1>
@@ -142,7 +145,7 @@ function LiveView({ year, card }: { year: number; card?: string }) {
         ? `Loading verse text for ${pendingChapters} more chapter${pendingChapters === 1 ? "" : "s"}…`
         : null;
   return (
-    <div className="yir h-full overflow-y-auto">
+    <div className="year-in-review h-full overflow-y-auto">
       <header className="top">
         <div>
           <h1>Your {year} in the Word</h1>
@@ -174,7 +177,7 @@ function Deck({
   onCardChange,
   notice,
 }: {
-  model: YirModel;
+  model: YearInReviewModel;
   card?: string;
   sample?: boolean;
   onCardChange: (id: CardId) => void;

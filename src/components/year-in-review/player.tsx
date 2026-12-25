@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { CardId } from "@/lib/year-in-review/cards";
 import { STRENGTH_EXIT_MS } from "@/lib/year-in-review/learn-grid";
-import type { YirModel } from "@/lib/year-in-review/model";
+import type { YearInReviewModel } from "@/lib/year-in-review/model";
 import { CARD_COMPONENTS } from "./card-registry";
 import { StageContext, type StageApi } from "./stage-api";
 import { Tip, Toast, type TipHandle, type ToastHandle } from "./stage";
@@ -36,7 +36,7 @@ export function YearInReviewPlayer({
   onCardChange,
   sample = false,
 }: {
-  model: YirModel;
+  model: YearInReviewModel;
   sample?: boolean;
   initialCard?: string;
   onCardChange?: (id: CardId) => void;

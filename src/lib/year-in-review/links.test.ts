@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { bookIndex } from "./books";
 import { buildLinkGraph, refLabel, topPartners } from "./links";
-import type { YirLink } from "./types";
+import type { YearInReviewLink } from "./types";
 
 const link = (
   a: [string, number, number],
   b: [string, number, number],
   i: number,
-): YirLink => ({
+): YearInReviewLink => ({
   id: `l${i}`,
   a: { book: a[0], chapter: a[1], startVerse: a[2], endVerse: a[2] },
   b: { book: b[0], chapter: b[1], startVerse: b[2], endVerse: b[2] },

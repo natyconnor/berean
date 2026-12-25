@@ -16,7 +16,11 @@ import {
   stampedParts,
   widenCreatedAtRange,
 } from "./stamp";
-import type { YirInput, YirTry, YirVerseMemory } from "./types";
+import type {
+  YearInReviewInput,
+  YearInReviewTry,
+  YearInReviewVerseMemory,
+} from "./types";
 import { zonedYearRange } from "./year-range";
 
 const LA = "America/Los_Angeles";
@@ -27,7 +31,7 @@ const NYE_PST = Date.parse("2027-01-01T07:30:00.000Z");
 // 2026-11-05 23:30 PST = 2026-11-06 16:30 JST.
 const MEMO_PST = Date.parse("2026-11-06T07:30:00.000Z");
 
-const tryAt = (over: Partial<YirTry> = {}): YirTry => ({
+const tryAt = (over: Partial<YearInReviewTry> = {}): YearInReviewTry => ({
   t: NYE_PST,
   mode: "review",
   accuracy: 95,
@@ -37,7 +41,7 @@ const tryAt = (over: Partial<YirTry> = {}): YirTry => ({
   ...over,
 });
 
-function verse(tries: YirTry[]): YirVerseMemory {
+function verse(tries: YearInReviewTry[]): YearInReviewVerseMemory {
   return {
     id: "v1",
     ref: { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 },
@@ -50,7 +54,7 @@ function verse(tries: YirTry[]): YirVerseMemory {
   };
 }
 
-function input(over: Partial<YirInput> = {}): YirInput {
+function input(over: Partial<YearInReviewInput> = {}): YearInReviewInput {
   return {
     year: 2026,
     timeZone: NY,

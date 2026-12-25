@@ -13,10 +13,10 @@ import {
   waffleLayout,
   wordsColumns,
 } from "./notes";
-import type { YirNote, YirRef } from "./types";
+import type { YearInReviewNote, YearInReviewRef } from "./types";
 
 const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 10));
-const r = (book: string, chapter: number, v = 1): YirRef => ({
+const r = (book: string, chapter: number, v = 1): YearInReviewRef => ({
   book,
   chapter,
   startVerse: v,
@@ -25,9 +25,9 @@ const r = (book: string, chapter: number, v = 1): YirRef => ({
 const note = (
   id: string,
   month: number,
-  refs: YirRef[],
+  refs: YearInReviewRef[],
   text = "a b c",
-): YirNote => ({
+): YearInReviewNote => ({
   id,
   createdAt: Date.UTC(2026, month, 5),
   updatedAt: Date.UTC(2026, month, 5),

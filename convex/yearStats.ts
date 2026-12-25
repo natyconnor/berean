@@ -17,7 +17,7 @@ import {
   type YearPage,
 } from "./lib/yearStats";
 import { DAY_MS } from "../src/lib/day-time";
-import type { YirInput } from "../src/lib/year-in-review/types";
+import type { YearInReviewInput } from "../src/lib/year-in-review/types";
 
 /**
  * The background job behind `userYearStats`. `crons.ts` runs `refreshAll`
@@ -77,7 +77,7 @@ export const buildYear = internalAction({
   handler: async (ctx, args): Promise<null> => {
     const { userId, year } = args;
     try {
-      const input: YirInput = {
+      const input: YearInReviewInput = {
         year,
         timeZone: "UTC",
         now: Date.now(),

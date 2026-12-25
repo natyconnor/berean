@@ -3,7 +3,12 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { loadYearMemory } from "../../../convex/lib/yearInReview";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { buildYearInReview } from "./model";
-import type { YirInput, YirNote, YirTry, YirVerseMemory } from "./types";
+import type {
+  YearInReviewInput,
+  YearInReviewNote,
+  YearInReviewTry,
+  YearInReviewVerseMemory,
+} from "./types";
 import { dayLabel, zonedYearRange } from "./year-range";
 
 /**
@@ -25,7 +30,7 @@ const ROMANS_8_28 = {
   endVerse: 28,
 };
 
-function input(over: Partial<YirInput>): YirInput {
+function input(over: Partial<YearInReviewInput>): YearInReviewInput {
   return {
     year: 2026,
     timeZone: LA,
@@ -40,7 +45,7 @@ function input(over: Partial<YirInput>): YirInput {
   };
 }
 
-const tokyoNote = (over: Partial<YirNote> = {}): YirNote => ({
+const tokyoNote = (over: Partial<YearInReviewNote> = {}): YearInReviewNote => ({
   id: "n1",
   createdAt: NEW_YEAR_TOKYO,
   updatedAt: NEW_YEAR_TOKYO,
@@ -51,7 +56,7 @@ const tokyoNote = (over: Partial<YirNote> = {}): YirNote => ({
   ...over,
 });
 
-const review = (over: Partial<YirTry> = {}): YirTry => ({
+const review = (over: Partial<YearInReviewTry> = {}): YearInReviewTry => ({
   t: NEW_YEARS_EVE_LA,
   mode: "review",
   accuracy: 95,
@@ -61,7 +66,9 @@ const review = (over: Partial<YirTry> = {}): YirTry => ({
   ...over,
 });
 
-const verse = (over: Partial<YirVerseMemory> = {}): YirVerseMemory => ({
+const verse = (
+  over: Partial<YearInReviewVerseMemory> = {},
+): YearInReviewVerseMemory => ({
   id: "v1",
   ref: ROMANS_8_28,
   status: "reviewing",
