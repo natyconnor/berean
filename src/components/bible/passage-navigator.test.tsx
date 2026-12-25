@@ -80,6 +80,25 @@ describe("PassageNavigator", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("keeps focus and Enter inside the dialog while the views swap", async () => {
+    const user = userEvent.setup();
+    const onPageKeyDown = vi.fn();
+    renderNavigator();
+    await user.keyboard("Romans{Enter}");
+    window.addEventListener("keydown", onPageKeyDown);
+
+    try {
+      // jsdom doesn't move focus off inert elements, so check who holds it.
+      expect(screen.getByRole("dialog")).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(onPageKeyDown).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", onPageKeyDown);
+    }
+
+    expect(await screen.findByLabelText("Chapter number")).toHaveFocus();
+  });
+
   it("opens a new tab for the pick without onSelectPassage", async () => {
     const user = userEvent.setup();
     renderNavigator();
