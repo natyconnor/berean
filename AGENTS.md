@@ -40,7 +40,7 @@ Validation is required, not optional. A **stop hook** also runs `pnpm run agent:
 
 Run the full `pnpm test` when the change is risky or broad, or the user asks for it.
 
-Tests live next to the code they cover as `*.test.ts(x)`; vitest picks them up under `src/` and `shared/`. Node 24 is the supported version (`.nvmrc`, same as CI). Node 25 also works: `vite.config.ts` passes `--no-webstorage` to test workers there.
+Tests live next to the code they cover as `*.test.ts(x)`; vitest picks them up under `src/` and `shared/`. Node 26 is the supported version (`.nvmrc`, same as CI, Vercel and Convex actions). `electron/` stays on Node 24 types because the desktop app runs on Electron's built-in Node.
 
 Component and hook tests that touch Convex use the shared mock in `src/test/convex-mock.ts`; its header has the pattern to copy. Don't hand-write a mock of `convex/react` or of the generated `api`.
 
