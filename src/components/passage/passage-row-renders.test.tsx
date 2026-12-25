@@ -1,0 +1,285 @@
+import type { ReactNode } from "react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { FunctionReturnType } from "convex/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setCachedPassage } from "@/lib/esv-passage-cache";
+import { newDraftClientKey } from "@/lib/note-draft";
+import {
+  createPlainTextNoteBody,
+  noteBodyToPlainText,
+} from "@/lib/note-inline-content";
+import { convexMock } from "@/test/convex-mock";
+import { esvChapter, signedInUser, tutorialStatus } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { toEsvQuery } from "../../../shared/esv-query";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { PassageChapterView } from "./passage-chapter-view";
+import type { VerseTextPaneProps } from "./view/verse-text-pane";
+
+/*
+ * Which verse rows React renders when the reader hovers or types. The real
+ * reader runs here, with the real chapter cache and note autosave, because any
+ * hook in between can hand every row a new prop.
+ */
+
+const { renders } = vi.hoisted(() => ({ renders: [] as number[] }));
+
+// Every row passes this new objects on each render, so it renders exactly when
+// its row does.
+vi.mock("./view/verse-text-pane", async (importOriginal) => {
+  const { VerseTextPane } =
+    await importOriginal<typeof import("./view/verse-text-pane")>();
+  return {
+    VerseTextPane: (props: VerseTextPaneProps) => {
+      renders.push(props.verseNumber);
+      return <VerseTextPane {...props} />;
+    },
+  };
+});
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => () => Promise.resolve(),
+}));
+vi.mock("@/lib/use-tabs", () => {
+  const tabs = { openTab: vi.fn(), navigateActiveTab: vi.fn() };
+  return { useTabs: () => tabs };
+});
+vi.mock("@/lib/use-theme", () => ({ useTheme: () => ({ darkMode: false }) }));
+vi.mock("@/hooks/use-drag-auto-scroll", () => ({ useDragAutoScroll: vi.fn() }));
+vi.mock("@/components/memory/memorize/memorize-context", () => {
+  const sheet = { open: vi.fn() };
+  return { useMemorizeSheet: () => sheet };
+});
+vi.mock("@/components/tutorial/tutorial-context", () => ({
+  useTutorial: () => ({
+    activeTour: null,
+    activeStep: null,
+    startTour: vi.fn(),
+    isFocusModeTutorialComplete: true,
+  }),
+  useOptionalTutorial: () => null,
+}));
+vi.mock("./passage-view-header", () => ({ PassageViewHeader: () => null }));
+vi.mock("./chapter-notes-chrome", () => ({ ChapterNotesChrome: () => null }));
+vi.mock("@/components/bible/chapter-pager", () => ({
+  ChapterPager: () => null,
+}));
+vi.mock("@/components/ui/scroll-area", () => ({
+  ScrollArea: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+type ChapterNotes = FunctionReturnType<
+  typeof api.noteVerseLinks.getNotesForChapter
+>;
+type ChapterDrafts = FunctionReturnType<typeof api.noteDrafts.listForChapter>;
+type SavedVerses = FunctionReturnType<typeof api.savedVerses.listForChapter>;
+
+function john(startVerse: number, endVerse = startVerse) {
+  return { book: "John", chapter: 1, startVerse, endVerse };
+}
+
+function savedNote(startVerse: number, endVerse = startVerse) {
+  const content = `Note on ${startVerse}-${endVerse}`;
+  return {
+    verseRef: john(startVerse, endVerse),
+    notes: [
+      {
+        _id: `note-${startVerse}-${endVerse}` as Id<"notes">,
+        content,
+        body: createPlainTextNoteBody(content),
+        tags: [],
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
+  };
+}
+
+function savedDraft(verse: number, text: string): ChapterDrafts[number] {
+  const body = createPlainTextNoteBody(text);
+  return {
+    _id: `draft-${verse}` as Id<"noteDrafts">,
+    createdAt: 10,
+    clientKey: newDraftClientKey("John", 1, `new:${verse}:${verse}`),
+    content: noteBodyToPlainText(body),
+    body,
+    tags: [],
+    ...john(verse),
+    updatedAt: 10,
+  };
+}
+
+function heart(startVerse: number, endVerse: number): SavedVerses[number] {
+  return {
+    _id: `heart-${startVerse}` as Id<"savedVerses">,
+    verseRefId: `ref-${startVerse}` as Id<"verseRefs">,
+    createdAt: 1,
+    ...john(startVerse, endVerse),
+    stopsMemorizing: false,
+  };
+}
+
+const MEMORIZED_17_19: SavedVerses[number]["passage"] = {
+  passageMemoryId: "passage-1" as Id<"passageMemory">,
+  packId: "pack-1" as Id<"packs">,
+  title: "John 1:17–19",
+  status: "building",
+  dueAt: 0,
+  learnedVerses: 1,
+  totalVerses: 3,
+  chapterCount: 1,
+  isFirstChapter: true,
+  isLastChapter: true,
+  startVerse: 17,
+  endVerse: 19,
+  verseStates: [
+    { verse: 17, state: "memorized" },
+    { verse: 18, state: "learning" },
+    { verse: 19, state: "upNext" },
+  ],
+};
+
+const chapterNotes = convexMock.query(api.noteVerseLinks.getNotesForChapter);
+const chapterDrafts = convexMock.query(api.noteDrafts.listForChapter);
+
+function setUp({
+  notes = [],
+  drafts = [],
+}: { notes?: ChapterNotes; drafts?: ChapterDrafts } = {}) {
+  chapterNotes.mockReturnValue(notes);
+  chapterDrafts.mockReturnValue(drafts);
+  return renderWithProviders(
+    <PassageChapterView
+      book="John"
+      chapter={1}
+      focusRange={null}
+      openNotesInFocusRange={false}
+      isFocusMode={false}
+      toggleFocusMode={vi.fn()}
+    />,
+  );
+}
+
+function verseElement(container: HTMLElement, verse: number): HTMLElement {
+  return container.querySelector<HTMLElement>(
+    `[data-verse-number="${verse}"]`,
+  )!;
+}
+
+/** Let effects and animations that follow a click finish, then start counting. */
+async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  renders.length = 0;
+}
+
+function renderedVerses(): number[] {
+  return [...new Set(renders)].sort((a, b) => a - b);
+}
+
+function typeInto(editor: HTMLElement, value: string) {
+  const text = document.createTextNode(value);
+  editor.replaceChildren(text);
+  window.getSelection()?.collapse(text, text.length);
+  fireEvent.input(editor);
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  const chapter = esvChapter(
+    "John 1",
+    Array.from({ length: 20 }, (_, i) => `Verse ${i + 1}`),
+  );
+  // Inside the memorized passage, so its rail runs past the heading.
+  chapter.verses[17].heading = "Heading";
+  setCachedPassage(toEsvQuery("John", 1), chapter);
+  const user = signedInUser();
+  const tutorial = tutorialStatus();
+  const hearts = [
+    heart(1, 1),
+    heart(9, 10),
+    { ...heart(17, 19), passage: MEMORIZED_17_19 },
+  ];
+  const highlights: FunctionReturnType<typeof api.highlights.getForChapter> =
+    [];
+  convexMock.query(api.users.getMe).mockReturnValue(user);
+  convexMock
+    .query(api.userSettings.getTutorialStatus)
+    .mockReturnValue(tutorial);
+  convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+  convexMock.query(api.savedVerses.listForChapter).mockReturnValue(hearts);
+  convexMock.query(api.highlights.getForChapter).mockReturnValue(highlights);
+  convexMock
+    .mutation(api.noteDrafts.upsert)
+    .mockResolvedValue("draft-1" as Id<"noteDrafts">);
+  convexMock.mutation(api.noteDrafts.remove).mockResolvedValue(null);
+});
+
+describe("hovering", () => {
+  it("a verse renders no rows, even with a passage and an editor open", async () => {
+    const { container } = setUp({
+      notes: [savedNote(2), savedNote(5, 7)],
+      drafts: [savedDraft(12, "Unfinished")],
+    });
+    fireEvent.click(screen.getByText("Note on 5-7"));
+    await settle();
+
+    for (const verse of [1, 2, 9, 12, 15]) {
+      fireEvent.mouseEnter(verseElement(container, verse));
+      fireEvent.mouseLeave(verseElement(container, verse));
+    }
+    expect(renderedVerses()).toEqual([]);
+  });
+
+  it("a passage note renders only the verses it covers", async () => {
+    setUp({ notes: [savedNote(2), savedNote(5, 7)] });
+    await settle();
+
+    fireEvent.mouseOver(screen.getByText("Note on 5-7"));
+    expect(renderedVerses()).toEqual([5, 6, 7]);
+  });
+});
+
+describe("typing in a note", () => {
+  it("renders only the row being edited, with another draft open", async () => {
+    const { container } = setUp({
+      notes: [savedNote(2), savedNote(5, 7)],
+      drafts: [savedDraft(12, "Unfinished")],
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add a note to John 1:16" }),
+    );
+    await settle();
+    const editor = container.querySelector<HTMLElement>(
+      '[data-verse-row="16"] [contenteditable]',
+    )!;
+
+    for (const text of ["a", "a new", "a new thought"]) {
+      typeInto(editor, text);
+    }
+    await waitFor(() => expect(localStorage.length).toBeGreaterThan(0));
+    // The autosave to the server, too.
+    await waitFor(
+      () =>
+        expect(convexMock.mutation(api.noteDrafts.upsert)).toHaveBeenCalled(),
+      { timeout: 3000 },
+    );
+    expect(renderedVerses()).toEqual([16]);
+    expect(editor).toHaveTextContent("a new thought");
+  });
+
+  it("renders only the row of a saved note being edited", async () => {
+    const { container } = setUp({ notes: [savedNote(2), savedNote(5, 7)] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit note" })[0]);
+    await settle();
+    const editor = container.querySelector<HTMLElement>(
+      '[data-verse-row="2"] [contenteditable]',
+    )!;
+
+    typeInto(editor, "Changed");
+    await waitFor(() => expect(renderedVerses()).toEqual([2]));
+  });
+});

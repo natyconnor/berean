@@ -25,6 +25,7 @@ import type {
 } from "@/lib/highlight-utils";
 import { LAYOUT_CORRECTION_TRANSITION } from "../note-animation-config";
 import { PASSAGE_COLUMNS_CLASS } from "../passage-columns";
+import { sameRowProps } from "../passage-row-drafts";
 import { Heart } from "lucide-react";
 import { formatSpanTitle } from "@/lib/memorize-target";
 import type { PassageHeartControl } from "../verse-row";
@@ -134,8 +135,8 @@ export interface VerseRowWithNotesProps {
   editingNoteIds: Set<Id<"notes">>;
   isFocusTarget?: boolean;
   focusDistance?: number | null;
-  /** Merged server + local drafts for this chapter. Drives verse/range rings. */
-  chapterDrafts?: PersistableDraft[];
+  /** Saved drafts on this verse or its notes (`draftsByRow`). Drives rings. */
+  drafts?: PersistableDraft[];
 
   highlights?: HighlightRange[];
   forceAddButtonVisible?: boolean;
@@ -173,7 +174,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
   editingNoteIds,
   isFocusTarget = false,
   focusDistance = null,
-  chapterDrafts,
+  drafts,
   highlights,
   forceAddButtonVisible = false,
   addNoteTourId,
@@ -187,11 +188,8 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
   const [isExitingSingleNote, setIsExitingSingleNote] = useState(false);
   const [isExitingPassageNote, setIsExitingPassageNote] = useState(false);
 
-  const draftRing = draftRingKindForVerse(chapterDrafts ?? [], verseNumber);
-  const editDraftIds = useMemo(
-    () => editDraftNoteIds(chapterDrafts ?? []),
-    [chapterDrafts],
-  );
+  const draftRing = draftRingKindForVerse(drafts ?? [], verseNumber);
+  const editDraftIds = useMemo(() => editDraftNoteIds(drafts ?? []), [drafts]);
 
   const isPassageAnchor = passageNotes.length > 0;
   const isInPassageRange = passageAnchor !== undefined && !isPassageAnchor;
@@ -505,4 +503,4 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
       </div>
     </LayoutGroup>
   );
-});
+}, sameRowProps);

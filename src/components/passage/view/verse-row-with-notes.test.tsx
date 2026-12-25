@@ -770,7 +770,7 @@ describe("VerseRowWithNotes – draft rings", () => {
   it("shows a verse ring when a draft exists for that verse", () => {
     renderVerseRow({
       ...defaultProps(),
-      chapterDrafts: [chapterDraft({ clientKey: "new/Genesis/1/a" })],
+      drafts: [chapterDraft({ clientKey: "new/Genesis/1/a" })],
     });
 
     expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
@@ -783,7 +783,7 @@ describe("VerseRowWithNotes – draft rings", () => {
     renderVerseRow({
       ...defaultProps(),
       verseNumber: 3,
-      chapterDrafts: [
+      drafts: [
         chapterDraft({
           clientKey: "new/Genesis/1/range",
           verseRef: { book: "Genesis", chapter: 1, startVerse: 2, endVerse: 4 },
@@ -801,7 +801,7 @@ describe("VerseRowWithNotes – draft rings", () => {
     renderVerseRow({
       ...defaultProps(),
       verseNumber: 1,
-      chapterDrafts: [
+      drafts: [
         chapterDraft({
           clientKey: "new/Genesis/1/range",
           verseRef: { book: "Genesis", chapter: 1, startVerse: 2, endVerse: 4 },
@@ -816,13 +816,13 @@ describe("VerseRowWithNotes – draft rings", () => {
     const drafts = [chapterDraft({ clientKey: "new/Genesis/1/a" })];
     const { rerender } = renderVerseRow({
       ...defaultProps(),
-      chapterDrafts: drafts,
+      drafts,
     });
     expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
 
     rerender(
       <TooltipProvider>
-        <VerseRowWithNotes {...defaultProps()} chapterDrafts={[]} />
+        <VerseRowWithNotes {...defaultProps()} drafts={[]} />
       </TooltipProvider>,
     );
     expect(screen.queryByText("Unfinished draft")).not.toBeInTheDocument();
@@ -831,7 +831,7 @@ describe("VerseRowWithNotes – draft rings", () => {
   it("follows a reload of a server draft from another device", () => {
     renderVerseRow({
       ...defaultProps(),
-      chapterDrafts: [
+      drafts: [
         chapterDraft({
           clientKey: "new/Genesis/1/phone",
           content: "typed on my phone",
@@ -848,7 +848,7 @@ describe("VerseRowWithNotes – draft rings", () => {
     renderVerseRow({
       ...defaultProps(),
       singleNotes: [SAVED_NOTE],
-      chapterDrafts: [
+      drafts: [
         chapterDraft({
           clientKey: "edit/note-1",
           noteId: "note-1",
@@ -869,9 +869,7 @@ describe("VerseRowWithNotes – draft rings", () => {
       ...defaultProps(),
       openVerseKeys: new Set([1]),
       singleNotes: [SAVED_NOTE],
-      chapterDrafts: [
-        chapterDraft({ clientKey: "edit/note-1", noteId: "note-1" }),
-      ],
+      drafts: [chapterDraft({ clientKey: "edit/note-1", noteId: "note-1" })],
     });
 
     expect(

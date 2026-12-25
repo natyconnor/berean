@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { useStableActions } from "@/hooks/use-stable-actions";
 import { logInteraction } from "@/lib/dev-log";
 import { saveStamp } from "@/lib/server-clock";
 import type { NoteBody } from "@/lib/note-inline-content";
@@ -235,6 +236,13 @@ export function useChapterNotesData(book: string, chapter: number) {
     }
   };
 
+  // The same functions on every render, so the handlers built on them are too.
+  const noteActions = useStableActions({
+    saveNewNote,
+    saveEditedNote,
+    deleteNote,
+  });
+
   return {
     chapterScopedNotes,
     singleVerseNotes,
@@ -244,8 +252,6 @@ export function useChapterNotesData(book: string, chapter: number) {
     chapterDraftsReady,
     chapterNotesReady,
     userId,
-    saveNewNote,
-    saveEditedNote,
-    deleteNote,
+    ...noteActions,
   };
 }

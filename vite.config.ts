@@ -81,6 +81,7 @@ const jsdomTsTests = [
   "src/lib/desktop-auth-page.test.ts",
   "src/lib/desktop-platform.test.ts",
   "src/lib/desktop-sign-in-attempt.test.ts",
+  "src/lib/esv-passage-cache.test.ts",
   "src/lib/highlight-utils.test.ts",
   "src/lib/learn-dismissed-packs.test.ts",
   "src/lib/mode-last-location.test.ts",
