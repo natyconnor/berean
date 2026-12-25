@@ -75,7 +75,6 @@ function defaultActions() {
     handleAddNote: vi.fn(),
     handleVerseMouseDown: vi.fn(),
     handleMouseEnter: vi.fn(),
-    handleMouseLeave: vi.fn(),
     handleSingleBubbleMouseEnter: vi.fn(),
     handleSingleBubbleMouseLeave: vi.fn(),
     handlePassageBubbleMouseEnter: vi.fn(),

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Crosshair } from "lucide-react";
 import {
   ChapterHeader,
@@ -51,7 +52,8 @@ interface PassageViewHeaderProps {
   memorize?: ChapterMemorizeControl | null;
 }
 
-export function PassageViewHeader({
+/** `memo`, because the reader renders on every keystroke in a note. */
+export const PassageViewHeader = memo(function PassageViewHeader({
   book,
   chapter,
   isScrolled,
@@ -178,4 +180,4 @@ export function PassageViewHeader({
       </div>
     </div>
   );
-}
+});

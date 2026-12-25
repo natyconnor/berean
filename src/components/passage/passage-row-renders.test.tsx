@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,23 @@ import type { VerseTextPaneProps } from "./view/verse-text-pane";
  * hook in between can hand every row a new prop.
  */
 
-const { renders } = vi.hoisted(() => ({ renders: [] as number[] }));
+const { renders, listRenders } = vi.hoisted(() => ({
+  renders: [] as number[],
+  listRenders: { count: 0 },
+}));
+
+// The list itself draws the chapter's one subheading, so this counts how often
+// the list renders.
+vi.mock("./section-heading", async (importOriginal) => {
+  const { SectionHeading } =
+    await importOriginal<typeof import("./section-heading")>();
+  return {
+    SectionHeading: (props: ComponentProps<typeof SectionHeading>) => {
+      listRenders.count += 1;
+      return <SectionHeading {...props} />;
+    },
+  };
+});
 
 // Every row passes this new objects on each render, so it renders exactly when
 // its row does.
@@ -173,6 +189,8 @@ function verseElement(container: HTMLElement, verse: number): HTMLElement {
 async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
   renders.length = 0;
+  expect(listRenders.count).toBeGreaterThan(0);
+  listRenders.count = 0;
 }
 
 function renderedVerses(): number[] {
@@ -195,6 +213,7 @@ beforeEach(() => {
   );
   // Inside the memorized passage, so its rail runs past the heading.
   chapter.verses[17].heading = "Heading";
+  chapter.verses[13].subheading = "Subheading";
   setCachedPassage(toEsvQuery("John", 1), chapter);
   const user = signedInUser();
   const tutorial = tutorialStatus();
@@ -229,9 +248,11 @@ describe("hovering", () => {
 
     for (const verse of [1, 2, 9, 12, 15]) {
       fireEvent.mouseEnter(verseElement(container, verse));
+      fireEvent.mouseMove(verseElement(container, verse));
       fireEvent.mouseLeave(verseElement(container, verse));
     }
     expect(renderedVerses()).toEqual([]);
+    expect(listRenders.count).toBe(0);
   });
 
   it("a passage note renders only the verses it covers", async () => {
@@ -268,6 +289,7 @@ describe("typing in a note", () => {
       { timeout: 3000 },
     );
     expect(renderedVerses()).toEqual([16]);
+    expect(listRenders.count).toBe(0);
     expect(editor).toHaveTextContent("a new thought");
   });
 
@@ -281,5 +303,31 @@ describe("typing in a note", () => {
 
     typeInto(editor, "Changed");
     await waitFor(() => expect(renderedVerses()).toEqual([2]));
+    expect(listRenders.count).toBe(0);
+  });
+});
+
+describe("a verse with an open editor joining an open passage", () => {
+  it("stays open with its editor as it fades out, and the passage gets the typed text", async () => {
+    const { container } = setUp({
+      notes: [savedNote(5, 7)],
+      drafts: [savedDraft(6, "Unfinished")],
+    });
+    await settle();
+    const row = container.querySelector<HTMLElement>('[data-verse-row="6"]')!;
+    const editor = row.querySelector<HTMLElement>("[contenteditable]")!;
+    typeInto(editor, "Still typing");
+
+    fireEvent.click(screen.getByText("Note on 5-7"));
+
+    expect(row).toBeInTheDocument();
+    expect(row.querySelector("[contenteditable]")).toBe(editor);
+    // Without its drafts the row would shrink to a closed verse as it fades.
+    expect(row.querySelector("[data-notes-open]")).not.toBeNull();
+    const inBlock = [
+      ...container.querySelectorAll<HTMLElement>("[contenteditable]"),
+    ].filter((element) => element !== editor);
+    expect(inBlock).toHaveLength(1);
+    expect(inBlock[0]).toHaveTextContent("Still typing");
   });
 });

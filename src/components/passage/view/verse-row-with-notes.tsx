@@ -419,7 +419,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
               onAddNote: actions.handleAddNote,
               onMouseDown: actions.handleVerseMouseDown,
               onMouseEnter: actions.handleMouseEnter,
-              onMouseLeave: actions.handleMouseLeave,
             }}
           />
         </motion.div>

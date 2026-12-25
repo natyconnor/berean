@@ -32,7 +32,6 @@ export interface PassageNotesInteraction {
   expandedPassageRanges: ExpandedPassageRange[];
   hasDirtyEditors: boolean;
   notifyEditorDirty: (key: string, isDirty: boolean) => void;
-  hoveredVerse: number | null;
   hoveredSingleBubble: number | null;
   hoveredPassageBubble: number | null;
   openVerseKeys: Set<number>;
@@ -63,7 +62,6 @@ export interface PassageNotesInteraction {
 
   handleVerseMouseDown: (verseNumber: number) => void;
   handleMouseEnter: (verseNumber: number) => void;
-  handleMouseLeave: () => void;
   handleMouseUp: () => void;
   handleSingleBubbleMouseEnter: (verseNumber: number) => void;
   handleSingleBubbleMouseLeave: () => void;
