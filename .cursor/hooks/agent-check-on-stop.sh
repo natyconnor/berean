@@ -96,6 +96,15 @@ if ! has_code_changes; then
   emit_empty
 fi
 
+# The agent usually runs agent:check itself just before stopping. When it passed
+# and nothing changed since, running it again can't find anything new.
+passed_file=$(git rev-parse --git-path agent-check-passed)
+if [[ -f "$passed_file" ]] &&
+  [[ "$(cat "$passed_file")" == "$(bash scripts/working-tree-fingerprint.sh)" ]]; then
+  debug_log "agent-check-on-stop: agent:check already passed on these files — skipping"
+  emit_empty
+fi
+
 sanitize_cursor_bundled_runtimes_from_path
 
 if ! command -v pnpm >/dev/null 2>&1; then
