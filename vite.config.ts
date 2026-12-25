@@ -243,8 +243,8 @@ export default defineConfig({
   test: {
     globals: true,
     exclude: testExclude,
-    // Node 25 ships a built-in `localStorage` global that shadows jsdom's and
-    // breaks storage-backed tests. CI runs Node 24, which lacks the flag.
+    // Node 25 and later ship a built-in `localStorage` global that shadows
+    // jsdom's and breaks storage-backed tests, so turn it off on Node 26.
     execArgv:
       Number(process.versions.node.split(".")[0]) >= 25
         ? ["--no-webstorage"]
