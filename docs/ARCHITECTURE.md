@@ -76,7 +76,7 @@ Rules, all enforced by `pnpm run lint`:
 | `src/lib` and `src/hooks` don't import from `src/components` or `src/routes` (tests may).                                                                                                       | ESLint `no-restricted-imports`                                                         |
 | Browser code imports only types from `convex/lib`; it calls the server through `api`.                                                                                                           | ESLint `no-restricted-imports`                                                         |
 | A switch over a union with no `default` handles every member.                                                                                                                                   | ESLint `switch-exhaustiveness-check`                                                   |
-| Files stay under 800 code lines. The 15 files already over are capped at their current size and may only shrink (`OVERSIZED_FILE_CAPS` in `eslint.config.js`); lower a cap when a file shrinks. | ESLint `max-lines`                                                                     |
+| Files stay under 800 code lines. The 13 files already over are capped at their current size and may only shrink (`OVERSIZED_FILE_CAPS` in `eslint.config.js`); lower a cap when a file shrinks. | ESLint `max-lines`                                                                     |
 
 The Convex tsconfig also has no DOM lib, so `window` and `document` fail
 the server typecheck. (`@types/node` still declares `localStorage`, which is
