@@ -1,5 +1,6 @@
 import fs from "fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import os from "node:os";
 import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -61,6 +62,20 @@ function appVersionMetadataPlugin(versionInfo: AppVersionInfo): PluginOption {
 const appVersionInfo = createAppVersionInfo();
 
 const testExclude = ["**/.pnpm-store/**", "**/dist/**", "**/coverage/**"];
+
+/**
+ * Vitest starts a worker for nearly every core. With agents testing several
+ * worktrees at once that overloads the machine, and tests fail on their time
+ * limits. So a local run takes at most half the cores, and fewer (down to 3)
+ * when the machine is already busy. CI has the machine to itself and keeps
+ * Vitest's default. `--maxWorkers` overrides this.
+ */
+function localTestWorkers(): number | undefined {
+  if (process.env.CI) return undefined;
+  const cores = os.availableParallelism();
+  const idleCores = cores - os.loadavg()[0];
+  return Math.max(1, Math.floor(Math.min(cores / 2, Math.max(3, idleCores))));
+}
 
 /** `.ts` tests that use the DOM, storage, or Testing Library. */
 const jsdomTsTests = [
@@ -244,6 +259,7 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    maxWorkers: localTestWorkers(),
     exclude: testExclude,
     // Node 25 and later ship a built-in `localStorage` global that shadows
     // jsdom's and breaks storage-backed tests, so turn it off on Node 26.
