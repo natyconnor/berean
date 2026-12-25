@@ -1,20 +1,11 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { passageHoverSpanForNotes } from "@/components/notes/model/note-model";
 import type { HighlightRange } from "@/lib/highlight-utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ChapterPager } from "@/components/bible/chapter-pager";
 import { CopyrightNotice } from "@/components/bible/copyright-notice";
-import {
-  VerseRowWithNotes,
-  type SavedPassageAtAnchor,
-} from "./view/verse-row-with-notes";
+import { VerseRowWithNotes } from "./view/verse-row-with-notes";
 import { PassageGroupWithNotes } from "./view/passage-group-with-notes";
 import { SectionHeading } from "./section-heading";
 import { ChapterNotesChrome } from "./chapter-notes-chrome";
@@ -29,7 +20,11 @@ import {
   verseListPresenceMode,
   type OpenDraftSpan,
 } from "./draft-retarget-presence";
-import { editorsInSpan, spanHasVerse } from "./hooks/passage-note-groups";
+import {
+  editorsInSpan,
+  spanHasVerse,
+  spansOverlap,
+} from "./hooks/passage-note-groups";
 import { useKeepVerseInPlace } from "./hooks/use-keep-verse-in-place";
 import { useVerseRowActions } from "./hooks/use-verse-row-actions";
 import { verseSpanOfItem, type VerseItem } from "./passage-verse-items";
@@ -40,58 +35,15 @@ import {
 } from "@/components/tutorial/focus-mode-tour";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/use-theme";
-import { hasExactSavedSpan } from "@/lib/saved-verse-utils";
-import { masteryRingFraction } from "@/lib/mastery-ring";
-import { formatSpanTitle } from "@/lib/memorize-target";
-import type { MemoryStatus } from "@/lib/memory-scheduler";
-import type { PassageHeartInfo } from "@/lib/passage-heart-info";
-import { passageRailSegments } from "@/lib/passage-rail";
-import {
-  passageHeartCopy,
-  verseHeartMemoryCopy,
-} from "@/lib/heart-memory-copy";
-import type { PassageHeartControl } from "./verse-row";
-import type { GroupSelectionBar } from "./view/passage-group-with-notes";
 import { HeartMemorizeNudge } from "./heart-memorize-nudge";
-import {
-  isSpanMemorizing,
-  useHeartMemorizeNudge,
-} from "./hooks/use-heart-memorize-nudge";
-import {
-  PassageRailPastHeadings,
-  type PassageRailMark,
-} from "./passage-heart-rail";
+import { useChapterHearts, type SavedSpan } from "./hooks/use-chapter-hearts";
+import { PassageRailPastHeadings } from "./passage-heart-rail";
+import { draftsByRow, NO_ROW_DRAFTS } from "./passage-row-drafts";
 import { useDragAutoScroll } from "@/hooks/use-drag-auto-scroll";
-import { useLiveNow } from "@/hooks/use-live-now";
 import {
   logPassagePresence,
   passagePresenceDebugEnabled,
 } from "@/lib/dev-passage-presence-logger";
-
-type SavedSpan = {
-  startVerse: number;
-  endVerse: number;
-  memory?: {
-    status: MemoryStatus;
-    learnStage: number;
-    stageReps?: number;
-    ease?: number;
-    intervalDays: number;
-    dueAt: number;
-    lastReviewedAt?: number;
-    inMemory: boolean;
-  };
-  stopsMemorizing?: boolean;
-  passageMemoryId?: string;
-  passage?: PassageHeartInfo;
-};
-
-/** A verse on a memorized passage's rail in this chapter. */
-type RailEntry = {
-  mark: PassageRailMark;
-  /** The verse above is on the rail too, so the rail runs past a heading here. */
-  joinsAbove: boolean;
-};
 
 const EMPTY_FOCUS_MAP = new Map<string, number | null>();
 
@@ -212,105 +164,47 @@ export function PassageViewBody({
     openPassageNotes,
   );
 
-  const savedSpans = useMemo(
-    () => savedVersesForChapter ?? [],
-    [savedVersesForChapter],
-  );
-
-  const now = useLiveNow();
-
-  // Ring and memorizing copy for the exact (lo, hi) span, if it's hearted and
-  // in Memory. Read from the same per-chapter saved-verses query (no extra
-  // per-verse fetch), so the ring adds zero query round-trips.
-  const spanHeartMemory = useCallback(
-    (
-      startVerse: number,
-      endVerse: number,
-    ): Pick<PassageHeartControl, "masteryFraction" | "memoryCopy"> => {
-      const memory = savedSpans.find(
-        (s) => s.startVerse === startVerse && s.endVerse === endVerse,
-      )?.memory;
-      if (!memory?.inMemory) return { masteryFraction: 0 };
-      return {
-        masteryFraction: masteryRingFraction(
-          memory.status,
-          memory.intervalDays,
-          memory.learnStage,
-          memory.stageReps ?? 0,
-          memory.ease,
-        ),
-        memoryCopy: verseHeartMemoryCopy(memory, now),
-      };
-    },
-    [now, savedSpans],
-  );
-
-  const heartNudge = useHeartMemorizeNudge({
+  const {
+    nudge: heartNudge,
+    hoveredSavedPassage,
+    handleSavedPassageHoverEnter,
+    handleSavedPassageHoverLeave,
+    railMarks,
+    railMarksByRow,
+    railPastHeadings,
+    savedPassagesByAnchor,
+    heartsByVerse,
+    selectionBarsByAnchor,
+  } = useChapterHearts({
+    book,
+    chapter,
+    items: filteredVerses,
+    savedVersesForChapter,
+    onToggleSaved,
+    selectedVerses,
+    isPassageSelection,
+    onClearSelection: requestClearSelection,
     suppressed: isFocusMode || tourActive,
   });
-  const { heartClicked, heartedClicked } = heartNudge;
 
-  const spanTitle = useCallback(
-    (startVerse: number, endVerse: number) =>
-      formatSpanTitle({ book, chapter, startVerse, endVerse }),
-    [book, chapter],
+  const currentChapter = useMemo(() => ({ book, chapter }), [book, chapter]);
+
+  const rowDrafts = useMemo(
+    () =>
+      draftsByRow(filteredVerses, {
+        newDraftsByAnchor,
+        editComposersByAnchor,
+        savedEditOverrides,
+        chapterDrafts,
+      }),
+    [
+      chapterDrafts,
+      editComposersByAnchor,
+      filteredVerses,
+      newDraftsByAnchor,
+      savedEditOverrides,
+    ],
   );
-
-  const stopsMemorizingSpan = useCallback(
-    (startVerse: number, endVerse: number) =>
-      savedSpans.some(
-        (s) =>
-          s.startVerse === startVerse &&
-          s.endVerse === endVerse &&
-          s.stopsMemorizing === true,
-      ),
-    [savedSpans],
-  );
-
-  const toggleHeart = useCallback(
-    (startVerse: number, endVerse: number, anchor: HTMLElement) => {
-      heartClicked({ book, chapter, startVerse, endVerse }, anchor, savedSpans);
-      onToggleSaved(startVerse, endVerse);
-    },
-    [book, chapter, heartClicked, onToggleSaved, savedSpans],
-  );
-
-  // A heart already on offers Memorize or Unheart when clicked, unless
-  // unhearting stops memorizing (it confirms) or another heart is memorizing
-  // the span (it just unhearts).
-  const offersChoices = useCallback(
-    (startVerse: number, endVerse: number) =>
-      !stopsMemorizingSpan(startVerse, endVerse) &&
-      !isSpanMemorizing(startVerse, endVerse, savedSpans),
-    [savedSpans, stopsMemorizingSpan],
-  );
-
-  const offerChoices = useCallback(
-    (
-      startVerse: number,
-      endVerse: number,
-      anchor: HTMLElement,
-      unheart: () => void,
-    ) =>
-      heartedClicked({ book, chapter, startVerse, endVerse }, anchor, unheart),
-    [book, chapter, heartedClicked],
-  );
-
-  const [hoveredSavedPassage, setHoveredSavedPassage] = useState<{
-    startVerse: number;
-    endVerse: number;
-  } | null>(null);
-
-  const handleSavedPassageHoverEnter = useCallback(
-    (startVerse: number, endVerse: number) => {
-      setHoveredSavedPassage({ startVerse, endVerse });
-    },
-    [],
-  );
-
-  const handleSavedPassageHoverLeave = useCallback(() => {
-    setHoveredSavedPassage(null);
-  }, []);
 
   const rowActions = useVerseRowActions(passageNotesInteraction, {
     handleCreateHighlight: onCreateHighlight,
@@ -320,93 +214,6 @@ export function PassageViewBody({
     handleSavedPassageHoverLeave,
     handleToggleSaved: onToggleSaved,
   });
-
-  // A memorized passage shows once: its heart level with its first verse and
-  // a rail over its verses, instead of a range pill. When passages overlap,
-  // the first claims the shared verses; one that claims none keeps its pill.
-  const passageRail = useMemo(() => {
-    const entries = new Map<number, RailEntry>();
-    const drawnSpans = new Set<SavedSpan>();
-    for (const span of savedSpans) {
-      const { passage } = span;
-      if (!passage) continue;
-      const segments = passageRailSegments(passage);
-      const first = segments[0];
-      if (!first || entries.has(first.verse)) continue;
-      drawnSpans.add(span);
-      const copy = passageHeartCopy(passage, now);
-      for (const segment of segments) {
-        if (entries.has(segment.verse)) continue;
-        entries.set(segment.verse, {
-          joinsAbove: segment.joinsAbove,
-          mark: {
-            stroke: segment.stroke,
-            heart: segment.heart
-              ? {
-                  learnedFraction:
-                    passage.totalVerses > 0
-                      ? passage.learnedVerses / passage.totalVerses
-                      : 0,
-                  tooltip: copy.tooltip,
-                  ariaLabel: copy.ariaLabel,
-                  title: passage.title,
-                  onUnheart: () =>
-                    onToggleSaved(span.startVerse, span.endVerse),
-                  onHoverChange: (hovering) =>
-                    hovering
-                      ? handleSavedPassageHoverEnter(
-                          span.startVerse,
-                          span.endVerse,
-                        )
-                      : handleSavedPassageHoverLeave(),
-                }
-              : null,
-          },
-        });
-      }
-    }
-    const marks = new Map<number, PassageRailMark>();
-    for (const [verse, entry] of entries) marks.set(verse, entry.mark);
-    return { entries, marks, drawnSpans };
-  }, [
-    handleSavedPassageHoverEnter,
-    handleSavedPassageHoverLeave,
-    now,
-    onToggleSaved,
-    savedSpans,
-  ]);
-
-  const railPastHeadings = (
-    verseNumber: number | undefined,
-    hasHeading: boolean,
-  ) => {
-    if (!hasHeading || verseNumber === undefined) return null;
-    const entry = passageRail.entries.get(verseNumber);
-    return entry?.joinsAbove ? entry.mark.stroke : null;
-  };
-
-  const savedPassagesByAnchor = useMemo(() => {
-    const map = new Map<number, SavedPassageAtAnchor[]>();
-    for (const span of savedSpans) {
-      const { startVerse, endVerse } = span;
-      if (startVerse === endVerse) continue;
-      if (passageRail.drawnSpans.has(span)) continue;
-      const arr = map.get(startVerse) ?? [];
-      arr.push({
-        startVerse,
-        endVerse,
-        stopsMemorizing: span.stopsMemorizing === true,
-        onOfferChoices: offersChoices(startVerse, endVerse)
-          ? (anchor) =>
-              offerChoices(startVerse, endVerse, anchor, () =>
-                onToggleSaved(startVerse, endVerse),
-              )
-          : undefined,
-      });
-      map.set(startVerse, arr);
-    }
-    return map;
-  }, [offerChoices, offersChoices, onToggleSaved, passageRail, savedSpans]);
 
   const isInHoveredSavedPassage = useCallback(
     (verseNumber: number) =>
@@ -431,67 +238,6 @@ export function PassageViewBody({
       verseNumber <= hoveredPassageNoteRange.endVerse,
     [hoveredPassageNoteRange],
   );
-
-  const multiVersePassageSelection =
-    isPassageSelection && selectedVerses.size > 1;
-  const passageSelectLo = multiVersePassageSelection
-    ? Math.min(...selectedVerses)
-    : null;
-  const passageSelectHi = multiVersePassageSelection
-    ? Math.max(...selectedVerses)
-    : null;
-
-  const heartNudgeCoversSpan = (startVerse: number, endVerse: number) => {
-    const offer = heartNudge.nudge.offer;
-    return (
-      offer != null &&
-      offer.span.startVerse === startVerse &&
-      offer.span.endVerse === endVerse
-    );
-  };
-
-  const passageHeartForSingleVerse = (
-    verseNumber: number,
-  ): PassageHeartControl | null => {
-    if (multiVersePassageSelection) {
-      if (
-        passageSelectLo === null ||
-        passageSelectHi === null ||
-        verseNumber !== passageSelectLo
-      ) {
-        return null;
-      }
-      return {
-        filled: hasExactSavedSpan(savedSpans, passageSelectLo, passageSelectHi),
-        onToggle: (anchor) =>
-          toggleHeart(passageSelectLo, passageSelectHi, anchor),
-        alwaysVisible: true,
-        ...spanHeartMemory(passageSelectLo, passageSelectHi),
-        stopsMemorizing: stopsMemorizingSpan(passageSelectLo, passageSelectHi),
-        reference: spanTitle(passageSelectLo, passageSelectHi),
-        onOfferChoices: offersChoices(passageSelectLo, passageSelectHi)
-          ? (anchor, unheart) =>
-              offerChoices(passageSelectLo, passageSelectHi, anchor, unheart)
-          : undefined,
-        nudgeOpen: heartNudgeCoversSpan(passageSelectLo, passageSelectHi),
-      };
-    }
-    return {
-      filled: hasExactSavedSpan(savedSpans, verseNumber, verseNumber),
-      onToggle: (anchor) => toggleHeart(verseNumber, verseNumber, anchor),
-      // Inside a memorized passage, progress lives on the passage heart.
-      ...(passageRail.entries.has(verseNumber)
-        ? { masteryFraction: 0 }
-        : spanHeartMemory(verseNumber, verseNumber)),
-      stopsMemorizing: stopsMemorizingSpan(verseNumber, verseNumber),
-      reference: spanTitle(verseNumber, verseNumber),
-      onOfferChoices: offersChoices(verseNumber, verseNumber)
-        ? (anchor, unheart) =>
-            offerChoices(verseNumber, verseNumber, anchor, unheart)
-        : undefined,
-      nudgeOpen: heartNudgeCoversSpan(verseNumber, verseNumber),
-    };
-  };
 
   const focusDistanceByKey = useMemo(() => {
     if (!isFocusMode) return EMPTY_FOCUS_MAP;
@@ -646,36 +392,12 @@ export function PassageViewBody({
             <AnimatePresence initial={false} mode={listPresenceMode}>
               {filteredVerses.map((item) => {
                 if (item.kind === "passageGroup") {
-                  const span = verseSpanOfItem(item);
-                  const { startVerse: gLo, endVerse: gHi } = span;
-                  const groupSelected =
-                    item.verses.length > 0 &&
-                    item.verses.every((v) => selectedVerses.has(v.verseNumber));
-                  const selectionBar: GroupSelectionBar | null =
-                    groupSelected && !isFocusMode && !tourActive
-                      ? {
-                          reference: spanTitle(gLo, gHi),
-                          hearted: hasExactSavedSpan(savedSpans, gLo, gHi),
-                          stopsMemorizing: stopsMemorizingSpan(gLo, gHi),
-                          onToggleHeart: (anchor) =>
-                            toggleHeart(gLo, gHi, anchor),
-                          onOfferChoices: offersChoices(gLo, gHi)
-                            ? (anchor) =>
-                                offerChoices(gLo, gHi, anchor, () =>
-                                  onToggleSaved(gLo, gHi),
-                                )
-                            : undefined,
-                          onClear: requestClearSelection,
-                        }
-                      : null;
-                  const draftsForAnchor = editorsInSpan(
-                    newDraftsByAnchor,
-                    span,
-                  );
-                  const editComposersForAnchor = editorsInSpan(
-                    editComposersByAnchor,
-                    span,
-                  );
+                  const {
+                    newDrafts: draftsForAnchor,
+                    editComposers: editComposersForAnchor,
+                    savedEditOverrides: groupEditOverrides,
+                    drafts,
+                  } = rowDrafts.get(item) ?? NO_ROW_DRAFTS;
                   const ownsRetarget = groupUsesRetargetMotion(
                     [...draftsForAnchor, ...editComposersForAnchor],
                     retargetingEditorKey,
@@ -751,10 +473,20 @@ export function PassageViewBody({
                         verses={item.verses}
                         passageNotes={item.passageNotes}
                         singleNotesByVerse={item.singleNotesByVerse}
-                        currentChapter={{ book, chapter }}
-                        selectionBar={selectionBar}
-                        hoveredSavedPassage={hoveredSavedPassage}
-                        passageRailByVerse={passageRail.marks}
+                        currentChapter={currentChapter}
+                        selectionBar={
+                          selectionBarsByAnchor.get(item.anchorVerse) ?? null
+                        }
+                        hoveredSavedPassage={
+                          hoveredSavedPassage &&
+                          spansOverlap(
+                            hoveredSavedPassage,
+                            verseSpanOfItem(item),
+                          )
+                            ? hoveredSavedPassage
+                            : null
+                        }
+                        passageRailByVerse={railMarks}
                         highlightsByVerse={highlightsByVerse}
                         onCreateHighlight={onCreateHighlight}
                         onDeleteHighlight={onDeleteHighlight}
@@ -768,8 +500,8 @@ export function PassageViewBody({
                         onRetargetEditNote={retargetEditNote}
                         retargetingEditorKey={retargetingEditorKey}
                         inPlaceRetargetActive={inPlaceRetargetActive}
-                        savedEditOverrides={savedEditOverrides}
-                        chapterDrafts={chapterDrafts}
+                        savedEditOverrides={groupEditOverrides}
+                        drafts={drafts}
                         focusDistance={
                           focusDistanceByKey.get(
                             `passage-group-${item.anchorVerse}`,
@@ -794,7 +526,7 @@ export function PassageViewBody({
                         onPassageBubbleMouseLeave={
                           handlePassageBubbleMouseLeave
                         }
-                        onCollapse={() => closeNotesInSpan(span)}
+                        onCollapse={closeNotesInSpan}
                       />
                     </motion.div>
                   );
@@ -810,10 +542,12 @@ export function PassageViewBody({
                   hoveredSingleBubble === item.verseNumber;
                 const isReentering = reenteringFromGroup.has(item.verseNumber);
 
-                const draftsForVerse =
-                  newDraftsByAnchor.get(item.verseNumber) ?? [];
-                const editComposersForVerse =
-                  editComposersByAnchor.get(item.verseNumber) ?? [];
+                const {
+                  newDrafts: draftsForVerse,
+                  editComposers: editComposersForVerse,
+                  savedEditOverrides: verseEditOverrides,
+                  drafts,
+                } = rowDrafts.get(item) ?? NO_ROW_DRAFTS;
                 const presenceKind = singleVersePresenceKind({
                   hostsOpenDraft:
                     draftsForVerse.length > 0 ||
@@ -839,8 +573,6 @@ export function PassageViewBody({
                   item.verseNumber,
                   Boolean(item.heading || item.subheading),
                 );
-                const railMark =
-                  passageRail.entries.get(item.verseNumber)?.mark ?? null;
 
                 return (
                   <motion.div
@@ -886,7 +618,7 @@ export function PassageViewBody({
                       verseNumber={item.verseNumber}
                       text={item.text}
                       midHeadings={item.midHeadings}
-                      currentChapter={{ book, chapter }}
+                      currentChapter={currentChapter}
                       selectedVerses={selectedVerses}
                       isInSelectionRange={isInSelection(item.verseNumber)}
                       isPassageSelection={
@@ -903,7 +635,7 @@ export function PassageViewBody({
                       draftsForThisAnchor={draftsForVerse}
                       editComposersForThisAnchor={editComposersForVerse}
                       retargetingEditorKey={retargetingEditorKey}
-                      savedEditOverrides={savedEditOverrides}
+                      savedEditOverrides={verseEditOverrides}
                       editingNoteIds={editingNoteIds}
                       isFocusTarget={
                         hasFocusRange
@@ -927,21 +659,15 @@ export function PassageViewBody({
                           ? `passage-verse-${item.verseNumber}`
                           : undefined
                       }
-                      passageHeart={passageHeartForSingleVerse(
-                        item.verseNumber,
-                      )}
+                      passageHeart={heartsByVerse.get(item.verseNumber) ?? null}
                       isInHoveredSavedPassage={isInHoveredSavedPassage(
                         item.verseNumber,
                       )}
                       savedPassagesAtAnchor={savedPassagesByAnchor.get(
                         item.verseNumber,
                       )}
-                      passageRail={
-                        railMark && railStrokePastHeadings
-                          ? { ...railMark, flushTop: true }
-                          : railMark
-                      }
-                      chapterDrafts={chapterDrafts}
+                      passageRail={railMarksByRow.get(item.verseNumber) ?? null}
+                      drafts={drafts}
                       actions={rowActions}
                     />
                   </motion.div>
@@ -966,7 +692,7 @@ export function PassageViewBody({
         </motion.div>
       </ScrollArea>
       <div className="cl-vignette" aria-hidden />
-      <HeartMemorizeNudge {...heartNudge.nudge} />
+      <HeartMemorizeNudge {...heartNudge} />
     </div>
   );
 }

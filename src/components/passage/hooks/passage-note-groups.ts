@@ -42,7 +42,7 @@ export function spanHasVerse(span: VerseSpan, verse: number): boolean {
   return verse >= span.startVerse && verse <= span.endVerse;
 }
 
-function spansOverlap(a: VerseSpan, b: VerseSpan): boolean {
+export function spansOverlap(a: VerseSpan, b: VerseSpan): boolean {
   return a.startVerse <= b.endVerse && a.endVerse >= b.startVerse;
 }
 

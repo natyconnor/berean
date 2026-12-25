@@ -39,7 +39,6 @@ const OVERSIZED_FILE_CAPS = {
   "src/components/notes/editor/inline-verse-editor.tsx": 1307,
   "src/components/routes/memory-today-page.tsx": 977,
   "src/lib/preview-passage-seed.ts": 987,
-  "src/components/passage/passage-view-body.tsx": 909,
   "src/components/passage/verse-row.tsx": 862,
   "src/components/settings/import-export-section.tsx": 828,
   "src/lib/memory-scheduler.ts": 830,

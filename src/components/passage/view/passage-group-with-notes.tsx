@@ -61,6 +61,7 @@ import type {
   HighlightRange,
   VerseHeadingAtOffset,
 } from "@/lib/highlight-utils";
+import { sameRowProps } from "../passage-row-drafts";
 import type { CurrentChapter } from "./verse-row-with-notes";
 import { PassageRailGutter, type PassageRailMark } from "../passage-heart-rail";
 
@@ -142,7 +143,8 @@ interface PassageGroupWithNotesProps {
   ) => void;
   onPassageBubbleMouseEnter: (verseNumber: number) => void;
   onPassageBubbleMouseLeave: () => void;
-  onCollapse: () => void;
+  /** Close the notes open in this block. */
+  onCollapse: (block: VerseSpan) => void;
   /**
    * Selection bar for a selected range of 2+ verses; `null` hides it (not
    * selected, Focus mode, a tour). It also hides while a highlight toolbar is open.
@@ -151,7 +153,8 @@ interface PassageGroupWithNotesProps {
   hoveredSavedPassage?: { startVerse: number; endVerse: number } | null;
   /** Memorized-passage heart and rail marks for verses in this group. */
   passageRailByVerse?: ReadonlyMap<number, PassageRailMark>;
-  chapterDrafts?: PersistableDraft[];
+  /** Saved drafts of this block's notes (`draftsByRow`). */
+  drafts?: PersistableDraft[];
 }
 
 const NOOP_HANDLERS: VerseInteractionHandlers = {
@@ -217,13 +220,10 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
   retargetingEditorKey = null,
   inPlaceRetargetActive = false,
   savedEditOverrides,
-  chapterDrafts,
+  drafts,
 }: PassageGroupWithNotesProps) {
   const reduceMotion = useReducedMotion() === true;
-  const editDraftIds = useMemo(
-    () => editDraftNoteIds(chapterDrafts ?? []),
-    [chapterDrafts],
-  );
+  const editDraftIds = useMemo(() => editDraftNoteIds(drafts ?? []), [drafts]);
   const ownsRetarget = groupUsesRetargetMotion(
     [...draftsForAnchor, ...editComposersForAnchor],
     retargetingEditorKey,
@@ -234,6 +234,11 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
   const [isExitingPassageNote, setIsExitingPassageNote] = useState(false);
   const [exitingVerse, setExitingVerse] = useState<number | null>(null);
   const anchorVerse = verses[0]?.verseNumber ?? 0;
+  const collapseBlock = () =>
+    onCollapse({
+      startVerse: anchorVerse,
+      endVerse: verses.at(-1)?.verseNumber ?? anchorVerse,
+    });
   const versesWithNotes = verses.flatMap(({ verseNumber }) => {
     const notes = singleNotesByVerse.get(verseNumber) ?? [];
     const isOpen = openVerseKeys.has(verseNumber);
@@ -300,7 +305,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
         onCancelEditor(composer.editorKey);
       }
     }
-    onCollapse();
+    collapseBlock();
   };
 
   const focusDimStyle: CSSProperties | undefined = useMemo(() => {
@@ -464,7 +469,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                     }
                     onEditorFocus={(noteId) => onEditorFocus(`edit:${noteId}`)}
                     onOpen={() => onOpenPassageNotes(anchorVerse)}
-                    onClose={onCollapse}
+                    onClose={collapseBlock}
                     onEdit={(noteId: Id<"notes">) => {
                       const note = passageNotes.find(
                         (n) => n.noteId === noteId,
@@ -490,7 +495,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                     onLastNoteDeletedAfterExit={(noteId) => {
                       onNoteDeleteCleanup(noteId, anchorVerse, true);
                       // The group may not start on the block's first verse.
-                      onCollapse();
+                      collapseBlock();
                     }}
                     onExitingLastChange={setIsExitingPassageNote}
                     onMouseEnter={() => onPassageBubbleMouseEnter(anchorVerse)}
@@ -692,4 +697,4 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
       </div>
     </LayoutGroup>
   );
-});
+}, sameRowProps);
