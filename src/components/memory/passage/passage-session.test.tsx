@@ -8,10 +8,17 @@ import { getSessionNow } from "@/hooks/use-live-now";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { PASSAGE_STEP_IN_PROGRESS_KEY } from "@/lib/passage-step-resume";
 import {
+  checkAndScore,
+  checkAnswer,
   clickButton,
+  FULL,
+  holdAttempt,
   introduceNext,
   markCelebrated,
+  memorized,
+  mockMemorizedSaves,
   mockPassageSession,
+  notePracticeRecital,
   PACK_ID,
   PASSAGE_ONE,
   passageView,
@@ -19,6 +26,8 @@ import {
   practicedDueView,
   recordAttempt,
   renderSession,
+  savedDue,
+  WEAK_TWO,
 } from "@/test/passage-session-kit";
 
 import {
@@ -351,6 +360,73 @@ describe("PassageSession", () => {
     expect(screen.getByRole("banner")).toBe(header);
     expect(introduceNext).not.toHaveBeenCalled();
     expect(recordAttempt).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a passage finished on another device while open here", () => {
+    /** Finish the warm-up here, whose save finds the passage Memorized. */
+    async function warmUpToRecital(dueAt: number, onExit?: () => void) {
+      mockMemorizedSaves();
+      recordAttempt.mockResolvedValue(
+        passageView(memorized(), {
+          status: "reviewing",
+          dueAt,
+          celebratedAt: getSessionNow() - 1,
+        }),
+      );
+      const now = getSessionNow();
+      renderSession(
+        passageView(
+          [
+            piece(0, "solid", { learnStage: 3, dueAt: now + DAY_MS }),
+            piece(1, "attached", { learnStage: 2, dueAt: now }),
+          ],
+          { dueAt: now - 1, lastSessionAt: now - 60_000 },
+        ),
+        onExit,
+      );
+      expect(
+        screen.getByRole("status", { name: "Session phase: Warm up" }),
+      ).toBeInTheDocument();
+      await checkAndScore(FULL);
+      await clickButton(/Continue/);
+      await screen.findByText("Recite the whole passage from memory");
+      expect(recordAttempt).toHaveBeenCalledTimes(1);
+      recordAttempt.mockClear();
+    }
+
+    it("saves a missed recital as practice only when it isn't due", async () => {
+      const onExit = vi.fn();
+      await warmUpToRecital(savedDue(), onExit);
+      holdAttempt.mockRejectedValue(new Error("This try cannot be held."));
+
+      await checkAnswer(WEAK_TWO);
+      expect(await screen.findByText(/65% correct/)).toBeInTheDocument();
+      expect(
+        await screen.findByText(
+          "This was just practice, so your progress didn't change.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Couldn't save your result/),
+      ).not.toBeInTheDocument();
+      expect(notePracticeRecital).toHaveBeenCalledTimes(1);
+
+      await clickButton(/Continue/);
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(holdAttempt).not.toHaveBeenCalled();
+      expect(recordAttempt).not.toHaveBeenCalled();
+    });
+
+    it("still holds a missed recital for a refresher when it is due", async () => {
+      await warmUpToRecital(getSessionNow() - 1);
+
+      await checkAnswer(WEAK_TWO);
+      expect(
+        await screen.findByRole("button", { name: /refresher/ }),
+      ).toBeInTheDocument();
+      expect(holdAttempt).toHaveBeenCalledTimes(1);
+      expect(notePracticeRecital).not.toHaveBeenCalled();
+    });
   });
 
   it("shows a missed by-heart moment when the session reopens", async () => {

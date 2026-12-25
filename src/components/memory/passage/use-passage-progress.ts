@@ -7,6 +7,7 @@ import {
 } from "@/components/memory/passage/passage-session-model";
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
 import { notePassageDueBadgeAfterSave } from "@/lib/due-badge-session";
+import { isDueForReview } from "@/lib/memory-scheduler";
 import { localDayIndex, remainingIntroduces } from "@/lib/passage-frontier";
 import {
   reconcilePassagePhase,
@@ -24,8 +25,17 @@ import { getViewerTimeZone } from "@/lib/viewer-timezone";
 export interface PassageProgress {
   status: PassageView["status"];
   session: PassageSessionState;
-  /** The due date the session opened with, then after each counted review. */
+  /**
+   * The due date the session opened with, then after the try that finished
+   * learning and each counted review.
+   */
   dueAt: number;
+  /**
+   * The passage was not due when its review began, so reciting it is practice
+   * only. Set when it opens Memorized, or when a Learning try finds it
+   * Memorized. A counted review leaves it alone.
+   */
+  practiceOnly: boolean;
   shakyVerses: readonly PassageVerseKey[];
   /**
    * The Learn session is showing. It stays up after the try that finishes the
@@ -67,6 +77,10 @@ export type PassageProgressAction =
   | { type: "continued" }
   | { type: "momentSeen" };
 
+function isPracticeOnly({ status, dueAt }: PassageView, now: number): boolean {
+  return status !== "building" && !isDueForReview({ status, dueAt }, now);
+}
+
 export function initialPassageProgress(
   view: PassageView,
   now: number,
@@ -81,6 +95,7 @@ export function initialPassageProgress(
       getViewerTimeZone(),
     ),
     dueAt: view.dueAt,
+    practiceOnly: isPracticeOnly(view, now),
     shakyVerses: view.shakyVerses ?? [],
     learning: view.status === "building",
     moment: view.needsCelebration ? "owed" : null,
@@ -147,6 +162,9 @@ export function passageProgressReducer(
       const adopted = adoptTry(state, action.next, action.view, action.now);
       return {
         ...adopted,
+        // Usually not due yet, e.g. when another device finished the passage.
+        dueAt: action.view.dueAt,
+        practiceOnly: isPracticeOnly(action.view, action.now),
         learning: adopted.status === "building" || action.held,
       };
     }
