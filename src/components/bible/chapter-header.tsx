@@ -173,12 +173,13 @@ function ChapterMemorizeButton({
     target.startChapter === chapter &&
     target.endChapter === chapter;
   const copy = chapterMemorizeCopy(state);
-  // People who finished the app tour before it taught Memorize.
+  // Only for people who finished the app tour before it taught Memorize; new
+  // users have just had the tour and can find the button themselves.
   const tutorial = useOptionalTutorial();
   const newHint = useFeatureHint(
     FEATURE_HINTS.CHAPTER_MEMORIZE_NEW,
     state.kind === "memorize" &&
-      tutorial?.isMainTutorialComplete === true &&
+      tutorial?.finishedMainTourBeforeMemorizeStep === true &&
       tutorial.activeTour === null,
   );
   useMarkHintShownWhenPending(newHint);

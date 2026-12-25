@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   trigger: null as boolean | null,
   pending: true,
   tutorial: {
-    isMainTutorialComplete: true,
+    finishedMainTourBeforeMemorizeStep: true,
     activeTour: null as string | null,
   },
   dismiss: vi.fn(),
@@ -78,7 +78,10 @@ describe("ChapterHeader Memorize hint", () => {
     mocks.hintId = null;
     mocks.trigger = null;
     mocks.pending = true;
-    mocks.tutorial = { isMainTutorialComplete: true, activeTour: null };
+    mocks.tutorial = {
+      finishedMainTourBeforeMemorizeStep: true,
+      activeTour: null,
+    };
     mocks.dismiss.mockReset();
     mocks.markShown.mockReset();
     // jsdom lays nothing out; `hideWhenDetached` hides a zero-size anchor and
@@ -101,7 +104,7 @@ describe("ChapterHeader Memorize hint", () => {
     vi.restoreAllMocks();
   });
 
-  it("tells people who finished the tour that they can memorize the chapter", async () => {
+  it("tells people who finished the tour before it taught Memorize that they can memorize the chapter", async () => {
     renderHeader();
 
     expect(mocks.hintId).toBe(FEATURE_HINTS.CHAPTER_MEMORIZE_NEW);
@@ -126,15 +129,21 @@ describe("ChapterHeader Memorize hint", () => {
     expect(mocks.dismiss).toHaveBeenCalled();
   });
 
-  it("waits until the tour is finished and not running", () => {
-    mocks.tutorial = { isMainTutorialComplete: false, activeTour: null };
+  it("never shows to people who joined after the tour taught Memorize", () => {
+    mocks.tutorial = {
+      finishedMainTourBeforeMemorizeStep: false,
+      activeTour: null,
+    };
     renderHeader();
     expect(mocks.trigger).toBe(false);
     expect(screen.queryByText(NEW_COPY)).not.toBeInTheDocument();
   });
 
   it("stays quiet during a tour", () => {
-    mocks.tutorial = { isMainTutorialComplete: true, activeTour: "main" };
+    mocks.tutorial = {
+      finishedMainTourBeforeMemorizeStep: true,
+      activeTour: "main",
+    };
     renderHeader();
     expect(mocks.trigger).toBe(false);
   });

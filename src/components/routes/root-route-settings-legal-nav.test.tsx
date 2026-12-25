@@ -87,7 +87,7 @@ vi.mock("@/components/tutorial/tutorial-provider", async () => {
     isTourActive: () => false,
     isStepActive: () => false,
     isFocusModeTutorialComplete: true,
-    isMainTutorialComplete: true,
+    finishedMainTourBeforeMemorizeStep: false,
   };
   return {
     TutorialProvider: ({ children }: { children: ReactNode }) =>
