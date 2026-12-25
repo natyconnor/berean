@@ -84,6 +84,7 @@ const jsdomTsTests = [
   "src/lib/highlight-utils.test.ts",
   "src/lib/learn-dismissed-packs.test.ts",
   "src/lib/mode-last-location.test.ts",
+  "src/lib/note-draft-saver.test.ts",
   "src/lib/note-draft.test.ts",
   "src/lib/passage-step-resume.test.ts",
   "src/lib/server-clock.test.ts",
