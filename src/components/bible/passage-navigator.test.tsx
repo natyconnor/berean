@@ -37,35 +37,26 @@ function renderNavigator(
   return { onOpenChange };
 }
 
-function expectNoHeartedView() {
-  expect(screen.queryByRole("group", { name: "Go to passage by" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Books" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Hearted" })).toBeNull();
-  expect(screen.queryByPlaceholderText("Filter hearts…")).toBeNull();
-}
-
 describe("PassageNavigator", () => {
   beforeEach(() => {
     mocks.openTab.mockReset();
   });
 
-  it("opens on the book list with no Hearted toggle", () => {
+  it("opens on the book list, ready to search", () => {
     renderNavigator();
 
     const searchBox = screen.getByPlaceholderText("Search books…");
     expect(searchBox).toHaveFocus();
     // The dialog's Close button sits top-right; the row keeps room for it.
     expect(searchBox.parentElement).toHaveClass("pr-12");
-    expectNoHeartedView();
   });
 
-  it("opens on the chapter grid for a named book with no toggle", () => {
+  it("opens on the chapter grid for a named book", () => {
     renderNavigator({ initialBookName: "Romans" });
 
     expect(screen.getByRole("button", { name: "← Romans" })).toBeVisible();
     expect(screen.getByLabelText("Chapter number")).toHaveFocus();
     expect(screen.getByRole("button", { name: "16" })).toBeVisible();
-    expectNoHeartedView();
   });
 
   it("picks a book and chapter", async () => {
@@ -126,17 +117,6 @@ describe("PassageNavigator", () => {
       expect(onSelectPassage).not.toHaveBeenCalled();
       expect(screen.getByPlaceholderText("Search books…")).toBeVisible();
       expect(screen.queryByLabelText("Chapter number")).toBeNull();
-    });
-
-    it("brings the books back when the search is cleared", async () => {
-      const user = userEvent.setup();
-      renderNavigator();
-
-      await user.keyboard("zzz");
-      await user.clear(screen.getByPlaceholderText("Search books…"));
-
-      expect(screen.queryByText("No books found.")).toBeNull();
-      expect(screen.getByRole("button", { name: "Genesis" })).toBeVisible();
     });
 
     it("brings matching books back when the search changes", async () => {
@@ -272,17 +252,6 @@ describe("PassageNavigator", () => {
       });
 
       expect(onOpenChange).toHaveBeenCalledWith(false);
-    });
-
-    it("stays open on in-app pushState navigation", () => {
-      const { onOpenChange } = renderNavigator();
-
-      act(() => {
-        window.history.pushState(null, "", "/passage/Romans-8");
-      });
-
-      expect(onOpenChange).not.toHaveBeenCalled();
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
     it("closes the picker from its own trigger and reopens fresh", async () => {

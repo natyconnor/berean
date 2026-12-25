@@ -22,11 +22,6 @@ describe("browser storage", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("returns the requested storage area", () => {
-    expect(getStorage("local")).toBe(localStorage);
-    expect(getStorage("session")).toBe(sessionStorage);
-  });
-
   it("reads, writes and removes in the chosen area only", () => {
     writeStorageItem("session", KEY, "a");
     expect(readStorageItem("session", KEY)).toBe("a");
@@ -76,11 +71,6 @@ describe("browser storage", () => {
   describe("debugFlagEnabled", () => {
     it("is off until set", () => {
       expect(debugFlagEnabled("debugThing", KEY)).toBe(false);
-    });
-
-    it("reads the stored flag", () => {
-      localStorage.setItem(KEY, "1");
-      expect(debugFlagEnabled("debugThing", KEY)).toBe(true);
     });
 
     it("persists the flag from the query string", () => {

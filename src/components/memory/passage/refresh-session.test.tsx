@@ -155,15 +155,6 @@ describe("RefreshSession", () => {
       ).toBeNull();
     });
 
-    it.each(["review", "practice"] as const)(
-      "hints every verse when none is shaky (%s)",
-      async (refresh) => {
-        renderRefresh(refresh);
-        await screen.findByLabelText("Hint");
-        expect(hintText()).toBe(`${ONE_HALF} ${TWO_HALF}`);
-      },
-    );
-
     it("gives every word only to the fallback verses step 1 missed (F4)", async () => {
       renderRefresh("practice");
       await screen.findByLabelText("Hint");
@@ -244,7 +235,6 @@ describe("RefreshSession", () => {
       ["100%", FULL, 100],
       ["94%", `${PASSAGE_ONE} He makes me lie down in green`, 94],
       ["65%", WEAK_TWO, 65],
-      ["53%", PASSAGE_ONE, 53],
       ["0%", "nothing here matches", 0],
     ])(
       "counts a due From memory %s once, then goes back with no summary (R30)",

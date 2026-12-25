@@ -607,8 +607,9 @@ describe("ChapterHeader Memorize button layout", () => {
     expectTidyRow(report);
   }, 30_000);
 
-  it("stays an icon while the column narrows", async (ctx) => {
+  it("stays an icon while the column narrows, marked once memorizing", async (ctx) => {
     if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+    const memorizing = [MEMORIZING_PSALM_1, MEMORIZED_PSALM_1, PART_OF_SERMON];
     const cases: MemorizeLayoutCase[] = [
       PSALM_119,
       {
@@ -621,9 +622,7 @@ describe("ChapterHeader Memorize button layout", () => {
         chapter: 5,
         state: { kind: "memorize", title: "1 Thessalonians 5" },
       },
-      MEMORIZING_PSALM_1,
-      MEMORIZED_PSALM_1,
-      PART_OF_SERMON,
+      ...memorizing,
     ];
     for (const layoutCase of cases) {
       const reports = await measureMemorizeWidths(
@@ -631,44 +630,17 @@ describe("ChapterHeader Memorize button layout", () => {
         layoutCase,
       );
       expectStagesInOrder(reports);
+      const marked = memorizing.includes(layoutCase);
       for (const report of reports) {
         const json = JSON.stringify({ ...layoutCase, ...report });
+        if (marked) expect(report.stage, json).toBe("icon");
         if (report.stage === "icon") {
           expect(report.memorize.width, json).toBe(32);
           expect(report.memorizeHeight, json).toBe(32);
           expect(report.memorizeText, json).toBe("");
+          expect(report.markShown, json).toBe(marked);
         }
         expectTidyRow(report);
-      }
-    }
-  }, 60_000);
-
-  it("always shows a marked icon once memorizing", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-    for (const layoutCase of [
-      MEMORIZING_PSALM_1,
-      MEMORIZED_PSALM_1,
-      PART_OF_SERMON,
-    ]) {
-      const reports = await measureMemorizeWidths(
-        widthsDown(880, 336),
-        layoutCase,
-      );
-      const stages = reports.map((report) => report.stage);
-      const json = JSON.stringify({
-        state: layoutCase.state,
-        stages: reports.map(({ width, stage }) => [width, stage]),
-      });
-
-      expectStagesInOrder(reports);
-      expect(stages, json).toContain("icon");
-      expect(stages, json).not.toContain("gone");
-      for (const report of reports) {
-        const reportJson = JSON.stringify({ ...layoutCase, ...report });
-        if (report.stage === "icon") {
-          expect(report.memorize.width, reportJson).toBe(32);
-          expect(report.markShown, reportJson).toBe(true);
-        }
       }
     }
   }, 60_000);

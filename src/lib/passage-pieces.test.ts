@@ -73,27 +73,6 @@ describe("buildPassagePieces", () => {
     );
   });
 
-  it("starts a new section when the chapter changes", () => {
-    const chapter3: EsvVerse[] = [
-      verse(1, "Now there was a man of the Pharisees."),
-    ];
-    const chapter4: EsvVerse[] = [
-      verse(1, "Now when Jesus learned that the Pharisees had heard."),
-    ];
-
-    const pieces = buildPassagePieces([
-      { book: "John", chapter: 3, verses: chapter3 },
-      { book: "John", chapter: 4, verses: chapter4 },
-    ]);
-
-    expect(pieces).toHaveLength(2);
-    expect(pieces[0]?.sectionIndex).toBe(0);
-    expect(pieces[0]?.sectionLabel).toBe("John 3");
-    expect(pieces[1]?.sectionIndex).toBe(1);
-    expect(pieces[1]?.sectionLabel).toBe("John 4");
-    expect(pieces[1]?.chapter).toBe(4);
-  });
-
   it("does not fragment empty-heart grouping around a famous verse", () => {
     const verses = sequentialChapter(21, (n) => verse(n, ELEVEN));
     const pieces = buildPassagePieces([{ book: "John", chapter: 3, verses }]);

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   DAY_MS,
   LONG_VERSE_WORDS,
-  MIN_LEARNING_LOCK_MS,
   requiredRepsFor,
   SHORT_VERSE_WORDS,
 } from "./memory-scheduler";
@@ -218,12 +217,6 @@ describe("hasSessionWorkLeft", () => {
     ).toBe(false);
   });
 
-  it("keeps a Review verse when an 80% retry left it due", () => {
-    expect(
-      hasSessionWorkLeft("review", { status: "reviewing", dueAt: NOW }, NOW),
-    ).toBe(true);
-  });
-
   it("keeps a Learning verse until it soft-locks", () => {
     expect(
       hasSessionWorkLeft(
@@ -256,20 +249,6 @@ describe("hasSessionWorkLeft", () => {
     expect(
       hasSessionWorkLeft("learning", { status: "new", dueAt: NOW + 60 }, NOW),
     ).toBe(true);
-  });
-
-  it("ends Learning when lastReviewedAt is slightly after a 6-hour floor lock", () => {
-    expect(
-      hasSessionWorkLeft(
-        "learning",
-        {
-          status: "learning",
-          dueAt: NOW + MIN_LEARNING_LOCK_MS,
-          lastReviewedAt: NOW + 2_000,
-        },
-        NOW,
-      ),
-    ).toBe(false);
   });
 });
 

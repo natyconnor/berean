@@ -90,7 +90,24 @@ beforeEach(() => {
   upsertDraft.mockResolvedValue("draft_1" as DraftId);
   removeDraft.mockResolvedValue(null);
   setNavigatorOnline(true);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function setupUser() {
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+
+/** Jump past the idle time after which typing autosaves the draft. */
+async function waitOutIdleSave() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+  });
+  expect(upsertDraft).toHaveBeenCalled();
+}
 
 describe("NoteEditor Done footer", () => {
   afterEach(() => {
@@ -108,7 +125,7 @@ describe("NoteEditor Done footer", () => {
   });
 
   it("shows Type a note first when Done is disabled", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor();
     const done = screen.getByRole("button", { name: "Done" });
     await user.hover(done);
@@ -125,7 +142,7 @@ describe("NoteEditor Done footer", () => {
   });
 
   it("shows Done (shortcut) once there is text", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor();
     await user.type(screen.getByLabelText("Note"), "hello");
     const done = screen.getByRole("button", { name: "Done" });
@@ -177,7 +194,7 @@ describe("NoteEditor Done while saving", () => {
 
   it("disables Done as Saving… while the save is in flight, then closes on success", async () => {
     const { onSave, resolve } = deferredSave();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderClosableEditor(onSave);
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -196,7 +213,7 @@ describe("NoteEditor Done while saving", () => {
 
   it("restores Done and shows the error when the save fails", async () => {
     const { onSave, reject } = deferredSave();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -217,7 +234,7 @@ describe("NoteEditor Done while saving", () => {
 
   it("does not save twice when ⌘Enter is pressed while saving", async () => {
     const { onSave, resolve } = deferredSave();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     const note = screen.getByLabelText("Note");
@@ -240,7 +257,7 @@ describe("NoteEditor Done while saving", () => {
 
   it("keeps Saving… after onSave resolves while the editor is still open, and ignores a second finish", async () => {
     const { onSave, resolve } = deferredSave();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     const note = screen.getByLabelText("Note");
@@ -266,7 +283,7 @@ describe("NoteEditor Done while saving", () => {
     upsertDraft.mockImplementation(() => new Promise(() => undefined));
     convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -286,7 +303,7 @@ describe("NoteEditor Done while saving", () => {
     upsertDraft.mockImplementation(() => new Promise(() => undefined));
     convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     const note = screen.getByLabelText("Note");
@@ -321,13 +338,11 @@ describe("NoteEditor Done while saving", () => {
     );
     goOffline();
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave, ...props });
 
     await user.type(screen.getByLabelText("Note"), "hello");
-    await waitFor(() => expect(upsertDraft).toHaveBeenCalled(), {
-      timeout: NOTE_DRAFT_IDLE_MS + 2000,
-    });
+    await waitOutIdleSave();
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -397,13 +412,11 @@ describe("NoteEditor Done while saving", () => {
 
   it("does not clear Couldn't save while still offline even if the draft is already saved", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     await user.type(screen.getByLabelText("Note"), "hello");
-    await waitFor(() => expect(upsertDraft).toHaveBeenCalled(), {
-      timeout: NOTE_DRAFT_IDLE_MS + 2000,
-    });
+    await waitOutIdleSave();
 
     convexMock.setConnected(false);
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -431,13 +444,11 @@ describe("NoteEditor Done while saving", () => {
     );
     convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     await user.type(screen.getByLabelText("Note"), "hello");
-    await waitFor(() => expect(upsertDraft).toHaveBeenCalled(), {
-      timeout: NOTE_DRAFT_IDLE_MS + 2000,
-    });
+    await waitOutIdleSave();
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       NOTE_DRAFT_SAVE_ERROR,
@@ -466,7 +477,7 @@ describe("NoteEditor Done while saving", () => {
     );
     convexMock.setConnected(false);
     const { onSave } = deferredSave();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderClosableEditor(onSave);
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -493,7 +504,7 @@ describe("NoteEditor Done while saving", () => {
     );
     convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderClosableEditor(onSave);
 
     await user.type(screen.getByLabelText("Note"), "hello");
@@ -516,13 +527,11 @@ describe("NoteEditor Done while saving", () => {
 
   it("clears Couldn't save on reconnect when the draft is already synced", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor({ onSave });
 
     await user.type(screen.getByLabelText("Note"), "hello");
-    await waitFor(() => expect(upsertDraft).toHaveBeenCalled(), {
-      timeout: NOTE_DRAFT_IDLE_MS + 2000,
-    });
+    await waitOutIdleSave();
     const upsertsAfterSync = upsertDraft.mock.calls.length;
 
     convexMock.setConnected(false);
@@ -567,13 +576,11 @@ describe("NoteEditor Done while saving", () => {
     "Done after a synced draft then %s shows the error and does not finish",
     async (_label, goOffline) => {
       const onSave = vi.fn().mockResolvedValue(undefined);
-      const user = userEvent.setup();
+      const user = setupUser();
       renderEditor({ onSave });
 
       await user.type(screen.getByLabelText("Note"), "hello");
-      await waitFor(() => expect(upsertDraft).toHaveBeenCalled(), {
-        timeout: NOTE_DRAFT_IDLE_MS + 2000,
-      });
+      await waitOutIdleSave();
 
       goOffline();
       await user.click(screen.getByRole("button", { name: "Done" }));
@@ -597,7 +604,7 @@ describe("NoteEditor Done while saving", () => {
     );
     setNavigatorOnline(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderClosableEditor(onSave);
 
     const note = screen.getByLabelText("Note");
@@ -628,7 +635,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("asks Delete this draft? on Cancel, and Keep editing leaves the text", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const { onCancel } = renderEditor();
     await user.type(screen.getByLabelText("Note"), "keep me");
     await user.click(screen.getByText("Cancel"));
@@ -650,7 +657,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("Delete closes the editor", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const { onCancel } = renderEditor();
     await user.type(screen.getByLabelText("Note"), "gone");
     await user.click(screen.getByText("Cancel"));
@@ -659,7 +666,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("the X uses the same Delete this draft? dialog", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor();
     await user.type(screen.getByLabelText("Note"), "from x");
     const iconCancel = screen
@@ -673,7 +680,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("asks Discard your changes? when cancelling an edit", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const { onCancel } = renderEditor({
       initialBody: createPlainTextNoteBody("saved"),
       initialContent: "saved",
@@ -702,7 +709,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("asks to discard a restored edit draft that differs from the saved note", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const { onCancel } = renderEditor({
       initialBody: createPlainTextNoteBody("saved EDAR"),
       initialContent: "saved EDAR",
@@ -724,7 +731,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("closes tags-only and empty drafts with no question", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const { onCancel } = renderEditor({
       initialTags: ["grace"],
     });
@@ -736,7 +743,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("returns the caret to the editor after Keep editing or Esc", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     renderEditor();
     const note = screen.getByLabelText("Note");
     await user.type(note, "Hotkey probe");
@@ -754,7 +761,7 @@ describe("NoteEditor Cancel and X confirm", () => {
   });
 
   it("Esc on the dialog keeps editing", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const { onCancel } = renderEditor();
     await user.type(screen.getByLabelText("Note"), "stay");
     await user.click(screen.getByText("Cancel"));

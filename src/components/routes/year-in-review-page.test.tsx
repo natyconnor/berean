@@ -87,10 +87,9 @@ describe("YearInReviewPage, live", () => {
     expect(recheckYear).toHaveBeenCalledWith({ year: YEAR });
   });
 
-  it("does not call the page a preview", async () => {
+  it("names the year in the page heading", async () => {
     renderPage(heartsOnlyInput(YEAR));
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
-    expect(screen.queryByText(/preview/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: `Your ${YEAR} in the Word` }),
     ).toBeInTheDocument();

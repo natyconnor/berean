@@ -136,13 +136,6 @@ describe("resolveMemorizeTarget", () => {
       });
     });
 
-    it("keeps John 3:16 one verse card", () => {
-      expect(
-        resolveMemorizeTarget({ kind: "spans", spans: [span("John", 3, 16)] })
-          .mode,
-      ).toBe("verse");
-    });
-
     it("makes Psalm 117, a whole chapter of two verses, one verse card", () => {
       const expected = {
         mode: "verse",

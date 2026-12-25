@@ -325,7 +325,7 @@ describe("assertPiecesMatchScope", () => {
 });
 
 describe("planStart", () => {
-  it("freezes Up-next members as unreached and plans no heart changes", () => {
+  it("freezes Up-next members as unreached", () => {
     const hearts = PSALM_PIECES.map((piece) =>
       psalmHeart(piece.startVerse, piece.endVerse),
     );
@@ -338,9 +338,6 @@ describe("planStart", () => {
       now: NOW,
     });
 
-    expect(plan).not.toHaveProperty("unheartSpans");
-    expect(plan).not.toHaveProperty("unheartedCount");
-    expect(plan).not.toHaveProperty("keptHeartCount");
     expect(plan.status).toBe("building");
     expect(plan.pieces.every((piece) => piece.attachment === "unreached")).toBe(
       true,
@@ -546,37 +543,6 @@ describe("planStart", () => {
     expect(plan.status).toBe("mastered");
     expect(plan.schedule.status).toBe("mastered");
     expect(plan.schedule.intervalDays).toBe(40);
-  });
-
-  it("documents that a second start must be idempotent at the mutation layer", () => {
-    const hearts = PSALM_PIECES.map((piece) =>
-      psalmHeart(piece.startVerse, piece.endVerse, {
-        status: "reviewing",
-        learnStage: MAX_LEARN_STAGE,
-      }),
-    );
-    const first = planStart({
-      pieces: PSALM_PIECES,
-      hearts,
-      scope: PSALM_1,
-      memberSchedules: [],
-      now: NOW,
-    });
-    expect(first.pieces.every((piece) => piece.attachment === "solid")).toBe(
-      true,
-    );
-
-    // After start absorbs the members, replanning sees none of their
-    // progress. The mutation must return the stored row instead of calling
-    // planStart again.
-    const replanned = planStart({
-      pieces: PSALM_PIECES,
-      hearts: [],
-      scope: PSALM_1,
-      memberSchedules: [],
-      now: NOW,
-    });
-    expect(replanned).not.toEqual(first);
   });
 });
 

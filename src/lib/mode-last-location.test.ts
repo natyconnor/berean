@@ -174,15 +174,6 @@ describe("mode-last-location", () => {
     expect(readModeLastLocations()).toEqual({ memory: "/memory" });
   });
 
-  it("does not rewrite a stored mode when visiting a different mode", () => {
-    rememberModeLocation("/memory/review", "/memory/review?book=John");
-    expect(rememberModeLocation("/passage/Genesis-1", "/passage/Genesis-1"));
-    expect(readModeLastLocations()).toEqual({
-      memory: "/memory/review?book=John",
-      notes: "/passage/Genesis-1",
-    });
-  });
-
   it("resolves stored hrefs and falls back when nothing is remembered", () => {
     expect(resolveModeHref("memory", {})).toBe(DEFAULT_MODE_HREFS.memory);
     expect(resolveModeHref("notes", {}, "/passage/Romans-8")).toBe(

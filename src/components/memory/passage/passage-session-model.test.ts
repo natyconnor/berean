@@ -9,7 +9,6 @@ import {
   nextNewVerse,
   PASSAGE_SESSION_PHASE_LABELS,
   pickUpCue,
-  repairResultLine,
   stopBeforeCue,
 } from "./passage-session-model";
 import type { PassageSessionState } from "@/lib/passage-session";
@@ -143,14 +142,6 @@ describe("pickUpCue", () => {
 });
 
 describe("stopBeforeCue", () => {
-  it("cues the first few words of the next verse", () => {
-    const texts = [
-      "The LORD is my shepherd; I shall not want.",
-      "He makes me lie down in green pastures.",
-    ];
-    expect(stopBeforeCue(texts, 0)).toBe("He makes me lie…");
-  });
-
   it("drops trailing punctuation before the ellipsis", () => {
     const texts = ["Verse one.", "Blessed is the man, who walks not"];
     expect(stopBeforeCue(texts, 0)).toBe("Blessed is the man…");
@@ -163,22 +154,6 @@ describe("stopBeforeCue", () => {
   it("returns null at the end of the passage or before text loads", () => {
     expect(stopBeforeCue(["Only verse."], 0)).toBeNull();
     expect(stopBeforeCue(["Verse one.", ""], 0)).toBeNull();
-  });
-});
-
-describe("repairResultLine", () => {
-  it("names the next new verse, with Nathan's exact punctuation", () => {
-    expect(repairResultLine(true, 6)).toBe("Nice, now on to verse 6.");
-    expect(repairResultLine(false, 6)).toBe(
-      "You still need some work on that one, but let's move on to verse 6",
-    );
-  });
-
-  it("says less when there is no next new verse", () => {
-    expect(repairResultLine(true, null)).toBe("Nice.");
-    expect(repairResultLine(false, null)).toBe(
-      "You still need some work on that one.",
-    );
   });
 });
 

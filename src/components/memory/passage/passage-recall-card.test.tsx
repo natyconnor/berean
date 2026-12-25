@@ -295,6 +295,15 @@ describe("PassageRecallCard result fresh press", () => {
     await user.paste(VERSE);
   }
 
+  /** Continue is in the page a moment before it takes focus and Enter works. */
+  async function findFocusedContinue() {
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    await waitFor(() => expect(continueButton).toHaveFocus());
+    return continueButton;
+  }
+
   it("keeps the result when Enter is held through Check, then advances after release", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
@@ -303,9 +312,7 @@ describe("PassageRecallCard result fresh press", () => {
     const answer = screen.getByLabelText("Your verse");
     keyEnter(answer);
 
-    const continueButton = await screen.findByRole("button", {
-      name: /Continue/,
-    });
+    const continueButton = await findFocusedContinue();
     keyEnter(continueButton, true);
     expect(onContinueAfterResult).not.toHaveBeenCalled();
     expect(screen.getByRole("status")).toBeVisible();
@@ -326,9 +333,7 @@ describe("PassageRecallCard result fresh press", () => {
     keyEnter(answer);
     keyEnterUp(answer);
 
-    const continueButton = await screen.findByRole("button", {
-      name: /Continue/,
-    });
+    const continueButton = await findFocusedContinue();
     keyEnter(continueButton);
     keyEnterUp(continueButton);
     await waitFor(() => {

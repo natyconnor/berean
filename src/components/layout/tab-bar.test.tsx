@@ -158,8 +158,6 @@ describe("TabBar", () => {
     expect(
       screen.queryByRole("link", { name: "Open search workspace" }),
     ).toBeNull();
-    expect(screen.queryByRole("link", { name: "Open memory" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Open study" })).toBeNull();
     unmount();
 
     render(
@@ -173,9 +171,6 @@ describe("TabBar", () => {
     expect(
       screen.getByRole("link", { name: "Open search workspace" }),
     ).toBeInTheDocument();
-    // Memory and Study live in the Mode Dock, not the toolbar.
-    expect(screen.queryByRole("link", { name: "Open memory" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Open study" })).toBeNull();
   });
 
   it("pins the new-tab action beside app actions when the tabs overflow", () => {

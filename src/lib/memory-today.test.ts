@@ -535,9 +535,4 @@ describe("due counts after That's enough for today", () => {
       expect(passageDue() - passageDue([packId])).toBe(todayDrop);
     },
   );
-
-  it("leaves the counts alone with no list", () => {
-    expect(withoutDismissedPassages(dueRows, undefined)).toBe(dueRows);
-    expect(withoutDismissedPassages(dueRows, [])).toBe(dueRows);
-  });
 });

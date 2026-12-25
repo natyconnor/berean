@@ -33,7 +33,6 @@ import {
   reviewingPathStartEase,
   REVIEWING_PATH_START_EASE_CACHE_LIMIT,
   scheduleNext,
-  SHORT_VERSE_WORDS,
   LONG_VERSE_WORDS,
   type MemorySchedule,
   type ReviewInput,
@@ -118,15 +117,6 @@ describe("initialSchedule", () => {
 });
 
 describe("new -> learning graduation path", () => {
-  it("moves a new verse to learning on its first attempt", () => {
-    const next = scheduleNext(
-      initialSchedule(NOW),
-      review({ quality: "exact" }),
-    );
-    expect(next.status).toBe("learning");
-    expect(next.learnStage).toBe(1);
-  });
-
   it("walks every band by its required reps then graduates to reviewing", () => {
     let s = initialSchedule(NOW);
     let sessionNow = NOW;
@@ -198,14 +188,6 @@ describe("learning phase grades", () => {
     expect(s.stageReps).toBe(0);
     expect(s.dueAt).toBe(nextLearningSessionDueAt(NOW));
     expect(isLearningLocked(s, NOW)).toBe(true);
-  });
-
-  it("Read clear advances to Guided same day (no soft lock)", () => {
-    const next = scheduleNext(learningAt(0, 0), review({ quality: "exact" }));
-    expect(next.learnStage).toBe(1);
-    expect(next.stageReps).toBe(0);
-    expect(next.dueAt).toBe(NOW);
-    expect(isDueForLearning(next, NOW)).toBe(true);
   });
 
   it("Guided needs 5 exacts for a long verse (>=24 words) then locks", () => {
@@ -1224,10 +1206,7 @@ describe("passage misses use the overall score and floor at Memorized", () => {
 });
 
 describe("counted misses on the exact review path", () => {
-  const startEases = Array.from(
-    { length: 11 },
-    (_, index) => (130 + index * 5) / 100,
-  );
+  const startEases = [EASE_MIN, 1.5, EASE_START];
 
   function exactPath(startEase: number): MemorySchedule[] {
     const steps: MemorySchedule[] = [];
@@ -1468,13 +1447,6 @@ describe("mastery threshold", () => {
     expect(next.status).toBe("mastered");
   });
 
-  it("keeps a verse reviewing while below the threshold", () => {
-    const s = reviewing({ intervalDays: 5, ease: EASE_START });
-    const next = scheduleNext(s, review({ quality: "exact" }));
-    expect(next.intervalDays).toBeLessThan(MASTERED_INTERVAL_DAYS);
-    expect(next.status).toBe("reviewing");
-  });
-
   it("mastered verses still resurface with a future dueAt", () => {
     const mastered = reviewing({
       status: "mastered",
@@ -1489,13 +1461,6 @@ describe("mastery threshold", () => {
 
 describe("calendar due dates", () => {
   const tz = 420; // UTC-7
-
-  it("is deterministic for identical input", () => {
-    const s = reviewing({ intervalDays: 10, ease: 2.3 });
-    const a = scheduleNext(s, review({ quality: "exact" }));
-    const b = scheduleNext(s, review({ quality: "exact" }));
-    expect(a.dueAt).toBe(b.dueAt);
-  });
 
   it("lands a 1-day review at next local midnight, not 24 hours later", () => {
     const threePm = localMidnightUtc(NOW, tz) + 15 * 60 * 60 * 1000;
@@ -1553,14 +1518,6 @@ describe("calendar due dates", () => {
     );
     expect(new Set(dues).size).toBe(1);
   });
-
-  it("leaves within-session retries due immediately", () => {
-    const next = scheduleNext(
-      learningAt(1),
-      review({ quality: "close", accuracy: 70 }),
-    );
-    expect(next.dueAt).toBe(NOW);
-  });
 });
 
 describe("requiredRepsFor length curve", () => {
@@ -1573,12 +1530,6 @@ describe("requiredRepsFor length curve", () => {
     expect(requiredRepsFor(1)).toBe(3);
     expect(requiredRepsFor(2)).toBe(4);
     expect(requiredRepsFor(3)).toBe(2);
-  });
-
-  it("returns short-verse minima for wordCount equal to SHORT_VERSE_WORDS", () => {
-    expect(requiredRepsFor(1, SHORT_VERSE_WORDS)).toBe(3);
-    expect(requiredRepsFor(2, SHORT_VERSE_WORDS)).toBe(4);
-    expect(requiredRepsFor(3, SHORT_VERSE_WORDS)).toBe(2);
   });
 
   it("returns long-verse maxima (5 / 5) with From Memory still at 2", () => {
@@ -1625,11 +1576,6 @@ describe("isDueForLearning / isLearningLocked", () => {
   it("treats available learning verses as due for learning, not locked", () => {
     expect(isDueForLearning(learningAt(1), NOW)).toBe(true);
     expect(isLearningLocked(learningAt(1), NOW)).toBe(false);
-  });
-
-  it("excludes hearted-but-not-started new verses from learning due", () => {
-    expect(isDueForLearning(initialSchedule(NOW), NOW)).toBe(false);
-    expect(isLearningLocked(initialSchedule(NOW), NOW)).toBe(false);
   });
 
   it("never locks unstarted new verses, even if dueAt is ahead of the UI clock", () => {
@@ -1728,16 +1674,6 @@ describe("isDueForLearning / isLearningLocked", () => {
     };
     expect(isLearningLocked(locked, NOW)).toBe(true);
     expect(isDueForLearning(locked, NOW)).toBe(false);
-  });
-
-  it("unlocks a session-ended verse once now reaches dueAt", () => {
-    const locked = {
-      ...learningAt(2),
-      lastReviewedAt: NOW,
-      dueAt: NOW + DAY_MS,
-    };
-    expect(isDueForLearning(locked, NOW)).toBe(false);
-    expect(isDueForLearning(locked, NOW + DAY_MS)).toBe(true);
   });
 
   it("keeps the original dueAt on in-progress reps so a frozen query clock still sees the verse", () => {

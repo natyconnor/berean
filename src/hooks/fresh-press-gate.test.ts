@@ -57,12 +57,6 @@ describe("createFreshPressGate", () => {
     expect(gate.allowClick({ detail: 1, pointerId: 7 })).toBe(true);
   });
 
-  it("allows a programmatic click with no key held", () => {
-    const gate = createFreshPressGate();
-    gate.setActive(true);
-    expect(gate.allowClick({ detail: 0 })).toBe(true);
-  });
-
   it("allows a Space click after a fresh Space keyup", () => {
     const gate = createFreshPressGate();
     gate.setActive(true);

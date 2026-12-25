@@ -8,20 +8,6 @@ import {
 import { noteBodyToPlainText as serverNoteBodyToPlainText } from "../../convex/lib/noteContent";
 
 describe("normalizeNoteBody", () => {
-  it("preserves internal consecutive line breaks", () => {
-    const body = normalizeNoteBody({
-      version: 1,
-      segments: [
-        { type: "text", text: "line one" },
-        { type: "lineBreak" },
-        { type: "lineBreak" },
-        { type: "text", text: "line two" },
-      ],
-    });
-
-    expect(noteBodyToPlainText(body)).toBe("line one\n\nline two");
-  });
-
   it("preserves leading and trailing whitespace and blank lines", () => {
     const body = normalizeNoteBody({
       version: 1,

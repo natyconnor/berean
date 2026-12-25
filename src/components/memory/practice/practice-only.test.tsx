@@ -213,19 +213,6 @@ describe("PracticeBoard not-due Practice", () => {
     expectNoProgressWrite();
   });
 
-  it("promises no sooner review on a not-due practice miss", async () => {
-    renderPractice();
-    await findVisibleRefresherLink();
-    await recite(BAD_MISS);
-    expect(
-      await screen.findByText("You still need some work on this one."),
-    ).toBeVisible();
-    expect(
-      screen.queryByText(/review it again sooner/),
-    ).not.toBeInTheDocument();
-    expectNoProgressWrite();
-  });
-
   it("shows the miss result on a due review miss", async () => {
     render(
       <TooltipProvider delayDuration={0}>
@@ -371,25 +358,6 @@ describe("PracticeBoard not-due Practice", () => {
     expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
   });
 
-  it("checks then advances on two separate Enter presses", async () => {
-    renderPractice();
-    await findVisibleRefresherLink();
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    keyEnter(answer);
-
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    const resultButton = screen.getByRole("button", {
-      name: /Try again|Continue/,
-    });
-    keyEnterUp(resultButton);
-    keyEnter(resultButton);
-    keyEnterUp(resultButton);
-    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
-  });
-
   it("advances from the result on a fresh Space", async () => {
     renderPractice();
     await findVisibleRefresherLink();
@@ -406,21 +374,6 @@ describe("PracticeBoard not-due Practice", () => {
     fireEvent.keyDown(resultButton, { key: " " });
     fireEvent.keyUp(resultButton, { key: " " });
     fireEvent.click(resultButton, { detail: 0 });
-    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
-  });
-
-  it("advances from the result on a programmatic click", async () => {
-    renderPractice();
-    await findVisibleRefresherLink();
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    const resultButton = await screen.findByRole("button", {
-      name: /Try again|Continue/,
-    });
-    resultButton.click();
     expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
     expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
   });

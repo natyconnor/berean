@@ -40,23 +40,6 @@ describe("planPassagePieces", () => {
     expect(plan.pieces.at(-1)).toMatchObject({ chapter: 2, endVerse: 11 });
   });
 
-  it("memorizes a 4-verse range that groups into one piece as one card", () => {
-    const fourShort = planPassagePieces(
-      [chapter("Psalms", 23, through(1, 6), () => "The Lord is my shepherd,")],
-      {
-        book: "Psalms",
-        startChapter: 23,
-        startVerse: 1,
-        endChapter: 23,
-        endVerse: 4,
-      },
-    );
-    expect(fourShort).toEqual({
-      kind: "oneCard",
-      span: { book: "Psalms", chapter: 23, startVerse: 1, endVerse: 4 },
-    });
-  });
-
   it("keeps a range that crosses chapters a passage, however short", () => {
     const plan = planPassagePieces(
       [

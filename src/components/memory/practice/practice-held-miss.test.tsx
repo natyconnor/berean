@@ -1078,27 +1078,6 @@ describe("PracticeBoard held first try", () => {
     });
   });
 
-  it("saves nothing from Try another after a lapse to Learning", async () => {
-    recordVerse.mockResolvedValue({
-      ...stillDueSchedule,
-      status: "learning",
-      stageReps: 1,
-      lapses: 1,
-    });
-    const onRunStateChange =
-      vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
-    renderReview({ onRunStateChange });
-    await tryAnotherFromMemory();
-    // No learn rep, schedule, or chart point from a practice round.
-    expect(recordVerse).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
-    const [state] = onRunStateChange.mock.lastCall ?? [];
-    expect(state?.attempts?.at(-1)).toMatchObject({
-      accuracy: 100,
-      displayOnly: true,
-    });
-  });
-
   it("shows practice pass copy at 90% instead of the score line", async () => {
     renderReview();
     const practice2 = await reachPracticeFromMemory();

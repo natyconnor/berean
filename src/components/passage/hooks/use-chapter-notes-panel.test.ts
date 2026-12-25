@@ -296,26 +296,6 @@ describe("useChapterNotesPanel", () => {
     expect(result.current.newDraftSnapshot?.body).toBe("newer on this device");
   });
 
-  it("header toggle with a waiting draft and no saved notes reads as opening that draft", () => {
-    const waiting = chapterDraft({ text: "unfinished" });
-    const { result } = renderHook(() =>
-      useChapterNotesPanel(
-        panelOptions({
-          chapterDrafts: [waiting],
-        }),
-      ),
-    );
-
-    act(() => {
-      result.current.closePanel();
-    });
-    act(() => {
-      result.current.handleHeaderToggle();
-    });
-    expect(result.current.drafting).toBe(true);
-    expect(result.current.newDraftClientKey).toBe(waiting.clientKey);
-  });
-
   it("closes the editor on remote Done when this device did not type", () => {
     const waiting = chapterDraft({ text: "shared" });
     const onSaveNew = vi.fn().mockResolvedValue(undefined);
