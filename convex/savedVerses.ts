@@ -22,7 +22,10 @@ import {
   loadInMemoryVerseMemoryByRef,
 } from "./lib/verseMemory";
 import { loadPassageHeartInfo } from "./lib/passageMemory";
-import { passageHeartInfoValidator } from "./lib/passageValues";
+import {
+  memoryStatusValidator,
+  passageHeartInfoValidator,
+} from "./lib/passageValues";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
 import {
   spansLosingCoverage,
@@ -37,12 +40,7 @@ import {
  * memorizing it; the schedule of a stopped verse is kept for resuming.
  */
 const savedMemoryValidator = v.object({
-  status: v.union(
-    v.literal("new"),
-    v.literal("learning"),
-    v.literal("reviewing"),
-    v.literal("mastered"),
-  ),
+  status: memoryStatusValidator,
   learnStage: v.number(),
   stageReps: v.optional(v.number()),
   ease: v.optional(v.number()),

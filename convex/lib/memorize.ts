@@ -28,10 +28,11 @@ import { loadPackMembers, loadPackMembershipIndex } from "./packs";
 import { deletePassageAndReviews, findPassageByPackId } from "./passageMemory";
 import { loadChapterHeartSpans } from "./savedVerses";
 import {
-  adjustUserMemoryStats,
   findSavedVerse,
   findVerseMemory,
+  insertVerseMemory,
   isInMemory,
+  patchVerseMemory,
   stopMemorizingVerse,
 } from "./verseMemory";
 import { findOrCreateVerseRefId, findVerseRefId } from "./verseRefs";
@@ -166,35 +167,43 @@ export async function memorizeSpan(
 
   if (!existing) {
     const schedule = initialSchedule(now);
-    await ctx.db.insert("verseMemory", {
-      userId,
-      verseRefId,
-      status: plan.status,
-      learnStage: schedule.learnStage,
-      stageReps: schedule.stageReps,
-      ease: schedule.ease,
-      intervalDays: schedule.intervalDays,
-      dueAt: schedule.dueAt,
-      consecutiveCorrect: schedule.consecutiveCorrect,
-      lapses: schedule.lapses,
-      earlyReviewApplied: schedule.earlyReviewApplied,
-      isHearted,
-      inMemory: true,
-      createdAt: now,
-    });
+    await insertVerseMemory(
+      ctx,
+      {
+        userId,
+        verseRefId,
+        status: plan.status,
+        learnStage: schedule.learnStage,
+        stageReps: schedule.stageReps,
+        ease: schedule.ease,
+        intervalDays: schedule.intervalDays,
+        dueAt: schedule.dueAt,
+        consecutiveCorrect: schedule.consecutiveCorrect,
+        lapses: schedule.lapses,
+        earlyReviewApplied: schedule.earlyReviewApplied,
+        isHearted,
+        inMemory: true,
+        createdAt: now,
+      },
+      now,
+    );
   } else if (plan.result !== "already") {
-    await ctx.db.patch(existing._id, {
-      inMemory: true,
-      isHearted,
-      ...(plan.status !== existing.status
-        ? { status: plan.status, dueAt: now }
-        : {}),
-    });
+    await patchVerseMemory(
+      ctx,
+      existing,
+      {
+        inMemory: true,
+        isHearted,
+        ...(plan.status !== existing.status
+          ? { status: plan.status, dueAt: now }
+          : {}),
+      },
+      now,
+    );
   } else if (existing.isHearted !== isHearted) {
     await ctx.db.patch(existing._id, { isHearted });
   }
 
-  await adjustUserMemoryStats(ctx, userId, now, plan.statsFrom, plan.status);
   return { verseRefId, result: plan.result };
 }
 

@@ -1,4 +1,4 @@
-type PassageStatus = "building" | "reviewing" | "mastered";
+import type { PassageStatus } from "../../src/lib/memory-status";
 
 type CelebrationFields = {
   celebratedAt?: number;

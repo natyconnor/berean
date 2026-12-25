@@ -4,8 +4,8 @@ import {
   type MemoryAvailability,
 } from "./memory-scheduler";
 import type { PassageGoalCard } from "./memory-goals";
+import type { PassageStatus } from "./memory-status";
 import { packLearningToday } from "./pack-pacing";
-import type { PassageDueStatus } from "./passage-due";
 
 /**
  * What a row in "Passages and packs" says about its passage or pack.
@@ -15,7 +15,7 @@ import type { PassageDueStatus } from "./passage-due";
 export type PackListSummary =
   | {
       kind: "passage";
-      status: PassageDueStatus;
+      status: PassageStatus;
       verseCount: number;
       /** Verses joined into the passage, as on its detail. */
       learnedVerses: number;

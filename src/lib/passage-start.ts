@@ -10,6 +10,7 @@ import {
   MAX_LEARN_STAGE,
   type MemorySchedule,
 } from "./memory-scheduler";
+import type { PassageStatus } from "./memory-status";
 import {
   inferPieceLearningState,
   type HeartedMemorySpan,
@@ -19,8 +20,6 @@ import type { PassagePiece, PassagePieceBase } from "./passage-pieces";
 import { spanInRange, type PassageRange } from "./passage-range";
 import { canonicalUnifiedSchedule } from "./unified-review-schedule";
 import { verseMatchesScope, type VerseScope } from "./verse-scope-match";
-
-export type PassageRowStatus = "building" | "reviewing" | "mastered";
 
 export type PlanStartArgs = {
   pieces: readonly PassagePieceBase[];
@@ -34,7 +33,7 @@ export type PlanStartArgs = {
 
 export type PlanStartResult = {
   pieces: PassagePiece[];
-  status: PassageRowStatus;
+  status: PassageStatus;
   schedule: MemorySchedule;
 };
 
@@ -268,7 +267,7 @@ export function planStart(args: PlanStartArgs): PlanStartResult {
       )
     : initialSchedule(now);
 
-  const status: PassageRowStatus = finished
+  const status: PassageStatus = finished
     ? schedule.status === "mastered"
       ? "mastered"
       : "reviewing"

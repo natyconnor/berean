@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { noteBodyValue } from "./lib/noteContent";
 import {
+  memoryStatusValidator,
   passagePieceValidator,
   passageRangeValidator,
   passageStatusValidator,
@@ -335,12 +336,7 @@ export default defineSchema({
   verseMemory: defineTable({
     userId: v.id("users"),
     verseRefId: v.id("verseRefs"),
-    status: v.union(
-      v.literal("new"),
-      v.literal("learning"),
-      v.literal("reviewing"),
-      v.literal("mastered"),
-    ),
+    status: memoryStatusValidator,
     learnStage: v.number(), // 0..3 support band index -> Read|Guided|Challenge|From Memory
     stageReps: v.optional(v.number()), // exact reps banked at the current band; a band clears only after its required reps (schema-optional for backfill, always written going forward)
     ease: v.number(), // 1.3 .. 2.1, starts 1.8

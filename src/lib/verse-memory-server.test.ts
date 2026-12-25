@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+
+import type { Doc, Id } from "../../convex/_generated/dataModel";
+import {
+  insertVerseMemory,
+  patchVerseMemory,
+  stopMemorizingVerse,
+} from "../../convex/lib/verseMemory";
+import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { initialSchedule } from "./memory-scheduler";
+
+const USER = "users:u1" as Id<"users">;
+const VERSE_REF = "verseRefs:v1" as Id<"verseRefs">;
+const NOW = 1_700_000_000_000;
+const LATER = NOW + 60_000;
+
+type Fake = ReturnType<typeof createFakeConvexCtx>;
+type Row = Doc<"verseMemory">;
+
+/** Insert a row through the helper, then read it back as stored. */
+async function addRow(fake: Fake, overrides: Partial<Row> = {}): Promise<Row> {
+  const id = await insertVerseMemory(
+    fake.ctx,
+    {
+      userId: USER,
+      verseRefId: VERSE_REF,
+      ...initialSchedule(NOW),
+      status: "reviewing",
+      isHearted: true,
+      inMemory: true,
+      createdAt: NOW,
+      ...overrides,
+    },
+    NOW,
+  );
+  return (await fake.ctx.db.get(id)) as Row;
+}
+
+function counts(fake: Fake) {
+  const [row] = fake.rows("userMemoryStats");
+  if (!row) return null;
+  const { new: upNext, learning, reviewing, mastered, total } = row;
+  return { new: upNext, learning, reviewing, mastered, total };
+}
+
+const NONE = { new: 0, learning: 0, reviewing: 0, mastered: 0, total: 0 };
+
+describe("insertVerseMemory", () => {
+  it("counts a verse added to Memory under its status", async () => {
+    const fake = createFakeConvexCtx();
+    await addRow(fake, { status: "learning" });
+
+    expect(fake.rows("verseMemory")).toHaveLength(1);
+    expect(counts(fake)).toEqual({ ...NONE, learning: 1, total: 1 });
+    expect(fake.rows("userMemoryStats")[0]).toMatchObject({ updatedAt: NOW });
+  });
+
+  it.each([false, undefined])(
+    "does not count a verse with inMemory %s",
+    async (inMemory) => {
+      const fake = createFakeConvexCtx();
+      await addRow(fake, { inMemory });
+
+      expect(fake.rows("verseMemory")).toHaveLength(1);
+      expect(counts(fake)).toBeNull();
+    },
+  );
+});
+
+describe("patchVerseMemory", () => {
+  it("writes the schedule and moves the count when the status changes", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await addRow(fake);
+
+    await patchVerseMemory(
+      fake.ctx,
+      memory,
+      { status: "mastered", dueAt: LATER },
+      LATER,
+    );
+
+    expect(fake.rows("verseMemory")[0]).toMatchObject({
+      status: "mastered",
+      dueAt: LATER,
+    });
+    expect(counts(fake)).toEqual({ ...NONE, mastered: 1, total: 1 });
+    expect(fake.rows("userMemoryStats")[0]).toMatchObject({ updatedAt: LATER });
+  });
+
+  it.each([{ dueAt: LATER }, { status: "reviewing" as const, dueAt: LATER }])(
+    "leaves the stats untouched when the status stays the same: %o",
+    async (patch) => {
+      const fake = createFakeConvexCtx();
+      const memory = await addRow(fake);
+
+      await patchVerseMemory(fake.ctx, memory, patch, LATER);
+
+      expect(fake.rows("verseMemory")[0]).toMatchObject({ dueAt: LATER });
+      expect(counts(fake)).toEqual({ ...NONE, reviewing: 1, total: 1 });
+      expect(fake.rows("userMemoryStats")[0]).toMatchObject({ updatedAt: NOW });
+    },
+  );
+
+  it("counts a verse coming back to Memory once, under its new status", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await addRow(fake, { status: "new", inMemory: false });
+
+    await patchVerseMemory(
+      fake.ctx,
+      memory,
+      { inMemory: true, status: "learning" },
+      LATER,
+    );
+
+    expect(counts(fake)).toEqual({ ...NONE, learning: 1, total: 1 });
+  });
+
+  it("takes a verse leaving Memory out of its old status", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await addRow(fake);
+
+    await patchVerseMemory(fake.ctx, memory, { inMemory: false }, LATER);
+
+    expect(counts(fake)).toEqual(NONE);
+  });
+
+  it.each([false, undefined])(
+    "does not count a status change with inMemory %s",
+    async (inMemory) => {
+      const fake = createFakeConvexCtx();
+      const memory = await addRow(fake, { inMemory });
+
+      await patchVerseMemory(fake.ctx, memory, { status: "learning" }, LATER);
+
+      expect(fake.rows("verseMemory")[0]).toMatchObject({ status: "learning" });
+      expect(counts(fake)).toBeNull();
+    },
+  );
+
+  it("clears a field patched to undefined", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await addRow(fake, { lastReviewedAt: NOW });
+
+    await patchVerseMemory(
+      fake.ctx,
+      memory,
+      { lastReviewedAt: undefined },
+      LATER,
+    );
+
+    expect(fake.rows("verseMemory")[0]).not.toHaveProperty("lastReviewedAt");
+  });
+});
+
+describe("stopMemorizingVerse", () => {
+  it("takes the verse out of the counts once and keeps its schedule", async () => {
+    const fake = createFakeConvexCtx();
+    await addRow(fake);
+
+    await stopMemorizingVerse(fake.ctx, USER, VERSE_REF, LATER);
+    await stopMemorizingVerse(fake.ctx, USER, VERSE_REF, LATER);
+
+    expect(fake.rows("verseMemory")[0]).toMatchObject({
+      status: "reviewing",
+      dueAt: NOW,
+      inMemory: false,
+    });
+    expect(counts(fake)).toEqual(NONE);
+  });
+});

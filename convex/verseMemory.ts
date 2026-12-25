@@ -2,6 +2,7 @@ import {
   query,
   mutation,
   internalMutation,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
@@ -12,8 +13,8 @@ import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import {
   findVerseMemory,
   isInMemory,
-  adjustUserMemoryStats,
   findSavedVerse,
+  patchVerseMemory,
   requireInMemory,
 } from "./lib/verseMemory";
 import {
@@ -42,7 +43,10 @@ import {
   withNormalizedPieces,
   type DueQueuePassagePackItem,
 } from "./lib/passageMemory";
-import { dueQueuePackItemValidator } from "./lib/passageValues";
+import {
+  dueQueuePackItemValidator,
+  memoryStatusValidator,
+} from "./lib/passageValues";
 import { findVerseRefId } from "./lib/verseRefs";
 import {
   dueIndexUntil,
@@ -97,13 +101,6 @@ const DEFAULT_DUE_LIMIT = 50;
 /** Cap how many due-index rows we scan when filling a limited queue / count. */
 const MAX_DUE_SCAN = 500;
 
-const statusValidator = v.union(
-  v.literal("new"),
-  v.literal("learning"),
-  v.literal("reviewing"),
-  v.literal("mastered"),
-);
-
 const qualityValidator = v.union(
   v.literal("exact"),
   v.literal("close"),
@@ -119,7 +116,7 @@ const modeValidator = v.union(
 
 /** The schedule returned by the pure scheduler. */
 const memoryScheduleValidator = v.object({
-  status: statusValidator,
+  status: memoryStatusValidator,
   learnStage: v.number(),
   stageReps: v.number(),
   ease: v.number(),
@@ -135,7 +132,7 @@ const dueQueueVerseItem = v.object({
   kind: v.literal("verse"),
   _id: v.id("verseMemory"),
   verseRefId: v.id("verseRefs"),
-  status: statusValidator,
+  status: memoryStatusValidator,
   learnStage: v.number(),
   stageReps: v.optional(v.number()),
   ease: v.number(),
@@ -161,7 +158,7 @@ const dueQueueEntry = v.union(dueQueueVerseItem, dueQueuePackItem);
 const dueQueueItem = v.object({
   _id: v.id("verseMemory"),
   verseRefId: v.id("verseRefs"),
-  status: statusValidator,
+  status: memoryStatusValidator,
   learnStage: v.number(),
   stageReps: v.optional(v.number()),
   ease: v.number(),
@@ -718,20 +715,14 @@ export const stopMemorizing = mutation({
 });
 
 async function applyVerseStartOver(
-  ctx: Parameters<typeof adjustUserMemoryStats>[0],
+  ctx: MutationCtx,
   userId: Id<"users">,
   verseRefId: Id<"verseRefs">,
   now: number,
 ): Promise<MemorySchedule> {
   const memory = await requireInMemory(ctx, userId, verseRefId);
   const next = startOverVersePatch(now);
-  if (memory.status !== next.status) {
-    await adjustUserMemoryStats(ctx, userId, now, memory.status, next.status);
-  }
-  await ctx.db.patch(memory._id, {
-    ...next,
-    startedOverAt: now,
-  });
+  await patchVerseMemory(ctx, memory, { ...next, startedOverAt: now }, now);
   return {
     status: next.status,
     learnStage: next.learnStage,
@@ -770,7 +761,7 @@ const inMemoryVerseItemValidator = v.object({
   startVerse: v.number(),
   endVerse: v.number(),
   memory: v.object({
-    status: statusValidator,
+    status: memoryStatusValidator,
     learnStage: v.number(),
     stageReps: v.optional(v.number()),
     ease: v.number(),
@@ -973,7 +964,7 @@ export const ensureInMemoryBackfill = mutation({
   },
 });
 
-const memoryStatusValidator = v.object({
+const memoryStatusCountsValidator = v.object({
   new: v.number(),
   learning: v.number(),
   reviewing: v.number(),
@@ -1050,7 +1041,7 @@ async function loadMemoryStatus(
  */
 export const memoryStatus = query({
   args: {},
-  returns: memoryStatusValidator,
+  returns: memoryStatusCountsValidator,
   handler: async (ctx) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) {
@@ -1269,7 +1260,7 @@ const libraryItemValidator = v.object({
   chapter: v.number(),
   startVerse: v.number(),
   endVerse: v.number(),
-  status: statusValidator,
+  status: memoryStatusValidator,
   learnStage: v.number(),
   ease: v.number(),
   intervalDays: v.number(),
@@ -1515,7 +1506,7 @@ const verseDetailValidator = v.object({
   heartedAt: v.union(v.number(), v.null()),
   inMemory: v.boolean(),
   isDue: v.boolean(),
-  status: statusValidator,
+  status: memoryStatusValidator,
   learnStage: v.number(),
   stageReps: v.optional(v.number()),
   ease: v.number(),

@@ -2,15 +2,11 @@ import { query } from "./_generated/server";
 import { v } from "convex/values";
 import { getCurrentUserIdOrNull } from "./lib/auth";
 import { loadTodayModel, type TodayModelValue } from "./lib/memoryHome";
-import { passageStatusValidator } from "./lib/passageValues";
+import {
+  memoryStatusValidator,
+  passageStatusValidator,
+} from "./lib/passageValues";
 import { emptyTodayModel } from "../src/lib/memory-today";
-
-const memoryStatusValidator = v.union(
-  v.literal("new"),
-  v.literal("learning"),
-  v.literal("reviewing"),
-  v.literal("mastered"),
-);
 
 const nullableNumber = v.union(v.number(), v.null());
 
