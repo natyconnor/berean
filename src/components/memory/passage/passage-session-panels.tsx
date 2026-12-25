@@ -10,6 +10,8 @@ import {
   SECTION_COMPLETE_COPY,
   SECTION_RECITE_LABEL,
   START_VERSE_PROMPT_COPY,
+  WARMUP_SKIP_LABEL,
+  type RopeStartOverride,
 } from "@/components/memory/passage/passage-session-model";
 import { Button } from "@/components/ui/button";
 import {
@@ -154,6 +156,48 @@ export function ConnectPanel({
         Skip for now
       </Button>
     </CheckpointCard>
+  );
+}
+
+/** Above an untried warm-up: start it further back, or skip it. */
+export function WarmupControls({
+  starts,
+  start,
+  onStart,
+  onSkip,
+}: {
+  /** The earlier starts to offer. */
+  starts: { section: boolean; beginning: boolean };
+  start: RopeStartOverride;
+  onStart: (start: RopeStartOverride) => void;
+  onSkip: () => void;
+}): JSX.Element {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      {starts.section ? (
+        <Button
+          type="button"
+          variant={start === "section" ? "default" : "outline"}
+          size="sm"
+          onClick={() => onStart("section")}
+        >
+          From the start of this section
+        </Button>
+      ) : null}
+      {starts.beginning ? (
+        <Button
+          type="button"
+          variant={start === "beginning" ? "default" : "outline"}
+          size="sm"
+          onClick={() => onStart("beginning")}
+        >
+          From the beginning of the passage
+        </Button>
+      ) : null}
+      <Button type="button" variant="ghost" size="sm" onClick={onSkip}>
+        {WARMUP_SKIP_LABEL}
+      </Button>
+    </div>
   );
 }
 

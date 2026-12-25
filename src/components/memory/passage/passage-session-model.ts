@@ -49,6 +49,12 @@ export const PASSAGE_SESSION_PHASE_LABELS: Record<PassageSessionPhase, string> =
     "frontier-locked": "Learn",
   };
 
+/** Shown under the header when a try, or starting a verse, doesn't save. */
+export const SAVE_ATTEMPT_ERROR =
+  "Couldn't save that attempt. Please try again.";
+export const START_VERSE_ERROR =
+  "Couldn't start the next verse. Please try again.";
+
 /** Soft-locked current verse; no more work on it today. */
 export const FRONTIER_LOCKED_COPY =
   "Today's new verses are in. Tomorrow we'll start with a quick recite, then add more.";

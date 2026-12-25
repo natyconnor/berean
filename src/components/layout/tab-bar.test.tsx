@@ -323,12 +323,12 @@ describe("TabBar", () => {
           .querySelectorAll("a, button"),
         (element) => element.getAttribute("aria-label"),
       );
-      const yir = actions.indexOf("Your 2026 in the Word");
-      expect(yir).toBeGreaterThan(-1);
-      expect(actions[yir + 1]).toBe("Open settings");
+      const yearInReview = actions.indexOf("Your 2026 in the Word");
+      expect(yearInReview).toBeGreaterThan(-1);
+      expect(actions[yearInReview + 1]).toBe("Open settings");
       const link = screen.getByRole("link", { name: "Your 2026 in the Word" });
       expect(link).toHaveAttribute("href", "/year-in-review?year=2026");
-      expect(link.querySelector(".yir-breathe")).not.toBeNull();
+      expect(link.querySelector(".year-in-review-breathe")).not.toBeNull();
     });
 
     it("drops the glow after the year is opened and underlines on the recap", () => {
@@ -336,7 +336,7 @@ describe("TabBar", () => {
       mocks.yearState = { modalDismissed: true, opened: true };
       const opened = renderBar();
       const link = screen.getByRole("link", { name: "Your 2026 in the Word" });
-      expect(link.querySelector(".yir-breathe")).toBeNull();
+      expect(link.querySelector(".year-in-review-breathe")).toBeNull();
       expect(link).not.toHaveAttribute("aria-current", "page");
       opened.unmount();
 
@@ -346,7 +346,7 @@ describe("TabBar", () => {
         name: "Your 2026 in the Word",
       });
       expect(current).toHaveAttribute("aria-current", "page");
-      expect(current.querySelector(".yir-breathe")).toBeNull();
+      expect(current.querySelector(".year-in-review-breathe")).toBeNull();
       expect(current.className).toMatch(/border-b-primary/);
     });
 
@@ -357,7 +357,7 @@ describe("TabBar", () => {
       expect(
         screen
           .getByRole("link", { name: "Your 2026 in the Word" })
-          .querySelector(".yir-breathe"),
+          .querySelector(".year-in-review-breathe"),
       ).not.toBeNull();
     });
 
@@ -373,9 +373,9 @@ describe("TabBar", () => {
 
     it("keeps a still glow under prefers-reduced-motion", () => {
       const css = readFileSync(resolve("src/index.css"), "utf8");
-      expect(css).toMatch(/@keyframes yir-breathe/);
+      expect(css).toMatch(/@keyframes year-in-review-breathe/);
       expect(css).toMatch(
-        /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.yir-breathe \{[\s\S]*animation: none;[\s\S]*opacity: 1;[\s\S]*transform: scale\(1\);/,
+        /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.year-in-review-breathe \{[\s\S]*animation: none;[\s\S]*opacity: 1;[\s\S]*transform: scale\(1\);/,
       );
     });
   });

@@ -3,10 +3,14 @@ import {
   type TextSegmentWithHighlight,
 } from "../highlight-utils";
 import { compareBibleOrder } from "./books";
-import type { YirClock } from "./context";
+import type { YearInReviewClock } from "./context";
 import { chapterKey, parseChapterKey } from "./notes";
 import { stampedParts } from "./stamp";
-import { verseKey, type YirHighlight, type YirTexts } from "./types";
+import {
+  verseKey,
+  type YearInReviewHighlight,
+  type YearInReviewTexts,
+} from "./types";
 
 /** Paper-friendly fills for the five highlight colors. */
 export const HIGHLIGHT_HEX: Record<string, string> = {
@@ -29,8 +33,8 @@ export function highlightHex(color: string): string {
  * Null while the chapter text hasn't loaded.
  */
 export function highlightPhrase(
-  h: YirHighlight,
-  texts: YirTexts,
+  h: YearInReviewHighlight,
+  texts: YearInReviewTexts,
 ): string | null {
   const text = texts.get(verseKey(h.book, h.chapter, h.verse));
   if (text === undefined) return null;
@@ -55,9 +59,9 @@ export type Phrase = {
 
 /** Every highlight with loaded text, in Bible order (then by offset). */
 export function buildPhrases(
-  highlights: readonly YirHighlight[],
-  texts: YirTexts,
-  clock: YirClock,
+  highlights: readonly YearInReviewHighlight[],
+  texts: YearInReviewTexts,
+  clock: YearInReviewClock,
 ): Phrase[] {
   const out: Phrase[] = [];
   for (const h of highlights) {
@@ -87,10 +91,10 @@ export type MarkedPage = {
 
 /** The chapter with the most highlights, if it has at least `min`. */
 export function findMarkedPage(
-  highlights: readonly YirHighlight[],
+  highlights: readonly YearInReviewHighlight[],
   min = 3,
 ): MarkedPage | null {
-  const per = new Map<string, YirHighlight[]>();
+  const per = new Map<string, YearInReviewHighlight[]>();
   for (const h of highlights) {
     const key = chapterKey(h.book, h.chapter);
     const list = per.get(key) ?? [];
@@ -127,9 +131,9 @@ export type PageVerse = {
 /** The chapter's verses split into highlighted and plain runs. */
 export function pageSegments(
   page: MarkedPage,
-  highlights: readonly YirHighlight[],
-  texts: YirTexts,
-  clock: YirClock,
+  highlights: readonly YearInReviewHighlight[],
+  texts: YearInReviewTexts,
+  clock: YearInReviewClock,
 ): PageVerse[] | null {
   const out: PageVerse[] = [];
   const days = new Map(
@@ -176,8 +180,8 @@ export type ColorTile = {
 
 /** Highlights per month (0–11), oldest first within a month. */
 export function colorMonths(
-  highlights: readonly YirHighlight[],
-  clock: YirClock,
+  highlights: readonly YearInReviewHighlight[],
+  clock: YearInReviewClock,
 ): ColorTile[][] {
   const months: ColorTile[][] = Array.from({ length: 12 }, () => []);
   const sorted = [...highlights].sort((a, b) => a.createdAt - b.createdAt);

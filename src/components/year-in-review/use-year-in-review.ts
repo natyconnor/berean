@@ -7,15 +7,18 @@ import { toEsvQuery } from "../../../shared/esv-query";
 import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
-import { buildYearInReview, type YirModel } from "@/lib/year-in-review/model";
+import {
+  buildYearInReview,
+  type YearInReviewModel,
+} from "@/lib/year-in-review/model";
 import type { SampleProfile } from "@/lib/year-in-review/search";
-import { verseKey, type YirInput } from "@/lib/year-in-review/types";
+import { verseKey, type YearInReviewInput } from "@/lib/year-in-review/types";
 
 /** The sample fixture's model. Never touches Convex. */
 export function useSampleYearInReview(
   profile: SampleProfile,
   year: number,
-): YirModel {
+): YearInReviewModel {
   return useMemo(
     () => buildYearInReview(buildSampleInput(profile, year)),
     [profile, year],
@@ -29,7 +32,10 @@ type Chapter = { book: string; chapter: number };
  * of the year, the most-marked page, memorized verses and passages, then
  * every highlighted chapter (for the found poem and color tips).
  */
-function neededChapters(input: YirInput, model: YirModel): Chapter[] {
+function neededChapters(
+  input: YearInReviewInput,
+  model: YearInReviewModel,
+): Chapter[] {
   const out: Chapter[] = [];
   const seen = new Set<string>();
   const add = (book: string, chapter: number) => {
@@ -82,7 +88,7 @@ function addChapterText(
 }
 
 /** The signed-in person's year from four read-only queries, before any text. */
-function useLiveYearInput(year: number): YirInput | null {
+function useLiveYearInput(year: number): YearInReviewInput | null {
   const [now] = useState(() => Date.now());
   const timeZone = getViewerTimeZone() ?? "UTC";
   const args = { year, timeZone };
@@ -90,7 +96,7 @@ function useLiveYearInput(year: number): YirInput | null {
   const links = useQuery(api.yearInReview.links, args);
   const marks = useQuery(api.yearInReview.highlights, args);
   const memory = useQuery(api.yearInReview.memory, args);
-  return useMemo<YirInput | null>(() => {
+  return useMemo<YearInReviewInput | null>(() => {
     if (!notes || !links || !marks || !memory) return null;
     return {
       year,
@@ -112,7 +118,7 @@ function useLiveYearInput(year: number): YirInput | null {
  * rebuilt as text arrives, so cards that need text appear when it lands.
  */
 export function useLiveYearInReview(year: number): {
-  model: YirModel | null;
+  model: YearInReviewModel | null;
   pendingChapters: number;
   textError: boolean;
   copyright: string | null;

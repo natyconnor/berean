@@ -72,3 +72,25 @@ updates:
       - dependency-name: "typescript"
         update-types:
           - "version-update:semver-major"
+
+  # Actions used by the workflows in .github/workflows.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    # Dependabot has no per-semver cooldowns for actions. The workflows pin
+    # major tags (@v7), so updates here are majors and wait as long as npm ones.
+    cooldown:
+      default-days: 14
+    # "ci: …" so that release-please doesn't cut an app release.
+    commit-message:
+      prefix: "ci"
+    # Majors are deliberately not ignored: with major tags, they are the only
+    # updates there are.
+    groups:
+      github-actions:
+        patterns:
+          - "*"

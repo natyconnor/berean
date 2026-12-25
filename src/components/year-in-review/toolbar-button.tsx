@@ -52,7 +52,7 @@ export function YearInReviewToolbarButton() {
         {showGlow ? (
           <span
             aria-hidden
-            className="yir-breathe pointer-events-none absolute inset-1 rounded-full bg-primary/25 blur-[3px]"
+            className="year-in-review-breathe pointer-events-none absolute inset-1 rounded-full bg-primary/25 blur-[3px]"
           />
         ) : null}
         <Sparkles

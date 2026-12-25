@@ -3,12 +3,12 @@ import type { ComponentType, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import type {
-  YirHighlight,
-  YirInput,
-  YirNote,
-  YirTry,
+  YearInReviewHighlight,
+  YearInReviewInput,
+  YearInReviewNote,
+  YearInReviewTry,
 } from "@/lib/year-in-review/types";
-import { renderYirCard } from "@/test/render-yir-card";
+import { renderYearInReviewCard } from "@/test/render-year-in-review-card";
 import { ColorCard, PageCard, PoemCard } from "./cards-ink";
 import { ClimbCard, HeartCard } from "./cards-memory";
 import { HardCard, RhythmCard } from "./cards-practice";
@@ -27,8 +27,8 @@ const JUDE_24 = { book: "Jude", chapter: 1, startVerse: 24, endVerse: 24 };
 const JUDE_TEXT = "Now to him who is able to keep you from stumbling";
 
 /** Everything on Jude 24, stamped Nov 30 in Los Angeles, viewed from Tokyo. */
-function judeYear(over: Partial<YirInput> = {}) {
-  const notes = ["a", "b", "c"].map((id): YirNote => ({
+function judeYear(over: Partial<YearInReviewInput> = {}) {
+  const notes = ["a", "b", "c"].map((id): YearInReviewNote => ({
     id,
     createdAt: NOV_30_LA,
     updatedAt: NOV_30_LA,
@@ -36,7 +36,7 @@ function judeYear(over: Partial<YirInput> = {}) {
     refs: [JUDE_24],
     ...stamp,
   }));
-  const highlights = [0, 7, 16].map((startOffset): YirHighlight => ({
+  const highlights = [0, 7, 16].map((startOffset): YearInReviewHighlight => ({
     id: `h${startOffset}`,
     book: "Jude",
     chapter: 1,
@@ -47,7 +47,7 @@ function judeYear(over: Partial<YirInput> = {}) {
     createdAt: NOV_30_LA,
     ...stamp,
   }));
-  const tries = Array.from({ length: 20 }, (): YirTry => ({
+  const tries = Array.from({ length: 20 }, (): YearInReviewTry => ({
     t: NOV_30_LA,
     mode: "review",
     accuracy: 95,
@@ -87,7 +87,7 @@ function judeYear(over: Partial<YirInput> = {}) {
 /** Text of the tip a card shows when the element `find` picks is hovered. */
 function tipText(Card: ComponentType<CardProps>, find: () => Element | null) {
   const tip = vi.fn<(e: unknown, content: ReactNode) => void>();
-  renderYirCard(Card, judeYear(), { tip });
+  renderYearInReviewCard(Card, judeYear(), { tip });
   const el = find();
   if (!el) throw new Error("nothing to hover");
   fireEvent.mouseMove(el);
@@ -152,14 +152,14 @@ describe("one-chapter books", () => {
   });
 
   it("titles the home chapter and its rankings with the book", () => {
-    renderYirCard(HomeCard, judeYear());
+    renderYearInReviewCard(HomeCard, judeYear());
     expect(screen.queryByText("Jude 1")).not.toBeInTheDocument();
     // The title, the top chapter and the top book.
     expect(screen.getAllByText("Jude")).toHaveLength(3);
   });
 
   it("titles the most-highlighted page with the book", () => {
-    renderYirCard(PageCard, judeYear());
+    renderYearInReviewCard(PageCard, judeYear());
     expect(
       screen.getByRole("heading", {
         name: "You highlighted Jude more than any other chapter",
@@ -190,7 +190,7 @@ describe("card tips for items stamped in another zone", () => {
   });
 
   it("counts the biggest month by stamp", () => {
-    renderYirCard(ClimbCard, judeYear());
+    renderYearInReviewCard(ClimbCard, judeYear());
     expect(
       screen.getByText("November was your biggest month, with 1 new verse."),
     ).toBeInTheDocument();
@@ -231,7 +231,7 @@ describe("card tips for items stamped in another zone", () => {
       },
     });
     expect(model.hardest?.slips).toBe(3);
-    renderYirCard(HardCard, model);
+    renderYearInReviewCard(HardCard, model);
     expect(screen.queryByText(/^Memorized \w+ \d+$/)).not.toBeInTheDocument();
     const fills = [...document.querySelectorAll("circle")].map((c) =>
       c.getAttribute("fill"),
@@ -277,7 +277,7 @@ describe("card tips for items stamped in another zone", () => {
         passages: [],
       },
     });
-    renderYirCard(RhythmCard, model);
+    renderYearInReviewCard(RhythmCard, model);
     expect(document.querySelectorAll(".cal i.l1")).toHaveLength(1);
   });
 });

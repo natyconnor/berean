@@ -5,7 +5,7 @@
  * so both go through the same builders.
  */
 
-export type YirRef = {
+export type YearInReviewRef = {
   book: string;
   chapter: number;
   startVerse: number;
@@ -13,22 +13,22 @@ export type YirRef = {
   scope?: "chapter";
 };
 
-export type YirNote = {
+export type YearInReviewNote = {
   id: string;
   createdAt: number;
   updatedAt: number;
   /** Plain text (`notes.content`). Quoted verse lines start with "> ". */
   text: string;
   /** Anchor verse refs (`noteVerseLinks`). */
-  refs: YirRef[];
+  refs: YearInReviewRef[];
   localDate?: string;
   timeZone?: string;
 };
 
-export type YirLink = {
+export type YearInReviewLink = {
   id: string;
-  a: YirRef;
-  b: YirRef;
+  a: YearInReviewRef;
+  b: YearInReviewRef;
   createdAt: number;
   /** `verseLinks` row, or an `@` link inside a note. */
   source: "link" | "inline";
@@ -37,7 +37,7 @@ export type YirLink = {
   timeZone?: string;
 };
 
-export type YirHighlight = {
+export type YearInReviewHighlight = {
   id: string;
   book: string;
   chapter: number;
@@ -50,20 +50,20 @@ export type YirHighlight = {
   timeZone?: string;
 };
 
-export type YirHeart = {
-  ref: YirRef;
+export type YearInReviewHeart = {
+  ref: YearInReviewRef;
   createdAt: number;
   /** Read-time placement: legacy zone, not a stored stamp. */
   localDate?: string;
   timeZone?: string;
 };
 
-export type YirTryMode = "learn" | "review" | "practice" | "deck";
+export type YearInReviewTryMode = "learn" | "review" | "practice" | "deck";
 
 /** One counted try (refresher First letters holds are left out). */
-export type YirTry = {
+export type YearInReviewTry = {
   t: number;
-  mode: YirTryMode;
+  mode: YearInReviewTryMode;
   accuracy: number;
   stage: number;
   durationMs?: number;
@@ -71,12 +71,13 @@ export type YirTry = {
   timeZone?: string;
 };
 
-export type YirMemoryStatus = "new" | "learning" | "reviewing" | "mastered";
+export type YearInReviewMemoryStatus =
+  "new" | "learning" | "reviewing" | "mastered";
 
-export type YirVerseMemory = {
+export type YearInReviewVerseMemory = {
   id: string;
-  ref: YirRef;
-  status: YirMemoryStatus;
+  ref: YearInReviewRef;
+  status: YearInReviewMemoryStatus;
   learnStage: number;
   intervalDays: number;
   lapses: number;
@@ -91,10 +92,10 @@ export type YirVerseMemory = {
   lastTryBeforeYearLocalDate?: string;
   lastTryBeforeYearTimeZone?: string;
   /** Counted tries in the year after Start over, oldest first. */
-  tries: YirTry[];
+  tries: YearInReviewTry[];
 };
 
-export type YirPassageTry = {
+export type YearInReviewPassageTry = {
   t: number;
   kind: "rope" | "repair" | "review" | "frontier";
   accuracy: number;
@@ -103,7 +104,7 @@ export type YirPassageTry = {
   timeZone?: string;
 };
 
-export type YirPassage = {
+export type YearInReviewPassage = {
   id: string;
   name: string;
   status: "building" | "reviewing" | "mastered";
@@ -120,30 +121,30 @@ export type YirPassage = {
   memorizedLocalDate?: string;
   memorizedTimeZone?: string;
   /** Tries in the year after Start over, oldest first. */
-  tries: YirPassageTry[];
+  tries: YearInReviewPassageTry[];
 };
 
-export type YirMemory = {
-  verses: YirVerseMemory[];
-  passages: YirPassage[];
+export type YearInReviewMemory = {
+  verses: YearInReviewVerseMemory[];
+  passages: YearInReviewPassage[];
 };
 
 /** Verse text by `book|chapter|verse`, filled from the ESV on the client. */
-export type YirTexts = ReadonlyMap<string, string>;
+export type YearInReviewTexts = ReadonlyMap<string, string>;
 
 export function verseKey(book: string, chapter: number, verse: number): string {
   return `${book}|${chapter}|${verse}`;
 }
 
-export type YirInput = {
+export type YearInReviewInput = {
   year: number;
   timeZone: string;
   /** Client clock; data after it doesn't exist yet. */
   now: number;
-  notes: YirNote[];
-  links: YirLink[];
-  highlights: YirHighlight[];
-  hearts: YirHeart[];
-  memory: YirMemory;
-  texts: YirTexts;
+  notes: YearInReviewNote[];
+  links: YearInReviewLink[];
+  highlights: YearInReviewHighlight[];
+  hearts: YearInReviewHeart[];
+  memory: YearInReviewMemory;
+  texts: YearInReviewTexts;
 };

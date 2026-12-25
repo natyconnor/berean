@@ -7,15 +7,15 @@ import {
 import type { SampleProfile } from "./search";
 import {
   verseKey,
-  type YirHeart,
-  type YirHighlight,
-  type YirInput,
-  type YirLink,
-  type YirNote,
-  type YirPassage,
-  type YirRef,
-  type YirTry,
-  type YirVerseMemory,
+  type YearInReviewHeart,
+  type YearInReviewHighlight,
+  type YearInReviewInput,
+  type YearInReviewLink,
+  type YearInReviewNote,
+  type YearInReviewPassage,
+  type YearInReviewRef,
+  type YearInReviewTry,
+  type YearInReviewVerseMemory,
 } from "./types";
 
 /**
@@ -44,7 +44,7 @@ const ref = (
   chapter: number,
   verse: number,
   end = verse,
-): YirRef => ({
+): YearInReviewRef => ({
   book,
   chapter,
   startVerse: verse,
@@ -58,7 +58,7 @@ export function sampleNow(year: number): number {
 export function buildSampleInput(
   profile: SampleProfile,
   year: number,
-): YirInput {
+): YearInReviewInput {
   const rand = rng(profile === "reduced" ? 29 : 11);
   const at = (day: number, hour = 8 + Math.floor(rand() * 12)) =>
     Date.UTC(year, 0, 1 + day, hour, Math.floor(rand() * 60));
@@ -75,7 +75,7 @@ export function buildSampleInput(
   const highlights = withNotes
     ? sampleHighlights(small, at, rand, today, texts)
     : [];
-  const hearts: YirHeart[] = withNotes
+  const hearts: YearInReviewHeart[] = withNotes
     ? [
         { ref: ref("Romans", 8, 28), createdAt: at(250) },
         { ref: ref("Psalms", 46, 10), createdAt: at(100) },
@@ -121,7 +121,7 @@ function sampleNotes(
   at: (d: number, h?: number) => number,
   rand: () => number,
   today: number,
-): YirNote[] {
+): YearInReviewNote[] {
   const byBook: [string, number][] = small
     ? [
         ["Romans", 4],
@@ -147,7 +147,7 @@ function sampleNotes(
         ["Proverbs", 1],
         ["1 John", 1],
       ];
-  const notes: YirNote[] = [];
+  const notes: YearInReviewNote[] = [];
   let homeLeft = small ? 3 : 9;
   // The light year's home chapter notes come from one sitting, so that
   // profile shows the rankings layout; the full year's are spread out.
@@ -164,7 +164,7 @@ function sampleNotes(
     const chapters = BOOK_STATS[bookIndex(book)]?.chapters ?? 1;
     for (let k = 0; k < n; k++, i++) {
       const sp = special[String(i)];
-      let r: YirRef;
+      let r: YearInReviewRef;
       let created: number;
       let updated: number;
       let lead: string | undefined;
@@ -240,15 +240,17 @@ function sampleLinks(
   at: (d: number, h?: number) => number,
   rand: () => number,
   today: number,
-): YirLink[] {
+): YearInReviewLink[] {
   const picks = small ? LINK_PICKS.slice(0, 6) : LINK_PICKS;
-  const links: YirLink[] = picks.map(([a, ac, av, b, bc, bv, d], i) => ({
-    id: `l${i}`,
-    a: ref(a, ac, av),
-    b: ref(b, bc, bv),
-    createdAt: at(Math.min(today, d)),
-    source: i % 3 === 0 ? "inline" : "link",
-  }));
+  const links: YearInReviewLink[] = picks.map(
+    ([a, ac, av, b, bc, bv, d], i) => ({
+      id: `l${i}`,
+      a: ref(a, ac, av),
+      b: ref(b, bc, bv),
+      createdAt: at(Math.min(today, d)),
+      source: i % 3 === 0 ? "inline" : "link",
+    }),
+  );
   if (small) return links;
   const weighted: [string, number][] = [
     ["Romans", 14],
@@ -306,7 +308,7 @@ function sampleHighlights(
   rand: () => number,
   today: number,
   texts: Map<string, string>,
-): YirHighlight[] {
+): YearInReviewHighlight[] {
   const rows = small
     ? SAMPLE_HIGHLIGHTS.filter((_, i) =>
         [4, 5, 7, 8, 13, 17, 19, 22, 27, 32, 34, 38, 41, 45, 50].includes(i),
@@ -410,60 +412,62 @@ function sampleMemory(
       );
     }
   }
-  const verses: YirVerseMemory[] = specs.map(([book, chapter, verse, d], i) => {
-    const tries: YirTry[] = [];
-    const start = Math.max(0, d - 3);
-    for (let s = 0; s <= 3; s++) {
-      tries.push({
-        t: ts(start + Math.min(s, 2)),
-        mode: "learn",
-        stage: s,
-        accuracy: s === 0 ? 100 : 80 + Math.floor(rand() * 20),
-        durationMs: 30000 + Math.floor(rand() * 60000),
-      });
-    }
-    let t = d;
-    let gap = 2;
-    const hard = i === 0;
-    let lastGap = gap;
-    let n = 0;
-    while (t <= today) {
-      const slip = hard ? n > 2 && n % 4 === 0 && n < 20 : rand() < 0.06;
-      tries.push({
-        t: ts(t),
-        mode: "review",
-        stage: 3,
-        accuracy: slip
-          ? 35 + Math.floor(rand() * 20)
-          : 85 + Math.floor(rand() * 16),
-        durationMs: 20000 + Math.floor(rand() * 40000),
-      });
-      lastGap = gap;
-      t += gap;
-      gap =
-        slip || (hard && n < 24)
-          ? Math.max(1, Math.round(gap * (hard ? 0.8 : 0.35))) || 1
-          : Math.min(120, Math.round(gap * (1.3 + rand() * 0.3)));
-      n++;
-    }
-    const status = lastGap >= 30 || gap >= 30 ? "mastered" : "reviewing";
-    return {
-      id: `v${i}`,
-      ref: ref(book, chapter, verse),
-      status,
-      learnStage: 3,
-      intervalDays: Math.max(lastGap, gap),
-      lapses: 0,
-      createdAt: ts(start),
-      tries,
-    };
-  });
+  const verses: YearInReviewVerseMemory[] = specs.map(
+    ([book, chapter, verse, d], i) => {
+      const tries: YearInReviewTry[] = [];
+      const start = Math.max(0, d - 3);
+      for (let s = 0; s <= 3; s++) {
+        tries.push({
+          t: ts(start + Math.min(s, 2)),
+          mode: "learn",
+          stage: s,
+          accuracy: s === 0 ? 100 : 80 + Math.floor(rand() * 20),
+          durationMs: 30000 + Math.floor(rand() * 60000),
+        });
+      }
+      let t = d;
+      let gap = 2;
+      const hard = i === 0;
+      let lastGap = gap;
+      let n = 0;
+      while (t <= today) {
+        const slip = hard ? n > 2 && n % 4 === 0 && n < 20 : rand() < 0.06;
+        tries.push({
+          t: ts(t),
+          mode: "review",
+          stage: 3,
+          accuracy: slip
+            ? 35 + Math.floor(rand() * 20)
+            : 85 + Math.floor(rand() * 16),
+          durationMs: 20000 + Math.floor(rand() * 40000),
+        });
+        lastGap = gap;
+        t += gap;
+        gap =
+          slip || (hard && n < 24)
+            ? Math.max(1, Math.round(gap * (hard ? 0.8 : 0.35))) || 1
+            : Math.min(120, Math.round(gap * (1.3 + rand() * 0.3)));
+        n++;
+      }
+      const status = lastGap >= 30 || gap >= 30 ? "mastered" : "reviewing";
+      return {
+        id: `v${i}`,
+        ref: ref(book, chapter, verse),
+        status,
+        learnStage: 3,
+        intervalDays: Math.max(lastGap, gap),
+        lapses: 0,
+        createdAt: ts(start),
+        tries,
+      };
+    },
+  );
   // Verses still on the way (they feed the ladder).
   const learning = small ? 3 : 18;
   for (let k = 0; k < learning; k++) {
     const d = today - 1 - Math.floor(rand() * 20);
     const stage = Math.floor(rand() * 4);
-    const tries: YirTry[] = [];
+    const tries: YearInReviewTry[] = [];
     for (let s = 0; s <= stage; s++) {
       tries.push({
         t: ts(d + Math.min(s, 2)),
@@ -489,9 +493,9 @@ function sampleMemory(
     name: string,
     pieces: [string, number, number, number][],
     day: number,
-    status: YirPassage["status"],
-  ): YirPassage => {
-    const tries: YirPassage["tries"] = [];
+    status: YearInReviewPassage["status"],
+  ): YearInReviewPassage => {
+    const tries: YearInReviewPassage["tries"] = [];
     for (let k = 0; k < pieces.length + 3; k++) {
       tries.push({
         t: ts(day - 12 + k * 2),
@@ -518,7 +522,7 @@ function sampleMemory(
       tries,
     };
   };
-  const passages: YirPassage[] = small
+  const passages: YearInReviewPassage[] = small
     ? [
         passage(
           "p0",

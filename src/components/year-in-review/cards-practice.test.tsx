@@ -2,13 +2,16 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BOOK_STATS } from "@/lib/year-in-review/books";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
-import { buildYearInReview, type YirModel } from "@/lib/year-in-review/model";
-import type { YirInput } from "@/lib/year-in-review/types";
-import { renderYirCard as renderCard } from "@/test/render-yir-card";
+import {
+  buildYearInReview,
+  type YearInReviewModel,
+} from "@/lib/year-in-review/model";
+import type { YearInReviewInput } from "@/lib/year-in-review/types";
+import { renderYearInReviewCard as renderCard } from "@/test/render-year-in-review-card";
 import { CarriedCard, LadderCard } from "./cards-practice";
 
 /** The sample year, with tries that recorded no time. */
-function untimed(): YirInput {
+function untimed(): YearInReviewInput {
   const input = buildSampleInput("full", 2026);
   const strip = <T extends { durationMs?: number }>(tries: T[]) =>
     tries.map((t) => ({ ...t, durationMs: undefined }));
@@ -58,7 +61,7 @@ describe("CarriedCard", () => {
 });
 
 describe("LadderCard", () => {
-  const withAverage = (days: number): YirModel => {
+  const withAverage = (days: number): YearInReviewModel => {
     const model = buildYearInReview(buildSampleInput("full", 2026));
     return { ...model, ladder: { ...model.ladder, avgDaysToMemorized: days } };
   };

@@ -1,6 +1,6 @@
 import { stampLocalDate, localDateInYear } from "./stamp";
-import type { YirClock } from "./context";
-import type { YirTry, YirVerseMemory } from "./types";
+import type { YearInReviewClock } from "./context";
+import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
 
 /**
  * Reconstructs each verse's memory history from its review log, since the
@@ -23,7 +23,7 @@ export const MASTERED_GAP_DAYS = 30;
 export type MemorizedSource = "learn" | "review" | "before-year";
 
 export type VerseHistory = {
-  verse: YirVerseMemory;
+  verse: YearInReviewVerseMemory;
   /** First counted try in the year, or null. */
   firstTryAt: number | null;
   /** Local calendar date of the first counted try (`YYYY-MM-DD`). */
@@ -45,11 +45,11 @@ export type VerseHistory = {
   startedThisYear: boolean;
 };
 
-function isReview(t: YirTry): boolean {
+function isReview(t: YearInReviewTry): boolean {
   return t.mode === "review";
 }
 
-function isLearn3(t: YirTry): boolean {
+function isLearn3(t: YearInReviewTry): boolean {
   return t.mode === "learn" && t.stage >= 3;
 }
 
@@ -59,7 +59,7 @@ function stampTry(
     localDate?: string;
     timeZone?: string;
   },
-  clock: YirClock,
+  clock: YearInReviewClock,
 ): string {
   return stampLocalDate(item, clock.timeZone);
 }
@@ -79,8 +79,8 @@ function beforeYearStamp(
 
 function stampTimestamp(
   ts: number,
-  tries: YirTry[],
-  clock: YirClock,
+  tries: YearInReviewTry[],
+  clock: YearInReviewClock,
   extra: { t: number; localDate?: string; timeZone?: string } | null,
 ): string {
   const hit = tries.find((t) => t.t === ts);
@@ -90,8 +90,8 @@ function stampTimestamp(
 }
 
 export function buildVerseHistory(
-  verse: YirVerseMemory,
-  clock: YirClock,
+  verse: YearInReviewVerseMemory,
+  clock: YearInReviewClock,
 ): VerseHistory {
   const tries = [...verse.tries].sort((a, b) => a.t - b.t);
   const firstTry = tries[0];

@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
-import { renderYirCard } from "@/test/render-yir-card";
+import { renderYearInReviewCard } from "@/test/render-year-in-review-card";
 import { StrengthCard } from "./cards-memory";
 
 function sample() {
@@ -11,7 +11,7 @@ function sample() {
 
 describe("StrengthCard", () => {
   it("shows both Memorized and Mastered rows when both averages exist", () => {
-    renderYirCard(StrengthCard, {
+    renderYearInReviewCard(StrengthCard, {
       ...sample(),
       timeToLearn: {
         memorizedDays: 12,
@@ -37,7 +37,7 @@ describe("StrengthCard", () => {
   });
 
   it("shows only the Memorized row when no verse was mastered this year", () => {
-    renderYirCard(StrengthCard, {
+    renderYearInReviewCard(StrengthCard, {
       ...sample(),
       timeToLearn: {
         memorizedDays: 12,
@@ -56,7 +56,7 @@ describe("StrengthCard", () => {
   });
 
   it("reads 0 as the same day, 1 as 1 day, and 2+ as N days", () => {
-    renderYirCard(StrengthCard, {
+    renderYearInReviewCard(StrengthCard, {
       ...sample(),
       timeToLearn: {
         memorizedDays: 0,
@@ -75,7 +75,7 @@ describe("StrengthCard", () => {
   });
 
   it("puts the stats under the title and a Day 1 calendar in the vis", () => {
-    renderYirCard(StrengthCard, {
+    renderYearInReviewCard(StrengthCard, {
       ...sample(),
       timeToLearn: {
         memorizedDays: 2,
@@ -118,7 +118,7 @@ describe("StrengthCard", () => {
   });
 
   it("omits green squares when only Memorized is shown", () => {
-    renderYirCard(StrengthCard, {
+    renderYearInReviewCard(StrengthCard, {
       ...sample(),
       timeToLearn: {
         memorizedDays: 12,

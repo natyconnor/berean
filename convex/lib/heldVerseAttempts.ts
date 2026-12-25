@@ -2,7 +2,11 @@ import { v } from "convex/values";
 
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { patchVerseMemory } from "./verseMemory";
+import {
+  deleteHeldForVerse,
+  isInMemory,
+  patchVerseMemory,
+} from "./verseMemory";
 import { applyLeftoverHeldPassagesForUser } from "./heldPassageAttempts";
 import { memoryStatusValidator, passageViewValidator } from "./passageValues";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
@@ -44,19 +48,6 @@ export function scheduleFromMemory(memory: Doc<"verseMemory">): MemorySchedule {
   };
 }
 
-export async function findHeldForVerse(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  verseRefId: Id<"verseRefs">,
-): Promise<Doc<"heldVerseAttempts"> | null> {
-  return await ctx.db
-    .query("heldVerseAttempts")
-    .withIndex("by_userId_verseRefId", (q) =>
-      q.eq("userId", userId).eq("verseRefId", verseRefId),
-    )
-    .unique();
-}
-
 export async function hasCountedReviewToday(
   ctx: MutationCtx,
   verseMemoryId: Id<"verseMemory">,
@@ -90,8 +81,7 @@ export async function replaceHeldForVerse(
   held: Omit<Doc<"heldVerseAttempts">, "_id" | "_creationTime"> &
     StampArgs & { stamp?: DayStamp },
 ): Promise<Id<"heldVerseAttempts">> {
-  const existing = await findHeldForVerse(ctx, held.userId, held.verseRefId);
-  if (existing) await ctx.db.delete(existing._id);
+  await deleteHeldForVerse(ctx, held.userId, held.verseRefId);
   const stamp =
     held.stamp ??
     (await stampFor(ctx, held.userId, {
@@ -288,20 +278,21 @@ async function commitCountedReview(
       lastReviewedAt: args.now,
     },
     args.now,
-    // A held miss can be applied after its verse left Memory, and that has
-    // always moved the counts, though the verse is no longer in them (#575).
-    { countAsInMemory: true },
   );
 
   return next;
 }
 
+/**
+ * Count the held miss, dated to its try. Dropped uncounted when the verse is no
+ * longer in Memory or already has a counted try that day.
+ */
 export async function applyHeldRow(
   ctx: MutationCtx,
   held: Doc<"heldVerseAttempts">,
 ): Promise<{ applied: boolean; schedule: MemorySchedule | null }> {
   const memory = await ctx.db.get(held.verseMemoryId);
-  if (!memory || memory.userId !== held.userId) {
+  if (!memory || memory.userId !== held.userId || !isInMemory(memory)) {
     await ctx.db.delete(held._id);
     return { applied: false, schedule: null };
   }

@@ -3,15 +3,15 @@ import { MAX_MEMORY_CARDS } from "./cards";
 import { buildSampleInput } from "./fixture";
 import { buildYearInReview, isEmptyYear } from "./model";
 import type {
-  YirHighlight,
-  YirInput,
-  YirNote,
-  YirRef,
-  YirTry,
-  YirVerseMemory,
+  YearInReviewHighlight,
+  YearInReviewInput,
+  YearInReviewNote,
+  YearInReviewRef,
+  YearInReviewTry,
+  YearInReviewVerseMemory,
 } from "./types";
 
-const shown = (input: YirInput) =>
+const shown = (input: YearInReviewInput) =>
   buildYearInReview(input)
     .cards.filter((c) => c.shown)
     .map((c) => c.id);
@@ -103,9 +103,9 @@ describe("buildYearInReview", () => {
   it("shows only time to Memorized when nothing reached Mastered this year", () => {
     const tryAt = (
       date: string,
-      mode: YirTry["mode"],
+      mode: YearInReviewTry["mode"],
       stage: number,
-    ): YirTry => ({
+    ): YearInReviewTry => ({
       t: Date.parse(`${date}T12:00:00.000Z`),
       mode,
       stage,
@@ -113,7 +113,7 @@ describe("buildYearInReview", () => {
       localDate: date,
       timeZone: "UTC",
     });
-    const v: YirVerseMemory = {
+    const v: YearInReviewVerseMemory = {
       id: "only-memo",
       ref: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
       status: "reviewing",
@@ -156,13 +156,13 @@ describe("buildYearInReview", () => {
 
   it("spaces home-chapter hover labels around the middle dots", () => {
     const t = Date.UTC(2026, 2, 9, 12);
-    const romans8: YirRef = {
+    const romans8: YearInReviewRef = {
       book: "Romans",
       chapter: 8,
       startVerse: 28,
       endVerse: 28,
     };
-    const homeNote = (id: string): YirNote => ({
+    const homeNote = (id: string): YearInReviewNote => ({
       id,
       createdAt: t,
       updatedAt: t,
@@ -171,7 +171,7 @@ describe("buildYearInReview", () => {
       localDate: "2026-03-09",
       timeZone: "UTC",
     });
-    const highlight: YirHighlight = {
+    const highlight: YearInReviewHighlight = {
       id: "h1",
       book: "Romans",
       chapter: 8,
@@ -206,7 +206,8 @@ describe("buildYearInReview", () => {
 });
 
 describe("isEmptyYear", () => {
-  const empty = (input: YirInput) => isEmptyYear(buildYearInReview(input));
+  const empty = (input: YearInReviewInput) =>
+    isEmptyYear(buildYearInReview(input));
 
   it("is a year with no activity at all", () => {
     // Everything happened in 2027; look back at 2026.

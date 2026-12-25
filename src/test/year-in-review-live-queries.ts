@@ -1,11 +1,11 @@
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
-import type { YirInput } from "@/lib/year-in-review/types";
+import type { YearInReviewInput } from "@/lib/year-in-review/types";
 import { convexMock } from "@/test/convex-mock";
 
 import { api } from "../../convex/_generated/api";
 
 /** Serves this input from the four yearInReview queries. */
-export function mockYearQueries(input: YirInput) {
+export function mockYearQueries(input: YearInReviewInput) {
   const { notes, links, highlights, memory } = api.yearInReview;
   convexMock.query(notes).mockReturnValue(input.notes);
   convexMock.query(links).mockReturnValue(input.links);
@@ -16,7 +16,7 @@ export function mockYearQueries(input: YirInput) {
 }
 
 /** The sample year with nothing but hearts. */
-export function heartsOnlyInput(year: number): YirInput {
+export function heartsOnlyInput(year: number): YearInReviewInput {
   return {
     ...buildSampleInput("full", year),
     notes: [],
@@ -27,6 +27,6 @@ export function heartsOnlyInput(year: number): YirInput {
 }
 
 /** A year with no activity: the sample happened the year after. */
-export function emptyYearInput(year: number): YirInput {
+export function emptyYearInput(year: number): YearInReviewInput {
   return { ...buildSampleInput("full", year + 1), year };
 }

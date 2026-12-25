@@ -5,7 +5,7 @@ import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { convexMock, LOADING } from "@/test/convex-mock";
 import { signedInUser } from "@/test/fixtures";
-import { renderYirCard } from "@/test/render-yir-card";
+import { renderYearInReviewCard } from "@/test/render-year-in-review-card";
 import { api } from "../../../convex/_generated/api";
 import {
   EndCard,
@@ -38,7 +38,7 @@ describe("ReciteCard", () => {
   it("says why when it asks for a verse other than the verse of the year", () => {
     const model = verseOfYearNotMemorized();
     expect(model.verse?.label).toBe("Romans 8:28");
-    renderYirCard(ReciteCard, model);
+    renderYearInReviewCard(ReciteCard, model);
     expect(screen.getByText(WHY)).toBeInTheDocument();
     expect(screen.getByRole("heading")).toHaveTextContent(
       "Can you still say Romans 12:1?",
@@ -46,7 +46,7 @@ describe("ReciteCard", () => {
   });
 
   it("adds no line when it asks for the verse of the year", () => {
-    renderYirCard(
+    renderYearInReviewCard(
       ReciteCard,
       buildYearInReview(buildSampleInput("reduced", 2026)),
     );
@@ -65,7 +65,7 @@ describe("LetterCard", () => {
     convexMock
       .query(api.users.getMe)
       .mockReturnValue(id ? signedInUser(id) : LOADING);
-    renderYirCard(LetterCard, model, { sample });
+    renderYearInReviewCard(LetterCard, model, { sample });
   };
   const write = async (text: string) => {
     const user = userEvent.setup();
@@ -119,7 +119,10 @@ describe("LetterCard", () => {
 
 describe("share stubs", () => {
   it("keeps Replay on the last card and hides Share your year", () => {
-    renderYirCard(EndCard, buildYearInReview(buildSampleInput("full", 2026)));
+    renderYearInReviewCard(
+      EndCard,
+      buildYearInReview(buildSampleInput("full", 2026)),
+    );
     expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Share your year" }),
@@ -130,7 +133,10 @@ describe("share stubs", () => {
   });
 
   it("does not put a Share button on the verse of the year", () => {
-    renderYirCard(VerseCard, buildYearInReview(buildSampleInput("full", 2026)));
+    renderYearInReviewCard(
+      VerseCard,
+      buildYearInReview(buildSampleInput("full", 2026)),
+    );
     expect(
       screen.queryByRole("button", { name: "Share" }),
     ).not.toBeInTheDocument();
@@ -148,7 +154,7 @@ describe("WordCard", () => {
         { text: "“The LORD is my portion,”", meta: "Lamentations 3:24" },
       ],
     };
-    renderYirCard(WordCard, {
+    renderYearInReviewCard(WordCard, {
       ...model,
       word: { ...model.word, examples },
     });

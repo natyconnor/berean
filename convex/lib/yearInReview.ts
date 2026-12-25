@@ -1,13 +1,13 @@
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type {
-  YirHeart,
-  YirHighlight,
-  YirLink,
-  YirNote,
-  YirPassage,
-  YirRef,
-  YirVerseMemory,
+  YearInReviewHeart,
+  YearInReviewHighlight,
+  YearInReviewLink,
+  YearInReviewNote,
+  YearInReviewPassage,
+  YearInReviewRef,
+  YearInReviewVerseMemory,
 } from "../../src/lib/year-in-review/types";
 import {
   localDateInYear,
@@ -56,7 +56,7 @@ function withStamp<T extends { createdAt: number }>(
   return resolveItemStamp(row, legacyZone, viewerZone);
 }
 
-function toRef(row: Doc<"verseRefs">): YirRef {
+function toRef(row: Doc<"verseRefs">): YearInReviewRef {
   return {
     book: row.book,
     chapter: row.chapter,
@@ -68,7 +68,7 @@ function toRef(row: Doc<"verseRefs">): YirRef {
 
 /** Memoized `verseRefs` lookups for one query, checked against the owner. */
 function refLoader(ctx: QueryCtx, userId: Id<"users">) {
-  const cache = new Map<string, Promise<YirRef | null>>();
+  const cache = new Map<string, Promise<YearInReviewRef | null>>();
   return (id: Id<"verseRefs">) => {
     let hit = cache.get(id);
     if (!hit) {
@@ -86,7 +86,7 @@ async function noteAnchors(
   userId: Id<"users">,
   noteId: Id<"notes">,
   loadRef: ReturnType<typeof refLoader>,
-): Promise<YirRef[]> {
+): Promise<YearInReviewRef[]> {
   const rows = await ctx.db
     .query("noteVerseLinks")
     .withIndex("by_userId_noteId", (q) =>
@@ -94,14 +94,14 @@ async function noteAnchors(
     )
     .collect();
   const refs = await Promise.all(rows.map((r) => loadRef(r.verseRefId)));
-  return refs.filter((r): r is YirRef => r !== null);
+  return refs.filter((r): r is YearInReviewRef => r !== null);
 }
 
 export async function loadYearNotes(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
-): Promise<YirNote[]> {
+): Promise<YearInReviewNote[]> {
   const rows = await ctx.db
     .query("notes")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -114,12 +114,12 @@ export async function toYearInReviewNotes(
   userId: Id<"users">,
   bound: YearBound,
   rows: Doc<"notes">[],
-): Promise<YirNote[]> {
+): Promise<YearInReviewNote[]> {
   const loadRef = refLoader(ctx, userId);
   const widened = widenCreatedAtRange(bound.range);
   const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
   const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
-  const out: YirNote[] = [];
+  const out: YearInReviewNote[] = [];
   for (const n of rows) {
     if (!inRange(n.createdAt, widened)) continue;
     const stamp = withStamp(n, legacyZone, bound.viewerZone);
@@ -141,7 +141,7 @@ export async function loadYearLinks(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
-): Promise<YirLink[]> {
+): Promise<YearInReviewLink[]> {
   const verseLinks = await ctx.db
     .query("verseLinks")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -178,10 +178,10 @@ export async function toYearInReviewVerseLinks(
   userId: Id<"users">,
   bound: YearBound,
   rows: Doc<"verseLinks">[],
-): Promise<YirLink[]> {
+): Promise<YearInReviewLink[]> {
   const loadRef = refLoader(ctx, userId);
   const place = await linkPlacer(ctx, userId, bound);
-  const out: YirLink[] = [];
+  const out: YearInReviewLink[] = [];
   for (const l of rows) {
     const stamp = place(l._creationTime);
     if (!stamp) continue;
@@ -210,11 +210,11 @@ export async function toYearInReviewInlineLinks(
   userId: Id<"users">,
   bound: YearBound,
   rows: Doc<"noteInlineVerseLinks">[],
-): Promise<YirLink[]> {
+): Promise<YearInReviewLink[]> {
   const loadRef = refLoader(ctx, userId);
   const place = await linkPlacer(ctx, userId, bound);
-  const out: YirLink[] = [];
-  const anchors = new Map<string, Promise<YirRef[]>>();
+  const out: YearInReviewLink[] = [];
+  const anchors = new Map<string, Promise<YearInReviewRef[]>>();
   for (const l of rows) {
     const stamp = place(l._creationTime);
     if (!stamp) continue;
@@ -250,7 +250,10 @@ export async function loadYearHighlights(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
-): Promise<{ highlights: YirHighlight[]; hearts: YirHeart[] }> {
+): Promise<{
+  highlights: YearInReviewHighlight[];
+  hearts: YearInReviewHeart[];
+}> {
   const widened = widenCreatedAtRange(bound.range);
   // `by_userId_book_chapter` with only the userId prefix reads every highlight.
   const highlightRows = await ctx.db
@@ -282,11 +285,11 @@ export async function toYearInReviewHighlights(
   userId: Id<"users">,
   bound: YearBound,
   rows: Doc<"highlights">[],
-): Promise<YirHighlight[]> {
+): Promise<YearInReviewHighlight[]> {
   const widened = widenCreatedAtRange(bound.range);
   const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
   const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
-  const out: YirHighlight[] = [];
+  const out: YearInReviewHighlight[] = [];
   for (const h of rows) {
     if (!inRange(h.createdAt, widened)) continue;
     const stamp = withStamp(h, legacyZone, bound.viewerZone);
@@ -312,11 +315,11 @@ export async function toYearInReviewHearts(
   userId: Id<"users">,
   bound: YearBound,
   rows: Doc<"savedVerses">[],
-): Promise<YirHeart[]> {
+): Promise<YearInReviewHeart[]> {
   const loadRef = refLoader(ctx, userId);
   const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
   const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
-  const out: YirHeart[] = [];
+  const out: YearInReviewHeart[] = [];
   for (const h of rows) {
     const stamp = withStamp(h, legacyZone, bound.viewerZone);
     if (!localDateInYear(stamp.localDate, bound.year)) continue;
@@ -474,7 +477,10 @@ export async function loadYearMemory(
   ctx: QueryCtx,
   userId: Id<"users">,
   bound: YearBound,
-): Promise<{ verses: YirVerseMemory[]; passages: YirPassage[] }> {
+): Promise<{
+  verses: YearInReviewVerseMemory[];
+  passages: YearInReviewPassage[];
+}> {
   const widened = widenCreatedAtRange(bound.range);
   const verseRows = await ctx.db
     .query("verseMemory")
@@ -529,7 +535,7 @@ export async function toYearInReviewVerses(
   bound: YearBound,
   rows: Doc<"verseMemory">[],
   reviews: Doc<"verseMemoryReviews">[],
-): Promise<YirVerseMemory[]> {
+): Promise<YearInReviewVerseMemory[]> {
   const loadRef = refLoader(ctx, userId);
   const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
   const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
@@ -542,7 +548,7 @@ export async function toYearInReviewVerses(
     list.push(r);
     byVerse.set(r.verseMemoryId, list);
   }
-  const verses: YirVerseMemory[] = [];
+  const verses: YearInReviewVerseMemory[] = [];
   for (const vm of rows) {
     const ref = await loadRef(vm.verseRefId);
     if (!ref) continue;
@@ -601,10 +607,10 @@ export async function toYearInReviewPassages(
   bound: YearBound,
   rows: Doc<"passageMemory">[],
   reviews: Doc<"passageReviews">[],
-): Promise<YirPassage[]> {
+): Promise<YearInReviewPassage[]> {
   const fallback = await stampFallbackZone(ctx, userId, bound.viewerZone);
   const legacyZone = fallback === bound.viewerZone ? undefined : fallback;
-  const passages: YirPassage[] = [];
+  const passages: YearInReviewPassage[] = [];
   for (const p of rows) {
     const pack = await ctx.db.get(p.packId);
     if (!pack || pack.userId !== userId) continue;
