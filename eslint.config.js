@@ -30,7 +30,7 @@ const NO_UI_IMPORTS = {
  */
 const MAX_LINES = 800;
 const OVERSIZED_FILE_CAPS = {
-  "src/components/memory/practice/practice-board.tsx": 2221,
+  "src/components/memory/practice/practice-board.tsx": 1900,
   "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1321,
   "convex/seed.ts": 856,
   "convex/verseMemory.ts": 1303,
