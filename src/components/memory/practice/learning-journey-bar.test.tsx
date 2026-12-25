@@ -79,7 +79,8 @@ describe("LearningJourneyBar", () => {
     ).toBeInTheDocument();
     const fill = container.querySelector(".h-full");
     expect(fill?.className).toContain("bg-sky-500");
-    expect(fill).toHaveStyle({ width: "0%", minWidth: "0.375rem" });
+    // Computed styles resolve rem to px: 0.375rem is 6px.
+    expect(fill).toHaveStyle({ width: "0%", minWidth: "6px" });
     expect(screen.getByText("0% to mastered")).toBeInTheDocument();
   });
 
