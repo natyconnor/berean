@@ -31,6 +31,7 @@ import {
 } from "./draft-retarget-presence";
 import { editorsInSpan, spanHasVerse } from "./hooks/passage-note-groups";
 import { useKeepVerseInPlace } from "./hooks/use-keep-verse-in-place";
+import { useVerseRowActions } from "./hooks/use-verse-row-actions";
 import { verseSpanOfItem, type VerseItem } from "./passage-verse-items";
 import type { PassageNotesInteraction } from "./hooks/use-passage-notes-interaction";
 import {
@@ -177,18 +178,13 @@ export function PassageViewBody({
     retargetEditNote,
     editingNoteIds,
     handleAddNote,
-    handleVerseMouseDown,
     handleMouseEnter,
-    handleMouseLeave,
     handleMouseUp,
-    handleSingleBubbleMouseEnter,
-    handleSingleBubbleMouseLeave,
     handlePassageBubbleMouseEnter,
     handlePassageBubbleMouseLeave,
     openVerseNotes,
     closeVerseNotes,
     openPassageNotes,
-    closePassageNotes,
     closeNotesInSpan,
     startEditingNote,
     handleDelete,
@@ -315,6 +311,15 @@ export function PassageViewBody({
   const handleSavedPassageHoverLeave = useCallback(() => {
     setHoveredSavedPassage(null);
   }, []);
+
+  const rowActions = useVerseRowActions(passageNotesInteraction, {
+    handleCreateHighlight: onCreateHighlight,
+    handleDeleteHighlight: onDeleteHighlight,
+    handleRecolorHighlight: onRecolorHighlight,
+    handleSavedPassageHoverEnter,
+    handleSavedPassageHoverLeave,
+    handleToggleSaved: onToggleSaved,
+  });
 
   // A memorized passage shows once: its heart level with its first verse and
   // a rail over its verses, instead of a range pill. When passages overlap,
@@ -897,8 +902,6 @@ export function PassageViewBody({
                       openPassageKeys={openPassageKeys}
                       draftsForThisAnchor={draftsForVerse}
                       editComposersForThisAnchor={editComposersForVerse}
-                      onRetargetNewDraft={retargetNewDraft}
-                      onRetargetEditNote={retargetEditNote}
                       retargetingEditorKey={retargetingEditorKey}
                       savedEditOverrides={savedEditOverrides}
                       editingNoteIds={editingNoteIds}
@@ -911,31 +914,7 @@ export function PassageViewBody({
                       focusDistance={
                         focusDistanceByKey.get(String(item.verseNumber)) ?? null
                       }
-                      onAddNote={handleAddNote}
-                      onMouseDown={handleVerseMouseDown}
-                      onMouseEnter={handleMouseEnter}
-                      onMouseLeave={handleMouseLeave}
-                      onSingleBubbleMouseEnter={handleSingleBubbleMouseEnter}
-                      onSingleBubbleMouseLeave={handleSingleBubbleMouseLeave}
-                      onPassageBubbleMouseEnter={handlePassageBubbleMouseEnter}
-                      onPassageBubbleMouseLeave={handlePassageBubbleMouseLeave}
-                      onOpenVerseNotes={openVerseNotes}
-                      onCloseVerseNotes={closeVerseNotes}
-                      onOpenPassageNotes={openPassageNotes}
-                      onClosePassageNotes={closePassageNotes}
-                      onEditNote={startEditingNote}
-                      onDelete={handleDelete}
-                      onSaveEdit={handleSaveEdit}
-                      onSaveNew={handleSaveNew}
-                      onCancelEditor={cancelEditor}
-                      onEditorDirtyChange={notifyEditorDirty}
-                      onEditorFocus={handleEditorFocus}
-                      onStartCreatingPassageNote={startCreatingPassageNote}
-                      onNoteDeleteCleanup={handleNoteDeleteCleanup}
                       highlights={highlightsByVerse.get(item.verseNumber)}
-                      onCreateHighlight={onCreateHighlight}
-                      onDeleteHighlight={onDeleteHighlight}
-                      onRecolorHighlight={onRecolorHighlight}
                       forceAddButtonVisible={
                         forceAddButtonVisible && item.verseNumber === 1
                       }
@@ -957,15 +936,13 @@ export function PassageViewBody({
                       savedPassagesAtAnchor={savedPassagesByAnchor.get(
                         item.verseNumber,
                       )}
-                      onSavedPassageHoverEnter={handleSavedPassageHoverEnter}
-                      onSavedPassageHoverLeave={handleSavedPassageHoverLeave}
-                      onToggleSavedPassage={onToggleSaved}
                       passageRail={
                         railMark && railStrokePastHeadings
                           ? { ...railMark, flushTop: true }
                           : railMark
                       }
                       chapterDrafts={chapterDrafts}
+                      actions={rowActions}
                     />
                   </motion.div>
                 );
