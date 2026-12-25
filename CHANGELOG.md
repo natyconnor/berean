@@ -30,6 +30,20 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.30.4](https://github.com/natyconnor/berean/compare/v1.30.3...v1.30.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump typescript-eslint from 8.76.0 to 8.77.0 in the development-dependencies group ([#586](https://github.com/natyconnor/berean/issues/586)) ([d38b5ce](https://github.com/natyconnor/berean/commit/d38b5ce8665b52ecba5b526360fa2c4d671f5c14))
+* **deps:** bump the production-dependencies group across 1 directory with 3 updates ([#585](https://github.com/natyconnor/berean/issues/585)) ([07e1f91](https://github.com/natyconnor/berean/commit/07e1f917ade8cb96f0c4bccbe0064df2e3ac30ed))
+* save a missed recital after the passage was finished on another device ([#590](https://github.com/natyconnor/berean/issues/590)) ([884b7c2](https://github.com/natyconnor/berean/commit/884b7c2fa87c344e6c760d2913513d8dc11eb198))
+
+
+### Performance Improvements
+
+* stop re-rendering every verse when hovering or typing in the reader ([#592](https://github.com/natyconnor/berean/issues/592)) ([5f9c91e](https://github.com/natyconnor/berean/commit/5f9c91eadeef50f2a2db9d9082894c981fa6a6fb))
+
 ## [1.30.3](https://github.com/natyconnor/berean/compare/v1.30.2...v1.30.3) (2026-12-25)
 
 
