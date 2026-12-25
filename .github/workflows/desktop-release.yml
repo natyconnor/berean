@@ -40,7 +40,7 @@ jobs:
       # Started by hand there is no release_sha, so this checks out the branch
       # the run was started on.
       - name: Check out repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.release_sha }}
 
@@ -94,10 +94,10 @@ jobs:
           echo "::warning::Signing, notarization or publishing secrets are missing, so this run builds an unsigned Berean.dmg as a workflow artifact and publishes nothing. Needed: CSC_LINK, CSC_KEY_PASSWORD, APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER, DESKTOP_RELEASES_TOKEN."
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -175,7 +175,7 @@ jobs:
 
       - name: Upload the unsigned DMG
         if: env.CAN_RELEASE != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Berean-${{ steps.version.outputs.version }}-unsigned
           path: electron/release/Berean.dmg
