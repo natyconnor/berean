@@ -290,35 +290,58 @@ describe("held verse attempt lifecycle", () => {
     });
   });
 
-  it("still moves the counts when the verse left Memory before its held miss applied", async () => {
+  it("drops the held miss when the user stops memorizing the verse", async () => {
     const fake = createFakeConvexCtx();
-    // Just graduated, so a miss drops it back to Learning.
-    const memory = await seedDueReviewMemory(fake, {
-      ease: 1.8,
-      intervalDays: 1,
-    });
-    // Count a second reviewing verse, which is all that's left after removal.
-    const [stats] = fake.rows("userMemoryStats");
-    await fake.ctx.db.patch(stats._id as Id<"userMemoryStats">, {
-      reviewing: 2,
-      total: 2,
-    });
+    const memory = await seedDueReviewMemory(fake);
     const heldId = await holdMiss(fake, memory);
+    const otherHeldId = await replaceHeldForVerse(fake.ctx, {
+      userId: USER,
+      verseRefId: "verseRefs:v2" as Id<"verseRefs">,
+      verseMemoryId: "verseMemory:v2" as Id<"verseMemory">,
+      quality: "off",
+      accuracy: 35,
+      answer: "wrong",
+      attemptedAt: SAT_NIGHT_PDT,
+      stage: 3,
+      mode: "review",
+    });
+
     await stopMemorizingVerse(fake.ctx, USER, VERSE_REF, SAT_NIGHT_PDT);
 
-    await applyHeldById(fake.ctx, heldId);
-
-    expect(await fake.ctx.db.get(memory._id)).toMatchObject({
-      status: "learning",
-      inMemory: false,
+    expect(fake.rows("heldVerseAttempts").map((row) => row._id)).toEqual([
+      otherHeldId,
+    ]);
+    // Memorizing it again must not bring the miss back.
+    await fake.ctx.db.patch(memory._id, { inMemory: true });
+    expect(await applyHeldById(fake.ctx, heldId)).toEqual({
+      applied: false,
+      schedule: null,
     });
-    // A true recount would be one reviewing verse and none learning.
-    expect(fake.rows("userMemoryStats")[0]).toMatchObject({
-      reviewing: 0,
-      learning: 1,
-      total: 1,
-    });
+    expect(await fake.ctx.db.get(memory._id)).toEqual(memory);
+    expect(fake.rows("verseMemoryReviews")).toHaveLength(0);
   });
+
+  it.each([false, undefined])(
+    "drops a leftover held miss uncounted with inMemory %s",
+    async (inMemory) => {
+      const fake = createFakeConvexCtx();
+      // Just graduated, so counting the miss would drop it back to Learning.
+      const memory = await seedDueReviewMemory(fake, {
+        ease: 1.8,
+        intervalDays: 1,
+        inMemory,
+      });
+      const [stats] = fake.rows("userMemoryStats");
+      await holdMiss(fake, memory);
+
+      expect(await applyLeftoverHeldForUser(fake.ctx, USER)).toEqual([]);
+
+      expect(fake.rows("heldVerseAttempts")).toHaveLength(0);
+      expect(fake.rows("verseMemoryReviews")).toHaveLength(0);
+      expect(await fake.ctx.db.get(memory._id)).toEqual(memory);
+      expect(fake.rows("userMemoryStats")).toEqual([stats]);
+    },
+  );
 
   it("treats applying the same held row twice as a no-op", async () => {
     const fake = createFakeConvexCtx();

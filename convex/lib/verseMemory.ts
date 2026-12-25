@@ -197,30 +197,42 @@ export async function insertVerseMemory(
  * `userMemoryStats` in step. The stats move only when the verse enters or
  * leaves Memory, or changes status while in it. `memory` must be the row as
  * stored now: the counts move from its status.
- *
- * `countAsInMemory` moves the counts on a status change even when the verse is
- * not in Memory. Only `commitCountedReview` passes it; new code should not.
  */
 export async function patchVerseMemory(
   ctx: MutationCtx,
   memory: Doc<"verseMemory">,
   patch: Partial<Omit<VerseMemoryRow, "userId" | "verseRefId">>,
   now: number,
-  opts: { countAsInMemory?: boolean } = {},
 ): Promise<void> {
-  const next = { ...memory, ...patch };
-  const [from, to] = opts.countAsInMemory
-    ? [memory.status, next.status]
-    : [statsBucket(memory), statsBucket(next)];
-
   await ctx.db.patch(memory._id, patch);
-  await adjustUserMemoryStats(ctx, memory.userId, now, from, to);
+  await adjustUserMemoryStats(
+    ctx,
+    memory.userId,
+    now,
+    statsBucket(memory),
+    statsBucket({ ...memory, ...patch }),
+  );
+}
+
+/** Delete the verse's held miss, if any, without counting it. */
+export async function deleteHeldForVerse(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  verseRefId: Id<"verseRefs">,
+): Promise<void> {
+  const held = await ctx.db
+    .query("heldVerseAttempts")
+    .withIndex("by_userId_verseRefId", (q) =>
+      q.eq("userId", userId).eq("verseRefId", verseRefId),
+    )
+    .unique();
+  if (held) await ctx.db.delete(held._id);
 }
 
 /**
  * Take a verse out of Memory. Its schedule, review history, heart, and pack
- * rows are kept, so memorizing it again resumes where it left off. No-op when
- * the verse is not in Memory.
+ * rows are kept, so memorizing it again resumes where it left off. A held miss
+ * is dropped, not counted. No-op when the verse is not in Memory.
  */
 export async function stopMemorizingVerse(
   ctx: MutationCtx,
@@ -231,5 +243,6 @@ export async function stopMemorizingVerse(
   const memory = await findVerseMemory(ctx, userId, verseRefId);
   if (!memory || !isInMemory(memory)) return;
 
+  await deleteHeldForVerse(ctx, userId, verseRefId);
   await patchVerseMemory(ctx, memory, { inMemory: false }, now);
 }
