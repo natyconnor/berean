@@ -1,10 +1,11 @@
+import type { PassageStatus } from "./memory-status";
 import { coerceUnstartedLearningPieces } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
 
 /** How one verse of a memorized passage is going, for the reader's rail. */
 export type PassageVerseState = "memorized" | "learning" | "upNext";
 
-export type PassageStatus = "building" | "reviewing" | "mastered";
+export type { PassageStatus };
 
 /**
  * A passage's progress as seen from one chapter. Counts cover the whole

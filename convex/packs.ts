@@ -23,6 +23,7 @@ import {
   findPassageByPackId,
 } from "./lib/passageMemory";
 import {
+  memoryStatusValidator,
   passageRangeValidator,
   passageStatusValidator,
 } from "./lib/passageValues";
@@ -61,13 +62,6 @@ import {
  */
 
 const kindValidator = v.union(v.literal("scope"), v.literal("custom"));
-
-const statusValidator = v.union(
-  v.literal("new"),
-  v.literal("learning"),
-  v.literal("reviewing"),
-  v.literal("mastered"),
-);
 
 // Identical shape to studySessions.scope (verbatim). Present only on scope packs.
 const scopeValidator = v.object({
@@ -131,7 +125,7 @@ const packMemberValidator = v.object({
   chapter: v.number(),
   startVerse: v.number(),
   endVerse: v.number(),
-  status: statusValidator,
+  status: memoryStatusValidator,
   learnStage: v.number(),
   stageReps: v.number(),
   ease: v.number(),

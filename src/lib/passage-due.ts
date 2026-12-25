@@ -4,12 +4,11 @@ import {
   passageTodayKey,
   remainingIntroduces,
 } from "./passage-frontier";
+import type { PassageStatus } from "./memory-status";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
 
-export type PassageDueStatus = "building" | "reviewing" | "mastered";
-
 export type PassageDueRow = {
-  status: PassageDueStatus;
+  status: PassageStatus;
   dueAt: number;
   pieces: readonly PassagePiece[];
   addsOnDay: number;
@@ -125,7 +124,7 @@ export function countDuePassageLearning(
  * no introduced pieces.
  */
 export type PassageDueProjection = {
-  status: PassageDueStatus;
+  status: PassageStatus;
   dueAt: number;
   learningDueAt: number;
   addsOnDay: number;

@@ -2,9 +2,9 @@ import { v } from "convex/values";
 
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { adjustUserMemoryStats } from "./verseMemory";
+import { patchVerseMemory } from "./verseMemory";
 import { applyLeftoverHeldPassagesForUser } from "./heldPassageAttempts";
-import { passageViewValidator } from "./passageValues";
+import { memoryStatusValidator, passageViewValidator } from "./passageValues";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
 import {
   acceptedStampFor,
@@ -272,28 +272,26 @@ async function commitCountedReview(
 
   if (!patch) return next;
 
-  if (memory.status !== next.status) {
-    await adjustUserMemoryStats(
-      ctx,
-      memory.userId,
-      args.now,
-      memory.status,
-      next.status,
-    );
-  }
-
-  await ctx.db.patch(memory._id, {
-    status: next.status,
-    learnStage: next.learnStage,
-    stageReps: next.stageReps,
-    ease: next.ease,
-    intervalDays: next.intervalDays,
-    dueAt: next.dueAt,
-    consecutiveCorrect: next.consecutiveCorrect,
-    lapses: next.lapses,
-    earlyReviewApplied: next.earlyReviewApplied,
-    lastReviewedAt: args.now,
-  });
+  await patchVerseMemory(
+    ctx,
+    memory,
+    {
+      status: next.status,
+      learnStage: next.learnStage,
+      stageReps: next.stageReps,
+      ease: next.ease,
+      intervalDays: next.intervalDays,
+      dueAt: next.dueAt,
+      consecutiveCorrect: next.consecutiveCorrect,
+      lapses: next.lapses,
+      earlyReviewApplied: next.earlyReviewApplied,
+      lastReviewedAt: args.now,
+    },
+    args.now,
+    // A held miss can be applied after its verse left Memory, and that has
+    // always moved the counts, though the verse is no longer in them (#575).
+    { countAsInMemory: true },
+  );
 
   return next;
 }
@@ -376,12 +374,7 @@ export async function applyLeftoverHeldForUser(
 }
 
 const leftoverScheduleValidator = v.object({
-  status: v.union(
-    v.literal("new"),
-    v.literal("learning"),
-    v.literal("reviewing"),
-    v.literal("mastered"),
-  ),
+  status: memoryStatusValidator,
   learnStage: v.number(),
   stageReps: v.number(),
   ease: v.number(),

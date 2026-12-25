@@ -1,8 +1,9 @@
 import { MAX_LEARN_STAGE, type MemorySchedule } from "./memory-scheduler";
+import type { PassageStatus } from "./memory-status";
 
 /** A Memorized passage's saved schedule, in the shape a verse card adopts. */
 export function scheduleFromPassageView(view: {
-  status: "building" | "reviewing" | "mastered";
+  status: PassageStatus;
   stageReps: number;
   ease: number;
   intervalDays: number;

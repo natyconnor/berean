@@ -44,7 +44,7 @@ export async function loadInMemoryVerseMemoryByRef(
 }
 
 /** True when the user chose to memorize this verse. */
-export function isInMemory(row: Doc<"verseMemory">): boolean {
+export function isInMemory(row: Pick<Doc<"verseMemory">, "inMemory">): boolean {
   return row.inMemory === true;
 }
 
@@ -139,9 +139,10 @@ async function getOrCreateUserMemoryStats(
 /**
  * Adjust denormalized status counts when an in-Memory verse changes status or
  * enters/leaves Memory. Pass `null` for from/to when adding/removing from
- * totals.
+ * totals. Private: write rows with {@link insertVerseMemory} and
+ * {@link patchVerseMemory}, which call it.
  */
-export async function adjustUserMemoryStats(
+async function adjustUserMemoryStats(
   ctx: MutationCtx,
   userId: Id<"users">,
   now: number,
@@ -171,6 +172,51 @@ export async function adjustUserMemoryStats(
   await ctx.db.patch(stats._id, { ...next, updatedAt: now });
 }
 
+type VerseMemoryRow = Omit<Doc<"verseMemory">, "_id" | "_creationTime">;
+
+/** Which stats count a row belongs to: its status, or none outside Memory. */
+function statsBucket(
+  row: Pick<VerseMemoryRow, "inMemory" | "status">,
+): MemoryStatus | null {
+  return isInMemory(row) ? row.status : null;
+}
+
+/** Insert a `verseMemory` row and count it when it is in Memory. */
+export async function insertVerseMemory(
+  ctx: MutationCtx,
+  row: VerseMemoryRow,
+  now: number,
+): Promise<Id<"verseMemory">> {
+  const id = await ctx.db.insert("verseMemory", row);
+  await adjustUserMemoryStats(ctx, row.userId, now, null, statsBucket(row));
+  return id;
+}
+
+/**
+ * Change a `verseMemory` row's schedule or membership and keep
+ * `userMemoryStats` in step. The stats move only when the verse enters or
+ * leaves Memory, or changes status while in it. `memory` must be the row as
+ * stored now: the counts move from its status.
+ *
+ * `countAsInMemory` moves the counts on a status change even when the verse is
+ * not in Memory. Only `commitCountedReview` passes it; new code should not.
+ */
+export async function patchVerseMemory(
+  ctx: MutationCtx,
+  memory: Doc<"verseMemory">,
+  patch: Partial<Omit<VerseMemoryRow, "userId" | "verseRefId">>,
+  now: number,
+  opts: { countAsInMemory?: boolean } = {},
+): Promise<void> {
+  const next = { ...memory, ...patch };
+  const [from, to] = opts.countAsInMemory
+    ? [memory.status, next.status]
+    : [statsBucket(memory), statsBucket(next)];
+
+  await ctx.db.patch(memory._id, patch);
+  await adjustUserMemoryStats(ctx, memory.userId, now, from, to);
+}
+
 /**
  * Take a verse out of Memory. Its schedule, review history, heart, and pack
  * rows are kept, so memorizing it again resumes where it left off. No-op when
@@ -185,6 +231,5 @@ export async function stopMemorizingVerse(
   const memory = await findVerseMemory(ctx, userId, verseRefId);
   if (!memory || !isInMemory(memory)) return;
 
-  await ctx.db.patch(memory._id, { inMemory: false });
-  await adjustUserMemoryStats(ctx, userId, now, memory.status, null);
+  await patchVerseMemory(ctx, memory, { inMemory: false }, now);
 }

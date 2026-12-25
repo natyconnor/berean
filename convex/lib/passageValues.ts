@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { MEMORY_STATUSES, PASSAGE_STATUSES } from "../../src/lib/memory-status";
 
 export const pieceAttachmentValidator = v.union(
   v.literal("unreached"),
@@ -7,10 +8,14 @@ export const pieceAttachmentValidator = v.union(
   v.literal("solid"),
 );
 
+/** A verse's stored status, from the list in `src/lib/memory-status.ts`. */
+export const memoryStatusValidator = v.union(
+  ...MEMORY_STATUSES.map((status) => v.literal(status)),
+);
+
+/** A passage's stored status, from the list in `src/lib/memory-status.ts`. */
 export const passageStatusValidator = v.union(
-  v.literal("building"),
-  v.literal("reviewing"),
-  v.literal("mastered"),
+  ...PASSAGE_STATUSES.map((status) => v.literal(status)),
 );
 
 export const qualityValidator = v.union(
@@ -141,13 +146,6 @@ export const passageHeartInfoValidator = v.object({
 
 export type PassageHeartInfoValue = Infer<typeof passageHeartInfoValidator>;
 export type PassageView = Infer<typeof passageViewValidator>;
-
-const memoryStatusValidator = v.union(
-  v.literal("new"),
-  v.literal("learning"),
-  v.literal("reviewing"),
-  v.literal("mastered"),
-);
 
 /** Passage pack card in the global Learn / Review queues. */
 export const dueQueuePackItemValidator = v.object({

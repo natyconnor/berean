@@ -33,8 +33,8 @@ import { DAY_MS, startOfZonedDay } from "./day-time";
  * extra reps can still boost accuracy without accelerating the schedule.
  */
 
-/** Verse-memory lifecycle status. */
-export type MemoryStatus = "new" | "learning" | "reviewing" | "mastered";
+/** Verse-memory lifecycle status, defined with its list in `memory-status.ts`. */
+export type MemoryStatus = import("./memory-status").MemoryStatus;
 
 export interface MemorySchedule {
   status: MemoryStatus;

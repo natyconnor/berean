@@ -1,4 +1,4 @@
-import type { MemoryStatus } from "@/lib/memory-scheduler";
+import type { MemoryStatus, PassageStatus } from "@/lib/memory-status";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { CardReference } from "../study/study-card-model";
@@ -60,7 +60,7 @@ export type DueQueuePackEntry = {
   lastReviewedAt?: number;
   /** The passage's frozen pieces. */
   members: CardReference[];
-  passageStatus: "building" | "reviewing" | "mastered";
+  passageStatus: PassageStatus;
 };
 
 export type DueQueueVerseEntry = {

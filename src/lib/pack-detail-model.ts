@@ -19,6 +19,7 @@ import {
   type MemoryStatus,
 } from "./memory-scheduler";
 import type { MemorySessionKind } from "./memory-session-path";
+import type { PassageStatus } from "./memory-status";
 import {
   calendarDaysBetween,
   estimateReviewDaysToMastery,
@@ -29,7 +30,6 @@ import {
   formatShortDate,
   projectedMasteryDate,
 } from "./memorize-plan";
-import type { PassageDueStatus } from "./passage-due";
 import {
   packAllowsPassageMode,
   rangeAllowsPassageMode,
@@ -77,7 +77,7 @@ export interface PackDetailMember {
 
 /** A started passage (`passageMemory.getForPack`). */
 export interface PackDetailPassage {
-  status: PassageDueStatus;
+  status: PassageStatus;
   pieces: readonly PassagePiece[];
   addsOnDay: number;
   addDayKey?: number;

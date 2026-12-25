@@ -12,6 +12,7 @@ import {
   hasCountedReviewToday,
   replaceHeldForVerse,
 } from "../../convex/lib/heldVerseAttempts";
+import { stopMemorizingVerse } from "../../convex/lib/verseMemory";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { DAY_MS } from "./memory-scheduler";
 
@@ -286,6 +287,36 @@ describe("held verse attempt lifecycle", () => {
     expect(await fake.ctx.db.get(memory._id)).toMatchObject({
       lapses: 1,
       lastReviewedAt: SAT_NIGHT_PDT,
+    });
+  });
+
+  it("still moves the counts when the verse left Memory before its held miss applied", async () => {
+    const fake = createFakeConvexCtx();
+    // Just graduated, so a miss drops it back to Learning.
+    const memory = await seedDueReviewMemory(fake, {
+      ease: 1.8,
+      intervalDays: 1,
+    });
+    // Count a second reviewing verse, which is all that's left after removal.
+    const [stats] = fake.rows("userMemoryStats");
+    await fake.ctx.db.patch(stats._id as Id<"userMemoryStats">, {
+      reviewing: 2,
+      total: 2,
+    });
+    const heldId = await holdMiss(fake, memory);
+    await stopMemorizingVerse(fake.ctx, USER, VERSE_REF, SAT_NIGHT_PDT);
+
+    await applyHeldById(fake.ctx, heldId);
+
+    expect(await fake.ctx.db.get(memory._id)).toMatchObject({
+      status: "learning",
+      inMemory: false,
+    });
+    // A true recount would be one reviewing verse and none learning.
+    expect(fake.rows("userMemoryStats")[0]).toMatchObject({
+      reviewing: 0,
+      learning: 1,
+      total: 1,
     });
   });
 

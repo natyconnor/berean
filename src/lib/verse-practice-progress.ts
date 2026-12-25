@@ -4,8 +4,8 @@ import {
   MAX_LEARN_STAGE,
   nextLearningSessionDueAt,
   requiredRepsFor,
-  type MemoryStatus,
 } from "@/lib/memory-scheduler";
+import { MEMORY_STATUSES, type MemoryStatus } from "@/lib/memory-status";
 
 export interface VersePracticeProgress {
   learnStage: number;
@@ -43,15 +43,9 @@ export function normalizeReps(reps: number): number {
 export function normalizeStatus(
   status: MemoryStatus | undefined,
 ): MemoryStatus {
-  if (
-    status === "new" ||
-    status === "learning" ||
-    status === "reviewing" ||
-    status === "mastered"
-  ) {
-    return status;
-  }
-  return "learning";
+  return status !== undefined && MEMORY_STATUSES.includes(status)
+    ? status
+    : "learning";
 }
 
 /**

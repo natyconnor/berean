@@ -1,5 +1,5 @@
 import { statusLabel } from "./memory-copy";
-import type { MemoryStatus } from "./memory-scheduler";
+import { MEMORY_STATUSES, type MemoryStatus } from "./memory-status";
 
 /**
  * Canonical visual language for the four verse-memory lifecycle statuses,
@@ -62,12 +62,7 @@ export const MEMORY_STATUS_STYLE: Record<MemoryStatus, MemoryStatusStyle> = {
 };
 
 /** Lifecycle order: left-to-right reflects progression toward mastery. */
-export const MEMORY_STATUS_ORDER: readonly MemoryStatus[] = [
-  "new",
-  "learning",
-  "reviewing",
-  "mastered",
-];
+export const MEMORY_STATUS_ORDER: readonly MemoryStatus[] = MEMORY_STATUSES;
 
 /**
  * Started work: Learning → Memorized → Mastered. Hearted `new` verses are a

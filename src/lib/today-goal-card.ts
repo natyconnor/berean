@@ -10,6 +10,7 @@ import {
 } from "./memory-goals";
 import { withReturn } from "./memory-return";
 import { isReviewPhase, type MemoryStatus } from "./memory-scheduler";
+import type { PassageStatus } from "./memory-status";
 import {
   memoryPackSessionHref,
   memoryTodaySessionHref,
@@ -27,7 +28,6 @@ import {
   passageDetailActions,
   type PackDetailSession,
 } from "./pack-detail-model";
-import type { PassageDueStatus } from "./passage-due";
 
 /**
  * One goal card on Today: what it is (its signature), its chip, today's step
@@ -99,7 +99,7 @@ export type GoalSignature =
   | { kind: "verse"; span: VerseSpan }
   | (GoalProgress & {
       kind: "passage";
-      phase: PassageDueStatus;
+      phase: PassageStatus;
       ticks: GoalRulerTick[];
     })
   | (GoalProgress & { kind: "pack"; members: GoalMemberGroup[] });

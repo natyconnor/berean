@@ -111,7 +111,9 @@ export const backfillVerseMemoryIsHearted = internalMutation({
 
 /**
  * Rebuild denormalized `userMemoryStats` from in-Memory `verseMemory` rows.
- * Patches the existing row so `inMemoryBackfilledAt` survives.
+ * Patches the existing row so `inMemoryBackfilledAt` survives. Counts from
+ * scratch and changes no `verseMemory` row, so it doesn't use
+ * `patchVerseMemory`.
  */
 export const backfillUserMemoryStats = internalMutation({
   args: {

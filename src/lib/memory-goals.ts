@@ -19,11 +19,11 @@ import {
   isReviewPhase,
   type MemoryStatus,
 } from "./memory-scheduler";
+import type { PassageStatus } from "./memory-status";
 import {
   isPassageDueForLearning,
   isPassageDueForReview,
   passageLearningDueAt,
-  type PassageDueStatus,
 } from "./passage-due";
 import {
   coerceUnstartedLearningPieces,
@@ -81,7 +81,7 @@ export interface GoalPackInput<
 export interface GoalPassageInput<P extends string = string> {
   packId: P;
   title: string;
-  status: PassageDueStatus;
+  status: PassageStatus;
   pieces: readonly PassagePiece[];
   addsOnDay: number;
   addDayKey?: number;
@@ -134,7 +134,7 @@ export interface PassageGoalCard<P extends string = string> {
   /** Verses joined into the passage (attached or solid). */
   learnedVerses: number;
   pieceStates: PassageGoalPiece[];
-  status: PassageDueStatus;
+  status: PassageStatus;
   hasWorkToday: boolean;
   /** While building with a session today: the verses that session starts on. */
   todayStep: PassageTodayStep | null;
@@ -228,7 +228,7 @@ function nextLocalMidnight(
 }
 
 function masteryFor(row: {
-  status: MemoryStatus | PassageDueStatus;
+  status: MemoryStatus | PassageStatus;
   intervalDays: number;
   stageReps: number;
   ease: number;

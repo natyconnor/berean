@@ -10,7 +10,7 @@ import {
 } from "./lib/practiceBackfill";
 import { readUserTimeState } from "./lib/dayStamp";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
-import { adjustUserMemoryStats } from "./lib/verseMemory";
+import { insertVerseMemory } from "./lib/verseMemory";
 import { ensurePassageHearts } from "./lib/memorize";
 import { rebuildYearStats } from "./lib/yearStats";
 import {
@@ -389,32 +389,27 @@ export const seedPreviewMemory = mutation({
         createdAt: args.now,
       });
 
-      const memoryId = await ctx.db.insert("verseMemory", {
-        userId,
-        verseRefId,
-        status: verse.schedule.status,
-        learnStage: verse.schedule.learnStage,
-        stageReps: verse.schedule.stageReps,
-        ease: verse.schedule.ease,
-        intervalDays: verse.schedule.intervalDays,
-        dueAt: verse.schedule.dueAt,
-        consecutiveCorrect: verse.schedule.consecutiveCorrect,
-        lapses: verse.schedule.lapses,
-        earlyReviewApplied: verse.schedule.earlyReviewApplied,
-        lastReviewedAt: verse.lastReviewedAt,
-        isHearted: true,
-        inMemory: verse.inMemory,
-        createdAt: args.now,
-      });
-      if (verse.inMemory) {
-        await adjustUserMemoryStats(
-          ctx,
+      const memoryId = await insertVerseMemory(
+        ctx,
+        {
           userId,
-          args.now,
-          null,
-          verse.schedule.status,
-        );
-      }
+          verseRefId,
+          status: verse.schedule.status,
+          learnStage: verse.schedule.learnStage,
+          stageReps: verse.schedule.stageReps,
+          ease: verse.schedule.ease,
+          intervalDays: verse.schedule.intervalDays,
+          dueAt: verse.schedule.dueAt,
+          consecutiveCorrect: verse.schedule.consecutiveCorrect,
+          lapses: verse.schedule.lapses,
+          earlyReviewApplied: verse.schedule.earlyReviewApplied,
+          lastReviewedAt: verse.lastReviewedAt,
+          isHearted: true,
+          inMemory: verse.inMemory,
+          createdAt: args.now,
+        },
+        args.now,
+      );
 
       memoryIdByVerseId.set(verse.id, memoryId);
       verseRefIdByVerseId.set(verse.id, verseRefId);

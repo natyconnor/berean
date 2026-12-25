@@ -5,6 +5,7 @@ import {
   requiredRepsFor,
   type MemorySchedule,
 } from "./memory-scheduler";
+import type { PassageStatus } from "./memory-status";
 import { PASSAGE_MAX_ADDS_PER_DAY, localDayIndex } from "./passage-frontier";
 import {
   buildPassagePieces,
@@ -13,7 +14,6 @@ import {
   type PieceAttachment,
 } from "./passage-pieces";
 import type { PassageVerseKey } from "./passage-shaky";
-import type { PassageRowStatus } from "./passage-start";
 import { scopesEqual } from "./scope-equality";
 import type { VerseScope } from "./verse-scope-match";
 
@@ -50,7 +50,7 @@ export type PreviewPassageSeedPack = {
   scope: PreviewPassagePackScope;
   /** Absent for readyToStart — user opts in from the pack. */
   passage?: {
-    status: PassageRowStatus;
+    status: PassageStatus;
     pieces: PassagePiece[];
     addsOnDay: number;
     addDayKey?: number;
