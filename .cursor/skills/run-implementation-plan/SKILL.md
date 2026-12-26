@@ -78,8 +78,9 @@ functions need args+returns validators, auth + ownership checks, indexes (no
 ## Definition of done
 - All acceptance criteria for PR <N> are met.
 - `pnpm run codegen` run if schema/Convex functions changed.
-- `pnpm run agent:check` passes.
-- `pnpm test` passes if you added or changed any *.test.ts.
+- `pnpm run typecheck` passes, and so do the test files you added or changed
+  (`pnpm exec vitest run <files>`). Don't run `agent:check` or the full suite:
+  the orchestrator runs both on your finished work.
 - Update docs/study-mode.md if this PR changes the data/scope/activity model.
 - DO NOT commit, push, or open a PR. Leave changes in the working tree.
 

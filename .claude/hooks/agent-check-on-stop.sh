@@ -26,11 +26,7 @@ state_dir=$(git rev-parse --git-path claude-agent-check)
 mkdir -p "$state_dir"
 
 fingerprint() {
-  {
-    git rev-parse HEAD
-    git diff HEAD
-    git ls-files --others --exclude-standard -z | xargs -0 git hash-object --
-  } | git hash-object --stdin
+  bash scripts/working-tree-fingerprint.sh
 }
 
 if [[ "$(cat "$state_dir/done" 2>/dev/null)" == "$(fingerprint)" ]]; then

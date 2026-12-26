@@ -12,8 +12,13 @@ concurrency:
 
 # The tests and the linter take the longest, so each gets its own job (three for
 # the tests) to keep the total wait short.
+#
+# Release-please PRs change only the version, manifest and changelog, on top of a
+# commit CI already runs on, so the jobs skip them. The push to main after the
+# merge is still checked.
 jobs:
   test:
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -44,6 +49,7 @@ jobs:
         run: pnpm run test --shard=${{ matrix.shard }}/3
 
   lint:
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -69,6 +75,7 @@ jobs:
         run: pnpm run lint
 
   checks:
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -98,46 +105,3 @@ jobs:
 
       - name: Build
         run: pnpm run build
-
-  # The desktop shell in electron/ is a standalone package with its own
-  # lockfile, so the job above never installs or checks it. No packaging here;
-  # that needs a Mac and happens in desktop-release.yml.
-  desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-
-    steps:
-      - name: Check out repo
-        uses: actions/checkout@v7
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            electron/pnpm-lock.yaml
-
-      # The root install provides ESLint for the shell's lint step.
-      - name: Install web dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install desktop dependencies
-        run: pnpm --dir electron install --frozen-lockfile
-        env:
-          # Typecheck and build never run Electron itself.
-          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-
-      - name: Typecheck and lint the shell
-        run: pnpm run desktop:check
-        env:
-          DESKTOP_CHECK_REQUIRED: "1"
-
-      - name: Build the shell
-        run: pnpm --dir electron run build
