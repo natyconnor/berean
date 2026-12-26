@@ -10,7 +10,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The tests and the linter take the longest, so each gets its own job (two for
+# The tests and the linter take the longest, so each gets its own job (three for
 # the tests) to keep the total wait short.
 jobs:
   test:
@@ -19,10 +19,10 @@ jobs:
     permissions:
       contents: read
     strategy:
-      # Report every failing test at once, not just the first half's.
+      # Report every failing test at once, not just the first part's.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
 
     steps:
       - name: Check out repo
@@ -41,7 +41,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm run test --shard=${{ matrix.shard }}/2
+        run: pnpm run test --shard=${{ matrix.shard }}/3
 
   lint:
     runs-on: ubuntu-latest

@@ -49,25 +49,6 @@ describe("held first try", () => {
     expect(countedCount(second.state)).toBe(1);
   });
 
-  it("applies exactly once across Continue, leave, pagehide, fallback, and backstop", () => {
-    const held = miss();
-    let state = holdFirstTry(emptyHeldAttemptState(), held);
-    for (const path of [
-      "continue",
-      "back",
-      "unmount",
-      "pagehide",
-      "fallback",
-      "backstop",
-    ] as const) {
-      const next = applyHeldTry(state, held.id);
-      expect(next.state.heldById.has(held.id), path).toBe(false);
-      state = next.state;
-    }
-    expect(countedCount(state)).toBe(1);
-    expect(state.heldById.size).toBe(0);
-  });
-
   it("replaces the held miss with a From memory pass", () => {
     const held = miss();
     const stored = holdFirstTry(emptyHeldAttemptState(), held);

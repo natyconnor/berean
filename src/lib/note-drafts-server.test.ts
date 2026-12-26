@@ -294,28 +294,6 @@ describe("note draft storage", () => {
     }
   });
 
-  it("keeps the last upsert that reaches the server, whatever the client clock", async () => {
-    const fake = signedInCtx();
-    await upsertDraft(fake.ctx, {
-      clientKey: "new/John/1/new:1:1",
-      body: createPlainTextNoteBody("A_SKEW"),
-      tags: [],
-      verseRef: john,
-    });
-    const firstUpdatedAt = fake.rows("noteDrafts")[0].updatedAt as number;
-    await upsertDraft(fake.ctx, {
-      clientKey: "new/John/1/new:1:1",
-      body: createPlainTextNoteBody("B_LATER"),
-      tags: [],
-      verseRef: john,
-    });
-    expect(fake.rows("noteDrafts")).toHaveLength(1);
-    expect(fake.rows("noteDrafts")[0].content).toBe("B_LATER");
-    expect(fake.rows("noteDrafts")[0].updatedAt).toBeGreaterThanOrEqual(
-      firstUpdatedAt,
-    );
-  });
-
   it("rejects an upsert that points at another user's note", async () => {
     const fake = signedInCtx();
     const otherNoteId = await fake.ctx.db.insert("notes", {

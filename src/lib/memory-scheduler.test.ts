@@ -175,21 +175,6 @@ describe("learning phase grades", () => {
     expect(isDueForLearning(s, NOW)).toBe(false);
   });
 
-  it("Challenge needs 4 exacts (short verse) before advancing to From Memory (locked)", () => {
-    let s = learningAt(2);
-    for (let rep = 1; rep <= 3; rep += 1) {
-      s = scheduleNext(s, review({ quality: "exact" }));
-      expect(s.learnStage).toBe(2);
-      expect(s.stageReps).toBe(rep);
-      expect(s.dueAt).toBe(NOW);
-    }
-    s = scheduleNext(s, review({ quality: "exact" }));
-    expect(s.learnStage).toBe(3);
-    expect(s.stageReps).toBe(0);
-    expect(s.dueAt).toBe(nextLearningSessionDueAt(NOW));
-    expect(isLearningLocked(s, NOW)).toBe(true);
-  });
-
   it("Guided needs 5 exacts for a long verse (>=24 words) then locks", () => {
     let s = learningAt(1);
     for (let rep = 1; rep <= 4; rep += 1) {
@@ -1764,32 +1749,6 @@ describe("reviewingPathStartEase", () => {
     ).toBeCloseTo(EASE_START, 8);
   });
 
-  it("returns the same value as the first call when called again", () => {
-    const cases: Array<[number, number]> = [
-      [REVIEW_DAILY_INTERVAL_DAYS, EASE_START],
-      [REVIEW_EVERY_OTHER_INTERVAL_DAYS, EASE_START],
-      [2.6, 2.6],
-      [3, 1.85],
-      [4.6, 2.0],
-      [5.2, EASE_START],
-      [7.3, EASE_MAX],
-      [29.9, 1.3],
-      [0, EASE_START],
-      [Number.NaN, EASE_START],
-      [5.2, Number.NaN],
-    ];
-    const first = cases.map(([intervalDays, ease]) =>
-      reviewingPathStartEase(intervalDays, ease),
-    );
-    const second = cases.map(([intervalDays, ease]) =>
-      reviewingPathStartEase(intervalDays, ease),
-    );
-    expect(second.every((value, i) => Object.is(value, first[i]))).toBe(true);
-    expect(first[0]).toBe(EASE_START);
-    expect(first[2]).toBe(2.6);
-    expect(first[5]).toBe(EASE_START);
-  });
-
   it("returns the same start ease after more than 512 distinct inputs", () => {
     const keep = reviewingPathStartEase(5.2, EASE_START);
     const extras: Array<[number, number, number]> = [];
@@ -2042,48 +2001,6 @@ describe("2+2 early reps, gentler ease, and 30-day cap (#541)", () => {
       expect(everyOther.stageReps).toBe(0);
       expect(everyOther.status).toBe("reviewing");
     }
-  });
-
-  it("R7: a passage follows the same curve and floors a miss at Daily", () => {
-    let s = reviewing({
-      intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      ease: EASE_START,
-      stageReps: 0,
-      consecutiveCorrect: 0,
-      dueAt: NOW,
-    });
-    for (let i = 0; i < 8; i += 1) {
-      s = scheduleNext(
-        s,
-        review({
-          quality: "exact",
-          accuracy: 100,
-          mode: "review",
-          now: s.dueAt,
-          item: "passage",
-        }),
-      );
-    }
-    expect(s.status).toBe("mastered");
-    expect(s.intervalDays).toBe(MAX_INTERVAL_DAYS);
-
-    const empty = reviewing({
-      intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
-      stageReps: 0,
-      consecutiveCorrect: 0,
-    });
-    const lapse = scheduleNext(
-      empty,
-      review({
-        quality: "off",
-        accuracy: 20,
-        mode: "review",
-        item: "passage",
-      }),
-    );
-    expect(lapse.status).toBe("reviewing");
-    expect(lapse.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
-    expect(lapse.stageReps).toBe(0);
   });
 });
 

@@ -519,6 +519,29 @@ describe("planStart", () => {
     );
   });
 
+  it("opens a fresh 1-day review when every piece is solid but no review schedule exists", () => {
+    const plan = planStart({
+      pieces: PSALM_PIECES,
+      hearts: PSALM_PIECES.map((piece) =>
+        psalmHeart(piece.startVerse, piece.endVerse, {
+          status: "reviewing",
+          learnStage: MAX_LEARN_STAGE,
+        }),
+      ),
+      scope: PSALM_1,
+      memberSchedules: [],
+      now: NOW,
+    });
+
+    expect(plan.status).toBe("reviewing");
+    expect(plan.schedule).toMatchObject({
+      status: "reviewing",
+      learnStage: MAX_LEARN_STAGE,
+      intervalDays: 1,
+    });
+    expect(plan.schedule.dueAt).toBeGreaterThan(NOW);
+  });
+
   it("prefers mastered only when the canonical lead is mastered", () => {
     const hearts = PSALM_PIECES.map((piece) =>
       psalmHeart(piece.startVerse, piece.endVerse, {
