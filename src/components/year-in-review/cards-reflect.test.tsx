@@ -118,6 +118,20 @@ describe("EndCard", () => {
       buildYearInReview(buildSampleInput("full", 2026)),
     );
     expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
+    expect(document.querySelector(".esv-notice")).toBeNull();
+  });
+
+  it("centers the ESV line under Replay when the stage passes a notice", () => {
+    const notice =
+      "Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®).";
+    renderYearInReviewCard(
+      EndCard,
+      buildYearInReview(buildSampleInput("full", 2026)),
+      { notice },
+    );
+    const line = document.querySelector(".esv-notice");
+    expect(line).toHaveTextContent(notice);
+    expect(line?.tagName).toBe("P");
   });
 });
 

@@ -4,18 +4,19 @@
  * Everything is scoped under .year-in-review so nothing leaks into the app.
  */
 .year-in-review {
-  --bg: var(--background);
   --ink: var(--foreground);
-  --mut: var(--muted-foreground);
-  --line: var(--border);
-  --panel: var(--card);
   --pr: #b4762c;
   --serif: Newsreader, Georgia, serif;
   --sans: Inter, system-ui, sans-serif;
-  background: var(--bg);
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  z-index: 60;
+  background: #1d1612;
   color: var(--ink);
   font: 16px/1.55 var(--sans);
-  min-height: 100%;
 }
 .year-in-review *,
 .year-in-review *::before,
@@ -34,76 +35,66 @@
   outline: 2px solid var(--pr);
   outline-offset: 2px;
 }
-.year-in-review .top {
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 24px max(3vw, 16px) 12px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: end;
-  gap: 12px 24px;
-}
-.year-in-review .top h1 {
-  font: 500 clamp(28px, 3vw, 40px) / 1.05 var(--serif);
-  letter-spacing: -0.02em;
-  margin: 0 0 4px;
-}
-.year-in-review .top p {
-  margin: 0;
-  color: var(--mut);
-  font-size: 15px;
-  max-width: 62ch;
-}
 .year-in-review .seg {
+  position: absolute;
+  z-index: 4;
+  left: max(16px, env(safe-area-inset-left) + 12px);
+  bottom: max(16px, env(safe-area-inset-bottom) + 12px);
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0;
+  min-height: 32px;
+  padding: 0 clamp(4px, 1.2vw, 12px);
+  border-radius: 9999px;
+  background: rgba(20, 16, 12, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f2e8da;
 }
-.year-in-review .seg button,
 .year-in-review .seg a {
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: 99px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  font-size: 14px;
+  min-height: 32px;
+  padding: 0 clamp(6px, 2vw, 12px);
+  border: 0;
+  background: transparent;
+  border-radius: 9999px;
+  font-size: 13px;
   display: inline-flex;
   align-items: center;
   text-decoration: none;
   color: inherit;
+  white-space: nowrap;
 }
-.year-in-review .seg [aria-pressed="true"],
 .year-in-review .seg [aria-current="page"] {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+  background: #f2e8da;
+  color: #1d1612;
 }
 .year-in-review main {
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 0 max(3vw, 16px) 48px;
+  margin: 0;
+  padding: 0;
+  max-width: none;
 }
 .year-in-review .frame {
-  position: relative;
-  width: min(100%, calc((100svh - 170px) * 1.6));
-  min-width: min(100%, 760px);
-  aspect-ratio: 16 / 10;
-  margin: 0 auto;
-  border-radius: 18px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  aspect-ratio: auto;
+  margin: 0;
+  border-radius: 0;
   overflow: hidden;
   container-type: inline-size;
   user-select: none;
   -webkit-user-select: none;
-  box-shadow:
-    0 1px 0 var(--line),
-    0 24px 48px -30px rgba(0, 0, 0, 0.6);
+  box-shadow: none;
 }
 .year-in-review .prog {
   position: absolute;
-  top: 14px;
-  left: 20px;
-  right: 20px;
+  top: max(12px, env(safe-area-inset-top) + 8px);
+  left: max(20px, env(safe-area-inset-left) + 12px);
+  right: max(20px, env(safe-area-inset-right) + 12px);
   display: flex;
   gap: 3px;
   z-index: 3;
@@ -127,6 +118,30 @@
 .year-in-review .frame.light .prog i.on {
   background: rgba(60, 40, 20, 0.7);
 }
+.year-in-review .close {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top) + 8px) + 3px + 8px);
+  right: max(12px, env(safe-area-inset-right) + 8px);
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+}
+.year-in-review .close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.year-in-review .frame.light .close {
+  color: rgba(60, 40, 20, 0.7);
+}
+.year-in-review .frame.light .close:hover {
+  background: rgba(60, 40, 20, 0.08);
+}
 .year-in-review .host {
   position: absolute;
   inset: 0;
@@ -137,12 +152,27 @@
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.45fr);
   gap: clamp(24px, 4.5cqw, 64px);
-  padding: clamp(40px, 5.2cqw, 68px) clamp(24px, 4.6cqw, 64px)
-    clamp(22px, 3.4cqw, 44px);
+  padding-top: calc(
+    max(72px, clamp(40px, 5.2cqw, 68px)) + env(safe-area-inset-top)
+  );
+  padding-right: calc(
+    max(clamp(24px, 4.6cqw, 64px), (100% - 1360px) / 2) +
+      env(safe-area-inset-right)
+  );
+  padding-bottom: calc(clamp(22px, 3.4cqw, 44px) + env(safe-area-inset-bottom));
+  padding-left: calc(
+    max(clamp(24px, 4.6cqw, 64px), (100% - 1360px) / 2) +
+      env(safe-area-inset-left)
+  );
   background: var(--g);
   color: var(--i);
   overflow: auto;
   scrollbar-width: none;
+}
+.year-in-review.sample .card {
+  padding-bottom: calc(
+    max(64px, clamp(22px, 3.4cqw, 44px)) + env(safe-area-inset-bottom)
+  );
 }
 .year-in-review .card.solo,
 .year-in-review .card:has(> .solo-in) {
@@ -384,27 +414,13 @@
   font-size: 14px;
   color: var(--m);
 }
-.year-in-review .nav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  font-size: 14px;
-  color: var(--mut);
-  margin: 12px 0 28px;
-  flex-wrap: wrap;
-}
-.year-in-review .nav button {
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: 99px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-}
-.year-in-review .small {
-  font-size: 13px;
-  color: var(--mut);
-  margin: 20px 0 0;
+.year-in-review .esv-notice {
+  margin: 20px auto 0;
+  max-width: 60ch;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--m);
 }
 .year-in-review .loading {
   position: absolute;
@@ -416,24 +432,8 @@
   font: 400 22px var(--serif);
 }
 
-@media (max-width: 1000px) {
-  .year-in-review .frame {
-    aspect-ratio: 4 / 3;
-    width: 100%;
-    min-width: 0;
-  }
-}
 @media (max-width: 700px) {
-  .year-in-review .frame {
-    aspect-ratio: auto;
-    min-height: 780px;
-  }
-  .year-in-review .host,
-  .year-in-review .card {
-    position: relative;
-  }
   .year-in-review .card {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 780px;
   }
 }

@@ -1,9 +1,11 @@
+import { X } from "lucide-react";
 import {
   useEffect,
   useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import type { CardId } from "@/lib/year-in-review/cards";
 import { STRENGTH_EXIT_MS } from "@/lib/year-in-review/learn-grid";
@@ -30,16 +32,37 @@ function useReducedMotion(): boolean {
   return rm;
 }
 
+/** Quiet × in the frame, outside `.host` so it never pages the deck. */
+export function YearInReviewCloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      className="close"
+      aria-label="Close Year in Review"
+      title="Close"
+      onClick={onClose}
+    >
+      <X size={20} aria-hidden />
+    </button>
+  );
+}
+
 export function YearInReviewPlayer({
   model,
   initialCard,
   onCardChange,
+  onClose,
+  notice,
+  sampleSwitcher,
   sample = false,
 }: {
   model: YearInReviewModel;
   sample?: boolean;
   initialCard?: string;
   onCardChange?: (id: CardId) => void;
+  onClose: () => void;
+  notice: string;
+  sampleSwitcher?: ReactNode;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<TipHandle>(null);
@@ -119,6 +142,7 @@ export function YearInReviewPlayer({
     restart: () => go(0),
     next: () => go(index + 1),
     sample,
+    notice,
   };
 
   const onHostClick = (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -145,6 +169,7 @@ export function YearInReviewPlayer({
             />
           ))}
         </div>
+        <YearInReviewCloseButton onClose={onClose} />
         <div className="host" aria-live="polite" onClick={onHostClick}>
           {current && Comp ? (
             <div
@@ -158,25 +183,7 @@ export function YearInReviewPlayer({
         </div>
         <Tip ref={tipRef} frameRef={frameRef} />
         <Toast ref={toastRef} />
-      </div>
-      <div className="nav">
-        <button
-          type="button"
-          aria-label="Previous card"
-          onClick={() => go(index - 1)}
-        >
-          ←
-        </button>
-        <span>
-          {index + 1} of {visible.length}
-        </span>
-        <button
-          type="button"
-          aria-label="Next card"
-          onClick={() => go(index + 1)}
-        >
-          →
-        </button>
+        {sampleSwitcher}
       </div>
     </StageContext.Provider>
   );
