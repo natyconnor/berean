@@ -81,13 +81,15 @@ async function measure(width: number, height: number) {
     const host = document.querySelector(".host");
     const close = document.querySelector(".close");
     const seg = document.querySelector(".seg");
+    const link = seg?.querySelector("a");
     if (
       !(root instanceof HTMLElement) ||
       !(frame instanceof HTMLElement) ||
       !(card instanceof HTMLElement) ||
       !(host instanceof HTMLElement) ||
       !(close instanceof HTMLElement) ||
-      !(seg instanceof HTMLElement)
+      !(seg instanceof HTMLElement) ||
+      !(link instanceof HTMLElement)
     ) {
       throw new Error("missing fullscreen shell");
     }
@@ -126,9 +128,13 @@ async function measure(width: number, height: number) {
       seg: {
         wrap: ss.flexWrap,
         whiteSpace: ss.whiteSpace,
+        overflowX: ss.overflowX,
+        maxWidth: ss.maxWidth,
         overflow: Math.round(
           seg.getBoundingClientRect().right - window.innerWidth,
         ),
+        scroll: seg.scrollWidth - seg.clientWidth,
+        fontSize: getComputedStyle(link).fontSize,
       },
     };
   });
@@ -166,7 +172,11 @@ describe.skipIf(!chromeExecutablePath)(
       expect(report.frame.height).toBe(844);
       expect(report.seg.wrap).toBe("nowrap");
       expect(report.seg.whiteSpace).toBe("nowrap");
+      expect(report.seg.overflowX).toBe("auto");
+      expect(report.seg.maxWidth).toBe("366px");
+      expect(report.seg.fontSize).toBe("12px");
       expect(report.seg.overflow).toBeLessThanOrEqual(0);
+      expect(report.seg.scroll).toBeLessThanOrEqual(0);
     });
   },
 );
