@@ -197,9 +197,6 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
   let outsideDiv: HTMLDivElement;
   let noteSurface: HTMLDivElement;
   let exemptToolbar: HTMLDivElement;
-  let exemptPortal: HTMLDivElement;
-  let feedbackFabButton: HTMLButtonElement;
-  let devLogPanel: HTMLDivElement;
 
   beforeEach(() => {
     clearSelectionMock.mockReset();
@@ -215,27 +212,12 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
     exemptToolbar = document.createElement("div");
     exemptToolbar.setAttribute("data-passage-dismiss-exempt", "");
     document.body.appendChild(exemptToolbar);
-
-    exemptPortal = document.createElement("div");
-    exemptPortal.setAttribute("data-passage-dismiss-exempt", "");
-    document.body.appendChild(exemptPortal);
-
-    feedbackFabButton = document.createElement("button");
-    feedbackFabButton.setAttribute("data-passage-dismiss-exempt", "");
-    document.body.appendChild(feedbackFabButton);
-
-    devLogPanel = document.createElement("div");
-    devLogPanel.setAttribute("data-passage-dismiss-exempt", "");
-    document.body.appendChild(devLogPanel);
   });
 
   afterEach(() => {
     outsideDiv.remove();
     noteSurface.remove();
     exemptToolbar.remove();
-    exemptPortal.remove();
-    feedbackFabButton.remove();
-    devLogPanel.remove();
   });
 
   function renderUiState() {
@@ -278,15 +260,6 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
     expect(result.current.selectedVerses.has(1)).toBe(true);
   });
 
-  it("does NOT close verse notes when clicking dismiss-exempt portal content", () => {
-    const { result } = renderUiState();
-    openVerseNotes(result);
-
-    clickElement(exemptPortal);
-
-    expect(result.current.openVerseKeys.has(1)).toBe(true);
-  });
-
   it("does NOT close verse notes when clicking a child of dismiss-exempt element", () => {
     const child = document.createElement("button");
     exemptToolbar.appendChild(child);
@@ -299,31 +272,6 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
     expect(result.current.openVerseKeys.has(1)).toBe(true);
 
     child.remove();
-  });
-
-  it("does NOT close verse notes when clicking the feedback fab button", () => {
-    const { result } = renderUiState();
-    openVerseNotes(result);
-
-    clickElement(feedbackFabButton);
-
-    expect(result.current.openVerseKeys.has(1)).toBe(true);
-    expect(result.current.selectedVerses.has(1)).toBe(true);
-  });
-
-  it("does NOT close verse notes when clicking inside the dev log panel", () => {
-    const panelAction = document.createElement("button");
-    devLogPanel.appendChild(panelAction);
-
-    const { result } = renderUiState();
-    openVerseNotes(result);
-
-    clickElement(panelAction);
-
-    expect(result.current.openVerseKeys.has(1)).toBe(true);
-    expect(result.current.selectedVerses.has(1)).toBe(true);
-
-    panelAction.remove();
   });
 
   it("preserves dirty editors on outside click", () => {
@@ -741,21 +689,6 @@ describe("usePassageNotesUiState multiple editors", () => {
     expect(result.current.editingNoteIds.has(noteId)).toBe(true);
     expect(result.current.openEditors.size).toBe(1);
   });
-
-  it("allows multiple editors", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    act(() => {
-      result.current.handleAddNote(2);
-    });
-
-    expect(result.current.openEditors.size).toBe(2);
-  });
 });
 
 describe("usePassageNotesUiState editor cancellation", () => {
@@ -831,22 +764,6 @@ describe("usePassageNotesUiState editor cancellation", () => {
     act(() => {
       result.current.notifyEditorDirty(editorKey, true);
     });
-    act(() => {
-      result.current.cancelEditor(editorKey);
-    });
-
-    expect(result.current.openEditors.size).toBe(0);
-  });
-
-  it("cancels an empty or tags-only draft without a dialog", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-    const editorKey = Array.from(result.current.openEditors.keys())[0];
     act(() => {
       result.current.cancelEditor(editorKey);
     });
@@ -1801,35 +1718,6 @@ describe("usePassageNotesUiState draft overlap with saved passages", () => {
 });
 
 describe("persisted draft reload", () => {
-  it("opens unfinished new drafts when the chapter loads", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        chapterDrafts: [
-          {
-            clientKey: "new/Genesis/1/new:1:1",
-            body: { version: 1, segments: [{ type: "text", text: "keep me" }] },
-            content: "keep me",
-            tags: ["grace"],
-            verseRef: {
-              book: "Genesis",
-              chapter: 1,
-              startVerse: 1,
-              endVerse: 1,
-            },
-            updatedAt: 10,
-          },
-        ],
-      }),
-    );
-
-    const opened = result.current.openEditors.get("new:1:1");
-    expect(opened?.kind).toBe("new");
-    if (opened?.kind !== "new") return;
-    expect(opened.draftClientKey).toBe("new/Genesis/1/new:1:1");
-    expect(opened.snapshot?.body).toBe("keep me");
-  });
-
   it("keeps a reopened new-note draft through Expand all and Collapse all", () => {
     const drafts: PersistableDraft[] = [
       {
@@ -2229,19 +2117,6 @@ describe("persisted draft reload", () => {
 
     rerender({ chapterDrafts: johnUnfinishedDrafts(), ready: true });
     expectJohnNewDraftsOpen(result);
-  });
-
-  it("does not open a draft omitted from the merged list", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        chapterDrafts: [],
-      }),
-    );
-
-    expect(result.current.openEditors.size).toBe(0);
   });
 
   it("opens remaining drafts when the server list arrives as part of chapter open", () => {

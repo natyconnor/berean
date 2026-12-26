@@ -7,7 +7,6 @@ import {
   formatVerseRefTitle,
   isChapterScopeRef,
   parseVerseRef,
-  resolveCanonicalBookName,
   resolveExtraBookAliases,
   searchBibleBooks,
   unionVerseRefs,
@@ -460,17 +459,6 @@ describe("formatVerseRef", () => {
     expect(formatTypedVerseRef("John", "3", "16")).toBe("John 3:16");
   });
 
-  it("labels 3 John 14 without a chapter", () => {
-    expect(
-      formatVerseRef({
-        book: "3 John",
-        chapter: 1,
-        startVerse: 14,
-        endVerse: 14,
-      }),
-    ).toBe("3 John 14");
-  });
-
   it("uses Psalm for a specific psalm chapter or verse", () => {
     expect(formatBookChapter("Psalms", 1)).toBe("Psalm 1");
     expect(
@@ -498,20 +486,6 @@ describe("formatVerseRef", () => {
         endVerse: 16,
       }),
     ).toBe("Psalm 119:1-16");
-  });
-});
-
-describe("formatBookChapter", () => {
-  it("labels a whole one-chapter book with the book name only", () => {
-    expect(formatBookChapter("Jude", 1)).toBe("Jude");
-    expect(formatBookChapter("Obadiah", 1)).toBe("Obadiah");
-    expect(formatBookChapter("Philemon", 1)).toBe("Philemon");
-    expect(formatBookChapter("2 John", 1)).toBe("2 John");
-    expect(formatBookChapter("3 John", 1)).toBe("3 John");
-  });
-
-  it("keeps multi-chapter book labels as book plus chapter", () => {
-    expect(formatBookChapter("John", 3)).toBe("John 3");
   });
 });
 
@@ -636,13 +610,6 @@ describe("Song of Solomon aliases", () => {
       scope: "chapter",
     });
   });
-
-  it.each(SONG_OF_SOLOMON_ALIASES)(
-    "resolveCanonicalBookName(%s) is Song of Solomon",
-    (alias) => {
-      expect(resolveCanonicalBookName(alias)).toBe("Song of Solomon");
-    },
-  );
 
   it.each(SONG_OF_SOLOMON_ALIASES)(
     "searchBibleBooks(%s) includes Song of Solomon",

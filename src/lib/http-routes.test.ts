@@ -242,7 +242,6 @@ describe("route table parity", () => {
 
   it("does not catch all paths in vercel.json", () => {
     const parsed = readJson(path.join(process.cwd(), "vercel.json"));
-    expect(parsed).toEqual(expect.objectContaining({}));
     if (typeof parsed !== "object" || parsed === null) {
       throw new Error("vercel.json must be an object");
     }

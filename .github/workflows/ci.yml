@@ -10,11 +10,45 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The tests and the linter take the longest, so each gets its own job (three for
+# the tests) to keep the total wait short.
+#
 # Release-please PRs change only the version, manifest and changelog, on top of a
 # commit CI already runs on, so the jobs skip them. The push to main after the
 # merge is still checked.
 jobs:
   test:
+    if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      # Report every failing test at once, not just the first part's.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm run test --shard=${{ matrix.shard }}/3
+
+  lint:
     if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -37,8 +71,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Test
-        run: pnpm run test
+      - name: Lint
+        run: pnpm run lint
 
   checks:
     if: ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -68,9 +102,6 @@ jobs:
 
       - name: Typecheck
         run: pnpm run typecheck
-
-      - name: Lint
-        run: pnpm run lint
 
       - name: Build
         run: pnpm run build

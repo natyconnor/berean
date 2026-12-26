@@ -375,6 +375,9 @@ describe("ReviewSession", () => {
           renderReview();
           await clickButton("Need a refresher?");
           await check("The Lord");
+          // On a slow machine step 1 is still easing in here, and its late
+          // reveal would be mistaken for step 2's.
+          await waitFor(() => expect(layout.labelMeasures).not.toEqual([]));
           layout.scrollToTop();
           await clickButton(/Continue/);
           await expectFreshStep("Refresh · First letters · 2 of 3");

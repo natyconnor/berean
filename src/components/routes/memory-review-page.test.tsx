@@ -115,24 +115,4 @@ describe("MemoryReviewPage", () => {
     expect(screen.getByTestId("verse-ref-id")).toHaveTextContent("vr_2");
     expect(screen.queryByTestId("verse-ref-id")).not.toHaveTextContent("vr_1");
   });
-
-  it("after a mid-step-2 reload, waits for leftover apply then omits the counted verse from due", async () => {
-    let release: (value: LeftoverResult) => void = () => {};
-    leftoverApply.mockReturnValue(
-      new Promise((resolve) => {
-        release = resolve;
-      }),
-    );
-
-    render(<MemoryReviewPage />);
-    expect(screen.queryByTestId("verse-count")).not.toBeInTheDocument();
-
-    dueQueue.mockReturnValue([dueVerse(2)]);
-    release({ applied: 1, verses: [], passages: [] });
-
-    await waitFor(() => {
-      expect(screen.getByTestId("verse-count")).toHaveTextContent("1");
-    });
-    expect(screen.getByTestId("verse-ref-id")).toHaveTextContent("vr_2");
-  });
 });

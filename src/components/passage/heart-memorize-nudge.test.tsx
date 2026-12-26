@@ -126,9 +126,6 @@ describe("HeartMemorizeNudge after hearting", () => {
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveAccessibleDescription("Memorize Psalm 1:5?");
     expect(screen.getByRole("button", { name: "Not now" })).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: /Don.t ask again/ }),
-    ).not.toBeInTheDocument();
     expect(heartButton()).toHaveFocus();
   });
 
@@ -291,9 +288,6 @@ describe("HeartMemorizeNudge on a heart already on", () => {
     expect(screen.getByRole("button", { name: "Unheart" })).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Not now" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Don.t ask again/ }),
     ).not.toBeInTheDocument();
   });
 

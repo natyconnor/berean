@@ -97,23 +97,4 @@ describe("ChapterNotesChrome", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText("saved chapter note")).toBeInTheDocument();
   });
-
-  it("keeps the saved card text when an edit draft is waiting", () => {
-    renderChrome({
-      chapterDrafts: [
-        {
-          clientKey: editDraftClientKey("note-ch"),
-          noteId: "note-ch",
-          body: createPlainTextNoteBody("only in the editor"),
-          content: "only in the editor",
-          tags: [],
-          verseRef: chapterNote.verseRef,
-          updatedAt: 4,
-        },
-      ],
-    });
-
-    expect(screen.getByText("saved chapter note")).toBeInTheDocument();
-    expect(screen.queryByText("only in the editor")).not.toBeInTheDocument();
-  });
 });

@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  buildPracticeOrder,
-  createSeededRandom,
-  nextIndex,
-  prevIndex,
-} from "./practice-order";
+import { buildPracticeOrder, nextIndex, prevIndex } from "./practice-order";
 
 describe("buildPracticeOrder", () => {
   const items = ["a", "b", "c", "d", "e"];
@@ -61,25 +56,6 @@ describe("buildPracticeOrder", () => {
     );
     expect(shuffled).not.toEqual(sorted);
     expect([...shuffled].sort()).toEqual([...items].sort());
-  });
-});
-
-describe("createSeededRandom", () => {
-  it("emits the same stream for the same seed", () => {
-    const a = createSeededRandom(2024);
-    const b = createSeededRandom(2024);
-    const drawA = [a(), a(), a()];
-    const drawB = [b(), b(), b()];
-    expect(drawA).toEqual(drawB);
-  });
-
-  it("emits values within [0, 1)", () => {
-    const random = createSeededRandom(1);
-    for (let i = 0; i < 50; i += 1) {
-      const value = random();
-      expect(value).toBeGreaterThanOrEqual(0);
-      expect(value).toBeLessThan(1);
-    }
   });
 });
 

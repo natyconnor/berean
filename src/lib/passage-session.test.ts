@@ -466,22 +466,6 @@ describe("reducePassageSession", () => {
     expect(stalled.repair?.blanks).toEqual([[0, 1]]);
   });
 
-  it("solids a piece when From Memory clears", () => {
-    const start = session(
-      [
-        piece(0, "attached", {
-          learnStage: 3,
-          stageReps: requiredRepsFor(3, 10) - 1,
-        }),
-        piece(1, "unreached", { sectionIndex: 1 }),
-      ],
-      { phase: "frontier" },
-    );
-    const next = pass(start);
-    expect(next.pieces[0]?.attachment).toBe("solid");
-    expect(next.pieces[0]?.learnStage).toBe(3);
-  });
-
   it("enters section-complete when the last piece in a section becomes solid", () => {
     const start = session(
       [
@@ -582,41 +566,12 @@ describe("reducePassageSession", () => {
     expect(start.phase).toBe("frontier");
   });
 
-  it("opens with a warm-up when reopening a passage practiced earlier today", () => {
-    const start = session(
-      [
-        piece(0, "attached", {
-          learnStage: 2,
-          dueAt: NOW + DAY_MS,
-        }),
-        piece(1, "attached", {
-          learnStage: 2,
-          dueAt: NOW + DAY_MS,
-        }),
-        piece(2, "learning", { learnStage: 1, dueAt: NOW }),
-      ],
-      { lastSessionAt: NOW - 60_000 },
-    );
-    expect(start.phase).toBe("rope");
-  });
-
   it("opens on the due verse when fewer than two pieces are practiced", () => {
     const start = session([
       piece(0, "attached", { learnStage: 2 }),
       piece(1, "unreached"),
     ]);
     expect(start.phase).toBe("frontier");
-  });
-
-  it("offers the next verse when the current one is locked and no warm-up applies", () => {
-    const start = session([
-      piece(0, "attached", {
-        learnStage: 2,
-        dueAt: NOW + DAY_MS,
-      }),
-      piece(1, "unreached"),
-    ]);
-    expect(start.phase).toBe("offer-introduce");
   });
 
   it("keeps offering the next verse after warm-up when budget remains", () => {

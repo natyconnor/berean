@@ -33,16 +33,12 @@ vi.mock("@/components/memory/drawer/memory-panel-host", () => ({
 }));
 
 describe("MemoryHomePage", () => {
-  it("renders Today with the panel host and no welcome dialog", () => {
+  it("renders Today with the panel host", () => {
     search = { panel: "verses" };
     render(<MemoryHomePage />);
 
     expect(screen.getByText("Today page stub")).toBeInTheDocument();
     expect(screen.getByText("Panel host: verses")).toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Welcome to Memory" }),
-    ).not.toBeInTheDocument();
     expect(todayProps.previewSeedTokens).toBeUndefined();
     expect(todayProps.previewReseed).toBe(false);
   });

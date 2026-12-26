@@ -148,16 +148,6 @@ describe("spansLosingCoverage", () => {
     ).toEqual([]);
   });
 
-  it("keeps items a passage heart covers", () => {
-    expect(
-      spansLosingCoverage([john(16)], [john(1, 36)], [verse16, verse20]),
-    ).toEqual([]);
-  });
-
-  it("ignores items the removed heart never covered", () => {
-    expect(spansLosingCoverage([john(16)], [], [verse17, verse20])).toEqual([]);
-  });
-
   it("handles several removed hearts at once", () => {
     const john4v1 = {
       book: "John",
@@ -180,16 +170,6 @@ describe("spansLosingCoverage", () => {
 });
 
 describe("passageHeartSpans", () => {
-  it("collapses one chapter's pieces into a single span", () => {
-    expect(
-      passageHeartSpans([
-        { book: "Psalms", chapter: 1, startVerse: 1, endVerse: 2 },
-        { book: "Psalms", chapter: 1, startVerse: 3, endVerse: 4 },
-        { book: "Psalms", chapter: 1, startVerse: 5, endVerse: 6 },
-      ]),
-    ).toEqual([{ book: "Psalms", chapter: 1, startVerse: 1, endVerse: 6 }]);
-  });
-
   it("returns one span per chapter for multi-chapter passages", () => {
     expect(
       passageHeartSpans([

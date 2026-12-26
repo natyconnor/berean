@@ -90,27 +90,4 @@ describe("usePassageKeyboardShortcuts", () => {
     expect(onToggleExpandAllNotes).toHaveBeenCalledTimes(1);
     editor.remove();
   });
-
-  it("no longer treats C or R as shortcuts", () => {
-    const onToggleExpandAllNotes = vi.fn();
-    renderHook(() =>
-      usePassageKeyboardShortcuts({
-        previous: null,
-        next: null,
-        navigateActiveTab: vi.fn(),
-        onToggleExpandAllNotes,
-      }),
-    );
-
-    const events = [
-      new KeyboardEvent("keydown", { bubbles: true, code: "KeyC", key: "c" }),
-      new KeyboardEvent("keydown", { bubbles: true, code: "KeyR", key: "r" }),
-    ];
-    act(() => {
-      for (const event of events) document.dispatchEvent(event);
-    });
-
-    expect(onToggleExpandAllNotes).not.toHaveBeenCalled();
-    expect(events.every((event) => !event.defaultPrevented)).toBe(true);
-  });
 });

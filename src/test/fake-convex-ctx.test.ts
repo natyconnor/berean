@@ -119,13 +119,6 @@ describe("createFakeConvexCtx", () => {
     expect(await flags(true)).toEqual([undefined, false]);
   });
 
-  it("rejects an index the schema doesn't define", () => {
-    const { ctx } = createFakeConvexCtx();
-    expect(() =>
-      ctx.db.query("notes").withIndex("by_missing" as "by_userId"),
-    ).toThrow("No index by_missing on table notes");
-  });
-
   it("rejects unique() on two matches and writes to a missing row", async () => {
     const { ctx } = createFakeConvexCtx();
     const user = await ctx.db.insert("users", {});

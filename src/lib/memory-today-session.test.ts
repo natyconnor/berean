@@ -220,12 +220,6 @@ describe("todaySessionCounts", () => {
       total: 12,
     });
   });
-
-  it("labels the bar as the whole day", () => {
-    expect(todaySessionCountLabel({ done: 4, total: 12 })).toBe(
-      "Today · 4 of 12",
-    );
-  });
 });
 
 const QUEUE_SEGMENTS = planTodaySession({

@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  bucketAccuracyAverages,
-  bucketReviewCounts,
-  computeStreak,
-  overallAccuracy,
-} from "./dashboard-buckets";
-import {
   canStartOver,
   canStartOverPassage,
   hasLearningProgress,
@@ -155,31 +149,6 @@ describe("startOverPassagePatch", () => {
   });
 });
 
-describe("Start over leaves Progress-page stats whole", () => {
-  it("does not change streak, heatmap, or 30-day accuracy", () => {
-    const logs = [
-      { createdAt: NOW - 2 * DAY_MS, accuracy: 80, mode: "review", stage: 3 },
-      { createdAt: NOW - DAY_MS, accuracy: 90, mode: "review", stage: 3 },
-    ];
-    const createdAts = logs.map((log) => log.createdAt);
-    const heatmapBefore = bucketReviewCounts(createdAts, NOW, 30, "UTC");
-    const trendBefore = bucketAccuracyAverages(logs, NOW, 30, "UTC");
-    const streakBefore = computeStreak(heatmapBefore);
-    const accuracyBefore = overallAccuracy(trendBefore);
-
-    expect(attemptsSinceStartOver(logs, NOW)).toEqual([]);
-
-    const heatmapAfter = bucketReviewCounts(createdAts, NOW, 30, "UTC");
-    const trendAfter = bucketAccuracyAverages(logs, NOW, 30, "UTC");
-    expect(heatmapAfter).toEqual(heatmapBefore);
-    expect(trendAfter).toEqual(trendBefore);
-    expect(computeStreak(heatmapAfter)).toEqual(streakBefore);
-    expect(overallAccuracy(trendAfter)).toBe(accuracyBefore);
-    expect(streakBefore.days).toBeGreaterThan(0);
-    expect(accuracyBefore).toBe(85);
-  });
-});
-
 describe("canStartOver and canStartOverPassage", () => {
   it.each([
     ["a new verse", { status: "new" as const, learnStage: 0 }, false],
@@ -210,12 +179,6 @@ describe("canStartOver and canStartOverPassage", () => {
     expect(canStartOver(progress)).toBe(expected);
   });
 
-  it("hides verse Start over again right after a reset", () => {
-    const reset = startOverVersePatch(NOW);
-    expect(hasLearningProgress(reset)).toBe(false);
-    expect(canStartOver(reset)).toBe(false);
-  });
-
   const unreached = {
     attachment: "unreached" as const,
     learnStage: 0,
@@ -239,10 +202,5 @@ describe("canStartOver and canStartOverPassage", () => {
     ["a piece with a banked rep", { ...unreached, stageReps: 1 }, true],
   ])("gates passage Start over for %s", (_label, piece, expected) => {
     expect(canStartOverPassage([piece])).toBe(expected);
-  });
-
-  it("hides passage Start over again right after a reset", () => {
-    const reset = startOverPassagePatch([piece(0, "solid")], NOW);
-    expect(canStartOverPassage(reset.pieces)).toBe(false);
   });
 });

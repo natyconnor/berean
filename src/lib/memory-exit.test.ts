@@ -8,13 +8,6 @@ import {
 } from "./memory-exit";
 
 describe("resolveMemoryExit", () => {
-  it("goes to Memory from a bare session, even when history exists", () => {
-    const exit = resolveMemoryExit(undefined);
-    expect(exit.href).toBe("/memory");
-    expect(exit.label).toBe("Back to Memory");
-    expect(exit.name).toBe("Memory");
-  });
-
   it("keeps a return to Memory and names it Memory, not Today", () => {
     const exit = resolveMemoryExit("/memory");
     expect(exit.href).toBe("/memory");

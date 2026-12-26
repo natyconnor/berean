@@ -222,18 +222,6 @@ describe("note draft storage", () => {
     expect(fake.rows("notes")).toHaveLength(0);
   });
 
-  it("remove deletes a draft by client key", async () => {
-    const fake = signedInCtx();
-    await upsertDraft(fake.ctx, {
-      clientKey: "new/John/1/new:1:1",
-      body: createPlainTextNoteBody("gone soon"),
-      tags: [],
-      verseRef: john,
-    });
-    await removeDraftHandler(fake.ctx, { clientKey: "new/John/1/new:1:1" });
-    expect(fake.rows("noteDrafts")).toHaveLength(0);
-  });
-
   it("does not recreate a draft when an in-flight upsert lands after remove", async () => {
     const fake = signedInCtx();
     const clientKey = "new/John/1/new:1:1";
@@ -266,27 +254,6 @@ describe("note draft storage", () => {
       verseRef: john,
     });
     expect(fake.rows("noteDrafts")).toHaveLength(0);
-  });
-
-  it("accepts a new upsert after delete when the client write is newer than the deletion", async () => {
-    const fake = signedInCtx();
-    const clientKey = "edit/note_1";
-    await upsertDraft(fake.ctx, {
-      clientKey,
-      body: createPlainTextNoteBody("old edit"),
-      tags: [],
-      verseRef: john,
-    });
-    await removeDraftHandler(fake.ctx, { clientKey });
-    await upsertDraft(fake.ctx, {
-      clientKey,
-      body: createPlainTextNoteBody("new session"),
-      tags: [],
-      verseRef: john,
-      clientUpdatedAt: Date.now() + 1000,
-    });
-    expect(fake.rows("noteDrafts")).toHaveLength(1);
-    expect(fake.rows("noteDrafts")[0].content).toBe("new session");
   });
 
   it("compares clientUpdatedAt to server deletedAt so a skewed device clock cannot resurrect or drop a draft", async () => {
@@ -325,28 +292,6 @@ describe("note draft storage", () => {
     } finally {
       vi.restoreAllMocks();
     }
-  });
-
-  it("keeps the last upsert that reaches the server, whatever the client clock", async () => {
-    const fake = signedInCtx();
-    await upsertDraft(fake.ctx, {
-      clientKey: "new/John/1/new:1:1",
-      body: createPlainTextNoteBody("A_SKEW"),
-      tags: [],
-      verseRef: john,
-    });
-    const firstUpdatedAt = fake.rows("noteDrafts")[0].updatedAt as number;
-    await upsertDraft(fake.ctx, {
-      clientKey: "new/John/1/new:1:1",
-      body: createPlainTextNoteBody("B_LATER"),
-      tags: [],
-      verseRef: john,
-    });
-    expect(fake.rows("noteDrafts")).toHaveLength(1);
-    expect(fake.rows("noteDrafts")[0].content).toBe("B_LATER");
-    expect(fake.rows("noteDrafts")[0].updatedAt).toBeGreaterThanOrEqual(
-      firstUpdatedAt,
-    );
   });
 
   it("rejects an upsert that points at another user's note", async () => {

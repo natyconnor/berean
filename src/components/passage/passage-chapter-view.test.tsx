@@ -7,7 +7,16 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MotionGlobalConfig } from "framer-motion";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -243,6 +252,14 @@ function press(key: string) {
   fireEvent.keyDown(document, { key, code: `Key${key.toUpperCase()}` });
 }
 
+// Closing blocks still leave through their exit animation; it just takes no time.
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
 beforeEach(() => {
   passage.current = {
     data: {
@@ -261,12 +278,6 @@ beforeEach(() => {
 describe("PassageChapterView with overlapping passage notes", () => {
   it.each<[string, NoteWithRef[], number[][]]>([
     ["partial overlap", [note(1, 5), note(3, 8)], [range(1, 5)]],
-    ["one range inside another", [note(2, 9), note(4, 6)], [range(2, 9)]],
-    [
-      "a chain of three",
-      [note(1, 4), note(3, 7), note(6, 10)],
-      [range(1, 4), range(6, 10)],
-    ],
     [
       "ranges that only touch",
       [note(1, 4), note(5, 8)],

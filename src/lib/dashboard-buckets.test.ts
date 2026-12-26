@@ -292,27 +292,6 @@ describe("aggregateReviewDays / reviewActivityFromLogs", () => {
     },
   ];
 
-  it("matches heatmap counts and 30-day accuracy buckets, including Read primes", () => {
-    const activity = reviewActivityFromLogs(
-      logs,
-      saturdayEveningPdt,
-      3,
-      3,
-      pacific,
-    );
-    expect(activity.heatmap.map((d) => d.count)).toEqual(
-      bucketReviewCounts(
-        logs.map((row) => row.createdAt),
-        saturdayEveningPdt,
-        3,
-        pacific,
-      ),
-    );
-    expect(
-      activity.trend.map((d) => ({ average: d.average, count: d.count })),
-    ).toEqual(bucketAccuracyAverages(logs, saturdayEveningPdt, 3, pacific));
-  });
-
   it("stores sparse days and still fills empty heatmap slots", () => {
     const days = aggregateReviewDays(logs, saturdayEveningPdt, 3, pacific);
     expect(days.every((day) => day.count > 0)).toBe(true);

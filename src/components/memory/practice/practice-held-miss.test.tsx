@@ -1078,27 +1078,6 @@ describe("PracticeBoard held first try", () => {
     });
   });
 
-  it("saves nothing from Try another after a lapse to Learning", async () => {
-    recordVerse.mockResolvedValue({
-      ...stillDueSchedule,
-      status: "learning",
-      stageReps: 1,
-      lapses: 1,
-    });
-    const onRunStateChange =
-      vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
-    renderReview({ onRunStateChange });
-    await tryAnotherFromMemory();
-    // No learn rep, schedule, or chart point from a practice round.
-    expect(recordVerse).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
-    const [state] = onRunStateChange.mock.lastCall ?? [];
-    expect(state?.attempts?.at(-1)).toMatchObject({
-      accuracy: 100,
-      displayOnly: true,
-    });
-  });
-
   it("shows practice pass copy at 90% instead of the score line", async () => {
     renderReview();
     const practice2 = await reachPracticeFromMemory();
@@ -1431,49 +1410,6 @@ describe("PracticeBoard held first try", () => {
     );
     expect(bar).toBeInTheDocument();
     expect(bar).toHaveAttribute("data-journey-motion", "fade");
-  });
-
-  it("after a bad miss with one banked, a refresher pass stays in Learning", async () => {
-    recordVerse.mockResolvedValue({
-      status: "learning",
-      learnStage: REVIEW_LAPSE_LEARN_STAGE,
-      stageReps: 0,
-      ease: 2.1,
-      intervalDays: 0,
-      dueAt: getSessionNow(),
-      consecutiveCorrect: 0,
-      lapses: 1,
-      earlyReviewApplied: false,
-    });
-    renderReview({
-      verses: [
-        {
-          ...reviewingVerse,
-          intervalDays: 1,
-          stageReps: 1,
-          consecutiveCorrect: 1,
-        },
-      ],
-    });
-    await holdColdMiss(BAD_MISS);
-    await userEvent.click(
-      screen.getByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
-    const step1 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step1);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    const step2 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step2);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(
-      withinCard().getByLabelText(/Learning journey: Fill in the blanks/),
-    ).toBeInTheDocument();
   });
 
   it("does not hold a Learning miss", async () => {

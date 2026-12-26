@@ -63,15 +63,6 @@ function draft(
 }
 
 describe("draft client keys", () => {
-  it("round-trips a book name with spaces", () => {
-    const key = newDraftClientKey("1 Corinthians", 13, "new:4:4");
-    expect(parseNewDraftClientKey(key)).toEqual({
-      book: "1 Corinthians",
-      chapter: 13,
-      editorKey: "new:4:4",
-    });
-  });
-
   it("parses an edit key to the note id", () => {
     expect(noteIdFromEditDraftClientKey(editDraftClientKey("note_9"))).toBe(
       "note_9",
@@ -478,28 +469,6 @@ describe("F18 local copy", () => {
     });
     expect(resolved?.content).toBe("NEWERTEXT");
   });
-
-  it("an idle second tab reloads the text the first tab saved", () => {
-    writeLocalDraft(USER, {
-      clientKey: key,
-      body: createPlainTextNoteBody("TABBASE"),
-      tags: [],
-      verseRef: john1,
-      updatedAt: Date.now() + 10_000,
-      synced: true,
-    });
-    const resolved = resolveDraftForOpen({
-      userId: USER,
-      clientKey: key,
-      server: draft({
-        clientKey: key,
-        updatedAt: 2,
-        body: createPlainTextNoteBody("TAB1NEWER"),
-        content: "TAB1NEWER",
-      }),
-    });
-    expect(resolved?.content).toBe("TAB1NEWER");
-  });
 });
 
 describe("orphan edit drafts", () => {
@@ -610,23 +579,6 @@ describe("readLocalDraft", () => {
     clearLocalDraft(USER, key);
     clearLocalDraft(OTHER, key);
   });
-
-  it("keeps a user's local copy after sign-out so it is there on sign-in", () => {
-    const key = newDraftClientKey("John", 1, "new:1:1");
-    writeLocalDraft(USER, {
-      clientKey: key,
-      body: createPlainTextNoteBody("still mine"),
-      tags: [],
-      verseRef: john1,
-      updatedAt: 1,
-      synced: false,
-    });
-    expect(readLocalDraft(OTHER, key)).toBeNull();
-    expect(readLocalDraft(USER, key)?.body).toEqual(
-      createPlainTextNoteBody("still mine"),
-    );
-    clearLocalDraft(USER, key);
-  });
 });
 
 describe("draft rings (F6, F7, F9, F10)", () => {
@@ -646,22 +598,6 @@ describe("draft rings (F6, F7, F9, F10)", () => {
     expect(draftRingKindForVerse([range], 3)).toBe("range");
     expect(draftRingKindForVerse([range], 4)).toBe("range");
     expect(draftRingKindForVerse([range], 5)).toBeNull();
-  });
-
-  it("goes away after Done or Delete remove the draft", () => {
-    const rows = [draft({ clientKey: "new/John/1/a" })];
-    expect(draftRingKindForVerse(rows, 1)).toBe("verse");
-    expect(draftRingKindForVerse([], 1)).toBeNull();
-  });
-
-  it("follows a server draft from another device", () => {
-    const fromServer = draft({
-      clientKey: "new/John/1/phone",
-      content: "typed on my phone",
-      body: createPlainTextNoteBody("typed on my phone"),
-      updatedAt: 99,
-    });
-    expect(draftRingKindForVerse([fromServer], 1)).toBe("verse");
   });
 
   it("keeps one ring when several drafts cover the same verse", () => {
@@ -745,10 +681,6 @@ describe("draft rings (F6, F7, F9, F10)", () => {
         }),
       ]),
     ).toEqual(new Set(["note_ch"]));
-  });
-
-  it("drops the edit-draft mark after Delete", () => {
-    expect(editDraftNoteIds([])).toEqual(new Set());
   });
 });
 

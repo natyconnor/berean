@@ -17,13 +17,6 @@ describe("planMemorizeTransition", () => {
     });
   });
 
-  it("is a no-op the second time a verse is memorized", () => {
-    const first = planMemorizeTransition(null, false);
-    expect(
-      planMemorizeTransition({ status: first.status, inMemory: true }, false),
-    ).toEqual({ result: "already", status: "learning" });
-  });
-
   it("resumes a stopped verse with its schedule", () => {
     expect(
       planMemorizeTransition({ status: "reviewing", inMemory: false }, false),

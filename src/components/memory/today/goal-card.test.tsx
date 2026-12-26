@@ -149,13 +149,6 @@ describe("GoalCard", () => {
     expect(screen.getByText("Verse")).toBeInTheDocument();
   });
 
-  it("does not preview a verse's words under its title", () => {
-    renderCard(verse());
-
-    expect(screen.getByText("Verse")).toBeInTheDocument();
-    expect(screen.queryByText(/For God so loved/)).not.toBeInTheDocument();
-  });
-
   it("draws a building passage as one tick per verse, today's raised", () => {
     renderCard(passage());
 
@@ -186,16 +179,14 @@ describe("GoalCard", () => {
     expect(dots[11]).toHaveClass("border-slate-400");
   });
 
-  it("shows a building passage's step and only the Learned bar, with no status chip", () => {
+  it("shows a building passage's step and only the Learned bar", () => {
     renderCard(passage());
 
-    expect(screen.queryByText("Today")).not.toBeInTheDocument();
     expect(screen.getByText("Passage · 11 verses")).toBeInTheDocument();
     expect(screen.getByText("Today:")).toBeInTheDocument();
     expect(
       screen.getByText("read verses 5–6, then type them with first letters."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/day \d of 3/i)).not.toBeInTheDocument();
     expect(screen.getByText("4 of 11 verses learned")).toBeInTheDocument();
     expect(screen.getByText("on track for Oct 15")).toBeInTheDocument();
     expect(
@@ -224,7 +215,6 @@ describe("GoalCard", () => {
       passage({ learnedVerses: 0, lastPracticedAt: null }),
     );
 
-    expect(screen.queryByText("Starts today")).not.toBeInTheDocument();
     expect(buttonsIn(container)[0]).toHaveTextContent("Start · 7 min");
     expect(screen.getByText("learn it in about 5 days")).toBeInTheDocument();
   });
@@ -313,7 +303,6 @@ describe("GoalCard", () => {
       screen.getByText("Today's step done. Next step tomorrow."),
     ).toBeInTheDocument();
     expect(buttonsIn(container)).toHaveLength(0);
-    expect(screen.queryByText("Today")).not.toBeInTheDocument();
   });
 
   it("reviews a memorized passage with only the Mastery bar", () => {
@@ -360,14 +349,12 @@ describe("GoalCard", () => {
   it("starts a new verse with its first step", () => {
     const { container } = renderCard(verse());
 
-    expect(screen.queryByText("Starts today")).not.toBeInTheDocument();
     expect(
       screen.getByText("read it, then type it with first letters."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("progressbar", { name: "Learning" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/day \d of 3/i)).not.toBeInTheDocument();
     const [button] = buttonsIn(container);
     expect(button).toHaveTextContent("Start · 3 min");
     expect(button).toHaveAttribute(

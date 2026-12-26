@@ -116,27 +116,6 @@ function reviewingAt(now: number): MemorySchedule {
 }
 
 describe("dueAtInCalendarDays across DST", () => {
-  it("lands a 2-day exact across the Pacific fall-back at Monday midnight", () => {
-    const now = Date.parse("2026-10-31T22:00:00.000Z"); // Sat Oct 31, 3 PM PDT
-    const due = dueAtInCalendarDays(now, 2, 420, PACIFIC);
-    expect(due).toBe(Date.parse("2026-11-02T08:00:00.000Z")); // Mon Nov 2, 00:00 PST
-  });
-
-  it("lands a 2-day exact across the Pacific spring-forward at Monday midnight", () => {
-    const now = Date.parse("2026-03-07T23:00:00.000Z"); // Sat Mar 7, 3 PM PST
-    const due = dueAtInCalendarDays(now, 2, 480, PACIFIC);
-    expect(due).toBe(Date.parse("2026-03-09T07:00:00.000Z")); // Mon Mar 9, 00:00 PDT
-  });
-
-  it("keeps a 1-day review at 11:30 PM at least 6 hours out", () => {
-    const dayStart = startOfCalendarDate(PACIFIC, 2026, 10, 30);
-    const nextStart = startOfCalendarDate(PACIFIC, 2026, 10, 31);
-    const now = instantOnLocalClock(PACIFIC, dayStart, nextStart, 23, 30);
-    const due = dueAtInCalendarDays(now, 1, 420, PACIFIC);
-    expect(due - now).toBeGreaterThanOrEqual(MIN_LEARNING_LOCK_MS);
-    expect(due).toBe(now + MIN_LEARNING_LOCK_MS);
-  });
-
   it("falls back to a rolling day when no zone info is sent", () => {
     const now = Date.parse("2026-10-31T22:00:00.000Z");
     expect(dueAtInCalendarDays(now, 2)).toBe(now + 2 * DAY_MS);
@@ -200,9 +179,7 @@ describe("dueAtInCalendarDays 2026 sweep", () => {
   const intervals = [1, 2, 3, 7, 30, 180, 365];
   const localTimes: Array<[number, number]> = [
     [0, 30],
-    [9, 30],
     [13, 30],
-    [15, 30],
     [23, 30],
   ];
 

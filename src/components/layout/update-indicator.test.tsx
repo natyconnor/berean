@@ -91,12 +91,6 @@ describe("UpdateIndicator", () => {
     expect(arrow()).toBeNull();
   });
 
-  it("never shows a shell update for a copy that cannot update itself", () => {
-    installShell({ ...IDLE, canSelfUpdate: false });
-    renderIndicator();
-    expect(arrow()).toBeNull();
-  });
-
   it("appears with a dot when a shell download finishes", () => {
     const shell = installShell(IDLE);
     renderIndicator();

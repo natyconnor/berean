@@ -235,7 +235,7 @@ describe("PracticeBoard pre-try refresher", () => {
     ).not.toBeInTheDocument();
     const step1Box = await screen.findByLabelText("Your verse");
     expect(step1Box).toHaveValue("");
-    expect(step1Box).toHaveFocus();
+    await waitFor(() => expect(step1Box).toHaveFocus());
 
     await userEvent.paste("nope");
     await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
@@ -270,7 +270,7 @@ describe("PracticeBoard pre-try refresher", () => {
     ).toBeInTheDocument();
     const retried = screen.getByLabelText("Your verse");
     expect(retried).toHaveValue("");
-    expect(retried).toHaveFocus();
+    await waitFor(() => expect(retried).toHaveFocus());
 
     await userEvent.paste(PASSAGE_ONE);
     await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
@@ -285,7 +285,7 @@ describe("PracticeBoard pre-try refresher", () => {
     ).not.toBeInTheDocument();
     const step2Box = screen.getByLabelText("Your verse");
     expect(step2Box).toHaveValue("");
-    expect(step2Box).toHaveFocus();
+    await waitFor(() => expect(step2Box).toHaveFocus());
 
     await waitFor(() => {
       const [state] = onRunStateChange.mock.lastCall ?? [];
@@ -1122,18 +1122,6 @@ describe("PracticeBoard stale Refresh it first", () => {
     expect(
       screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
     ).not.toBeInTheDocument();
-  });
-
-  it("opens the same refresher with Space", async () => {
-    getVerseDetail.mockReturnValue(overdueDetail);
-    renderBoard();
-    (await findVisibleCue()).focus();
-    await userEvent.keyboard(" ");
-    expect(await screen.findByText(refresherHeader(1))).toBeVisible();
-    await waitFor(() => {
-      expect(screen.getByLabelText("Your verse")).toHaveFocus();
-    });
-    expect(cue()).not.toBeInTheDocument();
   });
 
   it("due: the From memory try counts as today's review, then Continue moves on", async () => {

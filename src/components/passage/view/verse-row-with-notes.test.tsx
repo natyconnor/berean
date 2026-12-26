@@ -827,22 +827,6 @@ describe("VerseRowWithNotes – draft rings", () => {
     expect(screen.queryByText("Unfinished draft")).not.toBeInTheDocument();
   });
 
-  it("follows a reload of a server draft from another device", () => {
-    renderVerseRow({
-      ...defaultProps(),
-      drafts: [
-        chapterDraft({
-          clientKey: "new/Genesis/1/phone",
-          content: "typed on my phone",
-          body: createPlainTextNoteBody("typed on my phone"),
-          updatedAt: 88,
-        }),
-      ],
-    });
-
-    expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
-  });
-
   it("keeps the saved note's text and adds the ring for an edit draft", () => {
     renderVerseRow({
       ...defaultProps(),

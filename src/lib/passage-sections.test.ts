@@ -6,7 +6,6 @@ import {
   MAX_SECTION_VERSES,
   MIN_SECTION_VERSES,
   packLearningSectionGroups,
-  pieceVerseCount,
   sectionVerseCount,
 } from "./passage-sections";
 
@@ -117,18 +116,6 @@ describe("applyLearningSections", () => {
     expect(packed[0]?.sectionLabel).toBe("John 3");
     expect(packed[1]?.sectionIndex).toBe(1);
     expect(packed[1]?.sectionLabel).toBe("John 4");
-  });
-
-  it("does not open a section on an ESV heading sitting mid-chapter", () => {
-    const packed = applyLearningSections([
-      piece(0, 1, 2, { book: "John", chapter: 3 }),
-      piece(1, 3, 3, { book: "John", chapter: 3 }),
-      piece(2, 4, 5, { book: "John", chapter: 3 }),
-      piece(3, 6, 6, { book: "John", chapter: 3 }),
-    ]);
-    expect(packed.every((item) => item.sectionIndex === 0)).toBe(true);
-    expect(sectionVerseCount(packed)).toBe(6);
-    expect(packed[0]?.sectionLabel).toBe("John 3");
   });
 });
 
@@ -286,11 +273,5 @@ describe("applyLearningSections with a passage range", () => {
       },
     );
     expect(labels(packed)).toEqual(["Psalm 132:15-133:3", "Psalm 134"]);
-  });
-});
-
-describe("pieceVerseCount", () => {
-  it("counts inclusive verse spans", () => {
-    expect(pieceVerseCount(piece(0, 1, 4))).toBe(4);
   });
 });

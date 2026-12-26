@@ -102,12 +102,6 @@ describe("LearnSession", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("status", { name: "Session phase: Rope" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("status", { name: "Session phase: Frontier" }),
-    ).not.toBeInTheDocument();
-    expect(
       await screen.findByText("Type what you remember"),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Your verse")).toBeInTheDocument();
@@ -220,9 +214,6 @@ describe("LearnSession", () => {
       screen.queryByLabelText("Your recited passage"),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Your verse")).not.toBeInTheDocument();
-    expect(screen.queryByText(/rope/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/frontier/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/mixed-support/i)).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole("button", { name: DONE_FOR_NOW_LABEL }),

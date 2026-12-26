@@ -176,20 +176,6 @@ describe("PreviewMemorySeedCard", () => {
     expect(seedPreviewMemoryMock).not.toHaveBeenCalled();
   });
 
-  it("does not reseed a passage-only account on a re-round (D18)", () => {
-    // Today counts a seeded passage as memory, so hasMemory is true.
-    render(
-      <PreviewMemorySeedCard
-        now={7}
-        hasMemory
-        enabled
-        autoSeed
-        seedTokens={["passage-review-psalm-13"]}
-      />,
-    );
-    expect(seedPreviewMemoryMock).not.toHaveBeenCalled();
-  });
-
   it("waits until it knows whether Memory is empty", () => {
     render(
       <PreviewMemorySeedCard

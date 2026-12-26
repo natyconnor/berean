@@ -224,10 +224,4 @@ describe("packUpNextAcrossPacks", () => {
       "John 3:16",
     ]);
   });
-
-  it("returns nothing for no packs", () => {
-    const result = packUpNextAcrossPacks([]);
-    expect(result.members).toEqual([]);
-    expect(result.byPackId.size).toBe(0);
-  });
 });

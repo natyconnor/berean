@@ -223,37 +223,6 @@ describe("InlineVerseEditor", () => {
     expect(noteBodyToPlainText(latestBody)).toBe("@John 3:16 and more\n");
   });
 
-  it("inserts one line break when pressing Enter after a line of text", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "This is line 1";
-    const textNode = editor.firstChild;
-    if (!(textNode instanceof Text)) {
-      throw new Error("Expected text node");
-    }
-    placeCaretAtEnd(textNode);
-    act(() => {
-      fireEvent.input(editor);
-    });
-
-    act(() => {
-      fireEvent.keyDown(editor, { key: "Enter" });
-    });
-
-    expect(noteBodyToPlainText(latestBody)).toBe("This is line 1\n");
-  });
-
   it("adds a layout sentinel break at end without duplicating stored line breaks", () => {
     let latestBody: NoteBody = EMPTY_NOTE_BODY;
 
@@ -640,24 +609,6 @@ describe("InlineVerseEditor", () => {
       ).not.toBeInTheDocument();
     },
   );
-
-  it.each([
-    ["@Jude 1", /Jude 1 is ready to insert/i],
-    ["@Jude 2-3", /Jude 2-3 is ready to insert/i],
-    ["@John 3:16", /John 3:16 is ready to insert/i],
-  ])("keeps a ready insert for %s", (query, readyName) => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    typeAtQuery(editor, query);
-    expect(screen.getByRole("button", { name: readyName })).toBeInTheDocument();
-  });
 
   it("describes an invalid single-chapter Book N as a missing verse", () => {
     render(

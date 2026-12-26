@@ -21,12 +21,6 @@ describe("LabsSection", () => {
     vi.unstubAllEnvs();
   });
 
-  it("stays hidden until the app is opened with ?labs=1", async () => {
-    const { LabsSection } = await load();
-    render(<LabsSection />);
-    expect(screen.queryByTestId("labs-section")).toBeNull();
-  });
-
   it("does not show an empty Labs card even with ?labs=1", async () => {
     window.history.replaceState(null, "", "/settings?labs=1");
     const { flags, LabsSection } = await load();

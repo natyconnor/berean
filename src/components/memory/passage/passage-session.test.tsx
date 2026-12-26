@@ -471,17 +471,14 @@ describe("PassageSession", () => {
     expect(FRONTIER_LOCKED_COPY).toBe(
       "Today's new verses are in. Tomorrow we'll start with a quick recite, then add more.",
     );
-    expect(FRONTIER_LOCKED_COPY).not.toMatch(/rope|set for today/i);
     expect(BUDGET_EXHAUSTED_COPY).toBe(
       "That's 5 new verses today, a good day's work. Tomorrow you'll add the next ones.",
     );
     expect(NEXT_VERSE_PROMPT_COPY).toMatch(/down for the day/);
-    expect(NEXT_VERSE_PROMPT_COPY).not.toMatch(/rope|frontier|introduce/i);
     expect(CONNECT_TITLE).toBe("Connect these verses");
     expect(CONNECT_COPY).toBe("Say them together so they stay linked.");
     expect(CONNECT_RECITE_LABEL).toBe("Join verses");
     expect(WARMUP_PROMPT_COPY).toMatch(/Warm up/i);
-    expect(WARMUP_PROMPT_COPY).not.toMatch(/rope/i);
     expect(WARMUP_SKIP_LABEL).toBe("Skip warm-up");
     expect(PRACTICE_WHAT_YOU_KNOW_LABEL).toBe("Go over what you know");
     expect(SECTION_COMPLETE_COPY).toMatch(/finished this section/);

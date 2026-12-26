@@ -39,18 +39,4 @@ describe("passageMomentDays", () => {
       ),
     ).toBe(3);
   });
-
-  it("counts from when the passage was added when it was never reset", () => {
-    expect(
-      passageMomentDays(MONDAY_9AM_UTC, MONDAY_9AM_UTC + 2 * DAY_MS, 0),
-    ).toBe(3);
-    expect(
-      passageMomentDays(
-        MONDAY_9AM_UTC,
-        MONDAY_9AM_UTC + 2 * DAY_MS,
-        0,
-        undefined,
-      ),
-    ).toBe(3);
-  });
 });

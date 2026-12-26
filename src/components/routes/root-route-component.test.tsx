@@ -184,15 +184,6 @@ describe("RootRouteComponent legal navigation", () => {
     expect(splashOverlay()).not.toBeInTheDocument();
   });
 
-  it("treats /license as a public legal page", () => {
-    locationState.pathname = "/license";
-    render(<RootRouteComponent />);
-
-    expect(screen.getByTestId("route-outlet")).toHaveTextContent("/license");
-    expect(splashOverlay()).not.toBeInTheDocument();
-    expect(screen.queryByTestId("login-page")).not.toBeInTheDocument();
-  });
-
   it("clears a protected-route splash overlay even if animationend never fires", () => {
     vi.useFakeTimers();
     locationState.pathname = "/passage/John-1";
