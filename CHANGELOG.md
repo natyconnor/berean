@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.30.6](https://github.com/natyconnor/berean/compare/v1.30.5...v1.30.6) (2026-12-26)
+
+
+### Performance Improvements
+
+* find local midnights with far fewer date lookups ([#609](https://github.com/natyconnor/berean/issues/609)) ([befdaf7](https://github.com/natyconnor/berean/commit/befdaf77b284fa4963fe8a73f63c9242bc228bce))
+* load chapters faster ([#600](https://github.com/natyconnor/berean/issues/600)) ([1de4d30](https://github.com/natyconnor/berean/commit/1de4d308f6f37e06562521a0c0370a4e325e2152))
+
 ## [1.30.5](https://github.com/natyconnor/berean/compare/v1.30.4...v1.30.5) (2026-12-25)
 
 
