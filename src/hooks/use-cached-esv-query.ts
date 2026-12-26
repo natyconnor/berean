@@ -4,6 +4,7 @@ import { api } from "../../convex/_generated/api";
 import type { EsvChapterData } from "../../shared/esv-api";
 import { logInteraction } from "@/lib/dev-log";
 import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
+import { joinPrefetchOrFetch } from "@/lib/esv-passage-prefetch";
 
 interface AsyncQueryState {
   query: string | null;
@@ -93,7 +94,7 @@ export function useCachedEsvQuery(
 
     const startedAt = performance.now();
 
-    void fetchPassage({ query })
+    void joinPrefetchOrFetch(query, fetchPassage)
       .then((data) => {
         if (requestVersion !== requestVersionRef.current) return;
         setCachedPassage(query, data);

@@ -12,6 +12,7 @@ import type { ChapterMemorizeState } from "@/lib/chapter-memorize";
 import { findChromeExecutable } from "@/test/find-chrome";
 import { ChapterHeader, type ChapterMemorizeControl } from "./chapter-header";
 
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({
     navigateActiveTab: () => undefined,

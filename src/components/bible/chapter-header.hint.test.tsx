@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   markShown: vi.fn(),
 }));
 
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({ navigateActiveTab: vi.fn() }),
 }));

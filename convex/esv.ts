@@ -1,4 +1,5 @@
-"use node";
+// Keep this in Convex's default runtime: "use node" adds a cold start of about
+// a second to the first chapter someone opens.
 import { action } from "./_generated/server";
 import { v } from "convex/values";
 

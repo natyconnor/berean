@@ -146,7 +146,8 @@ the ESV API with `ESV_API_KEY` and parse with `shared/esv-html.ts`. The client
 caches chapters in `sessionStorage` through `getCachedPassage` /
 `setCachedPassage` in `src/lib/esv-passage-cache.ts`; use `src/hooks/use-cached-esv-query.ts`
 (or `use-esv-passage.ts`, `use-esv-composite-passage.ts`) instead of calling the
-action directly.
+action directly. Pointing at a next or previous chapter button prefetches that
+chapter (`src/components/bible/use-prefetch-chapter.ts`).
 
 **Browser storage.** Go through `src/lib/browser-storage.ts`. It never throws.
 Name new keys `berean:<feature>-<thing>`; older keys keep their exact strings.
