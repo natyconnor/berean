@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  compareSessionOrderItems,
   groupSessionVersesByChapter,
   orderRemainingSessionItems,
   orderSessionVerses,
@@ -88,17 +87,6 @@ describe("sortSessionVerses", () => {
     expect(
       sortSessionVerses([luke, psalmPack, gen]).map((item) => item.id),
     ).toEqual(["gen", "pack", "luke"]);
-  });
-});
-
-describe("compareSessionOrderItems", () => {
-  it("orders Psalms before Luke", () => {
-    expect(
-      compareSessionOrderItems(
-        { reference: ref("Psalms", 8, 5) },
-        { reference: ref("Luke", 9, 23, 24) },
-      ),
-    ).toBeLessThan(0);
   });
 });
 

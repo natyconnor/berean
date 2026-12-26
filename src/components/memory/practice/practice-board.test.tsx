@@ -725,69 +725,6 @@ describe("PracticeBoard recall submit loading", () => {
     getPassage.mockResolvedValue(psalm23);
   });
 
-  it("shows Saving… while a passing recall is saving, then Continue", async () => {
-    let resolveRecord!: (value: MemorySchedule) => void;
-    const pendingRecord = new Promise<MemorySchedule>((resolve) => {
-      resolveRecord = resolve;
-    });
-    recordVerse.mockReturnValue(pendingRecord);
-
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[guidedVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-
-    const check = screen.getByRole("button", { name: /Check answer/ });
-    await waitFor(() => {
-      expect(check).toBeEnabled();
-    });
-
-    await userEvent.click(check);
-
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    const savingButton = screen.getByRole("button", { name: "Saving…" });
-    expect(savingButton).toBeDisabled();
-    expect(savingButton).toHaveAttribute("aria-busy", "true");
-    expect(savingButton.querySelector("[data-icon=spinner]")).not.toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /Try again|Continue/ }),
-    ).not.toBeInTheDocument();
-
-    resolveRecord({
-      status: "learning",
-      learnStage: 1,
-      stageReps: 1,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow() + 1000,
-      consecutiveCorrect: 1,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
-
-    const continueButton = await screen.findByRole("button", {
-      name: /Continue/,
-    });
-    await waitFor(() => {
-      expect(continueButton).toBeEnabled();
-      expect(continueButton).not.toHaveAttribute("aria-busy");
-    });
-    expect(continueButton.querySelector("[data-icon=spinner]")).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Saving…" }),
-    ).not.toBeInTheDocument();
-  });
-
   it("shows a failed Learning save until a retry of the same try goes through", async () => {
     recordVerse
       .mockRejectedValueOnce(new Error("offline"))

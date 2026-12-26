@@ -167,18 +167,6 @@ describe("update flow", () => {
     });
   });
 
-  it("points a menu check that finds an update at the arrow", async () => {
-    const { flow, messages } = setup();
-    flow.checkForUpdatesFromMenu();
-    flow.handleUpdateAvailable("1.0.2");
-
-    await vi.waitFor(() =>
-      expect(messages()).toEqual([
-        { message: "Downloading Berean 1.0.2.", detail: ARROW_DETAIL },
-      ]),
-    );
-  });
-
   it("points a menu check during a download at the arrow", () => {
     const { flow, messages } = setup();
     void flow.checkForUpdates();

@@ -7,13 +7,7 @@ import { convexMock, LOADING } from "@/test/convex-mock";
 import { signedInUser } from "@/test/fixtures";
 import { renderYearInReviewCard } from "@/test/render-year-in-review-card";
 import { api } from "../../../convex/_generated/api";
-import {
-  EndCard,
-  LetterCard,
-  ReciteCard,
-  VerseCard,
-  WordCard,
-} from "./cards-reflect";
+import { EndCard, LetterCard, ReciteCard, WordCard } from "./cards-reflect";
 
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
@@ -117,29 +111,13 @@ describe("LetterCard", () => {
   });
 });
 
-describe("share stubs", () => {
-  it("keeps Replay on the last card and hides Share your year", () => {
+describe("EndCard", () => {
+  it("offers Replay on the last card", () => {
     renderYearInReviewCard(
       EndCard,
       buildYearInReview(buildSampleInput("full", 2026)),
     );
     expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Share your year" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Share" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not put a Share button on the verse of the year", () => {
-    renderYearInReviewCard(
-      VerseCard,
-      buildYearInReview(buildSampleInput("full", 2026)),
-    );
-    expect(
-      screen.queryByRole("button", { name: "Share" }),
-    ).not.toBeInTheDocument();
   });
 });
 

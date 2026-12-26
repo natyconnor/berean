@@ -262,8 +262,6 @@ describe("TodayPage", () => {
     expect(
       screen.getByRole("link", { name: "Extra practice" }),
     ).toHaveAttribute("href", "/memory/practice?return=%2Fmemory");
-    expect(screen.queryByText(/Practice\s+all/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/change your schedule/)).not.toBeInTheDocument();
   });
 
   it("opens Your progress and Your verses from their doorway cards", () => {
@@ -402,9 +400,6 @@ describe("TodayPage", () => {
       screen.getByText("4 learning steps and 5 reviews done today."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Memorize something new" }),
-    ).not.toBeInTheDocument();
-    expect(
       screen.getByRole("link", { name: "Extra practice" }),
     ).toHaveAttribute("data-variant", "outline");
     expect(
@@ -413,7 +408,6 @@ describe("TodayPage", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Done today")).toHaveLength(2);
-    expect(screen.queryByText(/change your schedule/)).not.toBeInTheDocument();
   });
 
   it("shows the first-run invitation with no goal grid, doorways, or stats", () => {

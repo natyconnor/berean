@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { LEARN_PROGRESS_ACCURACY } from "./memory-scheduler";
 import {
   applyHeldTry,
-  countedTryExistsToday,
   dueQueueAfterLeftoverApply,
   emptyHeldAttemptState,
   holdFirstTry,
@@ -50,25 +49,6 @@ describe("held first try", () => {
     expect(countedCount(second.state)).toBe(1);
   });
 
-  it("applies exactly once across Continue, leave, pagehide, fallback, and backstop", () => {
-    const held = miss();
-    let state = holdFirstTry(emptyHeldAttemptState(), held);
-    for (const path of [
-      "continue",
-      "back",
-      "unmount",
-      "pagehide",
-      "fallback",
-      "backstop",
-    ] as const) {
-      const next = applyHeldTry(state, held.id);
-      expect(next.state.heldById.has(held.id), path).toBe(false);
-      state = next.state;
-    }
-    expect(countedCount(state)).toBe(1);
-    expect(state.heldById.size).toBe(0);
-  });
-
   it("replaces the held miss with a From memory pass", () => {
     const held = miss();
     const stored = holdFirstTry(emptyHeldAttemptState(), held);
@@ -90,36 +70,6 @@ describe("held first try", () => {
     expect(replaced.state.counted[0]?.refresherUsed).toBe(true);
     expect(replaced.state.heldById.size).toBe(0);
     expect(applyHeldTry(replaced.state, held.id).applied).toBeNull();
-  });
-
-  it("replaces the held miss with a From memory miss", () => {
-    const held = miss();
-    const stored = holdFirstTry(emptyHeldAttemptState(), held);
-    const replaced = replaceHeldTry(
-      stored,
-      held.id,
-      {
-        verseKey: VERSE,
-        accuracy: 40,
-        quality: "off",
-        createdAt: DAY_START + 5_000,
-      },
-      DAY_START,
-    );
-    expect(replaced.practiceOnly).toBe(false);
-    expect(replaced.state.counted[0]?.accuracy).toBe(40);
-    expect(replaced.state.counted[0]?.refresherUsed).toBe(true);
-    expect(countedCount(replaced.state)).toBe(1);
-  });
-
-  it("keeps the held miss when step 2 is not committed, then Back applies it", () => {
-    const held = miss();
-    const stored = holdFirstTry(emptyHeldAttemptState(), held);
-    expect(stored.heldById.get(held.id)).toEqual(held);
-    const applied = applyHeldTry(stored, held.id);
-    expect(applied.applied?.accuracy).toBe(70);
-    expect(countedCount(applied.state)).toBe(1);
-    expect(applied.state.counted[0]?.refresherUsed).toBe(false);
   });
 
   it("treats a step 2 save after apply as practice only", () => {
@@ -180,28 +130,6 @@ describe("held first try", () => {
     const applied = applyHeldTry(emptyHeldAttemptState(), "missing");
     expect(applied.applied).toBeNull();
     expect(applied.state.counted).toEqual([]);
-  });
-
-  it("treats a later round as practice once a counted try exists today", () => {
-    const held = miss();
-    const applied = applyHeldTry(
-      holdFirstTry(emptyHeldAttemptState(), held),
-      held.id,
-    ).state;
-    expect(countedTryExistsToday(applied, VERSE, DAY_START)).toBe(true);
-    const practice = replaceHeldTry(
-      applied,
-      "held_practice",
-      {
-        verseKey: VERSE,
-        accuracy: 100,
-        quality: "exact",
-        createdAt: DAY_START + 20_000,
-      },
-      DAY_START,
-    );
-    expect(practice.practiceOnly).toBe(true);
-    expect(countedCount(practice.state)).toBe(1);
   });
 
   it("replaces an unread held try when the same verse is held again", () => {

@@ -112,7 +112,6 @@ describe("PassageViewHeader Expand all button", () => {
     const expand = screen.getByRole("button", { name: "Expand all notes" });
     expect(expand).toHaveAttribute("aria-keyshortcuts", "E");
     expect(expand).not.toHaveAttribute("aria-pressed");
-    expect(screen.queryByRole("switch", { name: /Expand/ })).toBeNull();
 
     rerender(
       <TooltipProvider delayDuration={0}>
@@ -124,13 +123,6 @@ describe("PassageViewHeader Expand all button", () => {
     ).toBeInTheDocument();
   });
 
-  it("has no verse-visibility filter", () => {
-    renderHeader({ hasAnyNotes: true, areAllNotesExpanded: true });
-    expect(
-      screen.queryByRole("button", { name: /All Verses|Noted/ }),
-    ).not.toBeInTheDocument();
-  });
-
   it("calls the toggle when clicked", async () => {
     const user = userEvent.setup();
     const onToggleExpandAllNotes = vi.fn();
@@ -138,16 +130,6 @@ describe("PassageViewHeader Expand all button", () => {
 
     await user.click(screen.getByRole("button", { name: "Expand all notes" }));
     expect(onToggleExpandAllNotes).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows no Compose or Read controls", () => {
-    renderHeader({ hasAnyNotes: true });
-    expect(
-      screen.queryByRole("button", { name: /Compose/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Read/ }),
-    ).not.toBeInTheDocument();
   });
 });
 

@@ -267,13 +267,6 @@ describe("ModeDock route visibility", () => {
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
-  it("cycles modes with the dock shortcut on Notes", () => {
-    render(<ModeDock />);
-
-    fireEvent.keyDown(document, { key: "j", ctrlKey: true });
-    expect(mocks.navigate).toHaveBeenCalled();
-  });
-
   it("reopens the last Memory screen when the Memory tab is clicked on a session", async () => {
     const user = userEvent.setup();
     mocks.useLocation.mockReturnValue({

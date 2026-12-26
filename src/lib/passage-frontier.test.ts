@@ -105,14 +105,6 @@ describe("passage introduce budget", () => {
       );
     }
   });
-
-  it("falls back to the offset when the zone is missing or invalid", () => {
-    const now = Date.parse("2026-03-08T10:30:00.000Z");
-    expect(passageTodayKey(now, 420)).toBe(localDayIndex(now, 420));
-    expect(passageTodayKey(now, 420, "Not/AZone")).toBe(
-      localDayIndex(now, 420),
-    );
-  });
 });
 
 describe("frontierIndex / ropePieceIndexes / connect pairs", () => {

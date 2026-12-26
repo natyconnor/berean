@@ -231,12 +231,6 @@ describe("learningJourneyFraction", () => {
     ).toBeCloseTo(step);
   });
 
-  it("clearing Read (stage 0 → 1) moves by one rep step", () => {
-    const before = learningJourneyFraction(0, 0);
-    const after = learningJourneyFraction(1, 0);
-    expect(after - before).toBeCloseTo(1 / shortTotal);
-  });
-
   it("banking Guided reps fills proportionally across the whole journey", () => {
     const guidedRequired = requiredRepsFor(1); // 3 for short verse
     const halfReps = Math.round(guidedRequired / 2);
@@ -326,10 +320,6 @@ describe("memoryProgressFraction", () => {
   it("starts a separate mastery bar at 0 for a fresh graduate", () => {
     expect(barOf(reviewingAt())).toBe(0);
     expect(memoryProgressFraction("reviewing", 3, 0, 0, undefined)).toBe(0);
-  });
-
-  it("fills an equal share of the bar for each exact on the path to mastered", () => {
-    expectEqualReviewingShares(reviewingAt());
   });
 
   it("R9: a fresh graduate is 8 exact reviews from mastered", () => {

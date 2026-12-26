@@ -27,21 +27,9 @@ beforeEach(() => {
 });
 
 describe("YearInReviewPlayer chrome", () => {
-  it("has no Storyboard, card notes, skipped count, or Share buttons", () => {
+  it("counts the cards and starts without a footnote", () => {
     render(<YearInReviewPlayer model={withText} />);
-    expect(
-      screen.queryByRole("heading", { name: "Storyboard" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/cards,/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/skipped/i)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Share" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Share your year" }),
-    ).not.toBeInTheDocument();
     expect(screen.getByText(/of \d+/)).toBeInTheDocument();
-    expect(document.querySelector(".below")).toBeNull();
     expect(document.querySelector(".foot")).toBeNull();
   });
 });

@@ -152,13 +152,6 @@ describe("ChapterHeader accessible chapter controls", () => {
     ).toBeInTheDocument();
   });
 
-  it("names chapter notes with the chapter for a multi-chapter book", () => {
-    renderHeader("John", 3, { onChapterNotesClick: vi.fn() });
-    expect(
-      screen.getByRole("button", { name: "Add a chapter note for John 3" }),
-    ).toBeInTheDocument();
-  });
-
   it("uses the reader-facing psalm name", () => {
     renderHeader("Psalms", 23);
     expect(

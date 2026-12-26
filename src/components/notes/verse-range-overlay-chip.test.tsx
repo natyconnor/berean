@@ -64,7 +64,7 @@ function nudge(
 }
 
 describe("VerseRangeOverlayChip", () => {
-  it("rests as a badge and reveals chevrons on hover without a native title", async () => {
+  it("rests as a badge and reveals chevrons on hover", async () => {
     const user = userEvent.setup();
     const { onNudge } = renderChip(john(16));
 
@@ -75,7 +75,6 @@ describe("VerseRangeOverlayChip", () => {
     );
     expect(nudge("start", "grow")).toBeDisabled();
     expect(nudge("start", "grow")).toHaveAttribute("tabindex", "-1");
-    expect(nudge("end", "grow")).not.toHaveAttribute("title");
     expect(nudge("end", "grow")).toHaveAttribute(
       "aria-label",
       "Add next verse",

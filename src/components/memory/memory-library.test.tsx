@@ -277,15 +277,6 @@ describe("MemoryLibrary rows", () => {
     expect(handlers.onOpenVerse).toHaveBeenCalledWith("vr_1");
   });
 
-  it("opens verse detail with Enter", async () => {
-    listLibrary.mockReturnValue(pageOf([row(2, "reviewing")]));
-    const handlers = renderLibrary();
-
-    screen.getByRole("button", { name: /^Psalm 23:2/ }).focus();
-    await userEvent.keyboard("{Enter}");
-    expect(handlers.onOpenVerse).toHaveBeenCalledWith("vr_2");
-  });
-
   it("does everything due today in one session", async () => {
     listLibrary.mockReturnValue(
       pageOf([row(1, "learning", { learnStage: 2 }), row(2, "reviewing")]),

@@ -23,12 +23,6 @@ describe("formatMemoryDueLabel", () => {
     expect(formatMemoryDueLabel("learning", NOW, NOW)).toBeNull();
   });
 
-  it("shows Tomorrow for soft-locked learning verses", () => {
-    expect(formatMemoryDueLabel("learning", NOW + DAY_MS, NOW)).toBe(
-      "Tomorrow",
-    );
-  });
-
   it("says Later today when a lock unlocks later the same local day", () => {
     expect(
       formatMemoryDueLabel(

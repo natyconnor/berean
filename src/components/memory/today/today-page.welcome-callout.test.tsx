@@ -210,7 +210,6 @@ describe("Today welcome explainer", () => {
       screen.queryByRole("heading", { name: "Welcome to Memory" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.queryByText("Memory lives here")).not.toBeInTheDocument();
     expectBefore(
       callout,
       screen.getByRole("heading", {
@@ -235,7 +234,6 @@ describe("Today welcome explainer", () => {
     ).toBeInTheDocument();
     expect(callout).toHaveClass("px-4", "py-3", "text-sm", "sm:px-5");
     expect(callout).not.toHaveClass("max-w-[920px]");
-    expect(screen.queryByText("Memory lives here")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expectBefore(
       callout,

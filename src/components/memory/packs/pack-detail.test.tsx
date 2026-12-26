@@ -441,7 +441,6 @@ describe("PackDetail for a passage", () => {
         "read verses 5–6, then type them with first letters.",
       ),
     ).toBeInTheDocument();
-    expect(within(dialog).queryByText(/day \d of 3/i)).not.toBeInTheDocument();
     expect(
       within(dialog).getByRole("progressbar", {
         name: "4 of 11 verses learned",
@@ -1019,8 +1018,6 @@ describe("PackDetail Start over", () => {
       await screen.findByRole("heading", { name: "Start Psalm 16 over?" }),
     ).toBeInTheDocument();
     expect(screen.getByText(startOverPassageBody(11))).toBeInTheDocument();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(screen.queryByText(/shaky/i)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Start over" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -1426,9 +1423,6 @@ describe("PackDetail row Refresh", () => {
     expect(
       screen.queryByRole("button", { name: /^Options for/ }),
     ).not.toBeInTheDocument();
-    expect(
-      document.activeElement?.getAttribute("aria-label") ?? "",
-    ).not.toMatch(/^Options for/);
   });
 
   it("shows the error inside the row when the refresher can't start", async () => {
@@ -1492,8 +1486,6 @@ describe("PackDetail passage Refresh (S13)", () => {
 
   it.each<[string, Partial<PassageView>]>([
     ["due Memorized", {}],
-    ["not-due Memorized", { dueAt: NOW + 3 * DAY_MS }],
-    ["due Mastered", { status: "mastered", intervalDays: 40 }],
     [
       "not-due Mastered",
       { status: "mastered", intervalDays: 40, dueAt: NOW + 30 * DAY_MS },

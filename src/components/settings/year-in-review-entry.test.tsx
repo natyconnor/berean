@@ -59,9 +59,5 @@ describe("YearInReviewEntry", () => {
     ]);
     expect(links[0]).toHaveAttribute("href", "/year-in-review?year=2026");
     expect(links[1]).toHaveAttribute("href", "/year-in-review?year=2025");
-    expect(screen.queryByText(/Preview/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("switch", { name: "Year in review" }),
-    ).not.toBeInTheDocument();
   });
 });

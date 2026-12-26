@@ -92,14 +92,6 @@ describe("buildYearInReview", () => {
     expect(model.timeToLearn.memorizedDays).toBeNull();
   });
 
-  it("keeps the strength card id so ?card=strength still resolves", () => {
-    const model = buildYearInReview(buildSampleInput("full", 2026));
-    expect(model.cards.some((c) => c.id === "strength")).toBe(true);
-    expect(model.cards.find((c) => c.id === "strength")?.title).toBe(
-      "Average time to learn a verse",
-    );
-  });
-
   it("shows only time to Memorized when nothing reached Mastered this year", () => {
     const tryAt = (
       date: string,

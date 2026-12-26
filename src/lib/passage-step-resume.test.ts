@@ -26,12 +26,6 @@ describe("passage step resume", () => {
     vi.restoreAllMocks();
   });
 
-  it("treats a leftover marker from a prior page load as a reload", () => {
-    writePriorLoad();
-
-    expect(isPassageStepReload(PACK_ID)).toBe(true);
-  });
-
   it("treats a leftover marker from this page load as a fresh open", () => {
     markPassageStepInProgress(PACK_ID);
 

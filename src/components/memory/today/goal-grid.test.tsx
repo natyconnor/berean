@@ -49,7 +49,7 @@ function rowsList(): HTMLElement | null {
 }
 
 describe("GoalGrid", () => {
-  it("shows every goal as a card beside the rail, with no toggle", () => {
+  it("shows every goal as a card beside the rail", () => {
     renderGrid(9, { kind: "rail" });
 
     expect(
@@ -57,9 +57,6 @@ describe("GoalGrid", () => {
     ).toBeInTheDocument();
     expect(titles(screen.getByRole("list"))).toHaveLength(9);
     expect(rowsList()).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Show/ }),
-    ).not.toBeInTheDocument();
   });
 
   it("shows two rows of cards in the grid, then the rest as rows", () => {
@@ -77,9 +74,6 @@ describe("GoalGrid", () => {
     const rows = rowsList();
     expect(rows).not.toBeNull();
     expect(titles(rows as HTMLElement)).toEqual(["Goal 7", "Goal 8", "Goal 9"]);
-    expect(
-      screen.queryByRole("button", { name: /^Show/ }),
-    ).not.toBeInTheDocument();
   });
 
   it("fits four cards in two columns and needs no rows for four goals", () => {

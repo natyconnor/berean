@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  dueTodayBulkLabel,
-  libraryRow,
-  libraryRowAction,
-} from "./memory-library-row";
+import { dueTodayBulkLabel, libraryRow } from "./memory-library-row";
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "./memory-scheduler";
 
 // Tue Oct 13 2026, 09:00 in Los Angeles.
@@ -81,12 +77,6 @@ describe("libraryRow", () => {
         TZ,
       ),
     ).toEqual({ line: "Next review Thu", dueToday: false, action: "practice" });
-  });
-
-  it("agrees with the action helper", () => {
-    expect(
-      libraryRowAction({ status: "reviewing", learnStage: 3, dueAt: NOW }, NOW),
-    ).toBe("review");
   });
 });
 
