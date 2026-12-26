@@ -66,6 +66,7 @@ describe("YearInReviewPlayer chrome", () => {
     ).not.toBeInTheDocument();
     expect(document.querySelector(".nav")).toBeNull();
     expect(document.querySelector(".foot")).toBeNull();
+    expect(document.querySelector(".frame")).not.toHaveClass("has-switcher");
   });
 
   it("calls onClose from the × and does not change slides", async () => {
@@ -89,7 +90,7 @@ describe("YearInReviewPlayer chrome", () => {
     });
     const nav = screen.getByRole("navigation", { name: "Sample profile" });
     expect(nav.closest(".host")).toBeNull();
-    expect(nav.closest(".frame")).not.toBeNull();
+    expect(nav.closest(".frame")).toHaveClass("has-switcher");
   });
 });
 

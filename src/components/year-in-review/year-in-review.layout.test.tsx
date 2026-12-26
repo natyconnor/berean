@@ -1,11 +1,16 @@
 /**
  * @vitest-environment node
  */
+import { renderToStaticMarkup } from "react-dom/server";
 import { chromium, type Browser } from "playwright-core";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import path from "node:path";
+import { buildSampleInput } from "@/lib/year-in-review/fixture";
+import { buildYearInReview } from "@/lib/year-in-review/model";
 import { findChromeExecutable } from "@/test/find-chrome";
+import { CARD_COMPONENTS } from "./card-registry";
+import { StageContext, type StageApi } from "./stage-api";
 
 /**
  * jsdom doesn't apply these layout rules, so this loads the real CSS in
@@ -20,7 +25,7 @@ const chromeExecutablePath = findChromeExecutable();
 const MARKUP = `
 <div class="year-in-review sample">
   <main>
-    <div class="frame">
+    <div class="frame has-switcher">
       <div class="prog" aria-hidden><i class="on"></i></div>
       <button type="button" class="close" aria-label="Close Year in Review" title="Close"></button>
       <div class="host">
@@ -142,6 +147,97 @@ async function measure(width: number, height: number) {
   return report;
 }
 
+const SAMPLE_MODEL = buildYearInReview(buildSampleInput("full", 2026));
+
+function stageApi(cardId: "home" | "poem" | "word" | "line"): StageApi {
+  const card = SAMPLE_MODEL.cards.find((c) => c.id === cardId);
+  if (!card) throw new Error(`no ${cardId} card`);
+  return {
+    tip: () => undefined,
+    hideTip: () => undefined,
+    toast: () => undefined,
+    reducedMotion: true,
+    anim: false,
+    card,
+    restart: () => undefined,
+    next: () => undefined,
+    sample: true,
+  };
+}
+
+function switcherSlideMarkup(
+  cardId: "home" | "poem" | "word" | "line",
+): string {
+  const Comp = CARD_COMPONENTS[cardId];
+  const api = stageApi(cardId);
+  const inner = renderToStaticMarkup(
+    <StageContext.Provider value={api}>
+      <Comp model={SAMPLE_MODEL} />
+    </StageContext.Provider>,
+  );
+  return `
+<div class="year-in-review sample">
+  <main>
+    <div class="frame has-switcher">
+      <div class="prog" aria-hidden><i class="on"></i></div>
+      <button type="button" class="close" aria-label="Close Year in Review" title="Close"></button>
+      <div class="host">
+        <div class="card t-candle" data-card="${cardId}">${inner}</div>
+      </div>
+      <nav class="seg" aria-label="Sample profile">
+        <a>Everything</a><a>Small counts</a><a>Notes only</a><a>Memory only</a>
+      </nav>
+    </div>
+  </main>
+</div>`;
+}
+
+function lastContentSelector(cardId: string): string {
+  if (cardId === "home")
+    return ".ranks .rank:last-child .rows > div:last-child";
+  if (cardId === "poem") return ".poembox";
+  if (cardId === "word") return ".lane:last-child li:last-child";
+  return ".opt:last-child";
+}
+
+async function measurePillClearance(cardId: "home" | "poem" | "word" | "line") {
+  if (!browser) throw new Error("no browser");
+  const css = (name: string) =>
+    `<link rel="stylesheet" href="${origin}/src/components/year-in-review/${name}">`;
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.setContent(
+    `<!doctype html><html><head>${css("year-in-review.css")}${css("year-in-review-cards.css")}</head><body style="margin:0">${switcherSlideMarkup(cardId)}</body></html>`,
+    { waitUntil: "load" },
+  );
+  const selector = lastContentSelector(cardId);
+  const report = await page.evaluate(async (lastSel) => {
+    const card = document.querySelector(".card");
+    const pill = document.querySelector(".seg");
+    const last = document.querySelector(lastSel);
+    const poembox = document.querySelector(".poembox");
+    if (
+      !(card instanceof HTMLElement) ||
+      !(pill instanceof HTMLElement) ||
+      !(last instanceof HTMLElement)
+    ) {
+      throw new Error("missing slide, pill, or last content");
+    }
+    card.scrollTop = card.scrollHeight;
+    if (poembox instanceof HTMLElement)
+      poembox.scrollTop = poembox.scrollHeight;
+    await new Promise((r) => requestAnimationFrame(r));
+    const lastBox = last.getBoundingClientRect();
+    const pillBox = pill.getBoundingClientRect();
+    return {
+      lastBottom: lastBox.bottom,
+      pillTop: pillBox.top,
+      cardScroll: card.scrollHeight - card.clientHeight,
+    };
+  }, selector);
+  await page.close();
+  return report;
+}
+
 describe.skipIf(!chromeExecutablePath)(
   "Year in Review fullscreen shell",
   () => {
@@ -178,6 +274,14 @@ describe.skipIf(!chromeExecutablePath)(
       expect(report.seg.overflow).toBeLessThanOrEqual(0);
       expect(report.seg.scroll).toBeLessThanOrEqual(0);
     });
+
+    it.each(["home", "poem", "word", "line"] as const)(
+      "scrolls %s content above the sample pill at 390×844",
+      async (cardId) => {
+        const report = await measurePillClearance(cardId);
+        expect(report.lastBottom).toBeLessThanOrEqual(report.pillTop);
+      },
+    );
   },
 );
 

@@ -159,7 +159,7 @@ export function YearInReviewPlayer({
     <StageContext.Provider value={api}>
       <div
         ref={frameRef}
-        className={`frame${current?.theme === "parch" ? " light" : ""}`}
+        className={`frame${current?.theme === "parch" ? " light" : ""}${sampleSwitcher ? " has-switcher" : ""}`}
       >
         <div className="prog" aria-hidden>
           {visible.map((c, k) => (

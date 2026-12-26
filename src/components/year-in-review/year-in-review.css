@@ -172,10 +172,8 @@
   overflow: auto;
   scrollbar-width: none;
 }
-.year-in-review.sample .card {
-  padding-bottom: calc(
-    max(64px, clamp(22px, 3.4cqw, 44px)) + env(safe-area-inset-bottom)
-  );
+.year-in-review .has-switcher .card {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
 }
 .year-in-review .card.solo,
 .year-in-review .card:has(> .solo-in) {
@@ -438,6 +436,32 @@
 @media (max-width: 700px) {
   .year-in-review .card {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .year-in-review .has-switcher .card,
+  .year-in-review .has-switcher .card.solo,
+  .year-in-review .has-switcher .card:has(> .solo-in) {
+    align-content: start;
+  }
+  .year-in-review .has-switcher .vis {
+    min-height: min-content;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  .year-in-review .has-switcher .homevis,
+  .year-in-review .has-switcher .ranks,
+  .year-in-review .has-switcher .lanes,
+  .year-in-review .has-switcher .opts,
+  .year-in-review .has-switcher .lad {
+    flex: none;
+    min-height: min-content;
+  }
+  .year-in-review .has-switcher .fig {
+    flex: none;
+  }
+  .year-in-review .has-switcher .poembox {
+    flex: none;
+    height: min(50dvh, 360px);
+    min-height: 200px;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }
 
