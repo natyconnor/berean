@@ -119,6 +119,17 @@ describe("PassageNavigator", () => {
       expect(screen.queryByLabelText("Chapter number")).toBeNull();
     });
 
+    it("brings the books back when the search is cleared", async () => {
+      const user = userEvent.setup();
+      renderNavigator();
+
+      await user.keyboard("zzz");
+      await user.clear(screen.getByPlaceholderText("Search books…"));
+
+      expect(screen.queryByText("No books found.")).toBeNull();
+      expect(screen.getByRole("button", { name: "Genesis" })).toBeVisible();
+    });
+
     it("brings matching books back when the search changes", async () => {
       const user = userEvent.setup();
       renderNavigator();

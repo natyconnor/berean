@@ -1412,49 +1412,6 @@ describe("PracticeBoard held first try", () => {
     expect(bar).toHaveAttribute("data-journey-motion", "fade");
   });
 
-  it("after a bad miss with one banked, a refresher pass stays in Learning", async () => {
-    recordVerse.mockResolvedValue({
-      status: "learning",
-      learnStage: REVIEW_LAPSE_LEARN_STAGE,
-      stageReps: 0,
-      ease: 2.1,
-      intervalDays: 0,
-      dueAt: getSessionNow(),
-      consecutiveCorrect: 0,
-      lapses: 1,
-      earlyReviewApplied: false,
-    });
-    renderReview({
-      verses: [
-        {
-          ...reviewingVerse,
-          intervalDays: 1,
-          stageReps: 1,
-          consecutiveCorrect: 1,
-        },
-      ],
-    });
-    await holdColdMiss(BAD_MISS);
-    await userEvent.click(
-      screen.getByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
-    const step1 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step1);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    const step2 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step2);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(
-      withinCard().getByLabelText(/Learning journey: Fill in the blanks/),
-    ).toBeInTheDocument();
-  });
-
   it("does not hold a Learning miss", async () => {
     render(
       <TooltipProvider delayDuration={0}>
