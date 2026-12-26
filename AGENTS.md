@@ -41,6 +41,14 @@ Validation is required, not optional. A **stop hook** also runs `pnpm run agent:
 
 Run the full `pnpm test` when the change is risky or broad, or the user asks for it.
 
+Checks are the heaviest thing agents run here, and several worktrees often share one machine. When they all run full checks at once, tests fail on their time limits and have to be run again. So:
+
+- While working, run only the test files you are changing: `pnpm exec vitest run <file>`.
+- Run `pnpm run agent:check` once the change is done. It already formats, lints, typechecks and runs the related tests, so don't run those separately on the same code.
+- Run one heavy command at a time. Don't run test shards side by side, or lint and typecheck alongside a full test run.
+- Before a full `pnpm test`, check `uptime`. If the load average is above the number of cores, add `--maxWorkers=3`.
+- If a test times out while the machine is overloaded, rerun that file alone, not the whole suite.
+
 Tests live next to the code they cover as `*.test.ts(x)`; vitest picks them up under `src/` and `shared/`. Node 26 is the supported version (`.nvmrc`, same as CI, Vercel and Convex actions). `electron/` stays on Node 24 types because the desktop app runs on Electron's built-in Node.
 
 Component and hook tests that touch Convex use the shared mock in `src/test/convex-mock.ts`; its header has the pattern to copy. Don't hand-write a mock of `convex/react` or of the generated `api`.
