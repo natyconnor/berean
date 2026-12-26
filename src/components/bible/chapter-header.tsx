@@ -49,6 +49,7 @@ import {
 } from "@/components/passage/header-chrome";
 import { HeaderShortcutToggle } from "@/components/passage/header-shortcut-toggle";
 import { PassageNavigator } from "./passage-navigator";
+import { usePrefetchChapter } from "./use-prefetch-chapter";
 
 const CHAPTER_CHROME_ICON_BUTTON_CLASS =
   "size-8 shrink-0 justify-center gap-0 px-0";
@@ -280,6 +281,8 @@ export function ChapterHeader({
 }: ChapterHeaderProps) {
   const { navigateActiveTab } = useTabs();
   const { previous, next } = getAdjacentChapterDestinations(book, chapter);
+  const prefetchPrevious = usePrefetchChapter(previous);
+  const prefetchNext = usePrefetchChapter(next);
   const hasPrev = previous !== null;
   const hasNext = next !== null;
   const passageShortcutLabel = formatCommandOrControlShortcut("G");
@@ -351,6 +354,7 @@ export function ChapterHeader({
         <TooltipButton
           variant="ghost"
           size="icon"
+          {...prefetchPrevious}
           onClick={goPrev}
           disabled={!hasPrev}
           className="h-8 w-8 shrink-0"
@@ -405,6 +409,7 @@ export function ChapterHeader({
         <TooltipButton
           variant="ghost"
           size="icon"
+          {...prefetchNext}
           onClick={goNext}
           disabled={!hasNext}
           className="h-8 w-8 shrink-0"

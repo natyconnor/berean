@@ -3,12 +3,16 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock } from "@/test/convex-mock";
+import { esvChapter } from "@/test/fixtures";
+import { api } from "../../../convex/_generated/api";
 import { ChapterHeader } from "./chapter-header";
 
 const { navigateActiveTab } = vi.hoisted(() => ({
   navigateActiveTab: vi.fn(),
 }));
 
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({
     navigateActiveTab,
@@ -40,6 +44,12 @@ function renderHeader(
 describe("ChapterHeader accessible chapter controls", () => {
   beforeEach(() => {
     navigateActiveTab.mockReset();
+    // Pointing at a next or previous button prefetches its chapter.
+    convexMock
+      .action(api.esv.getPassage)
+      .mockImplementation(({ query }) =>
+        Promise.resolve(esvChapter(query, ["text"])),
+      );
   });
 
   it("names previous and next for the chapters they open", async () => {
