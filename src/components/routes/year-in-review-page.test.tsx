@@ -5,11 +5,18 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseYearInReviewSearch } from "@/lib/year-in-review/search";
 import type { YearInReviewInput } from "@/lib/year-in-review/types";
-import { convexMock } from "@/test/convex-mock";
+import { convexMock, LOADING } from "@/test/convex-mock";
 import {
   emptyYearInput,
   heartsOnlyInput,
@@ -26,11 +33,24 @@ const recheckYear = convexMock.mutation(api.yearInReview.recheckYear);
 
 const YEAR = 2026;
 
-function renderPage(input: YearInReviewInput) {
-  mockYearQueries(input);
+function renderAt({
+  path,
+  input,
+  entries,
+}: {
+  path?: string;
+  input?: YearInReviewInput;
+  entries?: string[];
+} = {}) {
+  if (input) mockYearQueries(input);
   const rootRoute = createRootRoute();
   const router = createRouter({
     routeTree: rootRoute.addChildren([
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/",
+        component: () => <h1>Home</h1>,
+      }),
       createRoute({
         getParentRoute: () => rootRoute,
         path: "/year-in-review",
@@ -44,7 +64,7 @@ function renderPage(input: YearInReviewInput) {
       }),
     ]),
     history: createMemoryHistory({
-      initialEntries: [`/year-in-review?year=${YEAR}`],
+      initialEntries: entries ?? [path ?? `/year-in-review?year=${YEAR}`],
     }),
   });
   render(<RouterProvider router={router} />);
@@ -74,7 +94,7 @@ describe("YearInReviewPage, live", () => {
   });
 
   it("quietly sends a direct link to an empty year back to Settings", async () => {
-    const router = renderPage(emptyYearInput(YEAR));
+    const router = renderAt({ input: emptyYearInput(YEAR) });
     expect(
       await screen.findByRole("heading", { name: "Settings" }),
     ).toBeInTheDocument();
@@ -87,16 +107,19 @@ describe("YearInReviewPage, live", () => {
     expect(recheckYear).toHaveBeenCalledWith({ year: YEAR });
   });
 
-  it("names the year in the page heading", async () => {
-    renderPage(heartsOnlyInput(YEAR));
+  it("names the year on the opening slide, not in an outer heading", async () => {
+    renderAt({ input: heartsOnlyInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
+    expect(document.querySelector(".yr")).toHaveTextContent(String(YEAR));
     expect(
-      screen.getByRole("heading", { name: `Your ${YEAR} in the Word` }),
+      screen.getByRole("heading", { name: "Your year in the Word" }),
     ).toBeInTheDocument();
+    expect(document.querySelector("header.top")).toBeNull();
+    expect(document.querySelector(".esv-notice")).toBeNull();
   });
 
   it("shows the deck for a year with only hearts", async () => {
-    const router = renderPage(heartsOnlyInput(YEAR));
+    const router = renderAt({ input: heartsOnlyInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
     expect(router.state.location.pathname).toBe("/year-in-review");
     expect(markOpened).toHaveBeenCalledWith({ year: YEAR });
@@ -105,48 +128,120 @@ describe("YearInReviewPage, live", () => {
 
   it("defaults a missing year to the active review year in early January", async () => {
     vi.setSystemTime(new Date(2027, 0, 8, 12));
-    const rootRoute = createRootRoute();
-    mockYearQueries(heartsOnlyInput(YEAR));
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([
-        createRoute({
-          getParentRoute: () => rootRoute,
-          path: "/year-in-review",
-          validateSearch: parseYearInReviewSearch,
-          component: YearInReviewPage,
-        }),
-      ]),
-      history: createMemoryHistory({ initialEntries: ["/year-in-review"] }),
+    renderAt({
+      path: "/year-in-review",
+      input: heartsOnlyInput(YEAR),
     });
-    render(<RouterProvider router={router} />);
     expect(
-      await screen.findByRole("heading", { name: `Your ${YEAR} in the Word` }),
+      await screen.findByRole("heading", { name: "Your year in the Word" }),
     ).toBeInTheDocument();
+    expect(document.querySelector(".yr")).toHaveTextContent(String(YEAR));
     expect(markOpened).toHaveBeenCalledWith({ year: YEAR });
   });
 
-  it("does not mark opened in sample mode", async () => {
-    const rootRoute = createRootRoute();
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([
-        createRoute({
-          getParentRoute: () => rootRoute,
-          path: "/year-in-review",
-          validateSearch: parseYearInReviewSearch,
-          component: YearInReviewPage,
-        }),
-      ]),
-      history: createMemoryHistory({
-        initialEntries: [`/year-in-review?year=${YEAR}&sample=1`],
-      }),
-    });
-    render(<RouterProvider router={router} />);
+  it("shows × while loading and Esc goes home when there is no history", async () => {
+    convexMock.query(api.yearInReview.notes).mockReturnValue(LOADING);
+    convexMock.query(api.yearInReview.links).mockReturnValue(LOADING);
+    convexMock.query(api.yearInReview.highlights).mockReturnValue(LOADING);
+    convexMock.query(api.yearInReview.memory).mockReturnValue(LOADING);
+    const router = renderAt();
+    expect(await screen.findByText("Loading your year…")).toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: `Your ${YEAR} in the Word` }),
+      screen.getByRole("button", { name: "Close Year in Review" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Sample data, built in/)).toBeInTheDocument();
-    // Any other query would fail the test too: none is set up here.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      await screen.findByRole("heading", { name: "Home" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("goes back through history from × when there is some", async () => {
+    const user = userEvent.setup();
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    renderAt({
+      input: heartsOnlyInput(YEAR),
+      entries: ["/settings", `/year-in-review?year=${YEAR}`],
+    });
+    await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
+    await user.click(
+      screen.getByRole("button", { name: "Close Year in Review" }),
+    );
+    expect(back).toHaveBeenCalledOnce();
+    back.mockRestore();
+  });
+});
+
+describe("YearInReviewPage, sample", () => {
+  beforeEach(() => {
+    markOpened.mockResolvedValue(null);
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: true,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+  });
+  afterEach(cleanup);
+
+  it("does not mark opened and switches profiles with replace", async () => {
+    const user = userEvent.setup();
+    const router = renderAt({
+      path: `/year-in-review?year=${YEAR}&sample=1`,
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Your year in the Word" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Sample data, built in/)).not.toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Sample profile" });
+    expect(nav.closest(".host")).toBeNull();
+    expect(nav.closest(".frame")).not.toBeNull();
+    expect(router.history.length).toBe(1);
+    await user.click(screen.getByRole("link", { name: "Notes only" }));
+    expect(router.state.location.search).toMatchObject({
+      sample: 1,
+      profile: "notes",
+    });
+    expect(router.history.length).toBe(1);
     expect(convexMock.lastQueryArgs(api.yearInReview.notes)).toBeUndefined();
     expect(markOpened).not.toHaveBeenCalled();
+  });
+
+  it("puts the ESV line only on the last slide", async () => {
+    renderAt({
+      path: `/year-in-review?year=${YEAR}&sample=1`,
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Your year in the Word" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".esv-notice")).toBeNull();
+    cleanup();
+    renderAt({
+      path: `/year-in-review?year=${YEAR}&sample=1&card=end`,
+    });
+    expect(
+      await screen.findByRole("button", { name: "Replay" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".esv-notice")).toHaveTextContent(
+      /ESV® Bible/,
+    );
+    expect(screen.queryByRole("link", { name: /ESV/ })).not.toBeInTheDocument();
+  });
+
+  it("ignores Esc while typing in a textarea", async () => {
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    renderAt({
+      path: `/year-in-review?year=${YEAR}&sample=1&card=recite`,
+    });
+    const box = await screen.findByRole("textbox");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(back).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Close Year in Review" }),
+    ).toBeInTheDocument();
+    back.mockRestore();
   });
 });

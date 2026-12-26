@@ -33,6 +33,8 @@ export type StageApi = {
   next: () => void;
   /** Showing the sample fixture, not the person's data. */
   sample: boolean;
+  /** ESV copyright line. EndCard is the only card that draws it. */
+  notice?: string;
 };
 
 export const StageContext = createContext<StageApi | null>(null);

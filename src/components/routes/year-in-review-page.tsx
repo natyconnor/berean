@@ -2,10 +2,11 @@ import {
   Link,
   Navigate,
   getRouteApi,
+  useCanGoBack,
   useNavigate,
 } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
-import { useEffect } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { CardId } from "@/lib/year-in-review/cards";
 import {
@@ -17,7 +18,10 @@ import {
   SAMPLE_PROFILES,
   type SampleProfile,
 } from "@/lib/year-in-review/search";
-import { YearInReviewPlayer } from "@/components/year-in-review/player";
+import {
+  YearInReviewCloseButton,
+  YearInReviewPlayer,
+} from "@/components/year-in-review/player";
 import {
   useLiveYearInReview,
   useSampleYearInReview,
@@ -53,19 +57,48 @@ function useYearInReviewFonts() {
   }, []);
 }
 
+function useCloseYearInReview() {
+  const canGoBack = useCanGoBack();
+  const navigate = useNavigate();
+  return useCallback(() => {
+    if (canGoBack) {
+      window.history.back();
+      return;
+    }
+    void navigate({ to: "/" });
+  }, [canGoBack, navigate]);
+}
+
+function useEscapeToClose(onClose: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("textarea,input")) return;
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+}
+
 export function YearInReviewPage() {
   const search = route.useSearch();
   const year = search.year ?? getDefaultReviewYear(new Date());
+  const onClose = useCloseYearInReview();
   useYearInReviewFonts();
+  useEscapeToClose(onClose);
   if (search.sample === 1)
     return (
       <SampleView
         year={year}
         profile={search.profile ?? "full"}
         card={search.card}
+        onClose={onClose}
       />
     );
-  return <LiveView year={year} card={search.card} />;
+  return <LiveView year={year} card={search.card} onClose={onClose} />;
 }
 
 function useCardInUrl() {
@@ -77,55 +110,73 @@ function useCardInUrl() {
     });
 }
 
+function SampleProfileNav({
+  year,
+  profile,
+}: {
+  year: number;
+  profile: SampleProfile;
+}) {
+  return (
+    <nav
+      className="seg"
+      aria-label="Sample profile"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {SAMPLE_PROFILES.map((p) => (
+        <Link
+          key={p}
+          to="/year-in-review"
+          search={{ year, sample: 1, profile: p }}
+          replace
+          aria-current={p === profile ? "page" : undefined}
+        >
+          {PROFILE_LABELS[p]}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function SampleView({
   year,
   profile,
   card,
+  onClose,
 }: {
   year: number;
   profile: SampleProfile;
   card?: string;
+  onClose: () => void;
 }) {
   const model = useSampleYearInReview(profile, year);
   const onCardChange = useCardInUrl();
   return (
-    <div className="year-in-review h-dvh overflow-y-auto">
-      <header className="top">
-        <div>
-          <h1>Your {year} in the Word</h1>
-          <p>
-            Sample data, built in. Pick a profile to see how the deck adapts to
-            what someone used.
-          </p>
-        </div>
-        <nav className="seg" aria-label="Sample profile">
-          {SAMPLE_PROFILES.map((p) => (
-            <Link
-              key={p}
-              to="/year-in-review"
-              search={{ year, sample: 1, profile: p }}
-              aria-current={p === profile ? "page" : undefined}
-            >
-              {PROFILE_LABELS[p]}
-            </Link>
-          ))}
-        </nav>
-      </header>
+    <div className="year-in-review sample">
       <Deck
         key={profile}
         model={model}
         card={card}
         sample
         onCardChange={onCardChange}
+        onClose={onClose}
         notice={ESV_NOTICE}
+        sampleSwitcher={<SampleProfileNav year={year} profile={profile} />}
       />
     </div>
   );
 }
 
-function LiveView({ year, card }: { year: number; card?: string }) {
-  const { model, pendingChapters, textError, copyright } =
-    useLiveYearInReview(year);
+function LiveView({
+  year,
+  card,
+  onClose,
+}: {
+  year: number;
+  card?: string;
+  onClose: () => void;
+}) {
+  const { model, copyright } = useLiveYearInReview(year);
   const onCardChange = useCardInUrl();
   const markOpened = useMutation(api.yearInReview.markOpened);
   const recheckYear = useMutation(api.yearInReview.recheckYear);
@@ -137,31 +188,21 @@ function LiveView({ year, card }: { year: number; card?: string }) {
   }, [model, year, markOpened, recheckYear]);
   // Nothing to look back on: back to Settings, where the entry lives.
   if (model && isEmptyYear(model)) return <Navigate to="/settings" replace />;
-  const status = !model
-    ? null
-    : textError
-      ? "Some verse text couldn’t load, so a few cards are hidden."
-      : pendingChapters > 0
-        ? `Loading verse text for ${pendingChapters} more chapter${pendingChapters === 1 ? "" : "s"}…`
-        : null;
+  const notice = copyright && copyright.length > 40 ? copyright : ESV_NOTICE;
   return (
-    <div className="year-in-review h-full overflow-y-auto">
-      <header className="top">
-        <div>
-          <h1>Your {year} in the Word</h1>
-        </div>
-        {status ? <p aria-live="polite">{status}</p> : null}
-      </header>
+    <div className="year-in-review">
       {model ? (
         <Deck
           model={model}
           card={card}
           onCardChange={onCardChange}
-          notice={copyright && copyright.length > 40 ? copyright : ESV_NOTICE}
+          onClose={onClose}
+          notice={notice}
         />
       ) : (
         <main>
           <div className="frame">
+            <YearInReviewCloseButton onClose={onClose} />
             <div className="loading">Loading your year…</div>
           </div>
         </main>
@@ -175,13 +216,17 @@ function Deck({
   card,
   sample = false,
   onCardChange,
+  onClose,
   notice,
+  sampleSwitcher,
 }: {
   model: YearInReviewModel;
   card?: string;
   sample?: boolean;
   onCardChange: (id: CardId) => void;
+  onClose: () => void;
   notice: string;
+  sampleSwitcher?: ReactNode;
 }) {
   return (
     <main>
@@ -190,8 +235,10 @@ function Deck({
         sample={sample}
         initialCard={card}
         onCardChange={onCardChange}
+        onClose={onClose}
+        notice={notice}
+        sampleSwitcher={sampleSwitcher}
       />
-      <p className="small">{notice}</p>
     </main>
   );
 }

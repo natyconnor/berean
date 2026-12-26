@@ -543,7 +543,7 @@ function LetterForm({
 
 /** Act 5: closing tiles for only what they used. */
 export function EndCard({ model }: CardProps) {
-  const { restart } = useStage();
+  const { restart, notice } = useStage();
   const t = model.totals;
   const tiles: [string, string][] = [];
   if (t.notes) tiles.push([fmt(t.notes), t.notes === 1 ? "note" : "notes"]);
@@ -590,6 +590,7 @@ export function EndCard({ model }: CardProps) {
           Replay
         </button>
       </div>
+      {notice ? <p className="esv-notice">{notice}</p> : null}
     </Solo>
   );
 }

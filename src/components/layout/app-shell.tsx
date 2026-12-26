@@ -1,3 +1,4 @@
+import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
 import { FeedbackFab } from "@/components/feedback/feedback-fab";
 import { GRAIN_CONFIG } from "@/lib/candlelight-grain";
@@ -14,6 +15,8 @@ type AppShellProps = {
 };
 
 function AppShellSurface({ children, webUpdate }: AppShellProps) {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const hideChrome = pathname.replace(/\/+$/, "") === "/year-in-review";
   useEffect(
     () => window.bereanDesktop?.onFlushDrafts?.(flushOpenNoteDrafts),
     [],
@@ -70,12 +73,16 @@ function AppShellSurface({ children, webUpdate }: AppShellProps) {
         } as React.CSSProperties
       }
     >
-      <TabBar webUpdate={webUpdate} />
-      <YearInReviewLaunchModal />
-      <FeedbackFab />
+      {hideChrome ? null : (
+        <>
+          <TabBar webUpdate={webUpdate} />
+          <YearInReviewLaunchModal />
+          <FeedbackFab />
+        </>
+      )}
       {/* Mode Dock is position:fixed and floats over content; pages add their own scroll padding. */}
       <div className="flex-1 overflow-hidden">{children}</div>
-      <ModeDock />
+      {hideChrome ? null : <ModeDock />}
     </div>
   );
 }
