@@ -57,26 +57,43 @@ export function zonedDateKey(ts: number, timeZone: string): string {
   return dateKeyFormatter(timeZone).format(new Date(ts));
 }
 
+const MINUTE_MS = 60_000;
+
+/** Midnights already found, by zone and date. Each one is a fixed fact. */
+const dayStartCache = new Map<string, number>();
+/** About five years of days in one zone; then the cache starts over. */
+const DAY_START_CACHE_LIMIT = 2_000;
+
 /**
  * UTC instant of local midnight for the calendar day containing `ts` in
  * `timeZone`. Binary-searches across the ±14h window around the UTC date so
- * DST gaps/overlaps still resolve to the true local midnight.
+ * DST gaps/overlaps still resolve to the true local midnight. The search steps
+ * by whole minutes: every zone's offset has been a whole number of minutes
+ * since 1972.
  */
 export function startOfZonedDay(ts: number, timeZone: string): number {
   const key = zonedDateKey(ts, timeZone);
+  const cacheKey = `${timeZone} ${key}`;
+  const cached = dayStartCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const [year, month, day] = key.split("-").map(Number);
-  const utcGuess = Date.UTC(year, month - 1, day);
-  let lo = utcGuess - 14 * HOUR_MS;
-  let hi = utcGuess + 14 * HOUR_MS;
+  const windowStart = Date.UTC(year, month - 1, day) - 14 * HOUR_MS;
+  let lo = 0;
+  let hi = (28 * HOUR_MS) / MINUTE_MS;
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
-    if (zonedDateKey(mid, timeZone) < key) {
+    if (zonedDateKey(windowStart + mid * MINUTE_MS, timeZone) < key) {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  return lo;
+
+  const dayStart = windowStart + lo * MINUTE_MS;
+  if (dayStartCache.size >= DAY_START_CACHE_LIMIT) dayStartCache.clear();
+  dayStartCache.set(cacheKey, dayStart);
+  return dayStart;
 }
 
 /** @deprecated Prefer {@link startOfZonedDay} with an explicit zone. */

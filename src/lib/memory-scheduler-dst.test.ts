@@ -230,3 +230,50 @@ describe("dueAtInCalendarDays 2026 sweep", () => {
     20_000,
   );
 });
+
+describe("due-day midnight probe", () => {
+  const zones = [
+    "America/Los_Angeles",
+    "America/Adak",
+    "Pacific/Auckland",
+    "Australia/Lord_Howe",
+    "UTC",
+  ];
+
+  it("stays on the target calendar day for every 2026 interval through a year", () => {
+    const misses: string[] = [];
+    for (const timeZone of zones) {
+      const dayCount = 365 + 365;
+      const keys: string[] = [];
+      const starts: number[] = [];
+      // Most day and interval pairs probe an instant another pair already did.
+      const dateKeys = new Map<number, string>();
+      const probeKey = (probe: number): string => {
+        const known = dateKeys.get(probe);
+        if (known !== undefined) return known;
+        const found = zonedDateKey(probe, timeZone);
+        dateKeys.set(probe, found);
+        return found;
+      };
+      for (let dayOffset = 0; dayOffset < dayCount; dayOffset += 1) {
+        const [year, month, day] = addCivilDays(2026, 1, 1, dayOffset);
+        keys.push(dateKey(year, month, day));
+        starts.push(startOfCalendarDate(timeZone, year, month, day));
+      }
+      for (let dayOffset = 0; dayOffset < 365; dayOffset += 1) {
+        const startToday = starts[dayOffset];
+        for (let interval = 1; interval <= 365; interval += 1) {
+          const probe = startToday + interval * DAY_MS + DAY_MS / 2;
+          const got = probeKey(probe);
+          const want = keys[dayOffset + interval];
+          if (got !== want) {
+            misses.push(
+              `${timeZone} ${keys[dayOffset]} +${interval}d probe ${got} want ${want}`,
+            );
+          }
+        }
+      }
+    }
+    expect(misses).toEqual([]);
+  }, 20_000);
+});
