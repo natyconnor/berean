@@ -1,10 +1,11 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { recordNoteChange } from "./lib/onboarding";
-import { normalizeTag, normalizeTags, syncUserTagsFromNote } from "./lib/tags";
+import { syncUserTagsFromNote } from "./lib/tags";
+import { normalizeTag, normalizeTags } from "../src/lib/tag-utils";
 
 const MAX_CATALOG_ITEMS = 500;
 const DEFAULT_BACKFILL_NOTE_LIMIT = 500;
@@ -228,24 +229,5 @@ export const backfillCatalogFromNotes = mutation({
       MAX_BACKFILL_NOTE_LIMIT,
     );
     return await runUserTagBackfill(ctx, userId, noteLimit);
-  },
-});
-
-export const backfillCatalogFromNotesInternal = internalMutation({
-  args: {
-    userId: v.id("users"),
-    noteLimit: v.optional(v.number()),
-  },
-  returns: v.object({
-    notesScanned: v.number(),
-    uniqueTagsSynced: v.number(),
-  }),
-  handler: async (ctx, args) => {
-    const noteLimit = resolveLimit(
-      args.noteLimit,
-      DEFAULT_BACKFILL_NOTE_LIMIT,
-      MAX_BACKFILL_NOTE_LIMIT,
-    );
-    return await runUserTagBackfill(ctx, args.userId, noteLimit);
   },
 });

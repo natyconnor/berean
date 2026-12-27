@@ -51,79 +51,42 @@ export const getTutorialStatus = query({
   },
 });
 
+async function completeTutorial(
+  ctx: MutationCtx,
+  field:
+    | "mainOnboardingCompletedAt"
+    | "advancedSearchOnboardingCompletedAt"
+    | "focusModeOnboardingCompletedAt",
+): Promise<{ completedAt: number }> {
+  const userId = await getCurrentUserId(ctx);
+  const now = Date.now();
+  const settings = await getOrCreateUserSettings(ctx, userId, now);
+
+  if (!settings) {
+    throw new Error("Unable to initialize user settings");
+  }
+
+  await ctx.db.patch(settings._id, { [field]: now, updatedAt: now });
+  return { completedAt: now };
+}
+
 export const completeMainTutorial = mutation({
   args: {},
-  returns: v.object({
-    completedAt: v.number(),
-  }),
-  handler: async (ctx) => {
-    const userId = await getCurrentUserId(ctx);
-    const now = Date.now();
-    const settings = await getOrCreateUserSettings(ctx, userId, now);
-
-    if (!settings) {
-      throw new Error("Unable to initialize user settings");
-    }
-
-    await ctx.db.patch(settings._id, {
-      mainOnboardingCompletedAt: now,
-      updatedAt: now,
-    });
-
-    return {
-      completedAt: now,
-    };
-  },
+  returns: v.object({ completedAt: v.number() }),
+  handler: (ctx) => completeTutorial(ctx, "mainOnboardingCompletedAt"),
 });
 
 export const completeAdvancedSearchTutorial = mutation({
   args: {},
-  returns: v.object({
-    completedAt: v.number(),
-  }),
-  handler: async (ctx) => {
-    const userId = await getCurrentUserId(ctx);
-    const now = Date.now();
-    const settings = await getOrCreateUserSettings(ctx, userId, now);
-
-    if (!settings) {
-      throw new Error("Unable to initialize user settings");
-    }
-
-    await ctx.db.patch(settings._id, {
-      advancedSearchOnboardingCompletedAt: now,
-      updatedAt: now,
-    });
-
-    return {
-      completedAt: now,
-    };
-  },
+  returns: v.object({ completedAt: v.number() }),
+  handler: (ctx) =>
+    completeTutorial(ctx, "advancedSearchOnboardingCompletedAt"),
 });
 
 export const completeFocusModeTutorial = mutation({
   args: {},
-  returns: v.object({
-    completedAt: v.number(),
-  }),
-  handler: async (ctx) => {
-    const userId = await getCurrentUserId(ctx);
-    const now = Date.now();
-    const settings = await getOrCreateUserSettings(ctx, userId, now);
-
-    if (!settings) {
-      throw new Error("Unable to initialize user settings");
-    }
-
-    await ctx.db.patch(settings._id, {
-      focusModeOnboardingCompletedAt: now,
-      updatedAt: now,
-    });
-
-    return {
-      completedAt: now,
-    };
-  },
+  returns: v.object({ completedAt: v.number() }),
+  handler: (ctx) => completeTutorial(ctx, "focusModeOnboardingCompletedAt"),
 });
 
 export const setStarterTagCategoryColor = mutation({

@@ -9,6 +9,7 @@ import {
   loadYearMemory,
   loadYearNotes,
   markYearInReviewOpened,
+  type YearBound,
 } from "./lib/yearInReview";
 import {
   heartValue,
@@ -32,6 +33,14 @@ import { zonedYearRange } from "../src/lib/year-in-review/year-range";
 
 const yearArgs = { year: v.number(), timeZone: v.string() };
 
+function yearBound(args: { year: number; timeZone: string }): YearBound {
+  return {
+    year: args.year,
+    viewerZone: args.timeZone,
+    range: zonedYearRange(args.year, args.timeZone),
+  };
+}
+
 /** Notes created in the year, with their anchor refs and plain text. */
 export const notes = query({
   args: yearArgs,
@@ -39,11 +48,7 @@ export const notes = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return [];
-    return await loadYearNotes(ctx, userId, {
-      year: args.year,
-      viewerZone: args.timeZone,
-      range: zonedYearRange(args.year, args.timeZone),
-    });
+    return await loadYearNotes(ctx, userId, yearBound(args));
   },
 });
 
@@ -54,11 +59,7 @@ export const links = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return [];
-    return await loadYearLinks(ctx, userId, {
-      year: args.year,
-      viewerZone: args.timeZone,
-      range: zonedYearRange(args.year, args.timeZone),
-    });
+    return await loadYearLinks(ctx, userId, yearBound(args));
   },
 });
 
@@ -72,11 +73,7 @@ export const highlights = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return { highlights: [], hearts: [] };
-    return await loadYearHighlights(ctx, userId, {
-      year: args.year,
-      viewerZone: args.timeZone,
-      range: zonedYearRange(args.year, args.timeZone),
-    });
+    return await loadYearHighlights(ctx, userId, yearBound(args));
   },
 });
 
@@ -90,11 +87,7 @@ export const memory = query({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return { verses: [], passages: [] };
-    return await loadYearMemory(ctx, userId, {
-      year: args.year,
-      viewerZone: args.timeZone,
-      range: zonedYearRange(args.year, args.timeZone),
-    });
+    return await loadYearMemory(ctx, userId, yearBound(args));
   },
 });
 

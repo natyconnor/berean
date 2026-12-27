@@ -5,9 +5,13 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
-import { paginationOptsValidator, type PaginationResult } from "convex/server";
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+  type PaginationResult,
+} from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import {
@@ -45,7 +49,11 @@ import {
 } from "./lib/passageMemory";
 import {
   dueQueuePackItemValidator,
+  memoryScheduleValidator,
   memoryStatusValidator,
+  qualityValidator,
+  verseAttemptModeValidator,
+  verseSpanValidator,
 } from "./lib/passageValues";
 import { findVerseRefId } from "./lib/verseRefs";
 import {
@@ -101,60 +109,7 @@ const DEFAULT_DUE_LIMIT = 50;
 /** Cap how many due-index rows we scan when filling a limited queue / count. */
 const MAX_DUE_SCAN = 500;
 
-const qualityValidator = v.union(
-  v.literal("exact"),
-  v.literal("close"),
-  v.literal("off"),
-);
-
-const modeValidator = v.union(
-  v.literal("learn"),
-  v.literal("review"),
-  v.literal("deck"),
-  v.literal("practice"),
-);
-
-/** The schedule returned by the pure scheduler. */
-const memoryScheduleValidator = v.object({
-  status: memoryStatusValidator,
-  learnStage: v.number(),
-  stageReps: v.number(),
-  ease: v.number(),
-  intervalDays: v.number(),
-  dueAt: v.number(),
-  consecutiveCorrect: v.number(),
-  lapses: v.number(),
-  earlyReviewApplied: v.boolean(),
-});
-
 /** A due row joined to its resolved verse reference. */
-const dueQueueVerseItem = v.object({
-  kind: v.literal("verse"),
-  _id: v.id("verseMemory"),
-  verseRefId: v.id("verseRefs"),
-  status: memoryStatusValidator,
-  learnStage: v.number(),
-  stageReps: v.optional(v.number()),
-  ease: v.number(),
-  intervalDays: v.number(),
-  dueAt: v.number(),
-  consecutiveCorrect: v.number(),
-  lapses: v.number(),
-  earlyReviewApplied: v.optional(v.boolean()),
-  lastReviewedAt: v.optional(v.number()),
-  createdAt: v.number(),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-});
-
-/** One recitation card for a reviewing passage pack. */
-export const dueQueuePackItem = dueQueuePackItemValidator;
-
-const dueQueueEntry = v.union(dueQueueVerseItem, dueQueuePackItem);
-
-/** A verse-scoped due row (no pack card). */
 const dueQueueItem = v.object({
   _id: v.id("verseMemory"),
   verseRefId: v.id("verseRefs"),
@@ -169,11 +124,14 @@ const dueQueueItem = v.object({
   earlyReviewApplied: v.optional(v.boolean()),
   lastReviewedAt: v.optional(v.number()),
   createdAt: v.number(),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
+  ...verseSpanValidator.fields,
 });
+
+/** A due verse, or one recitation card for a reviewing passage pack. */
+const dueQueueEntry = v.union(
+  v.object({ kind: v.literal("verse"), ...dueQueueItem.fields }),
+  dueQueuePackItemValidator,
+);
 
 const MAX_DUE_QUEUE_SCAN = 2000;
 
@@ -181,9 +139,8 @@ function dueScanCap(limit: number): number {
   return Math.min(MAX_DUE_QUEUE_SCAN, Math.max(MAX_DUE_SCAN, limit * 4));
 }
 
-function toDueQueueVerseItem(row: Doc<"verseMemory">, ref: Doc<"verseRefs">) {
+function toDueQueueItem(row: Doc<"verseMemory">, ref: Doc<"verseRefs">) {
   return {
-    kind: "verse" as const,
     _id: row._id,
     verseRefId: row.verseRefId,
     status: row.status,
@@ -249,7 +206,9 @@ export const dueQueue = query({
       .order("asc")
       .take(dueScanCap(limit));
 
-    const verseItems: Array<ReturnType<typeof toDueQueueVerseItem>> = [];
+    const verseItems: Array<
+      { kind: "verse" } & ReturnType<typeof toDueQueueItem>
+    > = [];
     for (const row of dueRows) {
       // `limit` verses plus every due pack is enough for the merge: packs only
       // insert into the earliest slots, they never require verses further down.
@@ -258,7 +217,7 @@ export const dueQueue = query({
 
       const ref = await ctx.db.get(row.verseRefId);
       if (!ref || ref.userId !== userId) continue;
-      verseItems.push(toDueQueueVerseItem(row, ref));
+      verseItems.push({ kind: "verse", ...toDueQueueItem(row, ref) });
     }
 
     const packItems: DueQueuePassagePackItem[] = [];
@@ -319,25 +278,7 @@ export const dueForVerse = query({
     const ref = await ctx.db.get(verseRefId);
     if (!ref || ref.userId !== userId) return null;
 
-    return {
-      _id: memory._id,
-      verseRefId: memory.verseRefId,
-      status: memory.status,
-      learnStage: memory.learnStage,
-      stageReps: memory.stageReps,
-      ease: memory.ease,
-      intervalDays: memory.intervalDays,
-      dueAt: memory.dueAt,
-      consecutiveCorrect: memory.consecutiveCorrect,
-      lapses: memory.lapses,
-      earlyReviewApplied: memory.earlyReviewApplied,
-      lastReviewedAt: memory.lastReviewedAt,
-      createdAt: memory.createdAt,
-      book: ref.book,
-      chapter: ref.chapter,
-      startVerse: ref.startVerse,
-      endVerse: ref.endVerse,
-    };
+    return toDueQueueItem(memory, ref);
   },
 });
 
@@ -420,7 +361,7 @@ export const recordAttempt = mutation({
     quality: qualityValidator,
     accuracy: v.number(),
     stage: v.number(),
-    mode: modeValidator,
+    mode: verseAttemptModeValidator,
     durationMs: v.optional(v.number()),
     now: v.number(),
     wordCount: v.optional(v.number()),
@@ -469,7 +410,7 @@ export const holdAttempt = mutation({
     accuracy: v.number(),
     answer: v.string(),
     stage: v.number(),
-    mode: modeValidator,
+    mode: verseAttemptModeValidator,
     durationMs: v.optional(v.number()),
     now: v.number(),
     wordCount: v.optional(v.number()),
@@ -543,13 +484,6 @@ export const applyHeldAttemptBackstop = internalMutation({
 
 const MAX_MEMORIZE_SPANS = 50;
 
-const memorizeSpanValidator = v.object({
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-});
-
 /**
  * Put spans in Memory on their own: each starts learning, due now, and gets a
  * heart when no existing heart covers it. A span already in Memory is left as
@@ -559,7 +493,7 @@ const memorizeSpanValidator = v.object({
  */
 export const memorize = mutation({
   args: {
-    spans: v.array(memorizeSpanValidator),
+    spans: v.array(verseSpanValidator),
     now: v.number(),
   },
   returns: v.object({
@@ -604,7 +538,7 @@ const memorizeDestinationValidator = v.union(
   v.object({
     kind: v.literal("verse"),
     verseRefId: v.id("verseRefs"),
-    span: memorizeSpanValidator,
+    span: verseSpanValidator,
   }),
   v.object({ kind: v.literal("pack"), packId: v.id("packs") }),
 );
@@ -632,10 +566,7 @@ const memorizeStatusValidator = v.object({
   carriedOver: v.optional(
     v.array(
       v.object({
-        book: v.string(),
-        chapter: v.number(),
-        startVerse: v.number(),
-        endVerse: v.number(),
+        ...verseSpanValidator.fields,
         memorized: v.boolean(),
       }),
     ),
@@ -652,7 +583,7 @@ const memorizeStatusValidator = v.object({
  * over (`carriedOver`, see `loadMemorizeStartStatus`).
  */
 export const memorizeStatus = query({
-  args: { spans: v.array(memorizeSpanValidator) },
+  args: { spans: v.array(verseSpanValidator) },
   returns: memorizeStatusValidator,
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
@@ -667,7 +598,7 @@ export const memorizeStatus = query({
  */
 export const memorizeStatuses = query({
   args: {
-    targets: v.array(v.object({ spans: v.array(memorizeSpanValidator) })),
+    targets: v.array(v.object({ spans: v.array(verseSpanValidator) })),
   },
   returns: v.array(memorizeStatusValidator),
   handler: async (ctx, args) => {
@@ -756,10 +687,7 @@ export const startOver = mutation({
 /** A verse in Memory with its schedule and the packs that list it. */
 const inMemoryVerseItemValidator = v.object({
   verseRefId: v.id("verseRefs"),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
+  ...verseSpanValidator.fields,
   memory: v.object({
     status: memoryStatusValidator,
     learnStage: v.number(),
@@ -973,11 +901,7 @@ const memoryStatusCountsValidator = v.object({
 });
 
 const memoryStatsValidator = v.object({
-  new: v.number(),
-  learning: v.number(),
-  reviewing: v.number(),
-  mastered: v.number(),
-  total: v.number(),
+  ...memoryStatusCountsValidator.fields,
   due: v.number(),
   learningDue: v.number(),
 });
@@ -998,13 +922,7 @@ const EMPTY_MEMORY_STATUS = {
 async function loadMemoryStatus(
   ctx: QueryCtx,
   userId: Id<"users">,
-): Promise<{
-  new: number;
-  learning: number;
-  reviewing: number;
-  mastered: number;
-  total: number;
-}> {
+): Promise<Infer<typeof memoryStatusCountsValidator>> {
   const rollup = await ctx.db
     .query("userMemoryStats")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -1256,10 +1174,7 @@ const libraryItemValidator = v.object({
   verseMemoryId: v.id("verseMemory"),
   verseRefId: v.id("verseRefs"),
   savedVerseId: v.optional(v.id("savedVerses")),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
+  ...verseSpanValidator.fields,
   status: memoryStatusValidator,
   learnStage: v.number(),
   ease: v.number(),
@@ -1277,24 +1192,7 @@ const libraryItemValidator = v.object({
   ),
 });
 
-type LibraryItem = {
-  verseMemoryId: Id<"verseMemory">;
-  verseRefId: Id<"verseRefs">;
-  savedVerseId?: Id<"savedVerses">;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  status: Doc<"verseMemory">["status"];
-  learnStage: number;
-  ease: number;
-  intervalDays: number;
-  dueAt: number;
-  lapses: number;
-  lastReviewedAt?: number;
-  heartedAt?: number;
-  packs: VersePackLabel[];
-};
+type LibraryItem = Infer<typeof libraryItemValidator>;
 
 function toLibraryItem(
   memory: Doc<"verseMemory">,
@@ -1392,19 +1290,7 @@ export const listLibrary = query({
     view: libraryViewValidator,
     now: v.optional(v.number()),
   },
-  returns: v.object({
-    page: v.array(libraryItemValidator),
-    isDone: v.boolean(),
-    continueCursor: v.string(),
-    splitCursor: v.optional(v.union(v.string(), v.null())),
-    pageStatus: v.optional(
-      v.union(
-        v.literal("SplitRecommended"),
-        v.literal("SplitRequired"),
-        v.null(),
-      ),
-    ),
-  }),
+  returns: paginationResultValidator(libraryItemValidator),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) {
@@ -1478,7 +1364,7 @@ const attemptValidator = v.object({
   quality: qualityValidator,
   accuracy: v.number(),
   stage: v.number(),
-  mode: modeValidator,
+  mode: verseAttemptModeValidator,
   durationMs: v.optional(v.number()),
   createdAt: v.number(),
 });
@@ -1498,10 +1384,7 @@ const difficultyValidator = v.object({
 
 const verseDetailValidator = v.object({
   verseRefId: v.id("verseRefs"),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
+  ...verseSpanValidator.fields,
   isHearted: v.boolean(),
   heartedAt: v.union(v.number(), v.null()),
   inMemory: v.boolean(),
@@ -1520,14 +1403,7 @@ const verseDetailValidator = v.object({
   difficulty: v.union(difficultyValidator, v.null()),
 });
 
-type Attempt = {
-  quality: Doc<"verseMemoryReviews">["quality"];
-  accuracy: number;
-  stage: number;
-  mode: Doc<"verseMemoryReviews">["mode"];
-  durationMs?: number;
-  createdAt: number;
-};
+type Attempt = Infer<typeof attemptValidator>;
 
 /**
  * Derive a difficulty signal from the collected attempts. Returns `null` when

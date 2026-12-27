@@ -2,11 +2,8 @@ import { query, mutation, type MutationCtx } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import {
-  matchesTagFilters,
-  normalizeTags,
-  syncUserTagsFromNote,
-} from "./lib/tags";
+import { matchesTagFilters, syncUserTagsFromNote } from "./lib/tags";
+import { normalizeTags } from "../src/lib/tag-utils";
 import {
   extractVerseRefsFromNoteBody,
   noteBodyToPlainText,

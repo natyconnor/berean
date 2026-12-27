@@ -2,7 +2,7 @@ import { mutation, query, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import { normalizeTags } from "./lib/tags";
+import { normalizeTags } from "../src/lib/tag-utils";
 import { noteBodyToPlainText, noteBodyValue } from "./lib/noteContent";
 import {
   noteDraftSummaryValue,

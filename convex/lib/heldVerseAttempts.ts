@@ -8,7 +8,7 @@ import {
   patchVerseMemory,
 } from "./verseMemory";
 import { applyLeftoverHeldPassagesForUser } from "./heldPassageAttempts";
-import { memoryStatusValidator, passageViewValidator } from "./passageValues";
+import { memoryScheduleValidator, passageViewValidator } from "./passageValues";
 import { insertVerseMemoryReview } from "./reviewActivityDays";
 import {
   acceptedStampFor,
@@ -229,7 +229,7 @@ async function commitCountedReview(
       deviceId: args.deviceId,
     }));
 
-  await insertVerseMemoryReview(ctx, args.timeZone, {
+  await insertVerseMemoryReview(ctx, {
     userId: memory.userId,
     verseRefId: memory.verseRefId,
     verseMemoryId: memory._id,
@@ -364,24 +364,12 @@ export async function applyLeftoverHeldForUser(
   return applied;
 }
 
-const leftoverScheduleValidator = v.object({
-  status: memoryStatusValidator,
-  learnStage: v.number(),
-  stageReps: v.number(),
-  ease: v.number(),
-  intervalDays: v.number(),
-  dueAt: v.number(),
-  consecutiveCorrect: v.number(),
-  lapses: v.number(),
-  earlyReviewApplied: v.boolean(),
-});
-
 export const leftoverHeldAttemptsResultValidator = v.object({
   applied: v.number(),
   verses: v.array(
     v.object({
       verseRefId: v.id("verseRefs"),
-      schedule: leftoverScheduleValidator,
+      schedule: memoryScheduleValidator,
     }),
   ),
   passages: v.array(passageViewValidator),

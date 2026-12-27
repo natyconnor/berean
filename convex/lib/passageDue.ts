@@ -48,7 +48,8 @@ function fromSkinnyDoc(row: Doc<"passageMemoryDue">): PassageDueRecord {
   };
 }
 
-async function loadFatPassageMemoryByUser(
+/** Every `passageMemory` row for this user (`by_userId`, never `.filter`). */
+export async function loadPassageMemoryByUser(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<Doc<"passageMemory">[]> {
@@ -172,7 +173,7 @@ export async function ensurePassageDueBackfill(
   // instead of inserting a second state document.
   await ctx.db.patch(state._id, { updatedAt: now });
 
-  const fat = await loadFatPassageMemoryByUser(ctx, userId);
+  const fat = await loadPassageMemoryByUser(ctx, userId);
   const seen = new Set<Id<"passageMemory">>();
   for (const row of fat) {
     await upsertPassageMemoryDue(ctx, row, now);
@@ -218,7 +219,7 @@ export async function loadPassageDueRecords(
     return uniqueByPassageMemoryId(rows.map(fromSkinnyDoc));
   }
 
-  const fat = await loadFatPassageMemoryByUser(ctx, userId);
+  const fat = await loadPassageMemoryByUser(ctx, userId);
   return fat.map((row) => ({
     passageMemoryId: row._id,
     packId: row.packId,

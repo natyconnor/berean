@@ -12,26 +12,10 @@ import type { VerseScope } from "../../src/lib/verse-scope-match";
 import { sortByVerseRef } from "../../shared/compare-verse-refs";
 import { planPackReorder, planRestoreAt } from "../../src/lib/pack-order";
 
-/** Every `passageMemory` row for this user (`by_userId`, never `.filter`). */
-export async function loadPassageMemoryByUser(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-): Promise<Doc<"passageMemory">[]> {
-  return await ctx.db
-    .query("passageMemory")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-}
-
 /** Frozen piece spans for a passage pack card (composite recitation members). */
 export function passagePiecesAsMembers(
   pieces: Doc<"passageMemory">["pieces"],
-): Array<{
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}> {
+): VerseSpan[] {
   return pieces.map((piece) => ({
     book: piece.book,
     chapter: piece.chapter,
@@ -133,19 +117,6 @@ export async function loadInMemoryMembers(
 }
 
 /**
- * A pack's current members: its `packVerses` rows whose verse is in Memory.
- * A scope pack's scope only bounds the passage it can become; verses inside
- * it never join on their own.
- */
-export async function loadPackMembers(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-  pack: Doc<"packs">,
-): Promise<PackMember[]> {
-  return await loadCustomMembers(ctx, userId, pack._id);
-}
-
-/**
  * In-Memory members that fall inside a scope, in canonical Bible order. A
  * partial-chapter passage's members also lie inside its `passageRange`.
  */
@@ -160,25 +131,20 @@ export function filterScopeMembers(
 }
 
 /**
- * Members of a custom pack, in explicit membership order.
+ * A pack's current members, in explicit membership order. A scope pack has
+ * none: its scope only bounds the passage it can become.
  *
  * Joins each `packVerses` row to its verse reference and `verseMemory` row.
  * Membership is `packVerses` rows whose verse is in Memory. Rows survive
  * stopping and unhearting, so memorizing the verse again restores it.
  */
-export async function loadCustomMembers(
+export async function loadPackMembers(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   packId: Id<"packs">,
 ): Promise<PackMember[]> {
   const [rows, memoryByRef] = await Promise.all([
-    ctx.db
-      .query("packVerses")
-      .withIndex("by_userId_packId_order", (q) =>
-        q.eq("userId", userId).eq("packId", packId),
-      )
-      .order("asc")
-      .collect(),
+    loadPackVerseRows(ctx, userId, packId),
     loadInMemoryVerseMemoryByRef(ctx, userId),
   ]);
 

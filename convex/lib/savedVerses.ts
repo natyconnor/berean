@@ -36,12 +36,9 @@ export async function heartSpanIfAbsent(
   userId: Id<"users">,
   span: VerseSpan,
   now: number,
-): Promise<"added" | "exists"> {
+): Promise<void> {
   const verseRefId = await findOrCreateVerseRefId(ctx, userId, span);
-  const existing = await findSavedVerse(ctx, userId, verseRefId);
-  if (existing) {
-    return "exists";
-  }
+  if (await findSavedVerse(ctx, userId, verseRefId)) return;
 
   await ctx.db.insert("savedVerses", {
     userId,
@@ -51,7 +48,6 @@ export async function heartSpanIfAbsent(
     createdAt: now,
   });
   await mirrorIsHearted(ctx, userId, verseRefId, true);
-  return "added";
 }
 
 /** The rows of a passage heart (one per chapter) when its passage is active. */

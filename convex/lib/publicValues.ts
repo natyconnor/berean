@@ -1,14 +1,11 @@
 import { v, type Infer } from "convex/values";
 
-import { noteBodyValue } from "./noteContent";
+import {
+  noteBodyValue,
+  verseRefValue as verseRefSummaryValue,
+} from "./noteContent";
 
-export const verseRefSummaryValue = v.object({
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-  scope: v.optional(v.literal("chapter")),
-});
+export { verseRefSummaryValue };
 
 export type VerseRefSummary = Infer<typeof verseRefSummaryValue>;
 

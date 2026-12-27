@@ -1,6 +1,9 @@
 import { query, mutation, type QueryCtx } from "./_generated/server";
-import { paginationOptsValidator } from "convex/server";
-import { ConvexError, v } from "convex/values";
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server";
+import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
@@ -61,13 +64,7 @@ const savedVerseRefItem = v.object({
 });
 
 const savedVerseListItem = v.object({
-  _id: v.id("savedVerses"),
-  verseRefId: v.id("verseRefs"),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-  createdAt: v.number(),
+  ...savedVerseRefItem.fields,
   memory: v.optional(savedMemoryValidator),
 });
 
@@ -84,28 +81,8 @@ const chapterSavedVerseItem = v.object({
   passage: v.optional(passageHeartInfoValidator),
 });
 
-type SavedVerseRefItem = {
-  _id: Id<"savedVerses">;
-  verseRefId: Id<"verseRefs">;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  createdAt: number;
-};
-
-type SavedVerseListItem = SavedVerseRefItem & {
-  memory?: {
-    status: Doc<"verseMemory">["status"];
-    learnStage: number;
-    stageReps?: number;
-    ease?: number;
-    intervalDays: number;
-    dueAt: number;
-    lastReviewedAt?: number;
-    inMemory: boolean;
-  };
-};
+type SavedVerseRefItem = Infer<typeof savedVerseRefItem>;
+type SavedVerseListItem = Infer<typeof savedVerseListItem>;
 
 async function toRefItem(
   ctx: QueryCtx,
@@ -324,19 +301,7 @@ const emptyHeartPage = {
  */
 export const listHearted = query({
   args: { paginationOpts: paginationOptsValidator },
-  returns: v.object({
-    page: v.array(heartListItem),
-    isDone: v.boolean(),
-    continueCursor: v.string(),
-    splitCursor: v.optional(v.union(v.string(), v.null())),
-    pageStatus: v.optional(
-      v.union(
-        v.literal("SplitRecommended"),
-        v.literal("SplitRequired"),
-        v.null(),
-      ),
-    ),
-  }),
+  returns: paginationResultValidator(heartListItem),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) {

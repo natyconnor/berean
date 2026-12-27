@@ -1,6 +1,30 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
+/** Tables emptied through their `by_userId` index. */
+const BY_USER_ID_TABLES = [
+  "noteInlineVerseLinks",
+  "noteVerseLinks",
+  "verseLinks",
+  "noteDrafts",
+  "noteDraftDeletions",
+  "notes",
+  "savedVerses",
+  "heldVerseAttempts",
+  "heldPassageAttempts",
+  "passageMemory",
+  "passageMemoryDue",
+  "userPassageDueState",
+  "userTimeState",
+  "verseRefs",
+  "userTags",
+  "userFeatureHints",
+  "userSettings",
+  "userOnboardingMilestones",
+  "userMemoryStats",
+  "userYearInReview",
+] as const;
+
 /**
  * Permanently removes all app data and Convex Auth records for a user.
  * Call only from a mutation that has verified the acting user is `userId`.
@@ -9,53 +33,13 @@ export async function deleteAllDataForUser(
   ctx: MutationCtx,
   userId: Id<"users">,
 ): Promise<void> {
-  for (const row of await ctx.db
-    .query("noteInlineVerseLinks")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("noteVerseLinks")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("verseLinks")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("noteDrafts")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("noteDraftDeletions")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("notes")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("savedVerses")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
+  for (const table of BY_USER_ID_TABLES) {
+    for (const row of await ctx.db
+      .query(table)
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .collect()) {
+      await ctx.db.delete(row._id);
+    }
   }
 
   for (const row of await ctx.db
@@ -73,43 +57,8 @@ export async function deleteAllDataForUser(
   }
 
   for (const row of await ctx.db
-    .query("heldVerseAttempts")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
     .query("passageReviews")
     .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("heldPassageAttempts")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("passageMemory")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("passageMemoryDue")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("userPassageDueState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect()) {
     await ctx.db.delete(row._id);
   }
@@ -124,41 +73,6 @@ export async function deleteAllDataForUser(
   for (const row of await ctx.db
     .query("deviceCheckIns")
     .withIndex("by_userId_deviceId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("userTimeState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("verseRefs")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("userTags")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("userFeatureHints")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("userSettings")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect()) {
     await ctx.db.delete(row._id);
   }
@@ -185,29 +99,8 @@ export async function deleteAllDataForUser(
   }
 
   for (const row of await ctx.db
-    .query("userOnboardingMilestones")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("userMemoryStats")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
     .query("studySessions")
     .withIndex("by_userId_lastOpenedAt", (q) => q.eq("userId", userId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-
-  for (const row of await ctx.db
-    .query("userYearInReview")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect()) {
     await ctx.db.delete(row._id);
   }
