@@ -47,6 +47,7 @@ export async function syncUserTagsFromNote(
   userId: Id<"users">,
   tags: string[],
   now: number,
+  newTagSource: "custom" | "starter" = "custom",
 ): Promise<void> {
   const normalizedTags = normalizeTags(tags);
   for (const tag of normalizedTags) {
@@ -68,7 +69,7 @@ export async function syncUserTagsFromNote(
       userId,
       tag,
       label: tag,
-      source: "custom",
+      source: newTagSource,
       createdAt: now,
       updatedAt: now,
       lastUsedAt: now,

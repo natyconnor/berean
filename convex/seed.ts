@@ -1,29 +1,30 @@
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
 import { resetNoteMilestones } from "./lib/onboarding";
+import { syncUserTagsFromNote } from "./lib/tags";
+import { findVerseRefId } from "./lib/verseRefs";
 import { rebuildYearStats } from "./lib/yearStats";
 import {
   assertDevOnlySeedAllowed,
   buildVerseAnchorsForChapter,
   chapterKey,
-  clampInteger,
   createRng,
-  normalizeTags,
   pickBalancedVerseAnchor,
   pickOne,
   randomInt,
   sampleWithoutReplacement,
 } from "./lib/seed/devSeedSupport";
-
-type Testament = "OT" | "NT";
+import { BIBLE_BOOKS } from "../src/lib/bible-books";
+import { bibleSectionOf, type BibleSectionId } from "../src/lib/bible-sections";
+import { ALL_STARTER_TAGS } from "../src/lib/starter-tags";
+import { normalizeTags } from "../src/lib/tag-utils";
 
 type ChapterTarget = {
   book: string;
   chapter: number;
-  testament: Testament;
+  testament: "OT" | "NT";
 };
 
 type ThemeKey =
@@ -48,112 +49,11 @@ type ThemeTemplate = {
   applications: string[];
 };
 
-const DEV_DEFAULT_CHAPTER_COUNT = 50;
-const DEV_DEFAULT_HEAVY_CHAPTER_COUNT = 10;
-const DEV_DEFAULT_BASE_NOTES = 10;
-const DEV_DEFAULT_HEAVY_NOTES = 40;
-const DEV_DEFAULT_OT_CHAPTERS = 30;
-const STARTER_TAGS = [
-  "god's character",
-  "jesus",
-  "holy spirit",
-  "sin & repentance",
-  "salvation & grace",
-  "covenant",
-  "law",
-  "prophecy",
-  "faith & trust",
-  "prayer",
-  "worship & praise",
-  "obedience",
-  "suffering & trials",
-  "hope & encouragement",
-  "fear & anxiety",
-  "pride & humility",
-  "wisdom & discernment",
-  "temptation",
-  "love & compassion",
-  "forgiveness & reconciliation",
-  "justice & mercy",
-  "money & generosity",
-  "marriage & family",
-  "work & vocation",
-  "church & community",
-  "discipleship",
-  "evangelism & mission",
-  "leadership & service",
-  "creation & fall",
-  "kingdom of god",
-] as const;
-
-const BOOKS: Array<{ name: string; chapters: number; testament: Testament }> = [
-  { name: "Genesis", chapters: 50, testament: "OT" },
-  { name: "Exodus", chapters: 40, testament: "OT" },
-  { name: "Leviticus", chapters: 27, testament: "OT" },
-  { name: "Numbers", chapters: 36, testament: "OT" },
-  { name: "Deuteronomy", chapters: 34, testament: "OT" },
-  { name: "Joshua", chapters: 24, testament: "OT" },
-  { name: "Judges", chapters: 21, testament: "OT" },
-  { name: "Ruth", chapters: 4, testament: "OT" },
-  { name: "1 Samuel", chapters: 31, testament: "OT" },
-  { name: "2 Samuel", chapters: 24, testament: "OT" },
-  { name: "1 Kings", chapters: 22, testament: "OT" },
-  { name: "2 Kings", chapters: 25, testament: "OT" },
-  { name: "1 Chronicles", chapters: 29, testament: "OT" },
-  { name: "2 Chronicles", chapters: 36, testament: "OT" },
-  { name: "Ezra", chapters: 10, testament: "OT" },
-  { name: "Nehemiah", chapters: 13, testament: "OT" },
-  { name: "Esther", chapters: 10, testament: "OT" },
-  { name: "Job", chapters: 42, testament: "OT" },
-  { name: "Psalms", chapters: 150, testament: "OT" },
-  { name: "Proverbs", chapters: 31, testament: "OT" },
-  { name: "Ecclesiastes", chapters: 12, testament: "OT" },
-  { name: "Song of Solomon", chapters: 8, testament: "OT" },
-  { name: "Isaiah", chapters: 66, testament: "OT" },
-  { name: "Jeremiah", chapters: 52, testament: "OT" },
-  { name: "Lamentations", chapters: 5, testament: "OT" },
-  { name: "Ezekiel", chapters: 48, testament: "OT" },
-  { name: "Daniel", chapters: 12, testament: "OT" },
-  { name: "Hosea", chapters: 14, testament: "OT" },
-  { name: "Joel", chapters: 3, testament: "OT" },
-  { name: "Amos", chapters: 9, testament: "OT" },
-  { name: "Obadiah", chapters: 1, testament: "OT" },
-  { name: "Jonah", chapters: 4, testament: "OT" },
-  { name: "Micah", chapters: 7, testament: "OT" },
-  { name: "Nahum", chapters: 3, testament: "OT" },
-  { name: "Habakkuk", chapters: 3, testament: "OT" },
-  { name: "Zephaniah", chapters: 3, testament: "OT" },
-  { name: "Haggai", chapters: 2, testament: "OT" },
-  { name: "Zechariah", chapters: 14, testament: "OT" },
-  { name: "Malachi", chapters: 4, testament: "OT" },
-  { name: "Matthew", chapters: 28, testament: "NT" },
-  { name: "Mark", chapters: 16, testament: "NT" },
-  { name: "Luke", chapters: 24, testament: "NT" },
-  { name: "John", chapters: 21, testament: "NT" },
-  { name: "Acts", chapters: 28, testament: "NT" },
-  { name: "Romans", chapters: 16, testament: "NT" },
-  { name: "1 Corinthians", chapters: 16, testament: "NT" },
-  { name: "2 Corinthians", chapters: 13, testament: "NT" },
-  { name: "Galatians", chapters: 6, testament: "NT" },
-  { name: "Ephesians", chapters: 6, testament: "NT" },
-  { name: "Philippians", chapters: 4, testament: "NT" },
-  { name: "Colossians", chapters: 4, testament: "NT" },
-  { name: "1 Thessalonians", chapters: 5, testament: "NT" },
-  { name: "2 Thessalonians", chapters: 3, testament: "NT" },
-  { name: "1 Timothy", chapters: 6, testament: "NT" },
-  { name: "2 Timothy", chapters: 4, testament: "NT" },
-  { name: "Titus", chapters: 3, testament: "NT" },
-  { name: "Philemon", chapters: 1, testament: "NT" },
-  { name: "Hebrews", chapters: 13, testament: "NT" },
-  { name: "James", chapters: 5, testament: "NT" },
-  { name: "1 Peter", chapters: 5, testament: "NT" },
-  { name: "2 Peter", chapters: 3, testament: "NT" },
-  { name: "1 John", chapters: 5, testament: "NT" },
-  { name: "2 John", chapters: 1, testament: "NT" },
-  { name: "3 John", chapters: 1, testament: "NT" },
-  { name: "Jude", chapters: 1, testament: "NT" },
-  { name: "Revelation", chapters: 22, testament: "NT" },
-];
+const OT_CHAPTER_COUNT = 30;
+const NT_CHAPTER_COUNT = 20;
+const HEAVY_CHAPTER_COUNT = 10;
+const BASE_NOTES_PER_CHAPTER = 10;
+const HEAVY_NOTES_PER_CHAPTER = 40;
 
 const THEME_TEMPLATES: ThemeTemplate[] = [
   {
@@ -386,67 +286,54 @@ const THEME_TEMPLATES: ThemeTemplate[] = [
   },
 ];
 
-const GOSPEL_BOOKS = new Set(["Matthew", "Mark", "Luke", "John"]);
-const WISDOM_BOOKS = new Set([
-  "Job",
-  "Psalms",
-  "Proverbs",
-  "Ecclesiastes",
-  "Song of Solomon",
-]);
-const PROPHET_BOOKS = new Set([
-  "Isaiah",
-  "Jeremiah",
-  "Lamentations",
-  "Ezekiel",
-  "Daniel",
-  "Hosea",
-  "Joel",
-  "Amos",
-  "Obadiah",
-  "Jonah",
-  "Micah",
-  "Nahum",
-  "Habakkuk",
-  "Zephaniah",
-  "Haggai",
-  "Zechariah",
-  "Malachi",
-]);
-const TORAH_BOOKS = new Set([
-  "Genesis",
-  "Exodus",
-  "Leviticus",
-  "Numbers",
-  "Deuteronomy",
-]);
-const LETTER_BOOKS = new Set([
-  "Romans",
-  "1 Corinthians",
-  "2 Corinthians",
-  "Galatians",
-  "Ephesians",
-  "Philippians",
-  "Colossians",
-  "1 Thessalonians",
-  "2 Thessalonians",
-  "1 Timothy",
-  "2 Timothy",
-  "Titus",
-  "Philemon",
-  "Hebrews",
-  "James",
-  "1 Peter",
-  "2 Peter",
-  "1 John",
-  "2 John",
-  "3 John",
-  "Jude",
-]);
+const SECTION_THEMES: Record<BibleSectionId, ThemeKey[]> = {
+  law: [
+    "covenant-law",
+    "repentance-grace",
+    "justice-mercy",
+    "wisdom-discernment",
+  ],
+  history: [
+    "covenant-law",
+    "wisdom-discernment",
+    "justice-mercy",
+    "repentance-grace",
+  ],
+  wisdom: [
+    "wisdom-discernment",
+    "prayer-worship",
+    "family-vocation",
+    "suffering-hope",
+  ],
+  prophets: [
+    "prophecy-kingdom",
+    "justice-mercy",
+    "repentance-grace",
+    "covenant-law",
+  ],
+  gospels: [
+    "jesus-identity",
+    "discipleship-mission",
+    "humility-service",
+    "suffering-hope",
+  ],
+  letters: [
+    "discipleship-mission",
+    "spirit-holiness",
+    "humility-service",
+    "family-vocation",
+  ],
+  revelation: ["prophecy-kingdom", "suffering-hope", "jesus-identity"],
+};
+const ACTS_THEMES: ThemeKey[] = [
+  "discipleship-mission",
+  "spirit-holiness",
+  "humility-service",
+];
 
 function buildChapterPool(): ChapterTarget[] {
   const chapters: ChapterTarget[] = [];
-  for (const book of BOOKS) {
+  for (const book of BIBLE_BOOKS) {
     for (let chapter = 1; chapter <= book.chapters; chapter += 1) {
       chapters.push({
         book: book.name,
@@ -458,95 +345,27 @@ function buildChapterPool(): ChapterTarget[] {
   return chapters;
 }
 
-function pickThemeKeyForChapter(
+function pickThemeForChapter(
   rng: () => number,
   chapter: ChapterTarget,
-): ThemeKey {
-  if (GOSPEL_BOOKS.has(chapter.book)) {
-    return pickOne(rng, [
-      "jesus-identity",
-      "discipleship-mission",
-      "humility-service",
-      "suffering-hope",
-    ]);
-  }
-  if (LETTER_BOOKS.has(chapter.book)) {
-    return pickOne(rng, [
-      "discipleship-mission",
-      "spirit-holiness",
-      "humility-service",
-      "family-vocation",
-    ]);
-  }
-  if (chapter.book === "Acts") {
-    return pickOne(rng, [
-      "discipleship-mission",
-      "spirit-holiness",
-      "humility-service",
-    ]);
-  }
-  if (chapter.book === "Revelation") {
-    return pickOne(rng, [
-      "prophecy-kingdom",
-      "suffering-hope",
-      "jesus-identity",
-    ]);
-  }
-  if (WISDOM_BOOKS.has(chapter.book)) {
-    return pickOne(rng, [
-      "wisdom-discernment",
-      "prayer-worship",
-      "family-vocation",
-      "suffering-hope",
-    ]);
-  }
-  if (PROPHET_BOOKS.has(chapter.book)) {
-    return pickOne(rng, [
-      "prophecy-kingdom",
-      "justice-mercy",
-      "repentance-grace",
-      "covenant-law",
-    ]);
-  }
-  if (TORAH_BOOKS.has(chapter.book)) {
-    return pickOne(rng, [
-      "covenant-law",
-      "repentance-grace",
-      "justice-mercy",
-      "wisdom-discernment",
-    ]);
-  }
-  if (chapter.testament === "NT") {
-    return pickOne(rng, [
-      "jesus-identity",
-      "discipleship-mission",
-      "spirit-holiness",
-      "suffering-hope",
-    ]);
-  }
-  return pickOne(rng, [
-    "covenant-law",
-    "wisdom-discernment",
-    "justice-mercy",
-    "repentance-grace",
-  ]);
-}
-
-function getThemeTemplate(themeKey: ThemeKey): ThemeTemplate {
-  const direct = THEME_TEMPLATES.find((theme) => theme.key === themeKey);
-  if (direct) return direct;
-  return THEME_TEMPLATES[0];
+): ThemeTemplate {
+  const themeKey = pickOne(
+    rng,
+    chapter.book === "Acts"
+      ? ACTS_THEMES
+      : SECTION_THEMES[bibleSectionOf(chapter.book)!.id],
+  );
+  return THEME_TEMPLATES.find((theme) => theme.key === themeKey)!;
 }
 
 function buildLogicalTags(rng: () => number, theme: ThemeTemplate): string[] {
-  const tags = [...theme.tags];
   const selected = sampleWithoutReplacement(
     rng,
-    tags,
-    Math.min(tags.length, randomInt(rng, 2, 3)),
+    theme.tags,
+    randomInt(rng, 2, 3),
   );
   if (rng() < 0.3) {
-    selected.push(pickOne(rng, [...STARTER_TAGS]));
+    selected.push(pickOne(rng, ALL_STARTER_TAGS));
   }
   return normalizeTags(selected);
 }
@@ -565,45 +384,9 @@ function buildLogicalNoteContent(
   return `${focusPrefix}\n\nObservation: ${observation}\nQuestion: ${question}\nApplication: ${application}`;
 }
 
-async function upsertStarterTagsInCatalog(
-  ctx: Pick<MutationCtx, "db">,
-  userId: Id<"users">,
-  tags: Set<string>,
-  now: number,
-): Promise<void> {
-  for (const tag of tags) {
-    const existing = await ctx.db
-      .query("userTags")
-      .withIndex("by_userId_tag", (q) => q.eq("userId", userId).eq("tag", tag))
-      .first();
-    if (existing) {
-      await ctx.db.patch(existing._id, {
-        label: existing.label || tag,
-        source: existing.source === "custom" ? "custom" : "starter",
-        updatedAt: now,
-        lastUsedAt: now,
-      });
-      continue;
-    }
-    await ctx.db.insert("userTags", {
-      userId,
-      tag,
-      label: tag,
-      source: "starter",
-      createdAt: now,
-      updatedAt: now,
-      lastUsedAt: now,
-    });
-  }
-}
-
 export const seedDevChapterNotes = mutation({
   args: {
     confirmReplace: v.boolean(),
-    chapterCount: v.optional(v.number()),
-    heavyChapterCount: v.optional(v.number()),
-    baseNotesPerChapter: v.optional(v.number()),
-    heavyNotesPerChapter: v.optional(v.number()),
     seed: v.optional(v.number()),
   },
   returns: v.object({
@@ -623,15 +406,6 @@ export const seedDevChapterNotes = mutation({
       verseRefsDeleted: v.number(),
     }),
     usedTags: v.array(v.string()),
-    chapterSummaries: v.array(
-      v.object({
-        book: v.string(),
-        chapter: v.number(),
-        testament: v.union(v.literal("OT"), v.literal("NT")),
-        isHeavy: v.boolean(),
-        noteCount: v.number(),
-      }),
-    ),
   }),
   handler: async (ctx, args) => {
     assertDevOnlySeedAllowed();
@@ -642,38 +416,9 @@ export const seedDevChapterNotes = mutation({
     }
 
     const userId = await getCurrentUserId(ctx);
-    const seed = clampInteger(
-      args.seed,
-      1,
-      Number.MAX_SAFE_INTEGER,
-      Date.now(),
-    );
-    const chapterCount = clampInteger(
-      args.chapterCount,
-      2,
-      120,
-      DEV_DEFAULT_CHAPTER_COUNT,
-    );
-    const heavyChapterCount = clampInteger(
-      args.heavyChapterCount,
-      1,
-      chapterCount,
-      DEV_DEFAULT_HEAVY_CHAPTER_COUNT,
-    );
-    const baseNotesPerChapter = clampInteger(
-      args.baseNotesPerChapter,
-      1,
-      50,
-      DEV_DEFAULT_BASE_NOTES,
-    );
-    const heavyNotesPerChapter = clampInteger(
-      args.heavyNotesPerChapter,
-      2,
-      120,
-      DEV_DEFAULT_HEAVY_NOTES,
-    );
-    const rng = createRng(seed);
     const now = Date.now();
+    const seed = args.seed ?? now;
+    const rng = createRng(seed);
 
     const notes = await ctx.db
       .query("notes")
@@ -726,35 +471,23 @@ export const seedDevChapterNotes = mutation({
     }
 
     const pool = buildChapterPool();
-    const otPool = pool.filter((chapter) => chapter.testament === "OT");
-    const ntPool = pool.filter((chapter) => chapter.testament === "NT");
-    const targetOtChapters = clampInteger(
-      Math.round(
-        (chapterCount * DEV_DEFAULT_OT_CHAPTERS) / DEV_DEFAULT_CHAPTER_COUNT,
-      ),
-      1,
-      chapterCount - 1,
-      DEV_DEFAULT_OT_CHAPTERS,
-    );
-    const targetNtChapters = chapterCount - targetOtChapters;
-
     const selectedOt = sampleWithoutReplacement(
       rng,
-      otPool,
-      Math.min(targetOtChapters, otPool.length),
+      pool.filter((chapter) => chapter.testament === "OT"),
+      OT_CHAPTER_COUNT,
     );
     const selectedNt = sampleWithoutReplacement(
       rng,
-      ntPool,
-      Math.min(targetNtChapters, ntPool.length),
+      pool.filter((chapter) => chapter.testament === "NT"),
+      NT_CHAPTER_COUNT,
     );
     const selectedChapters = sampleWithoutReplacement(
       rng,
       [...selectedOt, ...selectedNt],
-      chapterCount,
+      OT_CHAPTER_COUNT + NT_CHAPTER_COUNT,
     );
     const heavyChapterKeys = new Set(
-      sampleWithoutReplacement(rng, selectedChapters, heavyChapterCount).map(
+      sampleWithoutReplacement(rng, selectedChapters, HEAVY_CHAPTER_COUNT).map(
         (chapter) => chapterKey(chapter),
       ),
     );
@@ -764,32 +497,18 @@ export const seedDevChapterNotes = mutation({
     let linksCreated = 0;
     let verseRefsCreated = 0;
     const usedTags = new Set<string>();
-    const chapterSummaries: Array<{
-      book: string;
-      chapter: number;
-      testament: Testament;
-      isHeavy: boolean;
-      noteCount: number;
-    }> = [];
 
     for (const chapter of selectedChapters) {
-      const isHeavy = heavyChapterKeys.has(chapterKey(chapter));
-      const noteCount = isHeavy ? heavyNotesPerChapter : baseNotesPerChapter;
+      const noteCount = heavyChapterKeys.has(chapterKey(chapter))
+        ? HEAVY_NOTES_PER_CHAPTER
+        : BASE_NOTES_PER_CHAPTER;
       const verseAnchors = buildVerseAnchorsForChapter(noteCount);
       const verseUsage = new Map<number, number>(
         verseAnchors.map((anchor) => [anchor, 0]),
       );
-      chapterSummaries.push({
-        book: chapter.book,
-        chapter: chapter.chapter,
-        testament: chapter.testament,
-        isHeavy,
-        noteCount,
-      });
 
       for (let index = 1; index <= noteCount; index += 1) {
-        const themeKey = pickThemeKeyForChapter(rng, chapter);
-        const theme = getThemeTemplate(themeKey);
+        const theme = pickThemeForChapter(rng, chapter);
         const tags = buildLogicalTags(rng, theme);
         for (const tag of tags) {
           usedTags.add(tag);
@@ -817,33 +536,20 @@ export const seedDevChapterNotes = mutation({
           verseUsage,
         );
         verseUsage.set(startVerse, (verseUsage.get(startVerse) ?? 0) + 1);
-        const endVerse = startVerse;
-        const verseRefKey = `${chapter.book}:${chapter.chapter}:${startVerse}:${endVerse}`;
+        const verseRefKey = `${chapterKey(chapter)}:${startVerse}`;
         let verseRefId = verseRefCache.get(verseRefKey);
         if (!verseRefId) {
-          const existingRef = await ctx.db
-            .query("verseRefs")
-            .withIndex("by_userId_book_chapter_verses", (q) =>
-              q
-                .eq("userId", userId)
-                .eq("book", chapter.book)
-                .eq("chapter", chapter.chapter)
-                .eq("startVerse", startVerse)
-                .eq("endVerse", endVerse),
-            )
-            .first();
-          if (existingRef) {
-            verseRefId = existingRef._id;
-          } else {
-            verseRefId = await ctx.db.insert("verseRefs", {
-              userId,
-              book: chapter.book,
-              chapter: chapter.chapter,
-              startVerse,
-              endVerse,
-            });
-            verseRefsCreated += 1;
-          }
+          const ref = {
+            book: chapter.book,
+            chapter: chapter.chapter,
+            startVerse,
+            endVerse: startVerse,
+          };
+          const existingId = await findVerseRefId(ctx, userId, ref);
+          if (!existingId) verseRefsCreated += 1;
+          verseRefId =
+            existingId ??
+            (await ctx.db.insert("verseRefs", { userId, ...ref }));
           verseRefCache.set(verseRefKey, verseRefId);
         }
 
@@ -856,26 +562,20 @@ export const seedDevChapterNotes = mutation({
       }
     }
 
-    await upsertStarterTagsInCatalog(ctx, userId, usedTags, now);
-
-    const selectedIn = (testament: Testament) =>
-      chapterSummaries.filter((chapter) => chapter.testament === testament)
-        .length;
-
+    await syncUserTagsFromNote(ctx, userId, [...usedTags], now, "starter");
     await resetNoteMilestones(ctx, userId);
     await rebuildYearStats(ctx, userId, now);
 
     return {
       seed,
-      selectedChapters: chapterSummaries.length,
-      heavyChapters: chapterSummaries.filter((chapter) => chapter.isHeavy)
-        .length,
+      selectedChapters: selectedChapters.length,
+      heavyChapters: heavyChapterKeys.size,
       notesCreated,
       verseRefsCreated,
       linksCreated,
       testamentDistribution: {
-        ot: selectedIn("OT"),
-        nt: selectedIn("NT"),
+        ot: selectedOt.length,
+        nt: selectedNt.length,
       },
       cleanup: {
         notesDeleted,
@@ -883,10 +583,6 @@ export const seedDevChapterNotes = mutation({
         verseRefsDeleted,
       },
       usedTags: Array.from(usedTags).sort(),
-      chapterSummaries: chapterSummaries.sort((a, b) => {
-        if (a.book === b.book) return a.chapter - b.chapter;
-        return a.book.localeCompare(b.book);
-      }),
     };
   },
 });
