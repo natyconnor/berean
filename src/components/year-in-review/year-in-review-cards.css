@@ -141,14 +141,14 @@
   background: var(--a);
 }
 /* One segment per note: the gaps are cut out of the bar's own width. */
-.year-in-review .rank .rows i.seg {
+.year-in-review .rank .rows i.split {
   background: repeating-linear-gradient(
     90deg,
     var(--a2) 0 calc(100% / var(--n) - 2px),
     transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))
   );
 }
-.year-in-review .rank .rows .first i.seg {
+.year-in-review .rank .rows .first i.split {
   background: repeating-linear-gradient(
     90deg,
     var(--a) 0 calc(100% / var(--n) - 2px),

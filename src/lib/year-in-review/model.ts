@@ -115,6 +115,8 @@ export type YearInReviewModel = {
   /** Note of the year candidates, best first. */
   noteOfYear: (NoteOfYear & { meta: string })[];
   compass: CompassMonth[];
+  /** Days in the year with a note, highlight or link. */
+  writingDays: number;
   usesMemory: boolean;
   verse: (VerseOfYear & { text: string | null }) | null;
   /** `fallback`: their best-known verse, standing in for the verse of the year. */
@@ -293,6 +295,7 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
     word,
     noteOfYear,
     compass,
+    writingDays: new Set(writingDays).size,
     usesMemory,
     verse,
     recite,

@@ -183,7 +183,8 @@ export function CompassCard({ model }: CardProps) {
   }, [W, H]);
   if (months.length === 0) return null;
   const avg = months.reduce((s, x) => s + x.depth, 0) / months.length;
-  const mem = months.reduce((s, x) => s + x.memoryShare, 0) / months.length;
+  const memoryDays = model.memory.practiceDays;
+  const writingDays = model.writingDays;
   const first = months[0];
   const last = months[months.length - 1];
   const l = 84;
@@ -215,9 +216,9 @@ export function CompassCard({ model }: CardProps) {
         `In ${MONTHS_LONG[first.month]} your notes were ${a}. By ${MONTHS_LONG[last.month]} they were ${z}.`,
       );
   }
-  if (m)
+  if (m && memoryDays !== writingDays)
     stories.push(
-      mem > 0.5
+      memoryDays > writingDays
         ? "You spent more days on Memory than on writing."
         : "You spent more days writing than on Memory.",
     );

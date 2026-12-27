@@ -312,7 +312,7 @@ function Ranking({
           <div key={r.key} className={i === 0 ? "first" : undefined}>
             <span>{r.label}</span>
             <i
-              className={split ? "seg" : undefined}
+              className={split ? "split" : undefined}
               style={
                 {
                   width: `${((r.count / max) * 100).toFixed(1)}%`,

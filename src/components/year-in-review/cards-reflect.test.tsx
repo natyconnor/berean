@@ -7,7 +7,13 @@ import { convexMock, LOADING } from "@/test/convex-mock";
 import { signedInUser } from "@/test/fixtures";
 import { renderYearInReviewCard } from "@/test/render-year-in-review-card";
 import { api } from "../../../convex/_generated/api";
-import { EndCard, LetterCard, ReciteCard, WordCard } from "./cards-reflect";
+import {
+  CompassCard,
+  EndCard,
+  LetterCard,
+  ReciteCard,
+  WordCard,
+} from "./cards-reflect";
 
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
@@ -48,6 +54,70 @@ describe("ReciteCard", () => {
       "Can you still say Romans 8:28?",
     );
     expect(screen.queryByText(WHY)).not.toBeInTheDocument();
+  });
+});
+
+describe("CompassCard", () => {
+  const sample = buildSampleInput("full", 2026);
+  const day = (month: number, date: number) => Date.UTC(2026, month, date, 12);
+  const days = (month: number, count: number) =>
+    Array.from({ length: count }, (_, i) => day(month, i + 1));
+
+  /** A year with one note or one Memory try on each of the given days. */
+  function yearWith(writing: number[], memory: number[]) {
+    const note = sample.notes[0];
+    const verse = sample.memory.verses[0];
+    if (!note || !verse) throw new Error("the sample year is empty");
+    return buildYearInReview({
+      ...sample,
+      timeZone: "UTC",
+      notes: writing.map((t, i) => ({
+        ...note,
+        id: `n${i}`,
+        createdAt: t,
+        updatedAt: t,
+      })),
+      highlights: [],
+      links: [],
+      memory: {
+        verses: [
+          {
+            ...verse,
+            tries: memory.map((t) => ({
+              t,
+              mode: "review",
+              accuracy: 95,
+              stage: 3,
+            })),
+          },
+        ],
+        passages: [],
+      },
+    });
+  }
+
+  it.each([
+    {
+      // March alone is 3 to 1, but over the year it's 8 days against 11.
+      name: "writing, even when a small month was mostly Memory",
+      writing: [...days(2, 1), ...days(3, 10)],
+      memory: [...days(2, 3), ...days(3, 5)],
+      story: "You spent more days writing than on Memory.",
+    },
+    {
+      name: "Memory, counting days in months without notes",
+      writing: days(2, 4),
+      memory: days(4, 9),
+      story: "You spent more days on Memory than on writing.",
+    },
+  ])("says the year had more $name", ({ writing, memory, story }) => {
+    renderYearInReviewCard(CompassCard, yearWith(writing, memory));
+    expect(screen.getByText(story, { exact: false })).toBeInTheDocument();
+  });
+
+  it("doesn't pick one when the days are even", () => {
+    renderYearInReviewCard(CompassCard, yearWith(days(2, 4), days(2, 4)));
+    expect(screen.queryByText(/You spent more days/)).not.toBeInTheDocument();
   });
 });
 
