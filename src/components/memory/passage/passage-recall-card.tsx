@@ -18,7 +18,6 @@ import {
 import { LearningJourneyBar } from "@/components/memory/practice/learning-journey-bar";
 import {
   currentStageStep,
-  PRACTICE_STAGES,
   practiceChromeFor,
 } from "@/components/memory/practice/practice-stages";
 import { revealStepHeader } from "@/components/memory/practice/reveal-step-header";
@@ -42,6 +41,7 @@ import { useEnterToClick } from "@/hooks/use-enter-to-click";
 import { useFreshPressActivation } from "@/hooks/use-fresh-press-activation";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { diffWords, type DiffToken } from "@/lib/diff-words";
+import { stepShortLabel } from "@/lib/memory-copy";
 import { requiredRepsFor, type MemoryStatus } from "@/lib/memory-scheduler";
 import { PASSAGE_PASS_ACCURACY } from "@/lib/passage-frontier";
 import {
@@ -176,7 +176,6 @@ export function PassageRecallCard({
   const showStaleCue =
     staleCue === "shown" || (staleCue === "pending" && stale);
 
-  const stageInfo = PRACTICE_STAGES[learnStage] ?? PRACTICE_STAGES[0];
   const stageColor = practiceChromeFor(learnStage, status);
   const wordCount = countVerseWords(versePlainText);
   const isReadPrime = readContinue;
@@ -185,7 +184,7 @@ export function PassageRecallCard({
   const requiredToday = requiredRepsFor(learnStage, wordCount);
   const liveGoalLabel =
     showJourneyBar && status !== "reviewing" && status !== "mastered"
-      ? `${stageInfo.label} · ${currentStageStep(stageReps, requiredToday)} of ${requiredToday} today`
+      ? `${stepShortLabel(learnStage)} · ${currentStageStep(stageReps, requiredToday)} of ${requiredToday} today`
       : null;
   const sessionGoalLabel = heldGoalLabel ?? liveGoalLabel;
 

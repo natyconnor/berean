@@ -1,7 +1,7 @@
 import { ListOrdered, Shuffle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
-import { UP_NEXT_TOMORROW_LABEL } from "@/lib/memory-copy";
+import { stepShortLabel, UP_NEXT_TOMORROW_LABEL } from "@/lib/memory-copy";
 import type { MemoryStatus } from "@/lib/memory-scheduler";
 import type { MemorySessionLabel } from "@/lib/memory-session";
 import {
@@ -17,7 +17,7 @@ import {
   LearningJourneyBar,
   type JourneyBarFill,
 } from "./learning-journey-bar";
-import { PRACTICE_STAGES, practiceChromeFor } from "./practice-stages";
+import { practiceChromeFor } from "./practice-stages";
 
 interface RailVerse extends SessionOrderItem {
   id: string;
@@ -213,8 +213,7 @@ export function PracticeVerseRail({
                   ) : null}
                   {group.items.map((verse) => {
                     const active = verse.id === activeId;
-                    const stage =
-                      PRACTICE_STAGES[verse.learnStage] ?? PRACTICE_STAGES[0];
+                    const stepLabel = stepShortLabel(verse.learnStage);
                     const chrome = practiceChromeFor(
                       verse.learnStage,
                       verse.status,
@@ -236,8 +235,8 @@ export function PracticeVerseRail({
                         )}
                         onClick={() => onSelectVerse(verse.id)}
                         aria-current={active ? "true" : undefined}
-                        aria-label={`${label} (${stage.label} step${locked ? ", up next tomorrow" : ""})`}
-                        title={`${label} · ${stage.label}${locked ? ` · ${UP_NEXT_TOMORROW_LABEL}` : ""}`}
+                        aria-label={`${label} (${stepLabel} step${locked ? ", up next tomorrow" : ""})`}
+                        title={`${label} · ${stepLabel}${locked ? ` · ${UP_NEXT_TOMORROW_LABEL}` : ""}`}
                         transition={{
                           layout: { duration: 0.28, ease: "easeOut" },
                         }}

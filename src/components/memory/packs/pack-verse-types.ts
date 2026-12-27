@@ -1,19 +1,9 @@
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 import type { MemoryStatus } from "@/lib/memory-scheduler";
 
-export interface PackableVerse {
-  verseRefId?: Id<"verseRefs">;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}
-
-export type HeartedVerse = PackableVerse & {
+export type HeartedVerse = VerseSpan & {
   verseRefId: Id<"verseRefs">;
-  memory?: {
-    status: MemoryStatus;
-    dueAt?: number;
-    lastReviewedAt?: number;
-  };
+  /** Set only for verses in Memory. */
+  memory?: { status: MemoryStatus };
 };

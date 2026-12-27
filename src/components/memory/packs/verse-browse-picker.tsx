@@ -1,54 +1,22 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Check, Heart, Loader2 } from "lucide-react";
+import { ArrowLeft, Heart } from "lucide-react";
 
-import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useEsvReference } from "@/hooks/use-esv-reference";
 import { BIBLE_BOOKS, type BookInfo } from "@/lib/bible-books";
 import { getChapterVerseCount } from "@/lib/bible-verse-counts";
+import { alreadyHeartedLeadIn } from "@/lib/hearted-span-copy";
 import {
-  alreadyHeartedLeadIn,
-  heartedSpanConfirmAction,
-} from "@/lib/hearted-span-copy";
-import {
-  exactSpanMatch,
   heartedRunsForChapter,
   overlappingSpans,
+  type VerseSpan,
 } from "@/lib/hearted-verse-coverage";
-import type { MemoryStatus } from "@/lib/memory-scheduler";
 import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
-import type { VerseScope } from "@/lib/verse-scope-match";
 import { cn } from "@/lib/utils";
 
-function getAllowedChapterRange(
-  book: BookInfo,
-  scope?: VerseScope,
-): { start: number; end: number } {
-  if (!scope || scope.books.length === 0 || !scope.books.includes(book.name)) {
-    return { start: 1, end: book.chapters };
-  }
-  const range = scope.chapterRanges?.find((r) => r.book === book.name);
-  if (!range) return { start: 1, end: book.chapters };
-  return {
-    start: Math.max(1, range.startChapter),
-    end: Math.min(book.chapters, range.endChapter),
-  };
-}
-
-export interface BrowseVerse {
-  verseRefId?: Id<"verseRefs">;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  memory?: {
-    status: MemoryStatus;
-    dueAt?: number;
-    lastReviewedAt?: number;
-  };
-}
+import type { HeartedVerse } from "./pack-verse-types";
 
 interface VerseRange {
   start: number;
@@ -56,24 +24,12 @@ interface VerseRange {
 }
 
 interface VerseBrowsePickerProps {
-  scope?: VerseScope;
-  heartedVerses?: ReadonlyArray<BrowseVerse>;
-  confirmLabel?: string;
-  now?: number;
-  isSelected: (verse: BrowseVerse) => boolean;
-  isDisabled?: (verse: BrowseVerse) => boolean;
-  isPending?: (verse: BrowseVerse) => boolean;
-  onSelect: (verse: BrowseVerse) => void;
+  heartedVerses: ReadonlyArray<HeartedVerse>;
+  onSelect: (span: VerseSpan) => void;
 }
 
 export function VerseBrowsePicker({
-  scope,
-  heartedVerses = [],
-  confirmLabel = "Add",
-  now,
-  isSelected,
-  isDisabled,
-  isPending,
+  heartedVerses,
   onSelect,
 }: VerseBrowsePickerProps) {
   const [search, setSearch] = useState("");
@@ -82,70 +38,37 @@ export function VerseBrowsePicker({
   const [selectedChapter, setSelectedChapter] = useState<number | null>(null);
   const [chapterDigits, setChapterDigits] = useState("");
 
-  const scopedBooks = useMemo(
-    () =>
-      scope && scope.books.length > 0
-        ? BIBLE_BOOKS.filter((book) => scope.books.includes(book.name))
-        : BIBLE_BOOKS,
-    [scope],
-  );
-
   const filteredBooks = useMemo(
     () =>
-      search
-        ? scopedBooks.filter(
-            (book) =>
-              book.name.toLowerCase().includes(search.toLowerCase()) ||
-              book.abbreviation.toLowerCase().includes(search.toLowerCase()),
-          )
-        : scopedBooks,
-    [search, scopedBooks],
+      BIBLE_BOOKS.filter(
+        (book) =>
+          book.name.toLowerCase().includes(search.toLowerCase()) ||
+          book.abbreviation.toLowerCase().includes(search.toLowerCase()),
+      ),
+    [search],
   );
 
-  const selectedBookRange = selectedBook
-    ? getAllowedChapterRange(selectedBook, scope)
-    : null;
   const verseCount =
     selectedBook && selectedChapter
       ? getChapterVerseCount(selectedBook.name, selectedChapter)
       : null;
 
-  const highlightedChapter = useMemo(() => {
-    if (!selectedBook || !selectedBookRange || !chapterDigits) return null;
-    const n = parseInt(chapterDigits, 10);
-    if (
-      Number.isNaN(n) ||
-      n < selectedBookRange.start ||
-      n > selectedBookRange.end
-    ) {
-      return null;
-    }
-    return n;
-  }, [selectedBook, selectedBookRange, chapterDigits]);
+  // `chapterDigits` holds only digits; empty parses to NaN, which matches none.
+  const typedChapter = parseInt(chapterDigits, 10);
+  const highlightedChapter =
+    selectedBook && typedChapter >= 1 && typedChapter <= selectedBook.chapters
+      ? typedChapter
+      : null;
 
   const chapterInputInvalid =
     chapterDigits.length > 0 && highlightedChapter === null;
 
-  function bookIndexInScopedList(book: BookInfo) {
-    const index = scopedBooks.findIndex(
-      (candidate) => candidate.name === book.name,
-    );
-    return index >= 0 ? index : 0;
-  }
-
   function selectBook(book: BookInfo) {
-    const range = getAllowedChapterRange(book, scope);
     setSelectedBook(book);
     setSearch("");
-    setHighlightedIndex(bookIndexInScopedList(book));
+    setHighlightedIndex(BIBLE_BOOKS.indexOf(book));
     setChapterDigits("");
-    if (book.chapters === 1) {
-      setSelectedChapter(1);
-    } else if (range.start === range.end) {
-      setSelectedChapter(range.start);
-    } else {
-      setSelectedChapter(null);
-    }
+    setSelectedChapter(book.chapters === 1 ? 1 : null);
   }
 
   function selectChapter(chapter: number) {
@@ -241,7 +164,7 @@ export function VerseBrowsePicker({
           className="-ml-2 h-8 gap-1.5 text-muted-foreground"
           onClick={() => {
             setChapterDigits("");
-            setHighlightedIndex(bookIndexInScopedList(selectedBook));
+            setHighlightedIndex(BIBLE_BOOKS.indexOf(selectedBook));
             setSelectedBook(null);
           }}
         >
@@ -285,13 +208,8 @@ export function VerseBrowsePicker({
         </div>
         <div className="grid grid-cols-6 gap-1">
           {Array.from(
-            {
-              length:
-                (selectedBookRange?.end ?? selectedBook.chapters) -
-                (selectedBookRange?.start ?? 1) +
-                1,
-            },
-            (_, index) => (selectedBookRange?.start ?? 1) + index,
+            { length: selectedBook.chapters },
+            (_, index) => index + 1,
           ).map((chapter) => {
             return (
               <button
@@ -336,11 +254,6 @@ export function VerseBrowsePicker({
           chapter={selectedChapter}
           verseCount={verseCount}
           heartedVerses={heartedVerses}
-          confirmLabel={confirmLabel}
-          now={now}
-          isSelected={isSelected}
-          isDisabled={isDisabled}
-          isPending={isPending}
           onSelect={onSelect}
         />
       )}
@@ -353,23 +266,13 @@ function VerseRangeGrid({
   chapter,
   verseCount,
   heartedVerses,
-  confirmLabel,
-  now,
-  isSelected,
-  isDisabled,
-  isPending,
   onSelect,
 }: {
   book: string;
   chapter: number;
   verseCount: number;
-  heartedVerses: ReadonlyArray<BrowseVerse>;
-  confirmLabel: string;
-  now?: number;
-  isSelected: (verse: BrowseVerse) => boolean;
-  isDisabled?: (verse: BrowseVerse) => boolean;
-  isPending?: (verse: BrowseVerse) => boolean;
-  onSelect: (verse: BrowseVerse) => void;
+  heartedVerses: ReadonlyArray<HeartedVerse>;
+  onSelect: (span: VerseSpan) => void;
 }) {
   const [range, setRange] = useState<VerseRange | null>(null);
   const [hoveredVerse, setHoveredVerse] = useState<number | null>(null);
@@ -385,16 +288,13 @@ function VerseRangeGrid({
         }
       : null;
 
-  const span: BrowseVerse | null = useMemo(
+  const span: VerseSpan | null = useMemo(
     () =>
       range
         ? { book, chapter, startVerse: range.start, endVerse: range.end }
         : null,
     [range, book, chapter],
   );
-  const spanSelected = span ? isSelected(span) : false;
-  const spanDisabled = span ? (isDisabled?.(span) ?? false) : false;
-  const spanPending = span ? (isPending?.(span) ?? false) : false;
 
   const heartedRuns = useMemo(
     () => heartedRunsForChapter(heartedVerses, book, chapter, verseCount),
@@ -405,16 +305,6 @@ function VerseRangeGrid({
     if (!span) return [];
     return overlappingSpans(span, heartedVerses);
   }, [span, heartedVerses]);
-
-  const exactHearted = useMemo(
-    () => (span ? exactSpanMatch(span, heartedVerses) : null),
-    [span, heartedVerses],
-  );
-  const confirmAction = heartedSpanConfirmAction(
-    confirmLabel,
-    exactHearted?.memory,
-    now,
-  );
 
   const { data: esvData, loading: esvLoading } = useEsvReference(span);
   const esvText = esvData?.verses
@@ -481,21 +371,6 @@ function VerseRangeGrid({
       return "bg-rose-500/15 text-foreground hover:bg-rose-500/25 dark:bg-rose-400/20 dark:hover:bg-rose-400/30";
     }
     return "bg-muted hover:bg-primary/10 hover:text-primary";
-  }
-
-  function handleAdd() {
-    if (
-      !span ||
-      spanDisabled ||
-      spanPending ||
-      spanSelected ||
-      confirmAction.disabled
-    ) {
-      return;
-    }
-    onSelect(span);
-    setRange(null);
-    setHoveredVerse(null);
   }
 
   return (
@@ -622,24 +497,13 @@ function VerseRangeGrid({
                   type="button"
                   size="sm"
                   className="h-8 whitespace-nowrap"
-                  disabled={
-                    spanDisabled ||
-                    spanPending ||
-                    spanSelected ||
-                    confirmAction.disabled
-                  }
-                  onClick={handleAdd}
+                  onClick={() => {
+                    onSelect(span);
+                    setRange(null);
+                    setHoveredVerse(null);
+                  }}
                 >
-                  {spanPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                  ) : spanSelected ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Check className="h-4 w-4" aria-hidden />
-                      Added
-                    </span>
-                  ) : (
-                    confirmAction.label
-                  )}
+                  Memorize
                 </Button>
               </div>
             </div>

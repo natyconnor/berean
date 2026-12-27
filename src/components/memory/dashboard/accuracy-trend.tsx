@@ -13,8 +13,6 @@ import {
   scaleLinear,
 } from "./svg-chart-helpers";
 
-export type { DayAccuracy };
-
 const VIEW_W = 300;
 const VIEW_H = 96; // rendered at h-24 (96px) so vertical units map 1:1 to pixels
 const PAD_TOP = 8;
@@ -66,7 +64,6 @@ export function AccuracyTrend({ data }: { data: DayAccuracy[] }) {
   const graded = data.filter(
     (d): d is DayAccuracy & { average: number } => d.average !== null,
   );
-  const overallCount = data.reduce((sum, d) => sum + d.count, 0);
 
   const points = graded.map((d) => {
     const originalIndex = data.indexOf(d);
@@ -97,13 +94,6 @@ export function AccuracyTrend({ data }: { data: DayAccuracy[] }) {
     [data.length],
   );
 
-  const label =
-    graded.length === 0
-      ? "Accuracy trend: no reviews in this window."
-      : `Accuracy trend over ${data.length} days, most recent average ${Math.round(
-          graded[graded.length - 1].average,
-        )} percent.`;
-
   return (
     <MemoryDashboardCard className={chartCardClassName}>
       <div className="flex items-baseline justify-between">
@@ -113,20 +103,18 @@ export function AccuracyTrend({ data }: { data: DayAccuracy[] }) {
         </span>
       </div>
 
-      {overallCount === 0 ? (
+      {latest === null ? (
         <p className="mt-3 flex-1 text-sm text-muted-foreground">
           No reviews yet. Accuracy will trend here as you practice.
         </p>
       ) : (
         <div className="mt-1 flex min-h-0 flex-1 flex-col">
-          {latest !== null && (
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-semibold tabular-nums tracking-tight">
-                {Math.round(latest)}%
-              </span>
-              <span className="text-[11px] text-muted-foreground">latest</span>
-            </div>
-          )}
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl font-semibold tabular-nums tracking-tight">
+              {Math.round(latest)}%
+            </span>
+            <span className="text-[11px] text-muted-foreground">latest</span>
+          </div>
 
           {/* Left gutter holds the y-axis labels; the chart fills the rest. */}
           <div className="mt-2 flex h-24 gap-1.5">
@@ -145,7 +133,7 @@ export function AccuracyTrend({ data }: { data: DayAccuracy[] }) {
             <div className="relative h-24 min-w-0 flex-1">
               <svg
                 role="img"
-                aria-label={label}
+                aria-label={`Accuracy trend over ${data.length} days, most recent average ${Math.round(latest)} percent.`}
                 viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
                 preserveAspectRatio="none"
                 className="h-24 w-full cursor-crosshair"

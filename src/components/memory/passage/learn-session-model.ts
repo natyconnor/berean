@@ -7,7 +7,7 @@ import {
   repairResultLine,
   type RopeStartOverride,
 } from "@/components/memory/passage/passage-session-model";
-import { PRACTICE_STAGES } from "@/components/memory/practice/practice-stages";
+import { stepShortLabel } from "@/lib/memory-copy";
 import {
   dueFrontierIndex,
   PASSAGE_PASS_ACCURACY,
@@ -227,13 +227,9 @@ export function learnPhaseLabel(session: PassageSessionState): string {
   if (session.phase === "frontier") {
     const due = dueFrontierIndex(session.pieces, session.now);
     const piece = due === null ? undefined : session.pieces[due];
-    if (piece) return learnStageLabel(piece.learnStage);
+    if (piece) return stepShortLabel(piece.learnStage);
   }
   return PASSAGE_SESSION_PHASE_LABELS[settledPhase(session)];
-}
-
-export function learnStageLabel(learnStage: number): string {
-  return PRACTICE_STAGES[learnStage]?.label ?? "Learn";
 }
 
 /** The earlier starts a warm-up can offer, when they reach back further. */

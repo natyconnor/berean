@@ -37,12 +37,8 @@ interface MemorySessionRunnerProps {
   progress?: SessionProgressSource;
   /** One part of a longer session: hand the results up instead of a summary. */
   onComplete?: (result: PracticeSessionResult) => void;
-  /** Shown above the verse rail, e.g. an overview of the whole session. */
-  railHeader?: ReactNode;
   /** Replaces the board's own sidebar. */
-  rail?:
-    | ReactNode
-    | ((api: { changeOrder: (order: PracticeOrder) => void }) => ReactNode);
+  rail?: (api: { changeOrder: (order: PracticeOrder) => void }) => ReactNode;
   /** Card id to open first; the first card in order when absent. */
   initialVerseId?: string;
   /** ••• Refresh: open in the refresher and leave after its result. */

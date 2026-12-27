@@ -9,25 +9,13 @@ import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 import { cn } from "@/lib/utils";
 import { chartCardClassName } from "./chart-card";
 
-export interface MasteryDistribution {
-  new: number;
-  learning: number;
-  reviewing: number;
-  mastered: number;
-  total: number;
-}
-
-type StartedStatus = (typeof STARTED_MEMORY_STATUS_ORDER)[number];
+type MasteryDistribution = Record<MemoryStatus, number>;
 
 /** Status with the most started verses; ties keep the earlier lifecycle step. */
-function largestStartedStatus(data: MasteryDistribution): StartedStatus {
+function largestStartedStatus(data: MasteryDistribution): MemoryStatus {
   return STARTED_MEMORY_STATUS_ORDER.reduce((best, key) =>
     data[key] > data[best] ? key : best,
   );
-}
-
-function startedSharePercent(count: number, total: number): number {
-  return total === 0 ? 0 : Math.round((count / total) * 100);
 }
 
 // The ring is drawn with `pathLength={100}`, so every dash length below is a
@@ -75,24 +63,19 @@ function sliceShift(offset: number, share: number): { x: number; y: number } {
  */
 export function MasteryDonut({ data }: { data: MasteryDistribution }) {
   const reduceMotion = useReducedMotion();
-  const [selected, setSelected] = useState<StartedStatus | null>(null);
+  const [selected, setSelected] = useState<MemoryStatus | null>(null);
   const total = STARTED_MEMORY_STATUS_ORDER.reduce(
     (sum, key) => sum + data[key],
     0,
   );
   const visible = STARTED_MEMORY_STATUS_ORDER.filter((key) => data[key] > 0);
   const focused = selected ?? largestStartedStatus(data);
-  const focusedPercent = startedSharePercent(data[focused], total);
 
-  const summary =
-    total === 0
-      ? "No verses started."
-      : visible
-          .map(
-            (key) =>
-              `${data[key]} ${MEMORY_STATUS_STYLE[key].label.toLowerCase()}`,
-          )
-          .join(", ");
+  const summary = visible
+    .map(
+      (key) => `${data[key]} ${MEMORY_STATUS_STYLE[key].label.toLowerCase()}`,
+    )
+    .join(", ");
 
   // Arcs are laid end to end from 12 o'clock; each one starts where the
   // previous ended, so offsets accumulate over the untrimmed share.
@@ -189,7 +172,7 @@ export function MasteryDonut({ data }: { data: MasteryDistribution }) {
               aria-hidden
             >
               <span className="text-2xl leading-none font-semibold tabular-nums tracking-tight">
-                {focusedPercent}%
+                {Math.round((data[focused] / total) * 100)}%
               </span>
               <span
                 className={cn(

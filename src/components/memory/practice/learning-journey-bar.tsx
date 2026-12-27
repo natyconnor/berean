@@ -2,11 +2,11 @@ import { type CSSProperties, type JSX, useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 
 import { memoryProgressFraction } from "@/lib/mastery-ring";
-import { statusLabel } from "@/lib/memory-copy";
+import { statusLabel, stepShortLabel } from "@/lib/memory-copy";
 import { MAX_LEARN_STAGE, type MemoryStatus } from "@/lib/memory-scheduler";
 import { cn } from "@/lib/utils";
 
-import { PRACTICE_STAGES, practiceChromeFor } from "./practice-stages";
+import { practiceChromeFor } from "./practice-stages";
 
 const BAR_FILL_MS = 500;
 const BANNER_SETTLE_MS = 220;
@@ -122,12 +122,10 @@ function faceCopy(
   pct: number,
 ): { label: string; goal: string; ariaKind: string } {
   const graduated = isGraduated(fill.status);
-  const clampedStage = Math.max(0, Math.min(MAX_LEARN_STAGE, fill.learnStage));
-  const stage = PRACTICE_STAGES[clampedStage] ?? PRACTICE_STAGES[0];
   const label =
     fill.status === "reviewing" || fill.status === "mastered"
       ? statusLabel(fill.status)
-      : stage.label;
+      : stepShortLabel(fill.learnStage);
   return {
     label,
     goal:

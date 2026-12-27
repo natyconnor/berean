@@ -1,4 +1,4 @@
-import { REFRESH_SAVE_ERROR } from "@/lib/memory-copy";
+import { REFRESH_SAVE_ERROR, stepShortLabel } from "@/lib/memory-copy";
 import {
   LEARN_PROGRESS_ACCURACY,
   isLearningProgressAttempt,
@@ -16,7 +16,7 @@ import {
 } from "../../study/from-memory-messages";
 import type { VerseAttemptQuality } from "../../study/study-attempt-quality";
 import type { JourneyBarFill } from "./learning-journey-bar";
-import { currentStageStep, PRACTICE_STAGES } from "./practice-stages";
+import { currentStageStep } from "./practice-stages";
 import type {
   VerseRefresherKind,
   VerseRefresherPhase,
@@ -280,11 +280,10 @@ export function practiceCardView(input: PracticeCardViewInput) {
     state.staleCue === "shown" || (state.staleCue === "pending" && staleNow);
 
   const requiredToday = requiredRepsFor(learnStage, wordCount);
-  const stageInfo = PRACTICE_STAGES[learnStage] ?? PRACTICE_STAGES[0];
   const liveGoalLabel =
     reviewPhase || practiceMore
       ? null
-      : `${stageInfo.label} · ${currentStageStep(stageReps, requiredToday)} of ${requiredToday} today`;
+      : `${stepShortLabel(learnStage)} · ${currentStageStep(stageReps, requiredToday)} of ${requiredToday} today`;
   const sessionGoalLabel = state.checked?.goalLabel ?? liveGoalLabel;
 
   // A session-ending clear locks the verse the instant its attempt is adopted.

@@ -93,7 +93,6 @@ export function MemoryDrawerFrame({
   actions,
   fullPageHref,
   onClose,
-  scrollBody = true,
   children,
 }: {
   back?: MemoryPanelBackLink;
@@ -105,7 +104,6 @@ export function MemoryDrawerFrame({
   actions?: ReactNode;
   fullPageHref?: string;
   onClose?: () => void;
-  scrollBody?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -167,14 +165,7 @@ export function MemoryDrawerFrame({
           </Button>
         </div>
       </header>
-      <div
-        className={cn(
-          "min-h-0 flex-1",
-          scrollBody
-            ? "overflow-y-auto overscroll-contain px-5 pt-5 pb-8 sm:px-6"
-            : "flex flex-col",
-        )}
-      >
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-5 pb-8 sm:px-6">
         {children}
       </div>
     </>
