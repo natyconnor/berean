@@ -13,8 +13,6 @@ import {
 import { VerseLinkPill } from "@/components/verse-ref/verse-link-pill";
 import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 
-export type { CurrentChapter };
-
 /** Shared 32×32 hit target for note card icon actions (expanded + collapsed hover). */
 const NOTE_CARD_ACTION_ICON_BUTTON =
   "flex h-8 w-8 shrink-0 items-center justify-center rounded transition-colors";
@@ -81,14 +79,12 @@ export function NoteCardActions({
 export interface NoteTagListProps {
   tags: string[];
   variant?: "default" | "passage";
-  size?: "sm" | "xs";
   className?: string;
 }
 
 export function NoteTagList({
   tags,
   variant = "default",
-  size = "xs",
   className,
 }: NoteTagListProps) {
   const resolveTagStyle = useStarterTagBadgeStyle();
@@ -98,7 +94,6 @@ export function NoteTagList({
     variant === "passage"
       ? "border-amber-300 dark:border-[var(--cl-passage-line)]"
       : "";
-  const sizeClass = size === "xs" ? "text-[10px] px-1.5 py-0" : "text-xs";
 
   return (
     <div className={cn("flex min-w-0 max-w-full flex-wrap gap-1", className)}>
@@ -106,7 +101,10 @@ export function NoteTagList({
         <Badge
           key={tag}
           variant="outline"
-          className={cn(sizeClass, borderClass, "max-w-full min-w-0")}
+          className={cn(
+            "max-w-full min-w-0 px-1.5 py-0 text-[10px]",
+            borderClass,
+          )}
           style={resolveTagStyle(tag)}
           title={tag}
         >

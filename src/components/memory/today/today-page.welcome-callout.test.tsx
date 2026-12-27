@@ -116,13 +116,11 @@ function HoldingHint() {
 
 function TodayHarness({
   hints = [],
-  isLoading = false,
   withOnboarding = true,
   showToday = true,
   holdSlot = false,
 }: {
   hints?: FeatureHintRecord[];
-  isLoading?: boolean;
   withOnboarding?: boolean;
   showToday?: boolean;
   holdSlot?: boolean;
@@ -130,11 +128,7 @@ function TodayHarness({
   const today = showToday ? <TodayPage /> : null;
   if (!withOnboarding) return today;
   return (
-    <StagedOnboardingProvider
-      milestones={milestones}
-      hints={hints}
-      isLoading={isLoading}
-    >
+    <StagedOnboardingProvider milestones={milestones} hints={hints}>
       {holdSlot ? <HoldingHint /> : null}
       {today}
     </StagedOnboardingProvider>
@@ -336,30 +330,6 @@ describe("Today welcome explainer", () => {
     });
 
     expect(screen.queryByLabelText("Loading Today")).not.toBeInTheDocument();
-    expect(screen.getByText("Welcome to Memory")).toBeInTheDocument();
-  });
-
-  it("hides the explainer while hint history is still loading", () => {
-    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
-    const view = renderWithProviders(<TodayHarness isLoading />);
-    expect(
-      screen.getByRole("heading", {
-        name: "What do you want to memorize first?",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Welcome to Memory")).not.toBeInTheDocument();
-
-    vi.useFakeTimers();
-    act(() => {
-      vi.advanceTimersByTime(1500);
-    });
-    expect(screen.queryByText("Welcome to Memory")).not.toBeInTheDocument();
-
-    view.rerender(<TodayHarness isLoading={false} />);
-    act(() => {
-      vi.advanceTimersToNextTimer();
-    });
-
     expect(screen.getByText("Welcome to Memory")).toBeInTheDocument();
   });
 

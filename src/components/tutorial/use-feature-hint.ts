@@ -74,11 +74,14 @@ function useFeatureHintWithContext(
     ctx?.markShown(hintId);
   }, [ctx, hintId]);
 
-  const eligible = ctx?.isHintPending(hintId, trigger) ?? false;
   const active = ctx?.isHintDisplayActive(hintId) ?? false;
   const completed = ctx?.isHintCompleted(hintId) ?? false;
   const dismissed = ctx?.isHintDismissed(hintId) ?? false;
   const shown = ctx?.isHintShown(hintId) ?? false;
+  // `shown` is for analytics only and must not end eligibility: a queued hint
+  // is marked shown as soon as its callout opens, so releasing it then would
+  // close the callout at once.
+  const eligible = trigger && !completed && !dismissed;
   const requestHintDisplay = ctx?.requestHintDisplay;
   const releaseHintDisplay = ctx?.releaseHintDisplay;
 

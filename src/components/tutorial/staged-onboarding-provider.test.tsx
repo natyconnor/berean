@@ -39,11 +39,7 @@ const milestones: OnboardingMilestones = {
 
 function TestProvider({ children }: { children: ReactNode }) {
   return (
-    <StagedOnboardingProvider
-      milestones={milestones}
-      hints={[]}
-      isLoading={false}
-    >
+    <StagedOnboardingProvider milestones={milestones} hints={[]}>
       {children}
     </StagedOnboardingProvider>
   );

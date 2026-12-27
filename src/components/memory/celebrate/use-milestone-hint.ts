@@ -1,7 +1,6 @@
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
 
-import { useOptionalStagedOnboarding } from "@/components/tutorial/staged-onboarding-context";
 import {
   useFeatureHint,
   type FeatureHintState,
@@ -9,14 +8,9 @@ import {
 import { FEATURE_HINTS, type FeatureHintId } from "@/lib/feature-hints";
 import { firstMasteredCopy } from "@/lib/memory-milestones";
 
-/**
- * A once-ever celebration stored as a feature hint: pending until completed,
- * and never pending before the hint records load (so it can't show twice).
- */
+/** A once-ever celebration stored as a feature hint: pending until completed. */
 export function useMilestoneHint(hintId: FeatureHintId): FeatureHintState {
-  const onboarding = useOptionalStagedOnboarding();
-  const loaded = onboarding !== null && !onboarding.isLoading;
-  return useFeatureHint(hintId, loaded, { useDisplayQueue: false });
+  return useFeatureHint(hintId, true, { useDisplayQueue: false });
 }
 
 /** `celebrate(reference)` toasts the first verse or passage ever mastered. */

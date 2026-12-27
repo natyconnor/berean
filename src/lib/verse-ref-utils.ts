@@ -5,7 +5,6 @@ import {
   getBookInfo,
 } from "./bible-books";
 import { isSingleChapterBook } from "../../shared/esv-query";
-import { getVerseRefBoundsErrorMessage } from "../../shared/verse-ref-validation";
 import type { VerseRef, VerseRefScope } from "../../shared/verse-ref";
 
 export { formatBookChapter, isSingleChapterBook };
@@ -110,13 +109,11 @@ interface BookMatch {
   score: number;
 }
 
-export interface VerseSuggestionItem {
-  kind: "reference" | "book";
+export interface BookSuggestion {
   key: string;
   label: string;
-  description?: string;
-  ref?: VerseRef;
-  book?: string;
+  description: string;
+  book: string;
 }
 
 function normalizeLookupToken(value: string): string {
@@ -335,42 +332,18 @@ export function parseVerseRef(
   };
 }
 
-export function buildVerseSuggestions(
-  input: string,
-  options: ParseVerseRefOptions = {},
-): VerseSuggestionItem[] {
+/** Books the start of `input` could be naming: "2 pe", "John 3". */
+export function buildBookSuggestions(input: string): BookSuggestion[] {
   const query = input.trim();
   if (!query) return [];
 
-  const results: VerseSuggestionItem[] = [];
-  const parsedRef = parseVerseRef(query, options);
-  if (parsedRef && !getVerseRefBoundsErrorMessage(parsedRef)) {
-    results.push({
-      kind: "reference",
-      key: `ref:${formatVerseRef(parsedRef)}`,
-      label: formatVerseRef(parsedRef),
-      description: isChapterScopeRef(parsedRef)
-        ? "Insert chapter link"
-        : "Insert verse link",
-      ref: parsedRef,
-    });
-  }
-
   const bookQuery = query.match(/^[^\d]+/)?.[0]?.trim() ?? query;
-  for (const book of searchBibleBooks(bookQuery)) {
-    results.push({
-      kind: "book",
-      key: `book:${book.name}`,
-      label: book.name,
-      description: "Complete book name",
-      book: book.name,
-    });
-  }
-
-  return results.filter(
-    (item, index, list) =>
-      index === list.findIndex((candidate) => candidate.key === item.key),
-  );
+  return searchBibleBooks(bookQuery).map(({ name }) => ({
+    key: `book:${name}`,
+    label: name,
+    description: "Complete book name",
+    book: name,
+  }));
 }
 
 export function parsePassageId(passageId: string): {

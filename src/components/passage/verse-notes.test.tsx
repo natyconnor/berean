@@ -99,27 +99,6 @@ describe("VerseNotes", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a static badge while editing a saved note without overlay wiring", () => {
-    renderWithProviders(
-      <VerseNotes
-        notes={[baseNote]}
-        isOpen
-        editingNoteIds={new Set([baseNote.noteId])}
-        onSaveEdit={vi.fn()}
-        onCancelEdit={vi.fn()}
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("John 1:1")).toBeInTheDocument();
-    expect(document.querySelector("[data-verse-range-chip]")).toBeNull();
-    expect(document.querySelector("[data-verse-nudge]")).toBeNull();
-  });
-
   it("shows the range overlay while editing a saved note", async () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();

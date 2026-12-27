@@ -25,7 +25,6 @@ import {
 interface StagedOnboardingProviderProps {
   milestones: OnboardingMilestones;
   hints: FeatureHintRecord[];
-  isLoading: boolean;
   children: ReactNode;
 }
 
@@ -67,7 +66,6 @@ function selectHintCandidate(
 export function StagedOnboardingProvider({
   milestones,
   hints,
-  isLoading,
   children,
 }: StagedOnboardingProviderProps) {
   const markShownMutation = useMutation(api.onboarding.markHintShown);
@@ -83,12 +81,7 @@ export function StagedOnboardingProvider({
   const hintCandidatesRef = useRef(new Map<FeatureHintId, HintCandidate>());
   const activeDisplayHintIdRef = useRef<FeatureHintId | null>(null);
   const cooldownUntilRef = useRef<number | null>(null);
-  const isLoadingRef = useRef(isLoading);
   const selectionTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    isLoadingRef.current = isLoading;
-  }, [isLoading]);
 
   useEffect(
     () => () => {
@@ -126,22 +119,6 @@ export function StagedOnboardingProvider({
     (hintId: FeatureHintId) => hintsById.get(hintId)?.shownAt !== undefined,
     [hintsById],
   );
-  const isHintPending = useCallback(
-    (hintId: FeatureHintId, trigger: boolean) => {
-      if (!trigger) return false;
-      if (isLoading) return false;
-      const record = hintsById.get(hintId);
-      if (!record) return true;
-      // `shownAt` is exposure analytics only — do not clear pending on it.
-      // Display-queue hints call markShown as soon as the callout opens; if that
-      // flipped eligibility, releaseHintDisplay would tear the callout down
-      // immediately (the Memory first-heart reveal bug).
-      if (record.completedAt !== undefined) return false;
-      if (record.dismissedAt !== undefined) return false;
-      return true;
-    },
-    [hintsById, isLoading],
-  );
 
   const isHintDisplayActive = useCallback(
     (hintId: FeatureHintId) => activeDisplayHintId === hintId,
@@ -160,7 +137,6 @@ export function StagedOnboardingProvider({
 
   const runQueuedSelection = useCallback(() => {
     if (activeDisplayHintIdRef.current !== null) return;
-    if (isLoadingRef.current) return;
     if (cooldownUntilRef.current !== null) return;
 
     const selectedHintId = selectHintCandidate(hintCandidatesRef.current);
@@ -301,14 +277,12 @@ export function StagedOnboardingProvider({
       isHintCompleted,
       isHintDismissed,
       isHintShown,
-      isHintPending,
       isHintDisplayActive,
       requestHintDisplay,
       releaseHintDisplay,
       markShown,
       complete,
       dismiss,
-      isLoading,
     }),
     [
       complete,
@@ -316,9 +290,7 @@ export function StagedOnboardingProvider({
       isHintCompleted,
       isHintDismissed,
       isHintDisplayActive,
-      isHintPending,
       isHintShown,
-      isLoading,
       markShown,
       milestones,
       releaseHintDisplay,

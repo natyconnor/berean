@@ -69,14 +69,12 @@ function revealedOnboarding(children: ReactNode) {
         isHintCompleted: () => true,
         isHintDismissed: () => false,
         isHintShown: () => true,
-        isHintPending: () => false,
         isHintDisplayActive: () => false,
         requestHintDisplay: () => undefined,
         releaseHintDisplay: () => undefined,
         markShown: () => undefined,
         complete: () => undefined,
         dismiss: () => undefined,
-        isLoading: false,
       }}
     >
       {children}
@@ -154,7 +152,7 @@ function longTagFrame(mode: CardMode, width: number): ReactNode {
             className="min-w-0 flex-1"
           />
         </div>
-        <NoteTagList tags={[LONG_TAG]} size="xs" className="mt-2" />
+        <NoteTagList tags={[LONG_TAG]} className="mt-2" />
       </div>
     ) : (
       <div

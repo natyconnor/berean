@@ -410,7 +410,6 @@ function CollapsedPassageBubble({
             <NoteTagList
               tags={notes[0].tags}
               variant="passage"
-              size="xs"
               className="mt-1.5"
             />
           )}
@@ -501,12 +500,7 @@ function ExpandedPassageNote({
           hasEditDraft={hasEditDraft}
         />
       </div>
-      <NoteTagList
-        tags={note.tags}
-        variant="passage"
-        size="xs"
-        className="mt-2"
-      />
+      <NoteTagList tags={note.tags} variant="passage" className="mt-2" />
     </div>
   );
 }

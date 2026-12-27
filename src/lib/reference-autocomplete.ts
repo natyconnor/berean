@@ -1,7 +1,7 @@
 import { displayBookName, getBookInfo, type BookInfo } from "./bible-books";
 import { getChapterVerseCount } from "./bible-verse-counts";
 import {
-  buildVerseSuggestions,
+  buildBookSuggestions,
   formatBookChapter,
   formatVerseRef,
   formatVerseRefTitle,
@@ -47,10 +47,8 @@ function continuations(typed: string, first: number, last: number): number[] {
 }
 
 function bookSuggestions(text: string): ReferenceSuggestion[] {
-  return buildVerseSuggestions(text)
-    .map((item) =>
-      item.kind === "book" && item.book ? getBookInfo(item.book) : undefined,
-    )
+  return buildBookSuggestions(text)
+    .map((item) => getBookInfo(item.book))
     .filter((info): info is BookInfo => info !== undefined)
     .slice(0, SUGGESTION_LIMIT)
     .map((info) => ({
@@ -126,10 +124,8 @@ function rangeEndSuggestions(
 function settledBook(text: string): string | null {
   const exact = resolveExactBookName(text);
   if (exact) return exact;
-  const books = buildVerseSuggestions(text).filter(
-    (item) => item.kind === "book",
-  );
-  return books.length === 1 ? (books[0].book ?? null) : null;
+  const books = buildBookSuggestions(text);
+  return books.length === 1 ? books[0].book : null;
 }
 
 /**
