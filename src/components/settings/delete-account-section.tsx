@@ -30,12 +30,14 @@ export function DeleteAccountSection() {
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const canSubmit = matchesConfirmation(confirmText);
 
   const resetAndClose = useCallback(() => {
     setOpen(false);
     setConfirmText("");
+    setFailed(false);
   }, []);
 
   const handleOpenChange = useCallback(
@@ -55,6 +57,7 @@ export function DeleteAccountSection() {
     if (!canSubmit || busy) return;
     logInteraction("account", "delete-started");
     setBusy(true);
+    setFailed(false);
     try {
       await deleteMyAccount({});
       try {
@@ -69,7 +72,7 @@ export function DeleteAccountSection() {
       logInteraction("account", "delete-failed", {
         message: error instanceof Error ? error.message : "unknown-error",
       });
-      throw error;
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -131,6 +134,11 @@ export function DeleteAccountSection() {
               disabled={busy}
               placeholder={CONFIRM_PHRASE}
             />
+            {failed ? (
+              <p className="text-sm text-destructive" role="alert">
+                Couldn&apos;t delete your account. Try again.
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
             <Button

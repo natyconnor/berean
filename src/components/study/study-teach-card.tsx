@@ -273,6 +273,10 @@ export function StudyTeachCard({
       <Textarea
         value={newNoteDraft}
         onChange={(e) => setNewNoteDraft(e.target.value)}
+        onKeyDown={(e) => {
+          // The deck finishes the card on Enter, which would drop this note.
+          if (e.key === "Enter") e.stopPropagation();
+        }}
         placeholder="A new thought you had while practicing (optional)"
         className="min-h-[96px] resize-none"
         aria-label="New note for this passage"

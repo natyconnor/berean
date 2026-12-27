@@ -15,6 +15,7 @@ import {
   type VerseHeadingAtOffset,
 } from "@/lib/highlight-utils";
 import { getHighlightColor } from "@/lib/highlight-colors";
+import { isApplePlatform } from "@/lib/keyboard-shortcuts";
 import { READER_VERSE_TEXT_CLASS } from "@/lib/reader-typography";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import {
@@ -654,6 +655,9 @@ export const VerseRowLeft = memo(function VerseRowLeft({
         isExpanded
           ? undefined
           : (e) => {
+              // Control-click opens the context menu on a Mac.
+              const opensContextMenu = e.ctrlKey && isApplePlatform();
+              if (e.button !== 0 || opensContextMenu) return;
               e.preventDefault();
               onMouseDown(verseNumber);
             }

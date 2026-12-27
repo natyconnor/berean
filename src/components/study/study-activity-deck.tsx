@@ -254,6 +254,7 @@ export function StudyActivityDeck({
     function onKeyDown(event: KeyboardEvent) {
       if (
         event.key !== "Enter" ||
+        event.isComposing ||
         event.shiftKey ||
         event.ctrlKey ||
         event.metaKey ||

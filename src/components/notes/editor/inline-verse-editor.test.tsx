@@ -132,6 +132,35 @@ function singleChapterPartialRangeQueries(): Array<[string, string]> {
 }
 
 describe("InlineVerseEditor", () => {
+  it.each(["\n", "\r\n", "\r"])(
+    "pastes a line ending of %j as one line break",
+    (lineEnding) => {
+      const onChange = vi.fn();
+      render(
+        <InlineVerseEditor
+          initialBody={EMPTY_NOTE_BODY}
+          verseRef={JOHN_3_16}
+          onChange={onChange}
+        />,
+      );
+
+      const text = `For God${lineEnding}so loved`;
+      fireEvent.paste(screen.getByRole("textbox"), {
+        clipboardData: { getData: () => text },
+      });
+
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          segments: [
+            { type: "text", text: "For God" },
+            { type: "lineBreak" },
+            { type: "text", text: "so loved" },
+          ],
+        }),
+      );
+    },
+  );
+
   it("does not place the caret when autoFocus is false", () => {
     const addRange = vi.spyOn(Selection.prototype, "addRange");
 
