@@ -593,7 +593,7 @@ function insertPlainTextAtCursor(root: HTMLElement, text: string) {
   const range = selection.getRangeAt(0);
   range.deleteContents();
 
-  const pieces = text.split("\n");
+  const pieces = text.split(/\r\n?|\n/);
   let lastInserted: Node | null = null;
   for (let index = 0; index < pieces.length; index += 1) {
     const textNode = document.createTextNode(pieces[index]);

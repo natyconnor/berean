@@ -140,6 +140,36 @@ describe("SearchWorkspace", () => {
     });
   });
 
+  it("lists passages in Bible order", () => {
+    const refs = [
+      { book: "Acts", chapter: 2, startVerse: 1, endVerse: 1 },
+      { book: "John", chapter: 10, startVerse: 1, endVerse: 1 },
+      { book: "John", chapter: 3, startVerse: 16, endVerse: 16 },
+      { book: "Genesis", chapter: 1, startVerse: 1, endVerse: 1 },
+    ];
+    listCatalog.mockReturnValue([]);
+    searchWorkspace.mockReturnValue(
+      refs.map((ref, i) => ({
+        noteId: `note-${i}` as Id<"notes">,
+        content: "Beloved",
+        body: null,
+        tags: [],
+        createdAt: 1,
+        updatedAt: 1,
+        verseRefs: [ref],
+        primaryRef: ref,
+      })),
+    );
+
+    render(<SearchWorkspace search={{ q: "beloved", mode: "any" }} />);
+
+    expect(
+      screen
+        .getAllByText(/^(Genesis|John|Acts) \d+:\d+$/)
+        .map((heading) => heading.textContent),
+    ).toEqual(["Genesis 1:1", "John 3:16", "John 10:1", "Acts 2:1"]);
+  });
+
   it("selects a note when a result card is clicked", () => {
     listCatalog.mockReturnValue([]);
     searchWorkspace.mockReturnValue([

@@ -218,6 +218,30 @@ describe("VerseRowWithNotes – highlight interaction", () => {
     expect(props.actions.handleVerseMouseDown).toHaveBeenCalledWith(1);
     expect(screen.queryByTitle("Change to Green")).not.toBeInTheDocument();
   });
+
+  it.each([
+    { name: "a right-click", platform: "Win32", init: { button: 2 } },
+    { name: "a middle-click", platform: "Win32", init: { button: 1 } },
+    {
+      name: "a Control-click on a Mac",
+      platform: "MacIntel",
+      init: { button: 0, ctrlKey: true },
+    },
+  ])("doesn't select a verse on $name", ({ platform, init }) => {
+    const spy = vi
+      .spyOn(navigator, "platform", "get")
+      .mockReturnValue(platform);
+    const props = defaultProps();
+    const { container } = renderVerseRow(props);
+
+    fireEvent.mouseDown(
+      container.querySelector('[data-verse-number="1"]')!,
+      init,
+    );
+
+    expect(props.actions.handleVerseMouseDown).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
 });
 
 describe("VerseRowWithNotes – mid-verse headings", () => {
