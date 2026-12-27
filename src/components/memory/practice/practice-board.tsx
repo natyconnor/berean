@@ -50,6 +50,7 @@ import {
   SESSION_COMPLETE_FOOTER,
   TRY_ANOTHER_REFRESHER_LABEL,
   refresherHeader,
+  stepShortLabel,
 } from "@/lib/memory-copy";
 import { isHoldableColdMiss } from "@/lib/held-verse-attempt";
 import { isStaleVerse } from "@/lib/memory-stale";
@@ -165,7 +166,7 @@ import {
   LearningJourneyBar,
   type JourneyBarFill,
 } from "./learning-journey-bar";
-import { PRACTICE_STAGES, practiceChromeFor } from "./practice-stages";
+import { practiceChromeFor } from "./practice-stages";
 import { PracticeVerseRail } from "./practice-verse-rail";
 import { ReviewSummary } from "../review-summary";
 import { PreviewFillExactAnswerButton } from "../preview-fill-exact-answer-button";
@@ -177,13 +178,7 @@ import {
 } from "@/lib/session-progress";
 import { SessionHeaderProgress } from "./session-header-progress";
 
-export type { MemorySessionLabel } from "@/lib/memory-session";
-export type {
-  PracticeCompositeSet,
-  PracticeRunState,
-  PracticeVerse,
-  VerseProgress,
-} from "./practice-board-types";
+export type { PracticeRunState, PracticeVerse } from "./practice-board-types";
 
 /** What a run hands up when it is one part of a longer session. */
 export interface PracticeSessionResult {
@@ -223,12 +218,8 @@ interface PracticeBoardProps {
   progress?: SessionProgressSource;
   /** One part of a longer session: hand the results up instead of a summary. */
   onComplete?: (result: PracticeSessionResult) => void;
-  /** Shown above the verse rail, e.g. an overview of the whole session. */
-  railHeader?: ReactNode;
   /** Replaces the board's own sidebar. */
-  rail?:
-    | ReactNode
-    | ((api: { changeOrder: (order: PracticeOrder) => void }) => ReactNode);
+  rail?: (api: { changeOrder: (order: PracticeOrder) => void }) => ReactNode;
   /** Card id to open first; the first card in order when absent or unknown. */
   initialVerseId?: string;
   /**
@@ -292,7 +283,6 @@ export function PracticeBoard({
   onContinueSession,
   progress,
   onComplete,
-  railHeader,
   rail,
   initialVerseId,
   refresh = false,
@@ -846,44 +836,37 @@ export function PracticeBoard({
           </div>
         </div>
         <div className="order-1 space-y-3 md:order-2">
-          {typeof rail === "function"
-            ? rail({ changeOrder: handleOrderChange })
-            : (rail ?? (
-                <>
-                  {railHeader}
-                  <PracticeVerseRail
-                    sessionLabel={sessionLabel}
-                    verses={railVerses}
-                    activeId={currentVerse.id}
-                    onSelectVerse={handleSelectVerse}
-                    order={order}
-                    onOrderChange={handleOrderChange}
-                    shuffleNonce={shuffleNonce}
-                    currentLearnStage={
-                      journeyPreview?.to.learnStage ??
-                      currentProgress.learnStage
-                    }
-                    currentStageReps={
-                      journeyPreview?.to.stageReps ?? currentProgress.stageReps
-                    }
-                    currentStatus={
-                      journeyPreview?.to.status ?? currentProgress.status
-                    }
-                    currentIntervalDays={
-                      journeyPreview?.to.intervalDays ??
-                      currentProgress.intervalDays
-                    }
-                    currentEase={
-                      journeyPreview?.to.ease ?? currentProgress.ease
-                    }
-                    currentWordCount={currentWordCount}
-                    currentLocked={currentLocked}
-                    currentFrom={journeyPreview?.from}
-                    showProgress={!practiceMore}
-                    allowReorder={sessionClusterCount(baseVerses) > 1}
-                  />
-                </>
-              ))}
+          {rail ? (
+            rail({ changeOrder: handleOrderChange })
+          ) : (
+            <PracticeVerseRail
+              sessionLabel={sessionLabel}
+              verses={railVerses}
+              activeId={currentVerse.id}
+              onSelectVerse={handleSelectVerse}
+              order={order}
+              onOrderChange={handleOrderChange}
+              shuffleNonce={shuffleNonce}
+              currentLearnStage={
+                journeyPreview?.to.learnStage ?? currentProgress.learnStage
+              }
+              currentStageReps={
+                journeyPreview?.to.stageReps ?? currentProgress.stageReps
+              }
+              currentStatus={
+                journeyPreview?.to.status ?? currentProgress.status
+              }
+              currentIntervalDays={
+                journeyPreview?.to.intervalDays ?? currentProgress.intervalDays
+              }
+              currentEase={journeyPreview?.to.ease ?? currentProgress.ease}
+              currentWordCount={currentWordCount}
+              currentLocked={currentLocked}
+              currentFrom={journeyPreview?.from}
+              showProgress={!practiceMore}
+              allowReorder={sessionClusterCount(baseVerses) > 1}
+            />
+          )}
         </div>
       </div>
     </PracticeShell>
@@ -1144,7 +1127,6 @@ function PracticeCard({
         lastReviews: staleDetail.attempts,
       });
 
-  const stageInfo = PRACTICE_STAGES[learnStage] ?? PRACTICE_STAGES[0];
   const stageColor = practiceChromeFor(learnStage, status);
   const { hintStage, tokens, wordCount } = useMemo(() => {
     const wc = countVerseWords(versePlainText);
@@ -1591,7 +1573,7 @@ function PracticeCard({
               />
               {refresher.step
                 ? refresherHeader(refresher.step, refresher.total)
-                : `${sessionLabel} · ${stageInfo.label}`}
+                : `${sessionLabel} · ${stepShortLabel(learnStage)}`}
             </p>
             <CardTitle className={cn("mt-2", READER_REFERENCE_CLASS)}>
               {composite ? composite.title : refLabel}
@@ -1637,7 +1619,7 @@ function PracticeCard({
           ) : null}
           {locked ? (
             <p className="text-xs text-muted-foreground">
-              Tomorrow: {stageInfo.label}
+              Tomorrow: {stepShortLabel(learnStage)}
             </p>
           ) : null}
         </CardHeader>
@@ -2059,7 +2041,6 @@ function PracticeShuffleCardFace({
   verse: OrderedVerse;
 }): JSX.Element {
   const refLabel = formatVerseRefTitle(verse.reference);
-  const stage = PRACTICE_STAGES[verse.learnStage] ?? PRACTICE_STAGES[0];
   const stageColor = practiceChromeFor(verse.learnStage, verse.status);
 
   return (
@@ -2080,7 +2061,7 @@ function PracticeShuffleCardFace({
             className={cn("h-2 w-2 rounded-full", stageColor.dot)}
             aria-hidden
           />
-          {sessionLabel} · {stage.label}
+          {sessionLabel} · {stepShortLabel(verse.learnStage)}
         </p>
         <h2 className={cn("mt-2 text-foreground", READER_REFERENCE_CLASS)}>
           {refLabel}

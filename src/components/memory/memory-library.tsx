@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Brain, Check, Loader2, Play, Search } from "lucide-react";
+import { Brain, Check, Loader2, Play } from "lucide-react";
 import { usePaginatedQuery } from "convex-helpers/react/cache";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useTodayModel } from "@/hooks/use-today-model";
 import { cn } from "@/lib/utils";
 import { formatVerseRef, formatVerseRefTitle } from "@/lib/verse-ref-utils";
@@ -55,7 +54,7 @@ const LOAD_MORE_PAGE_SIZE = 20;
 export function MemoryLibrary({
   now,
   returnTo,
-  search: searchProp,
+  search,
   onOpenVerse,
   onLearnVerse,
   onReviewVerse,
@@ -64,8 +63,8 @@ export function MemoryLibrary({
   now: number;
   /** Where the Due today session comes back to. */
   returnTo: string;
-  /** A search kept outside the Library; it then shows no filter of its own. */
-  search?: string;
+  /** Filters rows by reference; the search box is outside the Library. */
+  search: string;
   /** Show one verse's detail (its drawer over Today, or its page). */
   onOpenVerse: (verseRefId: Id<"verseRefs">) => void;
   /** Start a Learning session scoped to one library verse. */
@@ -76,8 +75,6 @@ export function MemoryLibrary({
   onPracticeVerse: (verse: PracticeVerse) => void;
 }) {
   const [view, setView] = useState<LibraryView>("all");
-  const [ownSearch, setSearch] = useState("");
-  const search = searchProp ?? ownSearch;
   const [learnOpen, setLearnOpen] = useState(false);
   const learnOpenerRef = useRef<HTMLButtonElement | null>(null);
   const memorizeSheet = useMemorizeSheet();
@@ -187,19 +184,6 @@ export function MemoryLibrary({
           ))}
         </div>
       </div>
-
-      {searchProp === undefined ? (
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter this list…"
-            className="h-9 pl-8"
-            aria-label="Filter this list by reference"
-          />
-        </div>
-      ) : null}
 
       {isLoadingFirstPage && !isSwitchingView ? (
         <div className="flex min-h-[16rem] items-center justify-center py-16">

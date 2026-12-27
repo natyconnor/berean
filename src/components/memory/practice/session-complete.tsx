@@ -14,6 +14,7 @@ import {
   SESSION_COMPLETE_FOOTER,
   SESSION_COMPLETE_TITLE,
   statusLabel,
+  stepShortLabel,
 } from "@/lib/memory-copy";
 import { isReviewPhase, type MemoryStatus } from "@/lib/memory-scheduler";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
 
 import { ExtraPracticeLink } from "./extra-practice-link";
 import { practiceMoreLink, type PracticeMoreLink } from "./practice-more-link";
-import { PRACTICE_STAGES, practiceChromeFor } from "./practice-stages";
+import { practiceChromeFor } from "./practice-stages";
 
 export interface SessionCompleteVerse {
   id: string;
@@ -119,7 +120,6 @@ export function SessionCompleteRows({
   return (
     <ul className={cn("divide-y rounded-lg border text-left", className)}>
       {verses.map((verse) => {
-        const stage = PRACTICE_STAGES[verse.learnStage] ?? PRACTICE_STAGES[0];
         const chrome = practiceChromeFor(verse.learnStage, verse.status);
         const reviewing = isReviewPhase(verse.status);
         const practiceMore =
@@ -147,7 +147,7 @@ export function SessionCompleteRows({
                 />
                 {reviewing
                   ? statusLabel("reviewing")
-                  : `Tomorrow: ${stage.label}`}
+                  : `Tomorrow: ${stepShortLabel(verse.learnStage)}`}
               </span>
               {practiceMore ? (
                 <TooltipButton

@@ -92,7 +92,12 @@ function renderLibrary() {
     onPracticeVerse: vi.fn(),
   };
   renderWithProviders(
-    <MemoryLibrary now={NOW} returnTo="/memory/verses" {...handlers} />,
+    <MemoryLibrary
+      now={NOW}
+      returnTo="/memory/verses"
+      search=""
+      {...handlers}
+    />,
   );
   return handlers;
 }

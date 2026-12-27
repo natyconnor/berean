@@ -9,7 +9,6 @@ import {
   learnResult,
   learnScreen,
   learnSessionReducer,
-  learnStageLabel,
   settledPhase,
   warmupStarts,
   type LearnResult,
@@ -65,6 +64,7 @@ import {
   PASSAGE_PASS_ACCURACY,
   ropePieceIndexes,
 } from "@/lib/passage-frontier";
+import { stepShortLabel } from "@/lib/memory-copy";
 import type { PassagePiece } from "@/lib/passage-pieces";
 import {
   reducePassageSession,
@@ -441,7 +441,7 @@ export function LearnSession({
           view={view}
           phaseLabel={
             shown.mode === "frontier"
-              ? learnStageLabel(shown.learnStage)
+              ? stepShortLabel(shown.learnStage)
               : learnPhaseLabel(session)
           }
           refresher={refresher}

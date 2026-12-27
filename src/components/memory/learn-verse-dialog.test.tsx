@@ -8,51 +8,43 @@ import { renderWithProviders } from "@/test/render-with-providers";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { LearnVerseDialog } from "./learn-verse-dialog";
-import type { HeartedVerse, PackableVerse } from "./packs/pack-verse-types";
-
-const mocks = vi.hoisted(() => ({
-  pickerProps: null as { confirmLabel?: string } | null,
-}));
+import type { VerseSpan } from "@/lib/hearted-verse-coverage";
+import type { HeartedVerse } from "./packs/pack-verse-types";
 
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("./packs/pack-verse-picker", () => ({
   PackVersePicker: ({
     heartedVerses,
-    confirmLabel,
     onSelect,
   }: {
     heartedVerses: HeartedVerse[];
-    confirmLabel?: string;
-    onSelect: (verse: PackableVerse) => void;
-  }) => {
-    mocks.pickerProps = { confirmLabel };
-    return (
-      <div>
-        <ul>
-          {heartedVerses.map((verse) => (
-            <li key={verse.verseRefId}>
-              {verse.book} {verse.memory ? verse.memory.status : "no schedule"}
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          onClick={() =>
-            onSelect({
-              verseRefId: "vr_Romans" as Id<"verseRefs">,
-              book: "Romans",
-              chapter: 8,
-              startVerse: 28,
-              endVerse: 28,
-            })
-          }
-        >
-          Pick Romans 8:28
-        </button>
-      </div>
-    );
-  },
+    onSelect: (span: VerseSpan & { verseRefId?: string }) => void;
+  }) => (
+    <div>
+      <ul>
+        {heartedVerses.map((verse) => (
+          <li key={verse.verseRefId}>
+            {verse.book} {verse.memory ? verse.memory.status : "no schedule"}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() =>
+          onSelect({
+            verseRefId: "vr_Romans",
+            book: "Romans",
+            chapter: 8,
+            startVerse: 28,
+            endVerse: 28,
+          })
+        }
+      >
+        Pick Romans 8:28
+      </button>
+    </div>
+  ),
 }));
 
 function heartedRow(
@@ -96,7 +88,6 @@ const savedVerses = convexMock.query(api.savedVerses.listAll);
 describe("LearnVerseDialog", () => {
   beforeEach(() => {
     savedVerses.mockReturnValue([]);
-    mocks.pickerProps = null;
   });
 
   it("asks for a verse to memorize, no heart needed", () => {
@@ -109,7 +100,6 @@ describe("LearnVerseDialog", () => {
         "Pick a verse to memorize. You don't need to heart it first.",
       ),
     ).toBeInTheDocument();
-    expect(mocks.pickerProps?.confirmLabel).toBe("Memorize");
   });
 
   it("closes and hands the picked span to the Memorize sheet", async () => {

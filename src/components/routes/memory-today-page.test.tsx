@@ -35,9 +35,7 @@ type TodaySearch = {
   return?: string;
 };
 
-type StubProgress =
-  | { label: string }
-  | ((run: { done: number; total: number }) => { label: string });
+type StubProgress = (run: { done: number; total: number }) => { label: string };
 
 const { search, onExit, navigate, historyState } = vi.hoisted(() => {
   const initial: TodaySearch = {};
@@ -98,7 +96,7 @@ vi.mock("@/components/memory/passage/passage-session", () => ({
   }: {
     packName: string;
     backLabel: string;
-    progress?: { label: string } | ((todayShare: number) => { label: string });
+    progress?: (todayShare: number) => { label: string };
     aside?: ReactNode;
     onExit: () => void;
     onDoneForToday?: () => void;
@@ -108,9 +106,7 @@ vi.mock("@/components/memory/passage/passage-session", () => ({
         {backLabel}
       </button>
       <h1>{packName}</h1>
-      <p>
-        {typeof progress === "function" ? progress(0).label : progress?.label}
-      </p>
+      <p>{progress?.(0).label}</p>
       <button type="button" onClick={onDoneForToday}>
         That&apos;s enough for today
       </button>
@@ -136,7 +132,6 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
     kind,
     verses,
     progress,
-    railHeader,
     rail,
     onComplete,
     initialVerseId,
@@ -151,12 +146,9 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
     kind: string;
     verses: StubVerse[];
     progress?: StubProgress;
-    railHeader?: ReactNode;
-    rail?:
-      | ReactNode
-      | ((api: {
-          changeOrder: (order: "in-order" | "shuffle") => void;
-        }) => ReactNode);
+    rail?: (api: {
+      changeOrder: (order: "in-order" | "shuffle") => void;
+    }) => ReactNode;
     onComplete?: (result: unknown) => void;
     initialVerseId?: string;
     runState?: unknown;
@@ -220,20 +212,12 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
         data-order={ids.join(",")}
         data-resumed={runState ? "true" : "false"}
       >
-        <p>
-          {typeof progress === "function"
-            ? progress({ done: 1, total: verses.length }).label
-            : progress?.label}
-        </p>
+        <p>{progress?.({ done: 1, total: verses.length }).label}</p>
         {/* The board's card header: its place in `orderedIds`. */}
         {currentId ? (
           <p>{`Verse ${ids.indexOf(currentId) + 1} of ${ids.length}`}</p>
         ) : null}
-        {typeof rail === "function"
-          ? rail({
-              changeOrder: (next) => onSessionOrderChange?.(next),
-            })
-          : (rail ?? railHeader)}
+        {rail?.({ changeOrder: (next) => onSessionOrderChange?.(next) })}
         <ul>
           {orderedVerses.map((verse) => (
             <li

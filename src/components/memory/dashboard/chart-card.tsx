@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
-import { cn } from "@/lib/utils";
 
 /**
  * Shared chart-card geometry so skeletons and loaded widgets reserve the same
@@ -18,18 +17,12 @@ const REVEAL = {
 };
 
 /** Fade + slight rise when a chart finishes loading into a reserved slot. */
-export function ChartReveal({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+function ChartReveal({ children }: { children: ReactNode }) {
   const reduceMotion = useReducedMotion();
 
   return (
     <motion.div
-      className={cn("h-full", className)}
+      className="h-full"
       initial={reduceMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={REVEAL}

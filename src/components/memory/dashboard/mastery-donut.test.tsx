@@ -1,22 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MasteryDonut, type MasteryDistribution } from "./mastery-donut";
+import { MasteryDonut } from "./mastery-donut";
 
-const unstarted: MasteryDistribution = {
-  new: 31,
-  learning: 0,
-  reviewing: 0,
-  mastered: 0,
-  total: 31,
-};
-
-const mixed: MasteryDistribution = {
-  new: 21,
-  learning: 5,
-  reviewing: 6,
-  mastered: 3,
-  total: 35,
-};
+const unstarted = { new: 31, learning: 0, reviewing: 0, mastered: 0 };
+const mixed = { new: 21, learning: 5, reviewing: 6, mastered: 3 };
 
 describe("MasteryDonut", () => {
   it("ignores unstarted verses in the empty state", () => {
@@ -64,13 +51,7 @@ describe("MasteryDonut", () => {
   it("defaults to the earlier status when two buckets tie for largest", () => {
     render(
       <MasteryDonut
-        data={{
-          new: 0,
-          learning: 4,
-          reviewing: 4,
-          mastered: 0,
-          total: 8,
-        }}
+        data={{ new: 0, learning: 4, reviewing: 4, mastered: 0 }}
       />,
     );
 

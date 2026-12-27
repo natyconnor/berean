@@ -22,8 +22,6 @@ export interface MemoryPanelFrameProps {
   subtitle?: ReactNode;
   /** Header actions: cross-links and a ⋯ menu. */
   actions?: ReactNode;
-  /** Drawer only: off for bodies that scroll themselves. */
-  scrollBody?: boolean;
   children: ReactNode;
 }
 
@@ -37,7 +35,6 @@ export function MemoryPanelFrame({
   kind,
   subtitle,
   actions,
-  scrollBody,
   children,
 }: MemoryPanelFrameProps) {
   const frame = useMemoryPanelFrame();
@@ -53,7 +50,6 @@ export function MemoryPanelFrame({
         actions={actions}
         fullPageHref={frame.fullPageHref}
         onClose={frame.close}
-        scrollBody={scrollBody}
       >
         {children}
       </MemoryDrawerFrame>

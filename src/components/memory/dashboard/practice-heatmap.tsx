@@ -15,8 +15,6 @@ import {
 import { chartCardClassName } from "./chart-card";
 import { practiceCellStyle } from "./svg-chart-helpers";
 
-export type { DayCount };
-
 const WEEKDAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""]; // rows Sun..Sat
 
 function formatDay(dayStart: number): string {
@@ -82,11 +80,6 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
     return month !== prevMonth ? monthLabel(firstReal.dayStart) : "";
   });
 
-  const label =
-    total === 0
-      ? "Practice heatmap: no practice in this window."
-      : `Practice heatmap: ${total} practices over the last ${data.length} days.`;
-
   return (
     <MemoryDashboardCard className={chartCardClassName}>
       <div className="flex items-baseline justify-between">
@@ -103,7 +96,7 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
       ) : (
         <div
           role="img"
-          aria-label={label}
+          aria-label={`Practice heatmap: ${total} practices over the last ${data.length} days.`}
           className="mt-3 flex min-h-0 flex-1 flex-col"
         >
           <div className="flex min-h-0 flex-1 gap-1">
