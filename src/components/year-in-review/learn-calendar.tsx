@@ -15,8 +15,7 @@ export function LearnCalendar({
   memorizedDays: number;
   masteredDays: number | null;
 }) {
-  const { reducedMotion, anim } = useStage();
-  const still = reducedMotion || !anim;
+  const { reducedMotion: still } = useStage();
   const [ref, { w, h }] = useSize<HTMLDivElement>();
   const grid = buildLearnGrid(memorizedDays, masteredDays);
   const motion = still ? null : learnGridMotion(grid);

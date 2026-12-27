@@ -7,30 +7,16 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { CardId } from "@/lib/year-in-review/cards";
 import { STRENGTH_EXIT_MS } from "@/lib/year-in-review/learn-grid";
 import type { YearInReviewModel } from "@/lib/year-in-review/model";
 import { CARD_COMPONENTS } from "./card-registry";
 import { StageContext, type StageApi } from "./stage-api";
-import { Tip, Toast, type TipHandle, type ToastHandle } from "./stage";
+import { Tip, type TipHandle } from "./stage";
 
 const INTERACTIVE =
   "button,textarea,input,canvas,a,label,.poembox,.wall,.cal,.months,.sheet,.opts,.lanes,.cats";
-
-function useReducedMotion(): boolean {
-  const [rm, setRm] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const on = () => setRm(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return rm;
-}
 
 /** Quiet × in the frame, outside `.host` so it never pages the deck. */
 export function YearInReviewCloseButton({ onClose }: { onClose: () => void }) {
@@ -66,8 +52,7 @@ export function YearInReviewPlayer({
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<TipHandle>(null);
-  const toastRef = useRef<ToastHandle>(null);
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const visible = useMemo(
     () => model.cards.filter((c) => c.shown),
     [model.cards],
@@ -135,10 +120,7 @@ export function YearInReviewPlayer({
   const api: StageApi = {
     tip: (e, content) => tipRef.current?.show(e, content),
     hideTip: () => tipRef.current?.hide(),
-    toast: (m) => toastRef.current?.show(m),
     reducedMotion,
-    anim: !reducedMotion,
-    card: current,
     restart: () => go(0),
     next: () => go(index + 1),
     sample,
@@ -153,13 +135,13 @@ export function YearInReviewPlayer({
     go(e.clientX - r.left < r.width / 3 ? index - 1 : index + 1);
   };
 
-  const Comp = current ? CARD_COMPONENTS[current.id] : null;
+  const Comp = CARD_COMPONENTS[current.id];
 
   return (
     <StageContext.Provider value={api}>
       <div
         ref={frameRef}
-        className={`frame${current?.theme === "parch" ? " light" : ""}${sampleSwitcher ? " has-switcher" : ""}`}
+        className={`frame${current.theme === "parch" ? " light" : ""}${sampleSwitcher ? " has-switcher" : ""}`}
       >
         <div className="prog" aria-hidden>
           {visible.map((c, k) => (
@@ -171,18 +153,15 @@ export function YearInReviewPlayer({
         </div>
         <YearInReviewCloseButton onClose={onClose} />
         <div className="host" aria-live="polite" onClick={onHostClick}>
-          {current && Comp ? (
-            <div
-              key={`${current.id}-${visit}`}
-              className={`card t-${current.theme}${leaving ? " leaving" : ""}`}
-              data-card={current.id}
-            >
-              <Comp model={model} />
-            </div>
-          ) : null}
+          <div
+            key={`${current.id}-${visit}`}
+            className={`card t-${current.theme}${leaving ? " leaving" : ""}`}
+            data-card={current.id}
+          >
+            <Comp model={model} />
+          </div>
         </div>
         <Tip ref={tipRef} frameRef={frameRef} />
-        <Toast ref={toastRef} />
         {sampleSwitcher}
       </div>
     </StageContext.Provider>

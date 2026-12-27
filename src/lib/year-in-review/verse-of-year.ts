@@ -1,5 +1,5 @@
 import { compareBibleOrder } from "./books";
-import { refLabel } from "./links";
+import { verseLabel } from "./links";
 import type { YearInReviewClock } from "./context";
 import type { MemoryModel } from "./memory-stats";
 import { stampedParts, type StampedInstant } from "./stamp";
@@ -190,12 +190,7 @@ export function findVerseOfYear(
     book: top.book,
     chapter: top.chapter,
     verse: top.verse,
-    label: refLabel({
-      book: top.book,
-      chapter: top.chapter,
-      startVerse: top.verse,
-      endVerse: top.verse,
-    }),
+    label: verseLabel(top),
     kinds: [...top.kinds],
     days: top.days.size,
     notes: top.notes,

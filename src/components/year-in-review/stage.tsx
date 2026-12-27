@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useStage, type PointerLike } from "./stage-api";
 
-/** Card building blocks: hover tip, toast, count-up, layouts. */
+/** Card building blocks: hover tip, count-up, layouts. */
 
 export type TipHandle = {
   show: (e: PointerLike, content: ReactNode) => void;
@@ -62,32 +62,9 @@ export function Tip({
   );
 }
 
-export type ToastHandle = { show: (message: string) => void };
-
-export function Toast({ ref }: { ref: Ref<ToastHandle> }) {
-  const [msg, setMsg] = useState("");
-  const [on, setOn] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useImperativeHandle(ref, () => ({
-    show: (m) => {
-      setMsg(m);
-      setOn(true);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setOn(false), 2400);
-    },
-  }));
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  return (
-    <div className={`toast${on ? " on" : ""}`} role="status">
-      {msg}
-    </div>
-  );
-}
-
 /** A number that counts up on entry. */
 export function CountUp({ value }: { value: number }) {
-  const { reducedMotion, anim } = useStage();
-  const still = reducedMotion || !anim;
+  const { reducedMotion: still } = useStage();
   const [shown, setShown] = useState(still ? value : 0);
   useEffect(() => {
     if (still) return;
@@ -102,16 +79,6 @@ export function CountUp({ value }: { value: number }) {
     return () => cancelAnimationFrame(raf);
   }, [value, still]);
   return <>{(still ? value : shown).toLocaleString("en-US")}</>;
-}
-
-/** Footnote line. Renders nothing when empty so it doesn't take space. */
-export function Foot({ children }: { children?: ReactNode }) {
-  if (!children) return null;
-  return (
-    <p className="foot">
-      <span>{children}</span>
-    </p>
-  );
 }
 
 /** Words on the left, one graphic on the right. */

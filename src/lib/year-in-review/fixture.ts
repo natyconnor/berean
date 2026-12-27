@@ -63,14 +63,12 @@ export function buildSampleInput(
   const at = (day: number, hour = 8 + Math.floor(rand() * 12)) =>
     Date.UTC(year, 0, 1 + day, hour, Math.floor(rand() * 60));
   const today = Math.round((sampleNow(year) - Date.UTC(year, 0, 1)) / DAY);
-  const texts = new Map<string, string>(
-    Object.entries(SAMPLE_VERSES).map(([k, v]) => [k, v]),
-  );
+  const texts = new Map<string, string>(Object.entries(SAMPLE_VERSES));
   const small = profile === "reduced";
   const withNotes = profile !== "memory";
   const withMemory = profile !== "notes";
 
-  const notes = withNotes ? sampleNotes(small, year, at, rand, today) : [];
+  const notes = withNotes ? sampleNotes(small, at, rand, today) : [];
   const links = withNotes ? sampleLinks(small, at, rand, today) : [];
   const highlights = withNotes
     ? sampleHighlights(small, at, rand, today, texts)
@@ -115,9 +113,27 @@ function pickSentences(
   return out.map((s, i) => (i > 0 && i % 4 === 0 ? `\n${s}` : s)).join(" ");
 }
 
+/** Notes per book in the full sample year; links lean the same way. */
+const FULL_YEAR_BOOKS: [string, number][] = [
+  ["Romans", 14],
+  ["John", 8],
+  ["Psalms", 7],
+  ["Ephesians", 6],
+  ["Genesis", 4],
+  ["Isaiah", 4],
+  ["Matthew", 4],
+  ["Hebrews", 3],
+  ["Philippians", 3],
+  ["2 Corinthians", 2],
+  ["Luke", 2],
+  ["Acts", 1],
+  ["Lamentations", 1],
+  ["Proverbs", 1],
+  ["1 John", 1],
+];
+
 function sampleNotes(
   small: boolean,
-  _year: number,
   at: (d: number, h?: number) => number,
   rand: () => number,
   today: number,
@@ -130,23 +146,7 @@ function sampleNotes(
         ["Ephesians", 2],
         ["Lamentations", 1],
       ]
-    : [
-        ["Romans", 14],
-        ["John", 8],
-        ["Psalms", 7],
-        ["Ephesians", 6],
-        ["Genesis", 4],
-        ["Isaiah", 4],
-        ["Matthew", 4],
-        ["Hebrews", 3],
-        ["Philippians", 3],
-        ["2 Corinthians", 2],
-        ["Luke", 2],
-        ["Acts", 1],
-        ["Lamentations", 1],
-        ["Proverbs", 1],
-        ["1 John", 1],
-      ];
+    : FULL_YEAR_BOOKS;
   const notes: YearInReviewNote[] = [];
   let homeLeft = small ? 3 : 9;
   // The light year's home chapter notes come from one sitting, so that
@@ -253,21 +253,7 @@ function sampleLinks(
   );
   if (small) return links;
   const weighted: [string, number][] = [
-    ["Romans", 14],
-    ["John", 8],
-    ["Psalms", 7],
-    ["Ephesians", 6],
-    ["Genesis", 4],
-    ["Isaiah", 4],
-    ["Matthew", 4],
-    ["Hebrews", 3],
-    ["Philippians", 3],
-    ["2 Corinthians", 2],
-    ["Luke", 2],
-    ["Acts", 1],
-    ["Lamentations", 1],
-    ["Proverbs", 1],
-    ["1 John", 1],
+    ...FULL_YEAR_BOOKS,
     ["Mark", 2],
     ["Galatians", 2],
     ["Colossians", 1],
@@ -317,10 +303,9 @@ function sampleHighlights(
   return rows.map(([book, chapter, verse, color, phrase], i) => {
     const key = verseKey(book, chapter, verse);
     let text = texts.get(key);
-    if (text === undefined || !text.includes(phrase)) {
+    if (!text?.includes(phrase)) {
       // Outside the few full sample verses, the phrase stands in for the verse.
-      text = text ?? phrase;
-      if (!text.includes(phrase)) text = phrase;
+      text = phrase;
       texts.set(key, text);
     }
     const start = text.indexOf(phrase);

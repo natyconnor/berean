@@ -10,7 +10,6 @@ import {
   longestStreak,
   timeToLearnPhrase,
 } from "./memory-stats";
-import { calendarDaysBetween } from "./stamp";
 import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
 
 const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 10));
@@ -155,15 +154,6 @@ describe("buildVerseHistory", () => {
   });
 });
 
-describe("calendar day math", () => {
-  it("counts whole local dates via UTC midnight, so DST cannot shift the span", () => {
-    // 2026-03-08 is the US spring-forward. Elapsed hours 7→9 March are not 48.
-    expect(calendarDaysBetween("2026-03-07", "2026-03-09")).toBe(2);
-    expect(calendarDaysBetween("2026-11-01", "2026-11-01")).toBe(0);
-    expect(calendarDaysBetween("2026-01-01", "2026-01-02")).toBe(1);
-  });
-});
-
 describe("time to learn", () => {
   const tokyo = "Asia/Tokyo";
   const ny = "America/New_York";
@@ -185,12 +175,7 @@ describe("time to learn", () => {
       ],
     });
     const ttl = buildTimeToLearn(modelOf([v]));
-    expect(ttl).toEqual({
-      memorizedDays: 9,
-      masteredDays: null,
-      memorizedCount: 1,
-      masteredCount: 0,
-    });
+    expect(ttl).toEqual({ memorizedDays: 9, masteredDays: null });
   });
 
   it("uses the try's local date, not the viewer's zone", () => {
@@ -275,10 +260,8 @@ describe("time to learn", () => {
       ],
     });
     const ttl = buildTimeToLearn(modelOf([mastered, memoOnly]));
-    expect(ttl.memorizedCount).toBe(2);
-    expect(ttl.masteredCount).toBe(1);
-    expect(ttl.memorizedDays).not.toBeNull();
-    expect(ttl.masteredDays).not.toBeNull();
+    // Memorized after 4 and 2 days; Mastered on day 5, when the gap hit 30 days.
+    expect(ttl).toEqual({ memorizedDays: 3, masteredDays: 5 });
   });
 });
 

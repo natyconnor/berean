@@ -17,7 +17,7 @@ import {
   useStage,
   type CardProps,
 } from "./stage-api";
-import { CountUp, Foot, Solo, Two } from "./stage";
+import { CountUp, Solo, Two } from "./stage";
 
 /** Act 0: the year, and counts for only what was used. */
 export function OpeningCard({ model }: CardProps) {
@@ -264,7 +264,6 @@ export function ShelfCard({ model }: CardProps) {
               </div>
             ))}
           </div>
-          <Foot />
         </>
       }
       vis={
@@ -376,7 +375,6 @@ export function HomeCard({ model }: CardProps) {
             ? `, all written on ${dayText}.`
             : `, written over ${plural(home.days, "day")}.`}
       </p>
-      <Foot />
     </>
   );
   if (!spread)

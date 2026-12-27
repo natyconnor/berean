@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_MEMORY_CARDS } from "./cards";
+import { MEMORY_ACT } from "./cards";
 import { buildSampleInput } from "./fixture";
 import { buildYearInReview, isEmptyYear } from "./model";
 import type {
@@ -19,29 +19,28 @@ const shown = (input: YearInReviewInput) =>
 describe("buildYearInReview", () => {
   it("shows every card for a full year, with at most five Memory cards", () => {
     const model = buildYearInReview(buildSampleInput("full", 2026));
-    expect(model.memoryPicked).toHaveLength(MAX_MEMORY_CARDS);
-    expect(model.memoryPicked).toEqual([
-      "heart",
-      "strength",
-      "clock",
-      "climb",
-      "hard",
+    expect(
+      model.cards
+        .filter((c) => c.shown && c.act === MEMORY_ACT)
+        .map((c) => c.id),
+    ).toEqual(["heart", "strength", "clock", "climb", "hard"]);
+    // Enough for the ladder too, but five Memory cards come before it.
+    expect(model.ladder.started).toBeGreaterThanOrEqual(5);
+    expect(model.cards.filter((c) => !c.shown).map((c) => c.id)).toEqual([
+      "rhythm",
+      "carried",
+      "ladder",
     ]);
-    const ladder = model.cards.find((c) => c.id === "ladder");
-    expect(ladder?.shown).toBe(false);
-    expect(ladder?.reason).toMatch(/higher on the list/);
     expect(model.word?.word).toBe("grace");
     expect(model.verse?.label).toBe("Romans 8:28");
     expect(model.page).toMatchObject({ book: "Psalms", chapter: 23, count: 6 });
   });
 
-  it("skips Memory cards for someone who never used Memory, and says why", () => {
+  it("skips Memory cards for someone who never used Memory", () => {
     const model = buildYearInReview(buildSampleInput("notes", 2026));
-    const heart = model.cards.find((c) => c.id === "heart");
-    expect(heart).toMatchObject({
-      shown: false,
-      reason: "Didn’t use Memory this year.",
-    });
+    expect(model.cards.filter((c) => c.shown && c.act === MEMORY_ACT)).toEqual(
+      [],
+    );
     expect(model.compass.length).toBeGreaterThanOrEqual(4);
     expect(model.usesMemory).toBe(false);
   });
@@ -58,20 +57,13 @@ describe("buildYearInReview", () => {
     expect(model.totals.notes).toBe(12);
     expect(model.totals.highlights).toBe(15);
     expect(model.totals.memorized).toBe(10);
-    expect(model.cards.find((c) => c.id === "climb")?.numbers).toContainEqual([
-      "Layout",
-      "steps",
-    ]);
   });
 
-  it("skips a card with too little data and gives the count", () => {
+  it("skips a card with too little data", () => {
     const input = buildSampleInput("reduced", 2026);
+    expect(shown(input)).toContain("poem");
     input.highlights = input.highlights.slice(0, 8);
-    const poem = buildYearInReview(input).cards.find((c) => c.id === "poem");
-    expect(poem).toMatchObject({
-      shown: false,
-      reason: "8 highlights, needs 10.",
-    });
+    expect(shown(input)).not.toContain("poem");
   });
 
   it("skips Average time to learn a verse when no verse was started and memorized", () => {
@@ -85,10 +77,7 @@ describe("buildYearInReview", () => {
       passages: [],
     };
     const model = buildYearInReview(input);
-    const strength = model.cards.find((c) => c.id === "strength");
-    expect(strength?.shown).toBe(false);
-    expect(strength?.reason).toMatch(/started and memorized/);
-    expect(model.memoryPicked).not.toContain("strength");
+    expect(shown(input)).not.toContain("strength");
     expect(model.timeToLearn.memorizedDays).toBeNull();
   });
 

@@ -8,12 +8,13 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { CardStatus, YearInReviewModel } from "@/lib/year-in-review/model";
+import { useElementSize } from "@/hooks/use-element-size";
+import type { YearInReviewModel } from "@/lib/year-in-review/model";
 import { dayLabel } from "@/lib/year-in-review/year-range";
 
 /**
- * What every card can reach: the hover tip, the share toast, reduced motion,
- * whether to animate, and a size hook for custom graphics.
+ * What every card can reach: the hover tip, reduced motion, moving through
+ * the deck, and a size hook for custom graphics.
  */
 
 export type PointerLike = { clientX: number; clientY: number };
@@ -21,12 +22,7 @@ export type PointerLike = { clientX: number; clientY: number };
 export type StageApi = {
   tip: (e: PointerLike, content: ReactNode) => void;
   hideTip: () => void;
-  toast: (message: string) => void;
   reducedMotion: boolean;
-  /** Animate on entry. */
-  anim: boolean;
-  /** The card on stage. */
-  card: CardStatus;
   /** Jump back to the first card. */
   restart: () => void;
   /** Go to the next card. */
@@ -47,25 +43,14 @@ export function useStage(): StageApi {
 
 export type CardProps = { model: YearInReviewModel };
 
-/** Measured size of an element, kept current with a ResizeObserver. */
+/** A ref with the live size of the element it's put on. */
 export function useSize<T extends HTMLElement>(): [
   RefObject<T | null>,
   { w: number; h: number },
 ] {
   const ref = useRef<T>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const w = Math.round(el.clientWidth);
-      const h = Math.round(el.clientHeight);
-      setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, size];
+  const { width: w, height: h } = useElementSize(ref);
+  return [ref, { w, h }];
 }
 
 /**
@@ -73,8 +58,8 @@ export function useSize<T extends HTMLElement>(): [
  * state (always true with reduced motion).
  */
 export function useEntered(): boolean {
-  const { reducedMotion, anim } = useStage();
-  const [entered, setEntered] = useState(reducedMotion || !anim);
+  const { reducedMotion } = useStage();
+  const [entered, setEntered] = useState(reducedMotion);
   useEffect(() => {
     if (entered) return;
     let b = 0;

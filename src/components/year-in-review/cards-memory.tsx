@@ -18,7 +18,7 @@ import {
   type CardProps,
 } from "./stage-api";
 import { LearnCalendar } from "./learn-calendar";
-import { CountUp, Foot, Two } from "./stage";
+import { CountUp, Two } from "./stage";
 
 type Brick = {
   id: string;
@@ -128,7 +128,6 @@ export function HeartCard({ model }: CardProps) {
               {byDate ? "Bible order" : "Order learned"}
             </button>
           </div>
-          <Foot />
         </>
       }
       vis={
@@ -222,8 +221,7 @@ function LearnStat({
  * (and to Mastered when at least one verse reached it this year).
  */
 export function StrengthCard({ model }: CardProps) {
-  const { reducedMotion, anim } = useStage();
-  const still = reducedMotion || !anim;
+  const { reducedMotion: still } = useStage();
   const { memorizedDays, masteredDays } = model.timeToLearn;
   if (memorizedDays === null) return null;
   const stillCls = still ? " still" : "";
@@ -462,7 +460,6 @@ export function ClimbCard({ model }: CardProps) {
               Mastered
             </span>
           </div>
-          <Foot />
         </>
       }
       vis={

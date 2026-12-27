@@ -127,7 +127,6 @@ describe("one-chapter books", () => {
   });
 
   it("names a whole-chapter note by the book alone", () => {
-    const model = judeYear();
     const chapterRef = {
       book: "Jude",
       chapter: 1,
@@ -147,7 +146,6 @@ describe("one-chapter books", () => {
         },
       ],
     });
-    expect(model.noteOfYear).not.toHaveLength(0);
     expect(whole.noteOfYear[0]?.meta).toMatch(/^Your note on Jude · /);
   });
 

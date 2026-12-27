@@ -1,6 +1,6 @@
 import { compareBibleOrder } from "./books";
 import type { YearInReviewClock } from "./context";
-import { refLabel } from "./links";
+import { formatVerseRefTitle } from "../verse-ref-utils";
 import { buildVerseHistory, type VerseHistory } from "./memory-history";
 import { countWords } from "./notes";
 import {
@@ -64,7 +64,6 @@ export type Try = {
   t: number;
   durationMs: number;
   words: number;
-  verseId?: string;
   localDate?: string;
   timeZone?: string;
 };
@@ -167,7 +166,7 @@ export function buildMemoryModel(
       return [
         {
           id: v.id,
-          label: refLabel(v.ref),
+          label: formatVerseRefTitle(v.ref),
           book: v.ref.book,
           chapter: v.ref.chapter,
           verse: v.ref.startVerse,
@@ -226,7 +225,6 @@ export function buildMemoryModel(
         t: t.t,
         durationMs: t.durationMs ?? 0,
         words: recited ? words : 0,
-        verseId: v.id,
         ...(t.localDate !== undefined ? { localDate: t.localDate } : {}),
         ...(t.timeZone !== undefined ? { timeZone: t.timeZone } : {}),
       });
@@ -247,14 +245,12 @@ export function buildMemoryModel(
       });
     }
   }
-  tries.sort((a, b) => a.t - b.t);
 
   const dayCounts = new Array<number>(clock.days).fill(0);
   const hours = new Array<number>(24).fill(0);
   const weekdays = new Array<number>(7).fill(0);
   for (const t of tries) {
     const p = stampedParts(t, clock.timeZone);
-    if (p.year !== clock.year) continue;
     dayCounts[p.dayOfYear] = (dayCounts[p.dayOfYear] ?? 0) + 1;
     hours[p.hour] = (hours[p.hour] ?? 0) + 1;
   }
@@ -291,8 +287,6 @@ export function buildMemoryModel(
 export type TimeToLearn = {
   memorizedDays: number | null;
   masteredDays: number | null;
-  memorizedCount: number;
-  masteredCount: number;
 };
 
 function averageRoundedDays(spans: number[]): number | null {
@@ -318,8 +312,6 @@ export function buildTimeToLearn(model: MemoryModel): TimeToLearn {
   return {
     memorizedDays: averageRoundedDays(memoSpans),
     masteredDays: averageRoundedDays(mastSpans),
-    memorizedCount: memoSpans.length,
-    masteredCount: mastSpans.length,
   };
 }
 
@@ -407,7 +399,7 @@ export function findHardestWon(
     }
     best = {
       verse: v,
-      label: refLabel(v.ref),
+      label: formatVerseRefTitle(v.ref),
       tries: tries.map((t) => ({
         day: stampedParts(t, clock.timeZone).dayOfYear,
         accuracy: t.accuracy,

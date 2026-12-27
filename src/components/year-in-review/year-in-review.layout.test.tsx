@@ -9,8 +9,9 @@ import path from "node:path";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { findChromeExecutable } from "@/test/find-chrome";
+import { STILL_STAGE } from "@/test/still-stage";
 import { CARD_COMPONENTS } from "./card-registry";
-import { StageContext, type StageApi } from "./stage-api";
+import { StageContext } from "./stage-api";
 
 /**
  * jsdom doesn't apply these layout rules, so this loads the real CSS in
@@ -149,29 +150,12 @@ async function measure(width: number, height: number) {
 
 const SAMPLE_MODEL = buildYearInReview(buildSampleInput("full", 2026));
 
-function stageApi(cardId: "home" | "poem" | "word" | "line"): StageApi {
-  const card = SAMPLE_MODEL.cards.find((c) => c.id === cardId);
-  if (!card) throw new Error(`no ${cardId} card`);
-  return {
-    tip: () => undefined,
-    hideTip: () => undefined,
-    toast: () => undefined,
-    reducedMotion: true,
-    anim: false,
-    card,
-    restart: () => undefined,
-    next: () => undefined,
-    sample: true,
-  };
-}
-
 function switcherSlideMarkup(
   cardId: "home" | "poem" | "word" | "line",
 ): string {
   const Comp = CARD_COMPONENTS[cardId];
-  const api = stageApi(cardId);
   const inner = renderToStaticMarkup(
-    <StageContext.Provider value={api}>
+    <StageContext.Provider value={STILL_STAGE}>
       <Comp model={SAMPLE_MODEL} />
     </StageContext.Provider>,
   );

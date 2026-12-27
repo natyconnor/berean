@@ -44,7 +44,7 @@ export type NoteOfYear = {
 };
 
 /** Notes shorter than this (own words) aren't considered. */
-export const MIN_NOTE_WORDS = 20;
+const MIN_NOTE_WORDS = 20;
 
 const FIRST_PERSON =
   /\b(i|i['’]m|i['’]ve|i['’]ll|i['’]d|me|my|myself|mine|we|us|our)\b/gi;

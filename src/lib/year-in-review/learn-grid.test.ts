@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  LEARN_GUTTER_GAP_PX,
+  LEARN_GUTTER_PX,
   buildLearnGrid,
-  learnGridUsedWidth,
-  learnMilestones,
   learnSquareMetrics,
 } from "./learn-grid";
 
@@ -12,18 +12,6 @@ function at(grid: ReturnType<typeof buildLearnGrid>, day: number) {
   return sq;
 }
 
-describe("learnMilestones", () => {
-  it("lights Day 1 when the rounded average is 0", () => {
-    expect(learnMilestones(0, null)).toEqual({ m: 1, s: null, n: 1 });
-    expect(learnMilestones(0, 0)).toEqual({ m: 1, s: 1, n: 1 });
-  });
-
-  it("caps a span past a year at 28×14 = 392", () => {
-    expect(learnMilestones(400, null)).toEqual({ m: 392, s: null, n: 392 });
-    expect(learnMilestones(10, 400)).toEqual({ m: 10, s: 392, n: 392 });
-  });
-});
-
 describe("buildLearnGrid", () => {
   it("paints 2 days blue and 86 days through Mastered on a 14×7 week grid", () => {
     const grid = buildLearnGrid(2, 86);
@@ -32,8 +20,6 @@ describe("buildLearnGrid", () => {
       rows: 7,
       m: 2,
       s: 86,
-      n: 86,
-      blueCount: 2,
       greenCount: 84,
     });
     expect(grid.squares).toHaveLength(98);
@@ -51,8 +37,8 @@ describe("buildLearnGrid", () => {
     expect(grid).toMatchObject({
       cols: 7,
       rows: 4,
+      m: 12,
       s: null,
-      blueCount: 12,
       greenCount: 0,
     });
     expect(grid.squares).toHaveLength(28);
@@ -67,7 +53,7 @@ describe("buildLearnGrid", () => {
 
   it("lights Day 1 for a 0-day Memorized average", () => {
     const grid = buildLearnGrid(0, null);
-    expect(grid).toMatchObject({ cols: 7, rows: 4, m: 1, n: 1 });
+    expect(grid).toMatchObject({ cols: 7, rows: 4, m: 1 });
     expect(grid.squares).toHaveLength(28);
     expect(at(grid, 1)).toMatchObject({ fill: "memo", ring: "memo" });
     expect(at(grid, 2)).toMatchObject({ fill: "unlit", ring: null });
@@ -81,7 +67,7 @@ describe("buildLearnGrid", () => {
 
   it("keeps equal non-zero averages blue with a double ring on that day", () => {
     const grid = buildLearnGrid(5, 5);
-    expect(grid).toMatchObject({ m: 5, s: 5, blueCount: 5, greenCount: 0 });
+    expect(grid).toMatchObject({ m: 5, s: 5, greenCount: 0 });
     expect(at(grid, 5)).toMatchObject({ fill: "memo", ring: "both" });
     expect(at(grid, 4)).toMatchObject({ fill: "memo", ring: null });
     expect(at(grid, 6)).toMatchObject({ fill: "unlit", ring: null });
@@ -90,7 +76,7 @@ describe("buildLearnGrid", () => {
 
   it("keeps blue through Memorized when Mastered lands earlier, with a green outer ring on S", () => {
     const grid = buildLearnGrid(10, 4);
-    expect(grid).toMatchObject({ m: 10, s: 4, blueCount: 10, greenCount: 0 });
+    expect(grid).toMatchObject({ m: 10, s: 4, greenCount: 0 });
     expect(at(grid, 4)).toMatchObject({ fill: "memo", ring: "mast" });
     expect(at(grid, 10)).toMatchObject({ fill: "memo", ring: "memo" });
     expect(grid.squares.some((sq) => sq.fill === "mast")).toBe(false);
@@ -101,8 +87,7 @@ describe("buildLearnGrid", () => {
     expect(grid).toMatchObject({
       cols: 28,
       rows: 11,
-      n: 300,
-      blueCount: 40,
+      m: 40,
       greenCount: 260,
     });
     expect(grid.squares).toHaveLength(308);
@@ -116,7 +101,8 @@ describe("buildLearnGrid", () => {
 
   it("caps a span past 366 at 28×14 with the last square ringed", () => {
     const grid = buildLearnGrid(10, 400);
-    expect(grid).toMatchObject({ cols: 28, rows: 14, n: 392, m: 10, s: 392 });
+    expect(grid).toMatchObject({ cols: 28, rows: 14, m: 10, s: 392 });
+    expect(buildLearnGrid(400, null)).toMatchObject({ m: 392, s: null });
     expect(grid.squares).toHaveLength(392);
     expect(at(grid, 10)).toMatchObject({ fill: "memo", ring: "memo" });
     expect(at(grid, 11)).toMatchObject({ fill: "mast", ring: null });
@@ -172,10 +158,15 @@ describe("learnSquareMetrics", () => {
     ];
     for (const [cols, rows, visW] of cases) {
       const m = learnSquareMetrics(cols, rows, visW, 600);
-      expect(
-        learnGridUsedWidth(m, cols),
-        `${cols}×${rows} in ${visW}px`,
-      ).toBeLessThanOrEqual(visW);
+      const usedWidth =
+        LEARN_GUTTER_PX +
+        LEARN_GUTTER_GAP_PX +
+        cols * m.size +
+        (cols - 1) * m.gap +
+        m.ringSpread;
+      expect(usedWidth, `${cols}×${rows} in ${visW}px`).toBeLessThanOrEqual(
+        visW,
+      );
     }
   });
 });
