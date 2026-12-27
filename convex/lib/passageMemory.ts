@@ -1,3 +1,4 @@
+import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
@@ -31,31 +32,14 @@ import {
   type DayStamp,
   type StampArgs,
 } from "./dayStamp";
-import type { PassageHeartInfoValue, PassageView } from "./passageValues";
+import type {
+  dueQueuePackItemValidator,
+  PassageHeartInfoValue,
+  PassageView,
+} from "./passageValues";
 
 /** Pack card for global Learn / Review. Members are frozen pieces, not hearts. */
-export type DueQueuePassagePackItem = {
-  kind: "pack";
-  packId: Id<"packs">;
-  packName: string;
-  dueAt: number;
-  status: MemoryStatus;
-  learnStage: number;
-  stageReps: number;
-  ease: number;
-  intervalDays: number;
-  consecutiveCorrect: number;
-  lapses: number;
-  earlyReviewApplied?: boolean;
-  lastReviewedAt?: number;
-  members: Array<{
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  }>;
-  passageStatus: Doc<"passageMemory">["status"];
-};
+export type DueQueuePassagePackItem = Infer<typeof dueQueuePackItemValidator>;
 
 export function toDueQueuePassagePackItem(
   pack: Doc<"packs">,

@@ -4,12 +4,15 @@ import { authTables } from "@convex-dev/auth/server";
 import { noteBodyValue } from "./lib/noteContent";
 import {
   memoryStatusValidator,
+  passageAttemptKindValidator,
   passagePieceValidator,
   passageRangeValidator,
   passageStatusValidator,
   passageVerseKeyValidator,
   passageVerseScoreValidator,
   qualityValidator,
+  scopeValidator,
+  verseAttemptModeValidator,
 } from "./lib/passageValues";
 import { yearStatsFields } from "./lib/yearInReviewValues";
 
@@ -216,20 +219,7 @@ export default defineSchema({
   studySessions: defineTable({
     userId: v.id("users"),
     name: v.optional(v.string()),
-    scope: v.object({
-      books: v.array(v.string()),
-      chapterRanges: v.optional(
-        v.array(
-          v.object({
-            book: v.string(),
-            startChapter: v.number(),
-            endChapter: v.number(),
-          }),
-        ),
-      ),
-      tags: v.array(v.string()),
-      tagMatchMode: v.union(v.literal("any"), v.literal("all")),
-    }),
+    scope: scopeValidator,
     // The last SessionView the user had open (overview | verse-memory | teach).
     // Used to restore the view on reopen and to show a "Last: X" chip in the hub.
     lastView: v.optional(v.string()),
@@ -241,23 +231,8 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.string(),
     kind: v.union(v.literal("scope"), v.literal("custom")),
-    // Present iff kind === "scope"; identical shape to studySessions.scope.
-    scope: v.optional(
-      v.object({
-        books: v.array(v.string()),
-        chapterRanges: v.optional(
-          v.array(
-            v.object({
-              book: v.string(),
-              startChapter: v.number(),
-              endChapter: v.number(),
-            }),
-          ),
-        ),
-        tags: v.array(v.string()),
-        tagMatchMode: v.union(v.literal("any"), v.literal("all")),
-      }),
-    ),
+    // Present iff kind === "scope".
+    scope: v.optional(scopeValidator),
     /**
      * Verse bounds of a scope pack's passage when it starts or ends
      * mid-chapter; `scope` still holds the covering chapters. Absent means
@@ -367,15 +342,10 @@ export default defineSchema({
     userId: v.id("users"),
     verseRefId: v.id("verseRefs"),
     verseMemoryId: v.id("verseMemory"),
-    quality: v.union(v.literal("exact"), v.literal("close"), v.literal("off")), // from classifyVerseAttempt
+    quality: qualityValidator, // from classifyVerseAttempt
     accuracy: v.number(), // 0..100 from verseAttemptAccuracy
     stage: v.number(), // learnStage at time of attempt
-    mode: v.union(
-      v.literal("learn"),
-      v.literal("review"),
-      v.literal("deck"),
-      v.literal("practice"),
-    ),
+    mode: verseAttemptModeValidator,
     hint: v.optional(v.literal("first-letters")),
     holdSchedule: v.optional(v.boolean()),
     refresherUsed: v.optional(v.boolean()),
@@ -403,17 +373,12 @@ export default defineSchema({
     userId: v.id("users"),
     verseRefId: v.id("verseRefs"),
     verseMemoryId: v.id("verseMemory"),
-    quality: v.union(v.literal("exact"), v.literal("close"), v.literal("off")),
+    quality: qualityValidator,
     accuracy: v.number(),
     answer: v.string(),
     attemptedAt: v.number(),
     stage: v.number(),
-    mode: v.union(
-      v.literal("learn"),
-      v.literal("review"),
-      v.literal("deck"),
-      v.literal("practice"),
-    ),
+    mode: verseAttemptModeValidator,
     durationMs: v.optional(v.number()),
     wordCount: v.optional(v.number()),
     tzOffsetMinutes: v.optional(v.number()),
@@ -492,12 +457,7 @@ export default defineSchema({
     userId: v.id("users"),
     packId: v.id("packs"),
     passageMemoryId: v.id("passageMemory"),
-    kind: v.union(
-      v.literal("rope"),
-      v.literal("repair"),
-      v.literal("review"),
-      v.literal("frontier"),
-    ),
+    kind: passageAttemptKindValidator,
     pieceIndex: v.optional(v.number()),
     quality: qualityValidator,
     accuracy: v.number(),

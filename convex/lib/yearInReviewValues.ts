@@ -1,18 +1,17 @@
 import { v } from "convex/values";
-import { passageStatusValidator } from "./passageValues";
+import { verseRefValue as refValue } from "./noteContent";
+import {
+  memoryStatusValidator,
+  passageAttemptKindValidator,
+  passageStatusValidator,
+  verseAttemptModeValidator,
+  verseSpanValidator,
+} from "./passageValues";
 
 /**
  * Validators for the raw shapes in `src/lib/year-in-review/types.ts`, shared
  * by the page's queries (`yearInReview.ts`) and the stats job (`yearStats.ts`).
  */
-
-const refValue = v.object({
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-  scope: v.optional(v.literal("chapter")),
-});
 
 export const noteValue = v.object({
   id: v.string(),
@@ -56,12 +55,7 @@ export const heartValue = v.object({
 
 const tryValue = v.object({
   t: v.number(),
-  mode: v.union(
-    v.literal("learn"),
-    v.literal("review"),
-    v.literal("deck"),
-    v.literal("practice"),
-  ),
+  mode: verseAttemptModeValidator,
   accuracy: v.number(),
   stage: v.number(),
   durationMs: v.optional(v.number()),
@@ -72,12 +66,7 @@ const tryValue = v.object({
 export const verseMemoryValue = v.object({
   id: v.string(),
   ref: refValue,
-  status: v.union(
-    v.literal("new"),
-    v.literal("learning"),
-    v.literal("reviewing"),
-    v.literal("mastered"),
-  ),
+  status: memoryStatusValidator,
   learnStage: v.number(),
   intervalDays: v.number(),
   lapses: v.number(),
@@ -96,14 +85,7 @@ export const passageValue = v.object({
   id: v.string(),
   name: v.string(),
   status: passageStatusValidator,
-  pieces: v.array(
-    v.object({
-      book: v.string(),
-      chapter: v.number(),
-      startVerse: v.number(),
-      endVerse: v.number(),
-    }),
-  ),
+  pieces: v.array(verseSpanValidator),
   intervalDays: v.number(),
   createdAt: v.number(),
   memorizedAt: v.optional(v.number()),
@@ -112,12 +94,7 @@ export const passageValue = v.object({
   tries: v.array(
     v.object({
       t: v.number(),
-      kind: v.union(
-        v.literal("rope"),
-        v.literal("repair"),
-        v.literal("review"),
-        v.literal("frontier"),
-      ),
+      kind: passageAttemptKindValidator,
       accuracy: v.number(),
       durationMs: v.optional(v.number()),
       localDate: v.optional(v.string()),

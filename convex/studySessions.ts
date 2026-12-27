@@ -1,38 +1,18 @@
 import { query, mutation, type QueryCtx } from "./_generated/server";
-import { v } from "convex/values";
-import { paginationOptsValidator } from "convex/server";
+import { v, type Infer } from "convex/values";
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server";
 import type { Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import { matchesTagFilters, type TagMatchMode } from "./lib/tags";
+import { scopeValidator } from "./lib/passageValues";
+import { matchesTagFilters } from "./lib/tags";
 import { sortByVerseRef } from "../shared/compare-verse-refs";
 import { verseRefKey } from "../shared/verse-ref-key";
 import { verseMatchesScope } from "../src/lib/verse-scope-match";
 
-const scopeValue = v.object({
-  books: v.array(v.string()),
-  chapterRanges: v.optional(
-    v.array(
-      v.object({
-        book: v.string(),
-        startChapter: v.number(),
-        endChapter: v.number(),
-      }),
-    ),
-  ),
-  tags: v.array(v.string()),
-  tagMatchMode: v.union(v.literal("any"), v.literal("all")),
-});
-
-type Scope = {
-  books: string[];
-  chapterRanges?: Array<{
-    book: string;
-    startChapter: number;
-    endChapter: number;
-  }>;
-  tags: string[];
-  tagMatchMode: TagMatchMode;
-};
+type Scope = Infer<typeof scopeValidator>;
 
 function countDistinctTeachPassageKeysFromNotes(
   notes: Array<{
@@ -56,26 +36,21 @@ function countDistinctTeachPassageKeysFromNotes(
 const sessionListItem = v.object({
   _id: v.id("studySessions"),
   name: v.optional(v.string()),
-  scope: scopeValue,
+  scope: scopeValidator,
   lastView: v.optional(v.string()),
   createdAt: v.number(),
   lastOpenedAt: v.number(),
 });
 
 const sessionListWithCountsItem = v.object({
-  _id: v.id("studySessions"),
-  name: v.optional(v.string()),
-  scope: scopeValue,
-  lastView: v.optional(v.string()),
-  createdAt: v.number(),
-  lastOpenedAt: v.number(),
+  ...sessionListItem.fields,
   savedVersesCount: v.number(),
   notesCount: v.number(),
   teachPassagesCount: v.number(),
 });
 
 export const create = mutation({
-  args: { scope: scopeValue, name: v.optional(v.string()) },
+  args: { scope: scopeValidator, name: v.optional(v.string()) },
   returns: v.id("studySessions"),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
@@ -92,19 +67,7 @@ export const create = mutation({
 
 export const listMine = query({
   args: { paginationOpts: paginationOptsValidator },
-  returns: v.object({
-    page: v.array(sessionListWithCountsItem),
-    isDone: v.boolean(),
-    continueCursor: v.string(),
-    splitCursor: v.optional(v.union(v.string(), v.null())),
-    pageStatus: v.optional(
-      v.union(
-        v.literal("SplitRecommended"),
-        v.literal("SplitRequired"),
-        v.null(),
-      ),
-    ),
-  }),
+  returns: paginationResultValidator(sessionListWithCountsItem),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) {
@@ -447,7 +410,7 @@ export const resolveScope = query({
 });
 
 export const previewCounts = query({
-  args: { scope: scopeValue },
+  args: { scope: scopeValidator },
   returns: v.union(
     v.object({
       savedVersesCount: v.number(),

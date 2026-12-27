@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
-import {
-  MAX_TAG_LENGTH,
-  matchesTagFilters,
-  normalizeTag,
-  normalizeTags,
-  syncUserTagsFromNote,
-} from "../../convex/lib/tags";
+import { matchesTagFilters, syncUserTagsFromNote } from "../../convex/lib/tags";
+import { MAX_TAG_LENGTH, normalizeTag, normalizeTags } from "@/lib/tag-utils";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 
 const USER = "users:u1" as Id<"users">;

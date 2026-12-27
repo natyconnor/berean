@@ -4,7 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { ReviewLogRow } from "../../src/lib/dashboard-buckets";
 import { countPracticeDay } from "./dayStamp";
 
-function verseLog(
+export function verseLog(
   row: Pick<
     Doc<"verseMemoryReviews">,
     "createdAt" | "accuracy" | "mode" | "stage" | "holdSchedule"
@@ -35,7 +35,6 @@ export function passageLog(
  */
 export async function insertVerseMemoryReview(
   ctx: MutationCtx,
-  _timeZone: string | undefined,
   row: WithoutSystemFields<Doc<"verseMemoryReviews">>,
 ): Promise<void> {
   await ctx.db.insert("verseMemoryReviews", row);

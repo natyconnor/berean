@@ -1,6 +1,9 @@
 import { query, mutation, type MutationCtx } from "./_generated/server";
 import { ConvexError, v, type Infer } from "convex/values";
-import { paginationOptsValidator } from "convex/server";
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server";
 import type { Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { findVerseRefId } from "./lib/verseRefs";
@@ -12,7 +15,6 @@ import {
 } from "./lib/memorize";
 import {
   insertPackVerseAt,
-  loadCustomMembers,
   loadOwnedPack,
   loadPackMembers,
   nextPackOrder,
@@ -21,11 +23,13 @@ import {
 import {
   deletePassageAndReviews,
   findPassageByPackId,
+  requireOwnedPack,
 } from "./lib/passageMemory";
 import {
   memoryStatusValidator,
   passageRangeValidator,
   passageStatusValidator,
+  scopeValidator,
 } from "./lib/passageValues";
 import { passageGoal } from "../src/lib/memory-goals";
 import {
@@ -62,22 +66,6 @@ import {
  */
 
 const kindValidator = v.union(v.literal("scope"), v.literal("custom"));
-
-// Identical shape to studySessions.scope (verbatim). Present only on scope packs.
-const scopeValidator = v.object({
-  books: v.array(v.string()),
-  chapterRanges: v.optional(
-    v.array(
-      v.object({
-        book: v.string(),
-        startChapter: v.number(),
-        endChapter: v.number(),
-      }),
-    ),
-  ),
-  tags: v.array(v.string()),
-  tagMatchMode: v.union(v.literal("any"), v.literal("all")),
-});
 
 const packValidator = v.object({
   _id: v.id("packs"),
@@ -233,19 +221,7 @@ export const listMine = query({
     tzOffsetMinutes: v.number(),
     timeZone: v.optional(v.string()),
   },
-  returns: v.object({
-    page: v.array(packListItem),
-    isDone: v.boolean(),
-    continueCursor: v.string(),
-    splitCursor: v.optional(v.union(v.string(), v.null())),
-    pageStatus: v.optional(
-      v.union(
-        v.literal("SplitRecommended"),
-        v.literal("SplitRequired"),
-        v.null(),
-      ),
-    ),
-  }),
+  returns: paginationResultValidator(packListItem),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) {
@@ -286,7 +262,7 @@ export const listMine = query({
           );
         } else {
           summary = packListSummary(
-            await loadCustomMembers(ctx, userId, pack._id),
+            await loadPackMembers(ctx, userId, pack._id),
             args.now,
           );
         }
@@ -347,8 +323,7 @@ export const rename = mutation({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
     const name = validPackName(args.name);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    await requireOwnedPack(ctx, args.id, userId);
     await ctx.db.patch(args.id, { name });
     return null;
   },
@@ -359,8 +334,7 @@ export const remove = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    const pack = await requireOwnedPack(ctx, args.id, userId);
 
     // Delete membership + passage overlay. Hearts (`savedVerses`) and
     // spaced-repetition progress (`verseMemory`) are intentionally preserved;
@@ -369,7 +343,7 @@ export const remove = mutation({
     if (passage && passage.userId === userId) {
       await deletePassageAndReviews(ctx, passage);
     } else {
-      const members = await loadPackMembers(ctx, userId, pack);
+      const members = await loadPackMembers(ctx, userId, pack._id);
       await releaseUnstartedVerses(
         ctx,
         userId,
@@ -401,8 +375,7 @@ export const stopMemorizing = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    const pack = await requireOwnedPack(ctx, args.id, userId);
     await stopMemorizingPack(ctx, userId, pack, Date.now());
     return null;
   },
@@ -433,8 +406,7 @@ export const addVerse = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    const pack = await requireOwnedPack(ctx, args.id, userId);
     if (pack.kind !== "custom") {
       throw new ConvexError("Only custom packs take added verses.");
     }
@@ -549,8 +521,7 @@ export const removeVerse = mutation({
   returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    const pack = await requireOwnedPack(ctx, args.id, userId);
     if (pack.kind !== "custom") {
       throw new Error("Can only remove verses from custom packs");
     }
@@ -590,8 +561,7 @@ export const reorder = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    const pack = await requireOwnedPack(ctx, args.id, userId);
     if (pack.kind !== "custom") {
       throw new Error("Can only reorder custom packs");
     }
@@ -613,8 +583,7 @@ export const restoreVerse = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    const pack = await requireOwnedPack(ctx, args.id, userId);
     if (pack.kind !== "custom") {
       throw new Error("Can only restore verses to custom packs");
     }
@@ -659,7 +628,7 @@ export const resolveMembers = query({
     const pack = await loadOwnedPack(ctx, id, userId);
     if (!pack) return [];
 
-    const members = await loadPackMembers(ctx, userId, pack);
+    const members = await loadPackMembers(ctx, userId, pack._id);
 
     return members.map((m) => ({
       ...m,

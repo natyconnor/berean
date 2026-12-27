@@ -1,31 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-
-export type TagMatchMode = "any" | "all";
-
-export const MAX_TAG_LENGTH = 48;
-
-export function normalizeTag(rawTag: string): string {
-  return rawTag
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .slice(0, MAX_TAG_LENGTH);
-}
-
-export function normalizeTags(rawTags: string[]): string[] {
-  const seen = new Set<string>();
-  const normalized: string[] = [];
-
-  for (const rawTag of rawTags) {
-    const tag = normalizeTag(rawTag);
-    if (!tag || seen.has(tag)) continue;
-    seen.add(tag);
-    normalized.push(tag);
-  }
-
-  return normalized;
-}
+import { normalizeTags, type TagMatchMode } from "../../src/lib/tag-utils";
 
 export function matchesTagFilters(
   noteTags: string[],

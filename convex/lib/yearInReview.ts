@@ -15,6 +15,7 @@ import {
   widenCreatedAtRange,
 } from "../../src/lib/year-in-review/stamp";
 import { readUserTimeState } from "./dayStamp";
+import { passagePiecesAsMembers } from "./packs";
 
 /**
  * Read-only loaders for the Year in review page. Each returns the raw
@@ -636,12 +637,7 @@ export async function toYearInReviewPassages(
       id: p._id,
       name: pack.name,
       status: p.status,
-      pieces: p.pieces.map((x) => ({
-        book: x.book,
-        chapter: x.chapter,
-        startVerse: x.startVerse,
-        endVerse: x.endVerse,
-      })),
+      pieces: passagePiecesAsMembers(p.pieces),
       intervalDays: p.intervalDays,
       createdAt: p.createdAt,
       ...(memorized && memorizedStamp

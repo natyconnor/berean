@@ -55,7 +55,7 @@ export async function stopMemorizingPack(
     await deletePassageAndReviews(ctx, passage);
   } else {
     const [members, membership] = await Promise.all([
-      loadPackMembers(ctx, userId, pack),
+      loadPackMembers(ctx, userId, pack._id),
       loadPackMembershipIndex(ctx, userId),
     ]);
     for (const member of members) {

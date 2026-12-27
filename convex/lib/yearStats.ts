@@ -52,17 +52,11 @@ const PAGE_SIZES = {
   passageMemory: 5,
 };
 
-export const yearSectionValue = v.union(
-  v.literal("notes"),
-  v.literal("verseLinks"),
-  v.literal("noteInlineVerseLinks"),
-  v.literal("highlights"),
-  v.literal("savedVerses"),
-  v.literal("verseMemory"),
-  v.literal("passageMemory"),
-);
-type YearSection = Infer<typeof yearSectionValue>;
+type YearSection = keyof typeof PAGE_SIZES;
 export const YEAR_SECTIONS = Object.keys(PAGE_SIZES) as YearSection[];
+export const yearSectionValue = v.union(
+  ...YEAR_SECTIONS.map((section) => v.literal(section)),
+);
 
 export const yearPageValue = v.object({
   notes: v.array(noteValue),

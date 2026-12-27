@@ -32,11 +32,11 @@ import {
   filterScopeMembers,
   loadCustomPackVerseRefIds,
   loadInMemoryMembers,
-  loadPassageMemoryByUser,
 } from "./lib/packs";
 import {
   ensurePassageDueBackfill,
   loadPassageDueRecords,
+  loadPassageMemoryByUser,
 } from "./lib/passageDue";
 import { ensurePassageHearts, stopMemorizingVerse } from "./lib/memorize";
 import {

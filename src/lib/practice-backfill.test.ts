@@ -151,7 +151,6 @@ describe("practice backfill", () => {
     );
     await insertVerseMemoryReview(
       fake.ctx,
-      NY,
       review(2, {
         createdAt: NOW - 60_000,
         localDate: zonedDateKey(NOW - 60_000, NY),
@@ -163,7 +162,6 @@ describe("practice backfill", () => {
     const midDate = zonedDateKey(NOW, NY);
     await insertVerseMemoryReview(
       fake.ctx,
-      NY,
       review(3, { createdAt: NOW, localDate: midDate, timeZone: NY }),
     );
     await drain(fake);

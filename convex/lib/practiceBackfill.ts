@@ -7,7 +7,7 @@ import {
 } from "../../src/lib/dashboard-buckets";
 import { zonedDateKey } from "../../src/lib/day-time";
 import { countPracticeDay, loadUserTimeStateForWrite } from "./dayStamp";
-import { passageLog } from "./reviewActivityDays";
+import { passageLog, verseLog } from "./reviewActivityDays";
 
 const PAGE_SIZE = 1000;
 /** createdAt lower bound that includes every log. */
@@ -21,21 +21,6 @@ export type PracticeBackfillStepRef = FunctionReference<
   { userId: Id<"users"> },
   null
 >;
-
-function verseLog(
-  row: Pick<
-    Doc<"verseMemoryReviews">,
-    "createdAt" | "accuracy" | "mode" | "stage" | "holdSchedule"
-  >,
-) {
-  return {
-    createdAt: row.createdAt,
-    accuracy: row.accuracy,
-    mode: row.mode,
-    stage: row.stage,
-    ...(row.holdSchedule ? { holdSchedule: true as const } : {}),
-  };
-}
 
 function isStamped(row: { localDate?: string }): boolean {
   return !!row.localDate;

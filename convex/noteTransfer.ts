@@ -12,8 +12,9 @@ import {
   noteBodyToPlainText,
 } from "./lib/noteContent";
 import { recordNoteChange } from "./lib/onboarding";
-import { normalizeTags, syncUserTagsFromNote } from "./lib/tags";
+import { syncUserTagsFromNote } from "./lib/tags";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
+import { normalizeTags } from "../src/lib/tag-utils";
 
 export const importedNoteInput = v.object({
   book: v.string(),

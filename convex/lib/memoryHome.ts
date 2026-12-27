@@ -1,7 +1,7 @@
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { loadInMemoryVerseMemoryByRef } from "./verseMemory";
-import { loadPassageMemoryByUser } from "./packs";
+import { loadPassageMemoryByUser } from "./passageDue";
 import { loadPackUpNext } from "./packUpNext";
 import {
   localDayStart,
