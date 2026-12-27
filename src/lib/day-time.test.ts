@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  normalizeTimeZone,
-  startOfUtcDay,
-  startOfZonedDay,
-  zonedDateKey,
-} from "./day-time";
-
-// A fixed reference "now": 2024-01-10T12:34:56Z (mid-day so day rounding matters).
-const NOW = Date.UTC(2024, 0, 10, 12, 34, 56);
-const TODAY = Date.UTC(2024, 0, 10);
+import { normalizeTimeZone, startOfZonedDay, zonedDateKey } from "./day-time";
 
 describe("normalizeTimeZone", () => {
   it("keeps valid IANA zones and falls back for junk", () => {
@@ -18,13 +9,6 @@ describe("normalizeTimeZone", () => {
     );
     expect(normalizeTimeZone("Not/AZone")).toBe("UTC");
     expect(normalizeTimeZone(undefined)).toBe("UTC");
-  });
-});
-
-describe("startOfUtcDay", () => {
-  it("floors a timestamp to midnight UTC", () => {
-    expect(startOfUtcDay(NOW)).toBe(TODAY);
-    expect(startOfUtcDay(TODAY)).toBe(TODAY);
   });
 });
 

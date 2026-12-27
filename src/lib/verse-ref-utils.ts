@@ -123,30 +123,12 @@ function normalizeLookupToken(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-export function resolveExtraBookAliases(
-  table: Readonly<Record<string, readonly string[]>>,
-): Map<string, readonly string[]> {
-  const nameByToken = new Map(
-    BIBLE_BOOKS.map((book) => [normalizeLookupToken(book.name), book.name]),
-  );
-  const byBook = new Map<string, readonly string[]>();
-
-  for (const [key, aliases] of Object.entries(table)) {
-    const name = nameByToken.get(normalizeLookupToken(key));
-    if (!name) continue;
-    byBook.set(name, [...(byBook.get(name) ?? []), ...aliases]);
-  }
-
-  return byBook;
-}
-
-function buildBookAliasEntries(): Array<{ alias: string; name: string }> {
-  const entries: Array<{ alias: string; name: string }> = [];
-
-  const extraAliasesByBook = resolveExtraBookAliases({
+/** Keys are the exact names in {@link BIBLE_BOOKS}. */
+const EXTRA_BOOK_ALIASES: Readonly<Partial<Record<string, readonly string[]>>> =
+  {
     Judges: ["Jdg"],
     Psalms: ["Psalm", "Psa", "Psm", "Pss"],
-    SongOfSolomon: ["Song of Songs", "Songs", "SOS", "Canticles"],
+    "Song of Solomon": ["Song of Songs", "Songs", "SOS", "Canticles"],
     Ezekiel: ["Ezk"],
     Matthew: ["Mt"],
     Mark: ["Mk", "Mrk"],
@@ -154,11 +136,14 @@ function buildBookAliasEntries(): Array<{ alias: string; name: string }> {
     John: ["Jn", "Jhn"],
     Philippians: ["Php"],
     Philemon: ["Phm"],
-    "1John": ["1 Jn"],
-    "2John": ["2 Jn"],
-    "3John": ["3 Jn"],
+    "1 John": ["1 Jn"],
+    "2 John": ["2 Jn"],
+    "3 John": ["3 Jn"],
     Revelation: ["Revelations", "Apocalypse"],
-  });
+  };
+
+function buildBookAliasEntries(): Array<{ alias: string; name: string }> {
+  const entries: Array<{ alias: string; name: string }> = [];
 
   for (const book of BIBLE_BOOKS) {
     const normalizedName = normalizeLookupToken(book.name);
@@ -166,7 +151,7 @@ function buildBookAliasEntries(): Array<{ alias: string; name: string }> {
     entries.push({ alias: normalizedName, name: book.name });
     entries.push({ alias: normalizedAbbreviation, name: book.name });
 
-    for (const alias of extraAliasesByBook.get(book.name) ?? []) {
+    for (const alias of EXTRA_BOOK_ALIASES[book.name] ?? []) {
       entries.push({ alias: normalizeLookupToken(alias), name: book.name });
     }
   }

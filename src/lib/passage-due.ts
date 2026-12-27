@@ -99,20 +99,6 @@ export function withoutDismissedPassages<T extends { packId: string }>(
   return rows.filter((row) => !dismissed.has(row.packId));
 }
 
-export function countDuePassageLearning(
-  rows: readonly PassageDueRow[],
-  now: number,
-  tzOffsetMinutes: number,
-  timeZone?: string,
-): number {
-  let count = 0;
-  for (const row of rows) {
-    if (isPassageDueForLearning(row, now, tzOffsetMinutes, timeZone))
-      count += 1;
-  }
-  return count;
-}
-
 /**
  * Skinny cache of the piece facts due queries need. Convex cannot omit
  * `pieces` from a `passageMemory` read, so aggregations must not collect

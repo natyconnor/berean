@@ -7,7 +7,6 @@ import {
   formatVerseRefTitle,
   isChapterScopeRef,
   parseVerseRef,
-  resolveExtraBookAliases,
   searchBibleBooks,
   unionVerseRefs,
   formatVerseRange,
@@ -619,22 +618,6 @@ describe("Song of Solomon aliases", () => {
       );
     },
   );
-});
-
-describe("resolveExtraBookAliases", () => {
-  it("resolves space-stripped and spaced keys to the canonical book", () => {
-    expect(
-      resolveExtraBookAliases({
-        "1John": ["1 Jn"],
-        "Song of Solomon": ["SOS"],
-      }),
-    ).toEqual(
-      new Map([
-        ["1 John", ["1 Jn"]],
-        ["Song of Solomon", ["SOS"]],
-      ]),
-    );
-  });
 });
 
 describe("existing book aliases", () => {

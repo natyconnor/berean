@@ -1,5 +1,4 @@
 import {
-  exactSpanMatch,
   overlappingSpans,
   spanCoversVerse,
   type VerseSpan,
@@ -22,9 +21,7 @@ import type {
   PassagePieceBase,
   PieceAttachment,
 } from "./passage-pieces";
-import { scopeCoverageComplete } from "./scope-verse-coverage";
 import { countVerseWords, hintForProgress, maskVerseText } from "./verse-hint";
-import type { VerseScope } from "./verse-scope-match";
 
 export const PASSAGE_MAX_ADDS_PER_DAY = 5;
 export const PASSAGE_REHEARSAL_MAX_PIECES = 3;
@@ -381,33 +378,6 @@ export function inferPieceLearningState(
       stageReps,
     };
   });
-}
-
-/**
- * True when hearts look like an auto-heart of these canonical pieces: full
- * scope coverage and a 1:1 span bijection with the piece list.
- */
-export function looksLikeAutoHeartedPassage(
-  pieces: readonly PassagePieceBase[],
-  hearts: readonly VerseSpan[],
-  scope: VerseScope,
-): boolean {
-  if (pieces.length === 0 || hearts.length !== pieces.length) return false;
-  if (!scopeCoverageComplete(scope, hearts)) return false;
-  return matchingAutoHeartSpans(pieces, hearts).length === pieces.length;
-}
-
-/** Hearts whose span exactly matches a canonical piece. */
-export function matchingAutoHeartSpans(
-  pieces: readonly PassagePieceBase[],
-  hearts: readonly VerseSpan[],
-): VerseSpan[] {
-  const matched: VerseSpan[] = [];
-  for (const piece of pieces) {
-    const hit = exactSpanMatch(pieceSpan(piece), hearts);
-    if (hit) matched.push(hit);
-  }
-  return matched;
 }
 
 export function isPassagePieceLocked(

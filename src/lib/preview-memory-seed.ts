@@ -3,7 +3,6 @@ import {
   EASE_START,
   MASTERED_INTERVAL_DAYS,
   MAX_LEARN_STAGE,
-  MIN_LEARNING_LOCK_MS,
   initialSchedule,
   type MemorySchedule,
   type MemoryStatus,
@@ -451,33 +450,3 @@ export const PREVIEW_MEMORY_PACKS: readonly Pick<
   PreviewMemorySeedPack,
   "slug" | "verseIds"
 >[] = PACKS;
-
-export function countPreviewMemoryRoles(
-  verses: ReadonlyArray<Pick<PreviewMemorySeedVerse, "role">>,
-): Record<PreviewMemoryRole, number> {
-  const counts: Record<PreviewMemoryRole, number> = {
-    new: 0,
-    learningRead: 0,
-    learningGuided: 0,
-    learningChallenge: 0,
-    learningMemory: 0,
-    learningLocked: 0,
-    reviewDue: 0,
-    reviewOverdue: 0,
-    reviewLater: 0,
-    masteredDue: 0,
-    masteredLater: 0,
-  };
-  for (const verse of verses) {
-    counts[verse.role] += 1;
-  }
-  return counts;
-}
-
-/** Locked learning needs a real next-session gap, not an in-progress stamp. */
-export function assertLearningLockGap(verse: PreviewMemorySeedVerse): boolean {
-  if (verse.role !== "learningLocked" || verse.lastReviewedAt === undefined) {
-    return false;
-  }
-  return verse.schedule.dueAt - verse.lastReviewedAt >= MIN_LEARNING_LOCK_MS;
-}

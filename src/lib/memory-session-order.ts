@@ -4,7 +4,7 @@ import {
 } from "../../shared/compare-verse-refs";
 import type { VerseRef } from "../../shared/verse-ref";
 
-import { buildPracticeOrder, type PracticeOrder } from "./practice-order";
+import { seededShuffle, type PracticeOrder } from "./practice-order";
 
 /**
  * A session card's ordering key: an ordinary verse, or a passage whose
@@ -99,9 +99,7 @@ export function orderSessionVerses<T extends SessionOrderItem>(
   if (order === "in-order" || sorted.length <= 1) return sorted;
   const clusters = groupSessionVersesByChapter(sorted);
   if (clusters.length <= 1) return sorted;
-  return buildPracticeOrder(clusters, "shuffle", seed).flatMap(
-    (cluster) => cluster.items,
-  );
+  return seededShuffle(clusters, seed).flatMap((cluster) => cluster.items);
 }
 
 /**

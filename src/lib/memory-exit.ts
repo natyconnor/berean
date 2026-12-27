@@ -13,10 +13,6 @@ export const MEMORY_HOME = "/memory";
 const NEW_PACK_LABEL = "New pack";
 const PROGRESS_LABEL = "Progress";
 
-const EXIT_PATH_ALIASES: Readonly<Record<string, string>> = {
-  "/memory/library": "/memory/verses",
-};
-
 export type MemoryExit = {
   href: string;
   /** Full phrase, always "Back to {name}". */
@@ -53,13 +49,6 @@ function pathOf(href: string): string {
   const query = href.indexOf("?");
   const path = query === -1 ? href : href.slice(0, query);
   return path.replace(/\/+$/, "") || "/";
-}
-
-function canonicalHref(href: string): string {
-  const dest = EXIT_PATH_ALIASES[pathOf(href)];
-  if (!dest) return href;
-  const query = href.indexOf("?");
-  return query === -1 ? dest : `${dest}${href.slice(query)}`;
 }
 
 function classify(href: string): Classified {
@@ -105,7 +94,7 @@ function candidateHref(
   returnTo: string | undefined,
   fallbackHref: string,
 ): string {
-  return canonicalHref(parseMemoryReturn(returnTo) ?? fallbackHref);
+  return parseMemoryReturn(returnTo) ?? fallbackHref;
 }
 
 /** What the resolver may need to load before it can name or drop a target. */

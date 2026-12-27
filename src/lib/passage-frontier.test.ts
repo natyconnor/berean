@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { VerseSpan } from "./hearted-verse-coverage";
 import { DAY_MS, requiredRepsFor } from "./memory-scheduler";
 import {
   clearedRopeBand,
@@ -12,9 +11,7 @@ import {
   frontierIndex,
   inferPieceLearningState,
   localDayIndex,
-  looksLikeAutoHeartedPassage,
   passageTodayKey,
-  matchingAutoHeartSpans,
   PASSAGE_MAX_ADDS_PER_DAY,
   PASSAGE_REHEARSAL_MAX_PIECES,
   PASSAGE_REHEARSAL_MAX_WORDS,
@@ -27,7 +24,6 @@ import {
 } from "./passage-frontier";
 import type { PassagePiece, PassagePieceBase } from "./passage-pieces";
 import { countVerseWords, hintForProgress, maskVerseText } from "./verse-hint";
-import type { VerseScope } from "./verse-scope-match";
 
 function base(
   index: number,
@@ -57,11 +53,6 @@ function piece(
     ...extra,
   };
 }
-
-const PSALM_1: VerseScope = {
-  books: ["Psalms"],
-  chapterRanges: [{ book: "Psalms", startChapter: 1, endChapter: 1 }],
-};
 
 describe("passage introduce budget", () => {
   it("resets remaining introduces on a new localDayIndex", () => {
@@ -370,39 +361,6 @@ describe("coerceUnstartedLearningPieces", () => {
     expect(coerceUnstartedLearningPieces([guided])[0]?.attachment).toBe(
       "learning",
     );
-  });
-});
-
-describe("auto-heart helpers", () => {
-  it("treats a 1:1 piece/heart bijection with full coverage as auto-hearted", () => {
-    const pieces = [
-      base(0, { startVerse: 1, endVerse: 2 }),
-      base(1, { startVerse: 3, endVerse: 4 }),
-      base(2, { startVerse: 5, endVerse: 6 }),
-    ];
-    const hearts: VerseSpan[] = pieces.map((p) => ({
-      book: p.book,
-      chapter: p.chapter,
-      startVerse: p.startVerse,
-      endVerse: p.endVerse,
-    }));
-    expect(looksLikeAutoHeartedPassage(pieces, hearts, PSALM_1)).toBe(true);
-    expect(matchingAutoHeartSpans(pieces, hearts)).toEqual(hearts);
-
-    const userShaped: VerseSpan[] = [
-      { book: "Psalms", chapter: 1, startVerse: 1, endVerse: 6 },
-    ];
-    expect(looksLikeAutoHeartedPassage(pieces, userShaped, PSALM_1)).toBe(
-      false,
-    );
-    expect(matchingAutoHeartSpans(pieces, userShaped)).toEqual([]);
-
-    const withExtra = [
-      ...hearts,
-      { book: "Psalms", chapter: 1, startVerse: 1, endVerse: 1 },
-    ];
-    expect(looksLikeAutoHeartedPassage(pieces, withExtra, PSALM_1)).toBe(false);
-    expect(matchingAutoHeartSpans(pieces, withExtra)).toEqual(hearts);
   });
 });
 

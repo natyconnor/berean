@@ -129,9 +129,3 @@ export function formatMemoryStatusCaption({
     accessibleName: `${statusLabel}, unlocks in ${days} days at ${time}`,
   };
 }
-
-export function formatMemoryStatusSubtitle(
-  input: MemoryStatusLabelInput,
-): string {
-  return formatMemoryStatusCaption(input).text;
-}

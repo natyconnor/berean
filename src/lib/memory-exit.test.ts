@@ -110,17 +110,6 @@ describe("resolveMemoryExit", () => {
     });
   });
 
-  it("treats /memory/library as the verses page it redirects to", () => {
-    const fromLibrary = resolveMemoryExit("/memory/library");
-    const fromVerses = resolveMemoryExit("/memory/verses");
-    expect(fromLibrary).toEqual(fromVerses);
-    expect(fromLibrary).toEqual({
-      href: "/memory/verses",
-      label: "Back to Your verses",
-      name: "Your verses",
-    });
-  });
-
   it("falls back to Memory when the return is a session", () => {
     for (const raw of [
       "/memory/practice",

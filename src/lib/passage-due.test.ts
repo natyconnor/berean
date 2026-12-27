@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { DAY_MS, MAX_LEARN_STAGE } from "./memory-scheduler";
 import {
-  countDuePassageLearning,
   countDuePassageReviews,
   countProjectedPassageLearning,
   isPassageDueForLearning,
@@ -185,34 +184,6 @@ describe("passage due counts", () => {
       ),
     ).toBe(1);
   });
-
-  it("counts each building passage with a session today as 1", () => {
-    expect(
-      countDuePassageLearning(
-        [
-          {
-            status: "building",
-            dueAt: NOW,
-            addsOnDay: 0,
-            addDayKey: undefined,
-            pieces: [piece(0, "unreached")],
-          },
-          {
-            status: "building",
-            dueAt: NOW,
-            addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
-            addDayKey: Math.floor(NOW / DAY_MS),
-            pieces: [
-              piece(0, "learning", { dueAt: NOW + DAY_MS }),
-              piece(1, "unreached"),
-            ],
-          },
-        ],
-        NOW,
-        TZ,
-      ),
-    ).toBe(1);
-  });
 });
 
 describe("passageRopeCounts / passageLearningDueAt", () => {
@@ -317,7 +288,7 @@ describe("projectPassageDue", () => {
     for (const row of rows) expectProjectionMatches(row);
   });
 
-  it("counts projected learning dues the same as piece-array counts", () => {
+  it("counts each building passage with a session today as 1", () => {
     const rows: PassageDueRow[] = [
       {
         status: "building",
@@ -338,12 +309,6 @@ describe("projectPassageDue", () => {
       },
     ];
     const projected = rows.map((row) => projectPassageDue(row, NOW));
-    const coerced = rows.map((row) => ({
-      ...row,
-      pieces: coerceUnstartedLearningPieces(row.pieces),
-    }));
-    expect(countProjectedPassageLearning(projected, NOW, TZ)).toBe(
-      countDuePassageLearning(coerced, NOW, TZ),
-    );
+    expect(countProjectedPassageLearning(projected, NOW, TZ)).toBe(1);
   });
 });
