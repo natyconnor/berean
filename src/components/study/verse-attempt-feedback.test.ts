@@ -68,7 +68,6 @@ describe("specialMissLine", () => {
   it("calls out two and three word misses", () => {
     expect(
       specialMissLine({
-        matches: 8,
         typos: 0,
         mismatches: 2,
         missing: 0,
@@ -77,7 +76,6 @@ describe("specialMissLine", () => {
     ).toBe("So close! Just two words off.");
     expect(
       specialMissLine({
-        matches: 8,
         typos: 0,
         mismatches: 3,
         missing: 0,
@@ -89,7 +87,6 @@ describe("specialMissLine", () => {
   it("calls out typo-only misses that are not exact", () => {
     expect(
       specialMissLine({
-        matches: 6,
         typos: 3,
         mismatches: 0,
         missing: 0,
@@ -108,14 +105,14 @@ describe("attemptFeedbackLine", () => {
       attemptFeedbackLine({
         accuracy: 93,
         outcome: "exact",
-        errors: { matches: 2, typos: 1, mismatches: 0, missing: 0, extra: 0 },
+        errors: { typos: 1, mismatches: 0, missing: 0, extra: 0 },
       }),
     ).toBe("Basically perfect, just one typo!");
     expect(
       attemptFeedbackLine({
         accuracy: 90,
         outcome: "exact",
-        errors: { matches: 4, typos: 2, mismatches: 0, missing: 0, extra: 0 },
+        errors: { typos: 2, mismatches: 0, missing: 0, extra: 0 },
       }),
     ).toBe("Basically perfect, just a couple of typos!");
   });
@@ -125,7 +122,7 @@ describe("attemptFeedbackLine", () => {
       attemptFeedbackLine({
         accuracy: 91,
         outcome: "pass",
-        errors: { matches: 10, typos: 0, mismatches: 1, missing: 0, extra: 0 },
+        errors: { typos: 0, mismatches: 1, missing: 0, extra: 0 },
       }),
     ).toBe("So close! Just one word off.");
   });

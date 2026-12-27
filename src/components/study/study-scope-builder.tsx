@@ -22,26 +22,23 @@ export function StudyScopeBuilder() {
     selectedTags,
     tagMatchMode,
     onToggleBook,
-    onSetBooks,
     onSetChapterRange,
     onSelectPreset,
     onToggleTag,
     onClearTags,
     onSetTagMatchMode,
-    scopeForPreview,
+    scope,
     summaryText,
   } = useScopeForm();
 
-  const preview = useQuery(api.studySessions.previewCounts, {
-    scope: scopeForPreview,
-  });
+  const preview = useQuery(api.studySessions.previewCounts, { scope });
 
   const handleCreate = useCallback(async () => {
     setIsCreating(true);
     try {
       const id = await createSession({
         name: summaryText,
-        scope: scopeForPreview,
+        scope,
       });
       void navigate({
         to: "/study/$sessionId",
@@ -50,7 +47,7 @@ export function StudyScopeBuilder() {
     } finally {
       setIsCreating(false);
     }
-  }, [createSession, navigate, scopeForPreview, summaryText]);
+  }, [createSession, navigate, scope, summaryText]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -75,7 +72,6 @@ export function StudyScopeBuilder() {
             selectedTags={selectedTags}
             tagMatchMode={tagMatchMode}
             onToggleBook={onToggleBook}
-            onSetBooks={onSetBooks}
             onSetChapterRange={onSetChapterRange}
             onSelectPreset={onSelectPreset}
             onToggleTag={onToggleTag}

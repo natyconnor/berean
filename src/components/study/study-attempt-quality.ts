@@ -14,14 +14,6 @@ export type VerseAttemptQuality = "exact" | "close" | "off";
 /** Minor spelling typos still count as exact if there are at most this many. */
 export const MAX_EXACT_TYPOS = 2;
 
-/** Errors we count when scoring a typed attempt. */
-const ERROR_STATUSES: ReadonlySet<DiffToken["status"]> = new Set([
-  "typo",
-  "mismatch",
-  "missing",
-  "extra",
-]);
-
 /** A minor spelling typo keeps most of the word's credit. */
 const TYPO_CREDIT = 0.8;
 
@@ -66,7 +58,6 @@ function isExactExceptTypos(tokens: ReadonlyArray<DiffToken>): boolean {
 
 /** How a graded attempt missed, split by diff status. */
 export interface AttemptErrorCounts {
-  matches: number;
   typos: number;
   mismatches: number;
   missing: number;
@@ -78,28 +69,21 @@ export function wordErrorCount(counts: AttemptErrorCounts): number {
   return counts.mismatches + counts.missing + counts.extra;
 }
 
-/** Tally match / typo / mismatch / missing / extra tokens. */
+/** Tally typo / mismatch / missing / extra tokens. */
 export function countAttemptErrors(
   tokens: ReadonlyArray<DiffToken>,
 ): AttemptErrorCounts {
   const counts: AttemptErrorCounts = {
-    matches: 0,
     typos: 0,
     mismatches: 0,
     missing: 0,
     extra: 0,
   };
   for (const token of tokens) {
-    if (token.status === "match") counts.matches += 1;
-    else if (token.status === "typo") counts.typos += 1;
+    if (token.status === "typo") counts.typos += 1;
     else if (token.status === "mismatch") counts.mismatches += 1;
     else if (token.status === "missing") counts.missing += 1;
     else if (token.status === "extra") counts.extra += 1;
   }
   return counts;
-}
-
-/** Stable predicate used by the UI to decide whether any error token exists. */
-export function hasAttemptErrors(tokens: ReadonlyArray<DiffToken>): boolean {
-  return tokens.some((t) => ERROR_STATUSES.has(t.status));
 }

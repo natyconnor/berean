@@ -21,9 +21,6 @@ import {
 interface StudyActivityDeckProps {
   cards: StudyCard[];
   scopeLabel: string;
-  /** Optional tertiary footer action (e.g. "End review"). */
-  onEndSession?: () => void;
-  endSessionLabel?: string;
 }
 
 const TEACH_TIMER_SECONDS = 300;
@@ -63,21 +60,13 @@ const stackCardVariants: Variants = {
   }),
 };
 
-// The parent passes a fresh `key` whenever the active activity changes, so
-// this component is remounted (and state reset) on activity switches.
+// The parent keys this component by its set of card ids, so a different set
+// remounts it (and resets its state), and a fresh array of the same cards
+// doesn't.
 export function StudyActivityDeck({
   cards,
   scopeLabel,
-  onEndSession,
-  endSessionLabel = "End session",
 }: StudyActivityDeckProps): JSX.Element {
-  // Compare by card-id *set*, not array reference. Parents (e.g. ReviewPlayer)
-  // often pass a fresh `cards` array on Convex re-renders with the same ids;
-  // resetting on reference inequality wiped completedIds mid-session.
-  const cardsKey = useMemo(
-    () => [...new Set(cards.map((c) => c.id))].sort().join("\u0000"),
-    [cards],
-  );
   const initialQueue = useMemo(() => cards.map((c) => c.id), [cards]);
   const cardsById = useMemo(() => {
     const map = new Map<string, StudyCard>();
@@ -86,7 +75,6 @@ export function StudyActivityDeck({
   }, [cards]);
 
   const [queue, setQueue] = useState<string[]>(() => initialQueue);
-  const [queueSourceKey, setQueueSourceKey] = useState(cardsKey);
   const [position, setPosition] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
@@ -102,21 +90,8 @@ export function StudyActivityDeck({
     null,
   );
 
-  if (queueSourceKey !== cardsKey) {
-    setQueueSourceKey(cardsKey);
-    setQueue(initialQueue);
-    setPosition(0);
-    setFlipped(false);
-    setCompletedIds(new Set());
-    setTypedById({});
-    setExitDirection(null);
-    setIsInitialShuffle(true);
-    setShuffleNonce((n) => n + 1);
-  }
-
   // Play the entry deal animation once per mount (and once per restart, via
-  // `shuffleNonce`). The parent re-mounts this component on activity switch
-  // via `key={view}` so this also fires per activity.
+  // `shuffleNonce`).
   useEffect(() => {
     const timer = window.setTimeout(
       () => setIsInitialShuffle(false),
@@ -492,20 +467,6 @@ export function StudyActivityDeck({
             >
               <Check className="h-4 w-4" />
               Done
-            </Button>
-          </div>
-        )}
-        {onEndSession && (
-          <div className="flex justify-start">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-muted-foreground hover:text-foreground"
-              onClick={onEndSession}
-              disabled={isInitialShuffle}
-            >
-              {endSessionLabel}
             </Button>
           </div>
         )}
