@@ -145,6 +145,7 @@ export function WordsCard({ model }: CardProps) {
  * Act 2: every highlight read as one page, scrolling in an endless loop.
  * The list is rendered twice and scrollTop wraps at the seam, so it never
  * stops or jumps back. Hover pauses it; the wheel still scrolls by hand.
+ * A list that fits in the box is rendered once and stays still.
  */
 export function PoemCard({ model }: CardProps) {
   const { tip, hideTip, reducedMotion } = useStage();
@@ -152,17 +153,32 @@ export function PoemCard({ model }: CardProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const copyRef = useRef<HTMLSpanElement>(null);
   const hover = useRef(false);
+  const [loops, setLoops] = useState(false);
   const list: Phrase[] = grouped
     ? HIGHLIGHT_ORDER.flatMap((c) =>
         model.phrases.filter((p) => p.color === c),
       ).concat(model.phrases.filter((p) => !HIGHLIGHT_ORDER.includes(p.color)))
     : model.phrases;
 
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const copy = copyRef.current;
+    if (!box || !copy) return;
+    const update = () => setLoops(copy.offsetHeight > box.clientHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    // The text's own height changes when its font loads or it regroups.
+    if (copy.parentElement) observer.observe(copy.parentElement);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     const box = boxRef.current;
     const copy = copyRef.current;
     if (!box || !copy) return;
     box.scrollTop = 0;
+    if (!loops) return;
     // Height of one copy, including the separator after it.
     const period = () => copy.offsetHeight;
     const wrap = () => {
@@ -171,11 +187,8 @@ export function PoemCard({ model }: CardProps) {
       if (box.scrollTop >= p) box.scrollTop -= p;
       else if (box.scrollTop <= 0) box.scrollTop += p;
     };
-    const onScroll = () => {
-      if (period() > box.clientHeight) wrap();
-    };
-    box.addEventListener("scroll", onScroll, { passive: true });
-    if (reducedMotion) return () => box.removeEventListener("scroll", onScroll);
+    box.addEventListener("scroll", wrap, { passive: true });
+    if (reducedMotion) return () => box.removeEventListener("scroll", wrap);
     let raf = 0;
     let prev = performance.now();
     let pause = 1.5;
@@ -183,7 +196,7 @@ export function PoemCard({ model }: CardProps) {
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - prev) / 1000);
       prev = now;
-      if (!hover.current && period() > box.clientHeight) {
+      if (!hover.current) {
         if (pause > 0) pause -= dt;
         else {
           // scrollTop rounds to whole pixels; carry the remainder.
@@ -201,9 +214,9 @@ export function PoemCard({ model }: CardProps) {
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
-      box.removeEventListener("scroll", onScroll);
+      box.removeEventListener("scroll", wrap);
     };
-  }, [grouped, reducedMotion]);
+  }, [grouped, loops, reducedMotion]);
 
   const copy = (key: string, ref?: React.Ref<HTMLSpanElement>) => (
     <span ref={ref} key={key} aria-hidden={key === "b" ? true : undefined}>
@@ -268,7 +281,7 @@ export function PoemCard({ model }: CardProps) {
         >
           <p className="poem">
             {copy("a", copyRef)}
-            {copy("b")}
+            {loops ? copy("b") : null}
           </p>
         </div>
       }

@@ -222,6 +222,29 @@ async function measurePillClearance(cardId: "home" | "poem" | "word" | "line") {
   return report;
 }
 
+/** How far each ranking bar on the home slide sits outside its own row. */
+async function measureRankingBars(width: number, height: number) {
+  if (!browser) throw new Error("no browser");
+  const css = (name: string) =>
+    `<link rel="stylesheet" href="${origin}/src/components/year-in-review/${name}">`;
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.setContent(
+    `<!doctype html><html><head>${css("year-in-review.css")}${css("year-in-review-cards.css")}</head><body style="margin:0">${switcherSlideMarkup("home")}</body></html>`,
+    { waitUntil: "load" },
+  );
+  const overflows = await page.evaluate(() =>
+    [...document.querySelectorAll(".rank .rows > div")].map((row) => {
+      const bar = row.querySelector("i");
+      if (!bar) throw new Error("missing ranking bar");
+      const rowBox = row.getBoundingClientRect();
+      const barBox = bar.getBoundingClientRect();
+      return Math.max(rowBox.top - barBox.top, barBox.bottom - rowBox.bottom);
+    }),
+  );
+  await page.close();
+  return overflows;
+}
+
 describe.skipIf(!chromeExecutablePath)(
   "Year in Review fullscreen shell",
   () => {
@@ -257,6 +280,12 @@ describe.skipIf(!chromeExecutablePath)(
       expect(report.seg.fontSize).toBe("12px");
       expect(report.seg.overflow).toBeLessThanOrEqual(0);
       expect(report.seg.scroll).toBeLessThanOrEqual(0);
+    });
+
+    it("keeps each top chapter and book bar in its own row at 1280×800", async () => {
+      const overflows = await measureRankingBars(1280, 800);
+      expect(overflows.length).toBeGreaterThan(0);
+      for (const overflow of overflows) expect(overflow).toBeLessThanOrEqual(1);
     });
 
     it.each(["home", "poem", "word", "line"] as const)(
