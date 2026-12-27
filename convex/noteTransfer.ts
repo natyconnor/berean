@@ -1,12 +1,8 @@
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { mutation, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 
-import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import {
-  exportableLinkedNoteValue,
-  type ExportableLinkedNote,
-} from "./lib/publicValues";
+import { getCurrentUserId } from "./lib/auth";
 import {
   createPlainTextNoteBody,
   noteBodyToPlainText,
@@ -24,71 +20,10 @@ export const importedNoteInput = v.object({
   tags: v.array(v.string()),
 });
 
-export const listExportableNotes = query({
-  args: {},
-  returns: v.array(exportableLinkedNoteValue),
-  handler: async (ctx) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-
-    const links = await ctx.db
-      .query("noteVerseLinks")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .collect();
-
-    const exported: ExportableLinkedNote[] = [];
-
-    for (const link of links) {
-      const [note, verseRef] = await Promise.all([
-        ctx.db.get(link.noteId),
-        ctx.db.get(link.verseRefId),
-      ]);
-
-      if (!note || note.userId !== userId) continue;
-      if (!verseRef || verseRef.userId !== userId) continue;
-
-      exported.push({
-        noteId: note._id,
-        content: note.content,
-        tags: note.tags,
-        createdAt: note.createdAt,
-        updatedAt: note.updatedAt,
-        verseRef: {
-          book: verseRef.book,
-          chapter: verseRef.chapter,
-          startVerse: verseRef.startVerse,
-          endVerse: verseRef.endVerse,
-          ...(verseRef.scope === "chapter"
-            ? { scope: "chapter" as const }
-            : {}),
-        },
-      });
-    }
-
-    return exported.sort((a, b) => {
-      const byBook = a.verseRef.book.localeCompare(b.verseRef.book);
-      if (byBook !== 0) return byBook;
-      if (a.verseRef.chapter !== b.verseRef.chapter) {
-        return a.verseRef.chapter - b.verseRef.chapter;
-      }
-      const aChapter = a.verseRef.scope === "chapter" ? 0 : 1;
-      const bChapter = b.verseRef.scope === "chapter" ? 0 : 1;
-      if (aChapter !== bChapter) return aChapter - bChapter;
-      if (a.verseRef.startVerse !== b.verseRef.startVerse) {
-        return a.verseRef.startVerse - b.verseRef.startVerse;
-      }
-      if (a.verseRef.endVerse !== b.verseRef.endVerse) {
-        return a.verseRef.endVerse - b.verseRef.endVerse;
-      }
-      return a.createdAt - b.createdAt;
-    });
-  },
-});
-
 /**
  * What makes an imported note a duplicate: the same text on the same starting
- * verse. A workbook has one row per verse, so export writes a range or
- * whole-chapter note on its first verse.
+ * verse. A workbook has one row per verse, so a range or whole-chapter note is
+ * on its first verse.
  */
 function importKey(
   ref: { book: string; chapter: number },

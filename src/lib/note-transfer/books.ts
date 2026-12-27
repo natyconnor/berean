@@ -8,19 +8,6 @@ const BOOK_NAME_LOOKUP = new Map(
   BIBLE_BOOKS.map((book) => [normalizeBookToken(book.name), book.name]),
 );
 
-export function getBookOrder(book: string): number {
-  const index = BIBLE_BOOKS.findIndex((entry) => entry.name === book);
-  return index >= 0 ? index + 1 : -1;
-}
-
-export function formatBookOrder(order: number): string {
-  return String(order).padStart(2, "0");
-}
-
-export function formatExportWorkbookFileName(book: string): string {
-  return `${formatBookOrder(getBookOrder(book))} ${book}.xlsx`;
-}
-
 export function getCanonicalBookNameFromFileName(
   fileName: string,
 ): string | null {

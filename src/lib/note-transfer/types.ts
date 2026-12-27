@@ -1,7 +1,3 @@
-import type { ExportableLinkedNote as ConvexExportableLinkedNote } from "../../../convex/lib/publicValues";
-
-export type ExportScope = "booksWithNotes" | "allBooks";
-
 export interface ImportIssue {
   severity: "error" | "warning";
   code: string;
@@ -33,5 +29,3 @@ export interface ParsedImportPreview {
   notes: ParsedImportedNote[];
   issues: ImportIssue[];
 }
-
-export type ExportableLinkedNote = ConvexExportableLinkedNote;

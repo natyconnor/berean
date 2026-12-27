@@ -1,6 +1,3 @@
-import { devLog } from "@/lib/dev-log";
-import { studyTeachDebugEnabled } from "@/lib/debug-study-teach";
-import { formatVerseRef } from "@/lib/verse-ref-utils";
 import type { VerseSpan } from "../../../shared/verse-ref";
 import { verseRefKey } from "../../../shared/verse-ref-key";
 
@@ -112,24 +109,6 @@ function buildTeachCards(notes: ResolvedNote[]): TeachCard[] {
       id: `te:${key}`,
       reference: ref,
       passageNotes: collectPassageNotes(notes, ref),
-    });
-  }
-
-  if (studyTeachDebugEnabled()) {
-    const cardIds = cards.map((c) => c.id);
-    const distinctCardIds = new Set(cardIds).size;
-    devLog.info("studyTeach", "buildTeachCards", {
-      inputNotes: notes.length,
-      outputCards: cards.length,
-      notesWithNoRefs: notes.filter((n) => n.refs.length === 0).length,
-      distinctCardIds,
-      duplicateCardIds: cards.length - distinctCardIds,
-      distinctRefs: cards.length,
-      cards: cards.map((c) => ({
-        id: c.id,
-        ref: formatVerseRef(c.reference),
-        passageNoteIds: c.passageNotes.map((p) => p.noteId),
-      })),
     });
   }
 

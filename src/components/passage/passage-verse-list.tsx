@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import {
   AnimatePresence,
   motion,
@@ -11,10 +11,6 @@ import {
   FOCUS_MODE_SPOTLIGHT_VERSE_START,
 } from "@/components/tutorial/focus-mode-tour";
 import type { HighlightRange } from "@/lib/highlight-utils";
-import {
-  logPassagePresence,
-  passagePresenceDebugEnabled,
-} from "@/lib/dev-passage-presence-logger";
 import {
   draftGroupPresenceKey,
   draftSpanLayoutId,
@@ -228,53 +224,6 @@ export const PassageVerseList = memo(function PassageVerseList({
     return spans;
   }, [editComposersByAnchor, newDraftsByAnchor]);
 
-  useEffect(() => {
-    if (!passagePresenceDebugEnabled()) return;
-    const groupKeys: string[] = [];
-    const verseKinds: Array<{ verse: number; kind: string }> = [];
-    for (const item of items) {
-      if (item.kind === "passageGroup") {
-        const drafts = editorsInSpan(newDraftsByAnchor, verseSpanOfItem(item));
-        groupKeys.push(draftGroupPresenceKey(item.anchorVerse, drafts));
-      } else {
-        verseKinds.push({
-          verse: item.verseNumber,
-          kind: singleVersePresenceKind({
-            hostsOpenDraft:
-              (newDraftsByAnchor.get(item.verseNumber) ?? []).length > 0,
-            reenteringFromGroup: reenteringFromGroup.has(item.verseNumber),
-            verseNumber: item.verseNumber,
-            openDrafts: openDraftSpans,
-            inPlaceRetarget: inPlaceRetargetActive,
-          }),
-        });
-      }
-    }
-    const phase = inPlaceRetargetActive
-      ? "retarget"
-      : newDraftsByAnchor.size > 0
-        ? "first-open"
-        : reenteringFromGroup.size > 0
-          ? "close"
-          : "idle";
-    logPassagePresence({
-      phase,
-      listPresenceMode,
-      inPlaceRetargetActive,
-      retargetingEditorKey,
-      groupKeys,
-      verseKinds,
-    });
-  }, [
-    items,
-    inPlaceRetargetActive,
-    listPresenceMode,
-    newDraftsByAnchor,
-    openDraftSpans,
-    reenteringFromGroup,
-    retargetingEditorKey,
-  ]);
-
   return (
     <AnimatePresence initial={false} mode={listPresenceMode}>
       {items.map((item) => {
@@ -301,14 +250,6 @@ export const PassageVerseList = memo(function PassageVerseList({
           return (
             <motion.div
               key={draftGroupPresenceKey(item.anchorVerse, openHere)}
-              data-presence-kind={
-                ownsRetarget ? "draft-group" : "passage-group"
-              }
-              data-list-presence-mode={listPresenceMode}
-              data-presence-phase={
-                inPlaceRetargetActive ? "retarget" : "enter-exit"
-              }
-              data-span-layout-id={spanLayoutId}
               layout={
                 inPlaceRetargetActive || groupMotion.layout ? true : undefined
               }
@@ -430,9 +371,6 @@ export const PassageVerseList = memo(function PassageVerseList({
         return (
           <motion.div
             key={verseNumber}
-            data-presence-kind={presenceKind}
-            data-list-presence-mode={listPresenceMode}
-            data-span-layout-id={spanLayoutId}
             layout={
               inPlaceRetargetActive || verseMotion.layout ? true : undefined
             }

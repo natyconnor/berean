@@ -15,7 +15,6 @@ import { Route as LicenseRouteImport } from './routes/license'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as ThemeTestRouteImport } from './routes/theme-test'
 import { Route as YearInReviewRouteImport } from './routes/year-in-review'
 import { Route as MemoryIndexRouteImport } from './routes/memory/index'
 import { Route as MemoryPackIdRouteImport } from './routes/memory/$packId'
@@ -69,11 +68,6 @@ const SearchRoute = SearchRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ThemeTestRoute = ThemeTestRouteImport.update({
-  id: '/theme-test',
-  path: '/theme-test',
   getParentRoute: () => rootRouteImport,
 } as any)
 const YearInReviewRoute = YearInReviewRouteImport.update({
@@ -204,7 +198,6 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
-  '/theme-test': typeof ThemeTestRoute
   '/year-in-review': typeof YearInReviewRoute
   '/memory/$packId': typeof MemoryPackIdRoute
   '/memory/hearts': typeof MemoryHeartsRoute
@@ -237,7 +230,6 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
-  '/theme-test': typeof ThemeTestRoute
   '/year-in-review': typeof YearInReviewRoute
   '/memory/$packId': typeof MemoryPackIdRoute
   '/memory/hearts': typeof MemoryHeartsRoute
@@ -271,7 +263,6 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
-  '/theme-test': typeof ThemeTestRoute
   '/year-in-review': typeof YearInReviewRoute
   '/memory/$packId': typeof MemoryPackIdRoute
   '/memory/hearts': typeof MemoryHeartsRoute
@@ -306,7 +297,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/search'
     | '/terms'
-    | '/theme-test'
     | '/year-in-review'
     | '/memory/$packId'
     | '/memory/hearts'
@@ -339,7 +329,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/search'
     | '/terms'
-    | '/theme-test'
     | '/year-in-review'
     | '/memory/$packId'
     | '/memory/hearts'
@@ -372,7 +361,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/search'
     | '/terms'
-    | '/theme-test'
     | '/year-in-review'
     | '/memory/$packId'
     | '/memory/hearts'
@@ -406,7 +394,6 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   SearchRoute: typeof SearchRoute
   TermsRoute: typeof TermsRoute
-  ThemeTestRoute: typeof ThemeTestRoute
   YearInReviewRoute: typeof YearInReviewRoute
   MemoryPackIdRoute: typeof MemoryPackIdRoute
   MemoryHeartsRoute: typeof MemoryHeartsRoute
@@ -475,13 +462,6 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/theme-test': {
-      id: '/theme-test'
-      path: '/theme-test'
-      fullPath: '/theme-test'
-      preLoaderRoute: typeof ThemeTestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/year-in-review': {
@@ -662,7 +642,6 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   SearchRoute: SearchRoute,
   TermsRoute: TermsRoute,
-  ThemeTestRoute: ThemeTestRoute,
   YearInReviewRoute: YearInReviewRoute,
   MemoryPackIdRoute: MemoryPackIdRoute,
   MemoryHeartsRoute: MemoryHeartsRoute,
