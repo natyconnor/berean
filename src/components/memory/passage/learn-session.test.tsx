@@ -360,6 +360,36 @@ describe("LearnSession", () => {
     expect(args.wordCount).toBeGreaterThan(0);
   });
 
+  it("opens the next verse when the app has been open for 45 minutes", async () => {
+    const openedAt = getSessionNow();
+    vi.useFakeTimers({ toFake: ["Date"], now: openedAt + 45 * 60_000 });
+    try {
+      const learned = piece(0, "attached", {
+        learnStage: 2,
+        dueAt: openedAt + DAY_MS,
+      });
+      introduceNext.mockImplementation(() =>
+        Promise.resolve(
+          passageView([learned, piece(1, "learning", { dueAt: Date.now() })], {
+            addsOnDay: 1,
+          }),
+        ),
+      );
+      renderSession(passageView([learned, piece(1, "unreached")]));
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Start Psalm 23:2" }),
+      );
+
+      expect(
+        await screen.findByText("Read it through, then continue"),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      resetSessionNowForTests();
+    }
+  });
+
   it("advances the journey bar on a qualifying check before Continue", async () => {
     const started = piece(0, "learning", { learnStage: 1, stageReps: 0 });
     const progressed = piece(0, "learning", { learnStage: 1, stageReps: 1 });

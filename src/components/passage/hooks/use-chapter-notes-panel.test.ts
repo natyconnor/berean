@@ -410,7 +410,7 @@ describe("useChapterNotesPanel", () => {
     expect(result.current.drafting).toBe(true);
 
     rerender({
-      drafts: [{ ...waiting, verseRef: rangedRef }],
+      drafts: [{ ...waiting, verseRef: rangedRef, onlyOnDevice: true }],
       notes: [
         makeNote({ noteId: "n-done-range" as Id<"notes">, content: "shared" }),
       ],

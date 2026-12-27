@@ -19,7 +19,6 @@ import {
   noteIdFromEditDraftClientKey,
   parseNewDraftClientKey,
   readLocalDraft,
-  resolveDraftForOpen,
   shouldKeepDraftOnLeave,
   shouldPersistNewDraft,
   takeDiscardOnUnmount,
@@ -277,7 +276,7 @@ describe("F22 / F23 remote Done", () => {
   it("closes when the draft is gone, a note appeared, and this device did not type", () => {
     expect(
       shouldCloseForRemoteDone({
-        draftStillPresent: false,
+        draftLeftServer: true,
         locallyEdited: false,
         noteAppearedOnSpan: true,
       }),
@@ -287,7 +286,7 @@ describe("F22 / F23 remote Done", () => {
   it("keeps the editor open when this device typed", () => {
     expect(
       shouldCloseForRemoteDone({
-        draftStillPresent: false,
+        draftLeftServer: true,
         locallyEdited: true,
         noteAppearedOnSpan: true,
       }),
@@ -297,7 +296,7 @@ describe("F22 / F23 remote Done", () => {
   it("keeps the editor open when the other device only deleted the draft", () => {
     expect(
       shouldCloseForRemoteDone({
-        draftStillPresent: false,
+        draftLeftServer: true,
         locallyEdited: false,
         noteAppearedOnSpan: false,
       }),
@@ -352,28 +351,10 @@ describe("F22 / F23 remote Done", () => {
     ).toBe(false);
   });
 
-  it("closes on remote Done when the leftover draft is a range-only local copy", () => {
+  it("keeps the editor when the draft is still on the server", () => {
     expect(
       shouldCloseForRemoteDone({
-        draftStillPresent: true,
-        locallyEdited: false,
-        noteAppearedOnSpan: true,
-        local: {
-          clientKey: "new/John/1/new:1:1",
-          body: createPlainTextNoteBody("shared"),
-          tags: [],
-          verseRef: { ...john1, endVerse: 2 },
-          updatedAt: 20,
-          synced: false,
-        },
-      }),
-    ).toBe(true);
-  });
-
-  it("keeps the editor when the draft is still on the server and this device has no local copy", () => {
-    expect(
-      shouldCloseForRemoteDone({
-        draftStillPresent: true,
+        draftLeftServer: false,
         locallyEdited: false,
         noteAppearedOnSpan: true,
       }),
@@ -393,81 +374,6 @@ describe("F22 / F23 remote Done", () => {
     expect(
       draftHasLocalEdits({ ...matching, synced: true }, { body: "shared" }),
     ).toBe(false);
-  });
-});
-
-describe("F18 local copy", () => {
-  const key = newDraftClientKey("John", 1, "new:1:1");
-
-  afterEach(() => {
-    clearLocalDraft(USER, key);
-  });
-
-  it("prefers unsynced local edits over the server", () => {
-    writeLocalDraft(USER, {
-      clientKey: key,
-      body: createPlainTextNoteBody("offline"),
-      tags: [],
-      verseRef: john1,
-      updatedAt: 50,
-      synced: false,
-    });
-    const resolved = resolveDraftForOpen({
-      userId: USER,
-      clientKey: key,
-      server: draft({
-        clientKey: key,
-        updatedAt: 10,
-        body: createPlainTextNoteBody("server"),
-        content: "server",
-      }),
-    });
-    expect(resolved?.content).toBe("offline");
-  });
-
-  it("shows an unsynced local copy even if the server row has a later clock", () => {
-    writeLocalDraft(USER, {
-      clientKey: key,
-      body: createPlainTextNoteBody("reconnect last"),
-      tags: [],
-      verseRef: john1,
-      updatedAt: 1,
-      synced: false,
-    });
-    const resolved = resolveDraftForOpen({
-      userId: USER,
-      clientKey: key,
-      server: draft({
-        clientKey: key,
-        updatedAt: 20,
-        body: createPlainTextNoteBody("earlier reconnect"),
-        content: "earlier reconnect",
-      }),
-    });
-    expect(resolved?.content).toBe("reconnect last");
-    expect(readLocalDraft(USER, key)?.synced).toBe(false);
-  });
-
-  it("device A reloads the newer server text after sitting idle on the old copy", () => {
-    writeLocalDraft(USER, {
-      clientKey: key,
-      body: createPlainTextNoteBody("BASETEXT"),
-      tags: [],
-      verseRef: john1,
-      updatedAt: Date.now() + 10_000,
-      synced: true,
-    });
-    const resolved = resolveDraftForOpen({
-      userId: USER,
-      clientKey: key,
-      server: draft({
-        clientKey: key,
-        updatedAt: 1,
-        body: createPlainTextNoteBody("NEWERTEXT"),
-        content: "NEWERTEXT",
-      }),
-    });
-    expect(resolved?.content).toBe("NEWERTEXT");
   });
 });
 
@@ -811,7 +717,31 @@ describe("mergeChapterDrafts", () => {
       deletedAtByClientKey: new Map(),
       liveNoteIds: null,
     });
-    expect(merged[0]?.content).toBe("offline only");
+    expect(merged).toEqual([
+      expect.objectContaining({ content: "offline only", onlyOnDevice: true }),
+    ]);
+  });
+
+  it.each([
+    ["the server list is loading", null],
+    ["the server no longer has it", []],
+  ])("leaves out an already-synced copy while %s", (_case, server) => {
+    const merged = mergeChapterDrafts({
+      server,
+      locals: [
+        {
+          clientKey: key,
+          body: createPlainTextNoteBody("older text"),
+          tags: [],
+          verseRef: verse12,
+          updatedAt: 1,
+          synced: true,
+        },
+      ],
+      deletedAtByClientKey: new Map(),
+      liveNoteIds: new Set(),
+    });
+    expect(merged).toEqual([]);
   });
 
   it("includes an unsynced edit draft so the pencil can ring", () => {

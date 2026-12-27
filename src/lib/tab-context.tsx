@@ -142,21 +142,17 @@ function TabProvider({ children }: { children: ReactNode }) {
 
   const closeTab = useCallback(
     (tabId: string) => {
-      let nextPassageId: string | null = null;
-      const closingTab = tabs.find((tab) => tab.id === tabId) ?? null;
-      setStore((currentStore) => {
-        const result = closeTabAndChooseFallback(
-          syncRoutePassageToCurrentTab(currentStore, routePassageId),
-          {
-            tabId,
-            activeTabId,
-            routePassageId,
-            createId: () => crypto.randomUUID(),
-          },
-        );
-        nextPassageId = result.navigationTarget?.passageId ?? null;
-        return result.store;
+      // Worked out here, not in a setStore updater, which may run too late to
+      // tell the navigation below where to go.
+      const result = closeTabAndChooseFallback(syncedStore, {
+        tabId,
+        activeTabId,
+        routePassageId,
+        createId: () => crypto.randomUUID(),
       });
+      const nextPassageId = result.navigationTarget?.passageId ?? null;
+      const closingTab = tabs.find((tab) => tab.id === tabId) ?? null;
+      setStore(result.store);
 
       logInteraction("tabs", "closed", {
         tabId,
@@ -172,7 +168,7 @@ function TabProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [activeTabId, navigate, routePassageId, tabs],
+    [activeTabId, navigate, routePassageId, syncedStore, tabs],
   );
 
   const handleReorderTabs = useCallback(
