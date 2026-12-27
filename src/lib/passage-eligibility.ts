@@ -7,7 +7,7 @@ import {
 } from "./passage-range";
 import {
   AUTO_HEART_MAX_CHAPTERS,
-  countScopeChapters,
+  enumerateScopeChapters,
 } from "./scope-chapter-count";
 import type { VerseScope } from "./verse-scope-match";
 
@@ -26,9 +26,9 @@ export const MIN_PASSAGE_PIECES = 2;
  * callers; this helper only sees {@link VerseScope}.
  */
 export function packAllowsPassageMode(scope: VerseScope): boolean {
+  // An empty scope is never contiguous, so at least one chapter is left here.
   if (!scopeChaptersAreContiguous(scope)) return false;
-  const chapterCount = countScopeChapters(scope);
-  return chapterCount >= 1 && chapterCount <= AUTO_HEART_MAX_CHAPTERS;
+  return enumerateScopeChapters(scope).length <= AUTO_HEART_MAX_CHAPTERS;
 }
 
 /**

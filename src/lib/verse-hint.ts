@@ -20,7 +20,7 @@ export interface HintToken {
 
 /** Per-rep controls for how sparse and how shuffled cloze first-letter hints are. */
 export interface MaskOptions {
-  /** 0..1 fraction of words that keep a first-letter hint. */
+  /** 0..1 fraction of words that keep a first-letter hint (cloze: none if unset). */
   density?: number;
   /** Per-rep seed so the hinted subset differs (deterministically) each rep. */
   seed?: number;
@@ -30,8 +30,6 @@ const WORD_PATTERN = /[\p{L}\p{N}]+(?:['\u2019][\p{L}\p{N}]+)*/uy;
 const TOKEN_PATTERN =
   /[\p{L}\p{N}]+(?:['\u2019][\p{L}\p{N}]+)*|[^\p{L}\p{N}]+/gu;
 const BLANK = "_";
-const MIN_CLOZE_FIRST_LETTER_PERCENT = 25;
-const MAX_CLOZE_FIRST_LETTER_PERCENT = 50;
 
 function isWordToken(token: string): boolean {
   WORD_PATTERN.lastIndex = 0;
@@ -63,48 +61,22 @@ function stableHash(input: string): number {
   return hash >>> 0;
 }
 
-/**
- * Default number of first-letter hints when no explicit density is given:
- * a deterministic count between 25% and 50% of the words, keyed off the text.
- */
-function defaultClozeTargetCount(text: string, wordCount: number): number {
-  const maxCount = Math.floor(
-    (wordCount * MAX_CLOZE_FIRST_LETTER_PERCENT) / 100,
-  );
-  const minCount = Math.min(
-    maxCount,
-    Math.ceil((wordCount * MIN_CLOZE_FIRST_LETTER_PERCENT) / 100),
-  );
-  return maxCount === minCount
-    ? maxCount
-    : minCount + (stableHash(text) % (maxCount - minCount + 1));
-}
-
 function getClozeFirstLetterIndices(
   text: string,
   words: ReadonlyArray<string>,
-  options?: MaskOptions,
+  { density = 0, seed = 0 }: MaskOptions,
 ): ReadonlySet<number> {
-  const targetCount =
-    options?.density === undefined
-      ? defaultClozeTargetCount(text, words.length)
-      : Math.max(
-          0,
-          Math.min(words.length, Math.round(options.density * words.length)),
-        );
-
-  const seed = options?.seed;
+  const targetCount = Math.max(
+    0,
+    Math.min(words.length, Math.round(density * words.length)),
+  );
 
   return new Set(
     words
       .map((word, index) => ({
         index,
-        // Default (no seed) keeps the original word-keyed ranking byte-for-byte;
-        // a supplied seed reshuffles the subset while staying deterministic.
-        rank:
-          seed === undefined
-            ? stableHash(`${text}\u0000${index}\u0000${word}`)
-            : stableHash(`${text}\u0000${index}\u0000${seed}\u0000${word}`),
+        // The seed reshuffles the subset while staying deterministic.
+        rank: stableHash(`${text}\u0000${index}\u0000${seed}\u0000${word}`),
       }))
       .sort((left, right) => left.rank - right.rank)
       .slice(0, targetCount)
@@ -147,7 +119,7 @@ export function maskVerseText(
   const wordTokens = matches.filter(isWordToken);
   const clozeFirstLetterIndices =
     stage === "cloze"
-      ? getClozeFirstLetterIndices(text, wordTokens, options)
+      ? getClozeFirstLetterIndices(text, wordTokens, options ?? {})
       : new Set<number>();
 
   // For first-letters with an explicit density below 1.0: only the selected

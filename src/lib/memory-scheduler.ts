@@ -806,16 +806,6 @@ function nextReviewingOnPass(
   };
 }
 
-/** Interval an exact recall would land on, in days. */
-export function nextExactReviewIntervalDays(
-  s: Pick<
-    MemorySchedule,
-    "intervalDays" | "ease" | "stageReps" | "consecutiveCorrect"
-  >,
-): number {
-  return nextReviewingOnExact(s).intervalDays;
-}
-
 /**
  * Exact reviewing recalls still needed before the interval reaches
  * {@link MASTERED_INTERVAL_DAYS}. Uses the same daily / every-other-day /

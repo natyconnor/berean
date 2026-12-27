@@ -36,11 +36,6 @@ export function zonedDayStarts(
   return starts;
 }
 
-/** @deprecated Prefer {@link zonedDayStarts}. */
-export function utcDayStarts(now: number, days: number): number[] {
-  return zonedDayStarts(now, days, "UTC");
-}
-
 /**
  * `days` local-midnight timestamps starting on the local day of `now`, oldest
  * first (today, tomorrow, …). Used by the review forecast.
@@ -67,66 +62,6 @@ function dayKeyIndex(
     map.set(zonedDateKey(dayStart, timeZone), i);
   });
   return map;
-}
-
-/**
- * Count timestamps into a `days`-long window ending today (local), oldest
- * first. Timestamps outside the window are ignored.
- */
-export function bucketReviewCounts(
-  createdAts: readonly number[],
-  now: number,
-  days: number,
-  timeZone: string = "UTC",
-): number[] {
-  const starts = zonedDayStarts(now, days, timeZone);
-  const indexByKey = dayKeyIndex(starts, timeZone);
-  const counts = Array.from({ length: days }, () => 0);
-  for (const ts of createdAts) {
-    const index = indexByKey.get(zonedDateKey(ts, timeZone));
-    if (index !== undefined) {
-      counts[index] += 1;
-    }
-  }
-  return counts;
-}
-
-/**
- * Average `accuracy` per local day over a `days`-long window ending today,
- * oldest first. Days with no graded attempts get `null` (rather than 0) so
- * charts can skip them instead of drawing a misleading zero.
- *
- * Learning **Read** primes (`mode: "learn"` at `stage` 0) are excluded: the
- * learner only reads the verse and continues, so they should not inflate
- * accuracy or attempt counts.
- */
-export function bucketAccuracyAverages(
-  reviews: readonly {
-    createdAt: number;
-    accuracy: number;
-    mode?: string;
-    stage?: number;
-  }[],
-  now: number,
-  days: number,
-  timeZone: string = "UTC",
-): Array<{ average: number | null; count: number }> {
-  const starts = zonedDayStarts(now, days, timeZone);
-  const indexByKey = dayKeyIndex(starts, timeZone);
-  const sums = Array.from({ length: days }, () => 0);
-  const counts = Array.from({ length: days }, () => 0);
-  for (const review of reviews) {
-    if (!countsTowardAccuracy(review)) continue;
-    const index = indexByKey.get(zonedDateKey(review.createdAt, timeZone));
-    if (index !== undefined) {
-      sums[index] += review.accuracy;
-      counts[index] += 1;
-    }
-  }
-  return counts.map((count, i) => ({
-    average: count > 0 ? sums[i] / count : null,
-    count,
-  }));
 }
 
 export type ReviewLogRow = {
@@ -186,101 +121,6 @@ export function countsTowardAccuracy(row: {
   );
 }
 
-export type ReviewDayAggregate = {
-  dayStart: number;
-  count: number;
-  accuracySum: number;
-  accuracyCount: number;
-};
-
-/**
- * Per-local-day heatmap counts and accuracy sums. Refresher First letters
- * holds follow {@link countsTowardActivity} / {@link countsTowardAccuracy}.
- * Only days with at least one counted log are returned so callers can persist
- * a sparse table.
- */
-export function aggregateReviewDays(
-  reviews: readonly ReviewLogRow[],
-  now: number,
-  days: number,
-  timeZone: string,
-  countFirstLetters: boolean = FIRST_LETTERS_TRIES_COUNT_FOR_ACTIVITY,
-): ReviewDayAggregate[] {
-  const starts = zonedDayStarts(now, days, timeZone);
-  const indexByKey = dayKeyIndex(starts, timeZone);
-  const counts = Array.from({ length: days }, () => 0);
-  const accuracySums = Array.from({ length: days }, () => 0);
-  const accuracyCounts = Array.from({ length: days }, () => 0);
-  for (const review of reviews) {
-    const index = indexByKey.get(zonedDateKey(review.createdAt, timeZone));
-    if (index === undefined) continue;
-    if (countsTowardActivity(review, countFirstLetters)) counts[index] += 1;
-    if (!countsTowardAccuracy(review)) continue;
-    accuracySums[index] += review.accuracy;
-    accuracyCounts[index] += 1;
-  }
-  const aggregates: ReviewDayAggregate[] = [];
-  for (let i = 0; i < days; i += 1) {
-    if (counts[i] === 0) continue;
-    aggregates.push({
-      dayStart: starts[i],
-      count: counts[i],
-      accuracySum: accuracySums[i],
-      accuracyCount: accuracyCounts[i],
-    });
-  }
-  return aggregates;
-}
-
-/**
- * Collapse duplicate per-day rows (concurrent first-insert races) by summing.
- */
-export function mergeReviewDayAggregates(
-  days: readonly ReviewDayAggregate[],
-): ReviewDayAggregate[] {
-  const byStart = new Map<number, ReviewDayAggregate>();
-  for (const day of days) {
-    const existing = byStart.get(day.dayStart);
-    if (!existing) {
-      byStart.set(day.dayStart, { ...day });
-      continue;
-    }
-    existing.count += day.count;
-    existing.accuracySum += day.accuracySum;
-    existing.accuracyCount += day.accuracyCount;
-  }
-  return [...byStart.values()].sort((a, b) => a.dayStart - b.dayStart);
-}
-
-export function reviewActivityFromDayAggregates(
-  days: readonly ReviewDayAggregate[],
-  heatmapDayStarts: readonly number[],
-  trendDayStarts: readonly number[],
-): {
-  heatmap: Array<{ dayStart: number; count: number }>;
-  trend: Array<{ dayStart: number; average: number | null; count: number }>;
-} {
-  const byStart = new Map(
-    mergeReviewDayAggregates(days).map((day) => [day.dayStart, day]),
-  );
-  return {
-    heatmap: heatmapDayStarts.map((dayStart) => ({
-      dayStart,
-      count: byStart.get(dayStart)?.count ?? 0,
-    })),
-    trend: trendDayStarts.map((dayStart) => {
-      const day = byStart.get(dayStart);
-      const accuracyCount = day?.accuracyCount ?? 0;
-      return {
-        dayStart,
-        average:
-          accuracyCount > 0 && day ? day.accuracySum / accuracyCount : null,
-        count: accuracyCount,
-      };
-    }),
-  };
-}
-
 /** Heatmap + trend from per-person date totals, keyed by viewer-zone midnights. */
 export function reviewActivityFromPracticeDays(
   days: readonly {
@@ -313,27 +153,6 @@ export function reviewActivityFromPracticeDays(
       };
     }),
   };
-}
-
-/** Same heatmap + trend shape as `verseMemory.reviewActivity`. */
-export function reviewActivityFromLogs(
-  reviews: readonly ReviewLogRow[],
-  now: number,
-  heatmapDays: number,
-  trendDays: number,
-  timeZone: string,
-): {
-  heatmap: Array<{ dayStart: number; count: number }>;
-  trend: Array<{ dayStart: number; average: number | null; count: number }>;
-} {
-  const heatmapDayStarts = zonedDayStarts(now, heatmapDays, timeZone);
-  const trendDayStarts = zonedDayStarts(now, trendDays, timeZone);
-  const windowDays = Math.max(heatmapDays, trendDays);
-  return reviewActivityFromDayAggregates(
-    aggregateReviewDays(reviews, now, windowDays, timeZone),
-    heatmapDayStarts,
-    trendDayStarts,
-  );
 }
 
 /**
@@ -386,8 +205,7 @@ export function bucketForecastCounts(
 }
 
 /**
- * Streak derived from oldest-first daily activity counts
- * ({@link bucketReviewCounts}).
+ * Streak derived from oldest-first daily activity counts.
  *
  * - If today has activity, `days` is the run ending today and `atRisk` is false.
  * - If today is empty but yesterday starts a run, that run is still alive

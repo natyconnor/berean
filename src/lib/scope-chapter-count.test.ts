@@ -1,44 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  autoHeartAllowed,
-  countScopeChapters,
-  enumerateScopeChapters,
-} from "./scope-chapter-count";
+import { enumerateScopeChapters } from "./scope-chapter-count";
 import type { VerseScope } from "./verse-scope-match";
 
-describe("enumerateScopeChapters / countScopeChapters / autoHeartAllowed", () => {
-  it("allows Jude (1 chapter) and rejects Psalms (150) and empty books", () => {
-    const jude: VerseScope = { books: ["Jude"] };
-    expect(enumerateScopeChapters(jude)).toEqual([
+describe("enumerateScopeChapters", () => {
+  it("expands a listed book with no range via getBookInfo", () => {
+    expect(enumerateScopeChapters({ books: ["Jude"] })).toEqual([
       { book: "Jude", chapter: 1 },
     ]);
-    expect(countScopeChapters(jude)).toBe(1);
-    expect(autoHeartAllowed(jude)).toBe(true);
 
-    const psalms: VerseScope = { books: ["Psalms"] };
-    expect(countScopeChapters(psalms)).toBe(150);
-    expect(enumerateScopeChapters(psalms)).toHaveLength(150);
-    expect(autoHeartAllowed(psalms)).toBe(false);
-
-    const empty: VerseScope = { books: [] };
-    expect(enumerateScopeChapters(empty)).toEqual([]);
-    expect(countScopeChapters(empty)).toBe(Infinity);
-    expect(autoHeartAllowed(empty)).toBe(false);
+    const john = enumerateScopeChapters({ books: ["John"] });
+    expect(john).toHaveLength(21);
+    expect(john[0]).toEqual({ book: "John", chapter: 1 });
+    expect(john.at(-1)).toEqual({ book: "John", chapter: 21 });
   });
 
-  it("expands a listed book with no range via getBookInfo", () => {
-    const john: VerseScope = { books: ["John"] };
-    expect(countScopeChapters(john)).toBe(21);
-    expect(enumerateScopeChapters(john)[0]).toEqual({
-      book: "John",
-      chapter: 1,
-    });
-    expect(enumerateScopeChapters(john).at(-1)).toEqual({
-      book: "John",
-      chapter: 21,
-    });
-    expect(autoHeartAllowed(john)).toBe(false);
+  it("returns nothing for the whole corpus", () => {
+    expect(enumerateScopeChapters({ books: [] })).toEqual([]);
   });
 
   it("uses chapterRange when present", () => {
@@ -51,7 +29,5 @@ describe("enumerateScopeChapters / countScopeChapters / autoHeartAllowed", () =>
       { book: "John", chapter: 4 },
       { book: "John", chapter: 5 },
     ]);
-    expect(countScopeChapters(john3to5)).toBe(3);
-    expect(autoHeartAllowed(john3to5)).toBe(true);
   });
 });

@@ -95,8 +95,3 @@ export function startOfZonedDay(ts: number, timeZone: string): number {
   dayStartCache.set(cacheKey, dayStart);
   return dayStart;
 }
-
-/** @deprecated Prefer {@link startOfZonedDay} with an explicit zone. */
-export function startOfUtcDay(ts: number): number {
-  return startOfZonedDay(ts, "UTC");
-}

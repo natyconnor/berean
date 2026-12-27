@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   formatMemoryDueLabel,
   formatMemoryStatusCaption,
-  formatMemoryStatusSubtitle,
   formatNextReviewPhrase,
   formatReviewIntervalPhrase,
 } from "./memory-due-label";
@@ -205,36 +204,26 @@ describe("formatReviewIntervalPhrase", () => {
   });
 });
 
-describe("formatMemoryStatusSubtitle", () => {
+describe("formatMemoryStatusCaption", () => {
   it("omits the due label when hidden and joins it when present", () => {
     expect(
-      formatMemoryStatusSubtitle({
+      formatMemoryStatusCaption({
         status: "learning",
         statusLabel: "Learning",
         dueAt: NOW,
         now: NOW,
       }),
-    ).toBe("Learning");
+    ).toEqual({ text: "Learning" });
     expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: NOW + DAY_MS,
-        now: NOW,
-      }),
-    ).toBe("Learning · Tomorrow");
-    expect(
-      formatMemoryStatusSubtitle({
+      formatMemoryStatusCaption({
         status: "reviewing",
         statusLabel: "Reviewing",
         dueAt: NOW,
         now: NOW,
       }),
-    ).toBe("Reviewing · Due now");
+    ).toEqual({ text: "Reviewing · Due now" });
   });
-});
 
-describe("formatMemoryStatusCaption", () => {
   it("puts later-today unlock time only in title and accessible name", () => {
     expect(
       formatMemoryStatusCaption({

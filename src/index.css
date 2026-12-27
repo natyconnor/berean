@@ -35,14 +35,6 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 :root {
@@ -71,14 +63,6 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
 }
 
 .dark {
@@ -123,14 +107,6 @@
   --cl-passage-line: oklch(0.72 0.13 318 / 0.42);
   --cl-passage-ink: oklch(0.815 0.115 318);
   --cl-passage-ink-dim: oklch(0.7 0.088 318);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @keyframes candle-halo {
@@ -204,20 +180,6 @@
   animation: dust-drift var(--dust-duration, 18s) linear infinite;
   animation-delay: var(--dust-delay, 0s);
   will-change: transform, opacity;
-}
-
-@keyframes pulse-subtle {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 oklch(0.85 0.15 85 / 0);
-  }
-  50% {
-    box-shadow: 0 0 0 4px oklch(0.85 0.15 85 / 0.3);
-  }
-}
-
-.animate-pulse-subtle {
-  animation: pulse-subtle 2s ease-in-out infinite;
 }
 
 @keyframes journey-dot-pulse {
@@ -337,15 +299,6 @@
     0 44px 80px rgba(50, 35, 15, 0.06);
 }
 
-.cl-depth-4-passage {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 248, 210, 0.92),
-    0 2px 5px rgba(0, 0, 0, 0.09),
-    0 8px 24px rgba(180, 120, 20, 0.18),
-    0 24px 56px rgba(180, 120, 20, 0.14),
-    0 44px 80px rgba(180, 120, 20, 0.08);
-}
-
 .cl-editor-lift:focus-within {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
@@ -408,16 +361,6 @@
     0 8px 24px rgba(0, 0, 0, 0.3),
     0 24px 56px rgba(0, 0, 0, 0.22),
     0 44px 80px rgba(0, 0, 0, 0.14);
-}
-
-.dark .cl-depth-4-passage {
-  box-shadow:
-    inset 0 0 0 1px oklch(0.72 0.13 318 / 0.44),
-    inset 0 1px 0 rgba(245, 228, 250, 0.11),
-    0 2px 5px rgba(0, 0, 0, 0.38),
-    0 8px 24px rgba(0, 0, 0, 0.34),
-    0 24px 56px rgba(0, 0, 0, 0.26),
-    0 44px 80px rgba(0, 0, 0, 0.16);
 }
 
 .dark .cl-editor-lift:focus-within {
@@ -742,80 +685,6 @@
 .dark .cl-grain-full::before {
   background-color: rgb(150, 132, 104);
   opacity: calc(var(--cl-grain-intensity, 0.5) * 0.55);
-}
-
-.cl-grain-vignette {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  opacity: var(--cl-grain-intensity, 0.5);
-  background-image: var(--cl-grain-svg);
-  background-color: rgb(175, 145, 80);
-  background-blend-mode: multiply;
-  background-size: 200px 200px;
-  mask-image: radial-gradient(
-    ellipse 80% 65% at 50% 25%,
-    transparent 38%,
-    black 100%
-  );
-  -webkit-mask-image: radial-gradient(
-    ellipse 80% 65% at 50% 25%,
-    transparent 38%,
-    black 100%
-  );
-}
-.dark .cl-grain-vignette {
-  background-color: rgb(150, 132, 104);
-  opacity: calc(var(--cl-grain-intensity, 0.5) * 0.55);
-}
-
-@keyframes cl-grain-shift {
-  0% {
-    background-position: 0 0;
-  }
-  20% {
-    background-position: -47px -31px;
-  }
-  40% {
-    background-position: 23px -58px;
-  }
-  60% {
-    background-position: -68px 14px;
-  }
-  80% {
-    background-position: 41px 37px;
-  }
-  100% {
-    background-position: 0 0;
-  }
-}
-
-.cl-grain-animate.cl-grain-full::before,
-.cl-grain-animate .cl-grain-vignette {
-  animation: cl-grain-shift 0.8s steps(5) infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cl-grain-animate.cl-grain-full::before,
-  .cl-grain-animate .cl-grain-vignette {
-    animation: none !important;
-  }
-}
-
-.cl-grain-lightfalloff .cl-grain-vignette {
-  mask-image: radial-gradient(
-    ellipse 60% 50% at var(--cl-light-x, 50%) var(--cl-light-y, 25%),
-    rgba(0, 0, 0, 0.55) 20%,
-    rgba(0, 0, 0, 0.72) 50%,
-    rgba(0, 0, 0, 0.88) 100%
-  );
-  -webkit-mask-image: radial-gradient(
-    ellipse 60% 50% at var(--cl-light-x, 50%) var(--cl-light-y, 25%),
-    rgba(0, 0, 0, 0.55) 20%,
-    rgba(0, 0, 0, 0.72) 50%,
-    rgba(0, 0, 0, 0.88) 100%
-  );
 }
 
 /* AppShell moves the light on every mouse move. Without inheritance that restyles

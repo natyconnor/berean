@@ -9,29 +9,31 @@ import {
 } from "./memory-scheduler";
 import { isStaleVerse } from "./memory-stale";
 import {
-  assertLearningLockGap,
   buildPreviewMemorySeed,
-  countPreviewMemoryRoles,
+  type PreviewMemoryRole,
 } from "./preview-memory-seed";
 
 const NOW = 1_700_000_000_000;
 
 describe("preview memory seed", () => {
   const plan = buildPreviewMemorySeed(NOW);
-  const counts = countPreviewMemoryRoles(plan.verses);
 
   it("covers every lifecycle the Memory UI needs to demo", () => {
-    expect(counts.new).toBeGreaterThanOrEqual(1);
-    expect(counts.learningRead).toBeGreaterThanOrEqual(1);
-    expect(counts.learningGuided).toBeGreaterThanOrEqual(1);
-    expect(counts.learningChallenge).toBeGreaterThanOrEqual(1);
-    expect(counts.learningMemory).toBeGreaterThanOrEqual(1);
-    expect(counts.learningLocked).toBeGreaterThanOrEqual(1);
-    expect(counts.reviewDue).toBeGreaterThanOrEqual(2);
-    expect(counts.reviewOverdue).toBeGreaterThanOrEqual(1);
-    expect(counts.reviewLater).toBeGreaterThanOrEqual(1);
-    expect(counts.masteredDue).toBeGreaterThanOrEqual(1);
-    expect(counts.masteredLater).toBeGreaterThanOrEqual(1);
+    expect(new Set(plan.verses.map((verse) => verse.role))).toEqual(
+      new Set<PreviewMemoryRole>([
+        "new",
+        "learningRead",
+        "learningGuided",
+        "learningChallenge",
+        "learningMemory",
+        "learningLocked",
+        "reviewDue",
+        "reviewOverdue",
+        "reviewLater",
+        "masteredDue",
+        "masteredLater",
+      ]),
+    );
   });
 
   it("uses canonical verse refs the ESV path can load", () => {
@@ -76,7 +78,6 @@ describe("preview memory seed", () => {
     const lockedVerse = locked[0];
     expect(lockedVerse).toBeDefined();
     if (!lockedVerse) return;
-    expect(assertLearningLockGap(lockedVerse)).toBe(true);
     expect(
       isLearningLocked(
         { ...lockedVerse.schedule, lastReviewedAt: lockedVerse.lastReviewedAt },

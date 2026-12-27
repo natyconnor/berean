@@ -18,19 +18,6 @@ export function spanCoversVerse(span: VerseSpan, verse: number): boolean {
   return span.startVerse <= verse && verse <= span.endVerse;
 }
 
-/** Hearted spans in this chapter that cover `verse`. */
-export function coveringSpans(
-  spans: readonly VerseSpan[],
-  book: string,
-  chapter: number,
-  verse: number,
-): VerseSpan[] {
-  return spans.filter(
-    (span) =>
-      sameChapter(span, { book, chapter }) && spanCoversVerse(span, verse),
-  );
-}
-
 /** Inclusive range overlap on the same book and chapter. */
 export function spansOverlap(a: VerseSpan, b: VerseSpan): boolean {
   if (!sameChapter(a, b)) return false;
