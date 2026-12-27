@@ -6,12 +6,10 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
-import { useAction, useMutation } from "convex/react";
-import { useQuery } from "convex-helpers/react/cache";
+import { useMutation } from "convex/react";
 import {
   Loader2,
   Upload,
-  Download,
   CheckCircle2,
   FileArchive,
   ChevronDown,
@@ -20,7 +18,6 @@ import {
 } from "lucide-react";
 
 import { api } from "../../../convex/_generated/api";
-import { BIBLE_BOOKS } from "@/lib/bible-books";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -35,25 +32,16 @@ import { cn } from "@/lib/utils";
 import { logInteraction } from "@/lib/dev-log";
 import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import {
-  buildChapterExportRows,
-  formatChapterSheetName,
-  getExportBooks,
-  getExportWorkbookName,
-  groupExportNotesByBook,
-} from "@/lib/note-transfer/export";
-import {
   buildImportPreview,
   parseImportWorkbook,
 } from "@/lib/note-transfer/import";
 import type {
-  ExportScope,
   ImportIssue,
   ParsedImportPreview,
   ParsedImportWorkbook,
 } from "@/lib/note-transfer/types";
 
 const IMPORT_BATCH_SIZE = 100;
-const EXPORT_ENABLED = false;
 
 function hasFileDragPayload(event: DragEvent<HTMLElement>): boolean {
   return Array.from(event.dataTransfer.types).includes("Files");
@@ -102,11 +90,6 @@ function InlineCode({ children }: { children: string }) {
 export function ImportExportSection() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const importNotesBatch = useMutation(api.noteTransfer.importNotesBatch);
-  const fetchChaptersBatch = useAction(api.esv.getChaptersBatch);
-  const exportableNotes = useQuery(
-    api.noteTransfer.listExportableNotes,
-    EXPORT_ENABLED ? {} : "skip",
-  );
 
   const [importPreview, setImportPreview] =
     useState<ParsedImportPreview | null>(null);
@@ -125,14 +108,6 @@ export function ImportExportSection() {
   const [importSuccessMessage, setImportSuccessMessage] = useState<
     string | null
   >(null);
-
-  const [exportScope, setExportScope] = useState<ExportScope>("booksWithNotes");
-  const [exportProgress, setExportProgress] = useState<{
-    currentBook: string;
-    completedBooks: number;
-    totalBooks: number;
-  } | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
 
   const importErrors = useMemo(
     () =>
@@ -404,98 +379,6 @@ export function ImportExportSection() {
     }
   };
 
-  const handleExport = async () => {
-    if (!EXPORT_ENABLED) return;
-    if (!exportableNotes) return;
-
-    try {
-      setExportError(null);
-      const notes = exportableNotes;
-      const books = getExportBooks(notes, exportScope);
-      logInteraction("import-export", "export-started", {
-        noteCount: notes.length,
-        scope: exportScope,
-        bookCount: books.length,
-      });
-      const grouped = groupExportNotesByBook(notes);
-      const XLSX = await import("xlsx");
-      const { zipSync } = await import("fflate");
-      const zipEntries: Record<string, Uint8Array> = {};
-
-      for (let index = 0; index < books.length; index += 1) {
-        const book = books[index];
-        const bookInfo = BIBLE_BOOKS.find((entry) => entry.name === book);
-        if (!bookInfo) continue;
-
-        setExportProgress({
-          currentBook: book,
-          completedBooks: index,
-          totalBooks: books.length,
-        });
-
-        const rawChapters = await fetchChaptersBatch({
-          book,
-          chapters: Array.from(
-            { length: bookInfo.chapters },
-            (_, chapterIndex) => chapterIndex + 1,
-          ),
-        });
-
-        const workbook = XLSX.utils.book_new();
-        const notesByChapter = grouped.get(book);
-        for (const chapterResult of rawChapters.sort(
-          (a, b) => a.chapter - b.chapter,
-        )) {
-          const rows = buildChapterExportRows(
-            chapterResult.data.verses,
-            notesByChapter?.get(chapterResult.chapter),
-          );
-          const worksheet = XLSX.utils.aoa_to_sheet(rows);
-          XLSX.utils.book_append_sheet(
-            workbook,
-            worksheet,
-            formatChapterSheetName(chapterResult.chapter),
-          );
-        }
-
-        const workbookBinary = XLSX.write(workbook, {
-          bookType: "xlsx",
-          type: "array",
-        }) as ArrayBuffer;
-
-        zipEntries[getExportWorkbookName(book)] = new Uint8Array(
-          workbookBinary,
-        );
-      }
-
-      const zipBinary = zipSync(zipEntries);
-      const zipBytes = Uint8Array.from(zipBinary);
-      const blob = new Blob([zipBytes], {
-        type: "application/zip",
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "bible-notes-export.zip";
-      document.body.append(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      logInteraction("import-export", "export-completed", {
-        bookCount: books.length,
-        scope: exportScope,
-      });
-    } catch (error) {
-      logInteraction("import-export", "export-failed", {
-        message: error instanceof Error ? error.message : "unknown-error",
-        scope: exportScope,
-      });
-      setExportError(userFacingErrorMessage(error, "Couldn't export notes."));
-    } finally {
-      setExportProgress(null);
-    }
-  };
-
   return (
     <Card data-tour-id="settings-import-section">
       <CardHeader>
@@ -748,80 +631,11 @@ export function ImportExportSection() {
             )}
           </section>
 
-          {EXPORT_ENABLED ? (
-            <section className="space-y-3 rounded-lg border bg-background p-4">
-              <div className="space-y-1">
-                <h2 className="text-sm font-semibold">Export notes</h2>
-                <p className="text-xs text-muted-foreground">
-                  Generate one workbook per Bible book in a single zip archive.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant={
-                    exportScope === "booksWithNotes" ? "default" : "outline"
-                  }
-                  onClick={() => {
-                    logInteraction("import-export", "export-scope-changed", {
-                      scope: "booksWithNotes",
-                    });
-                    setExportScope("booksWithNotes");
-                  }}
-                  disabled={exportProgress !== null}
-                >
-                  Books with notes
-                </Button>
-                <Button
-                  size="sm"
-                  variant={exportScope === "allBooks" ? "default" : "outline"}
-                  onClick={() => {
-                    logInteraction("import-export", "export-scope-changed", {
-                      scope: "allBooks",
-                    });
-                    setExportScope("allBooks");
-                  }}
-                  disabled={exportProgress !== null}
-                >
-                  All 66 books
-                </Button>
-              </div>
-
-              {exportError && (
-                <p className="text-sm text-destructive">{exportError}</p>
-              )}
-
-              {exportProgress && (
-                <p className="text-xs text-muted-foreground">
-                  Preparing {exportProgress.currentBook} (
-                  {exportProgress.completedBooks} of {exportProgress.totalBooks}{" "}
-                  completed)...
-                </p>
-              )}
-
-              <Button
-                size="sm"
-                onClick={() => {
-                  void handleExport();
-                }}
-                disabled={exportProgress !== null}
-              >
-                {exportProgress ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )}
-                Export workbooks
-              </Button>
-            </section>
-          ) : (
-            <section className="flex flex-col items-center justify-center rounded-lg border bg-background p-4 text-center">
-              <p className="text-sm text-muted-foreground">
-                Export support is coming soon.
-              </p>
-            </section>
-          )}
+          <section className="flex flex-col items-center justify-center rounded-lg border bg-background p-4 text-center">
+            <p className="text-sm text-muted-foreground">
+              Export support is coming soon.
+            </p>
+          </section>
         </div>
       </CardContent>
     </Card>

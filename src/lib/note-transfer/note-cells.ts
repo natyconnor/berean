@@ -61,19 +61,3 @@ export function parseImportedNoteCell(rawValue: unknown): {
     tags: parsedTags ?? [],
   };
 }
-
-export function serializeExportedNoteCell(
-  content: string,
-  tags: string[],
-): string {
-  const normalizedContent = content.replace(/\r\n/g, "\n").trim();
-  const normalizedTags = normalizeTags(tags);
-  if (normalizedTags.length === 0) {
-    return normalizedContent;
-  }
-
-  const tagLine = normalizedTags.map((tag) => `#${tag}`).join(", ");
-  return normalizedContent.length > 0
-    ? `${normalizedContent}\n${tagLine}`
-    : tagLine;
-}

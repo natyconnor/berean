@@ -41,7 +41,6 @@ export const APP_ROUTE_PATTERNS = [
   "/license",
   "/download",
   "/search",
-  "/theme-test",
   "/memory",
   "/memory/learn",
   "/memory/library",

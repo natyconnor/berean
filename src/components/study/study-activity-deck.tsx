@@ -12,7 +12,6 @@ import {
   type PassageNote,
   type StudyCard,
 } from "./study-card-model";
-import { useStudyActivityDeckDebug } from "./use-study-activity-deck-debug";
 import {
   StudyDeckCompleteState,
   StudyDeckEmptyState,
@@ -161,23 +160,8 @@ export function StudyActivityDeck({
     [queue, position],
   );
 
-  const { logAdvance, logRestart } = useStudyActivityDeckDebug({
-    cards,
-    initialQueue,
-    queue,
-    position,
-    completedIdsSize: completedIds.size,
-    currentCardId,
-    cardsById,
-  });
-
   function advanceCurrentCard() {
     if (!currentCardId) return;
-    logAdvance("done", {
-      position,
-      queueLength: queue.length,
-      completedCount: completedIds.size,
-    });
     setExitDirection("right");
     setCompletedIds((prev) => {
       const next = new Set(prev);
@@ -226,11 +210,6 @@ export function StudyActivityDeck({
 
   function handleSkip() {
     if (!currentCardId || isInitialShuffle) return;
-    logAdvance("skip", {
-      position,
-      queueLength: queue.length,
-      completedCount: completedIds.size,
-    });
     setExitDirection("left");
     const pos = position;
     const nextQueue = [...queue];
@@ -249,10 +228,6 @@ export function StudyActivityDeck({
   }
 
   function handleRestart() {
-    logRestart({
-      cardsLength: cards.length,
-      initialQueueLength: initialQueue.length,
-    });
     setQueue(initialQueue);
     setPosition(0);
     setFlipped(false);

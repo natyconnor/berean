@@ -46,17 +46,6 @@ export const chapterNoteEntryValue = v.object({
 
 export type ChapterNoteEntry = Infer<typeof chapterNoteEntryValue>;
 
-export const exportableLinkedNoteValue = v.object({
-  noteId: v.id("notes"),
-  content: v.string(),
-  tags: v.array(v.string()),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-  verseRef: verseRefSummaryValue,
-});
-
-export type ExportableLinkedNote = Infer<typeof exportableLinkedNoteValue>;
-
 export const esvVerseHeadingValue = v.object({
   text: v.string(),
   offset: v.number(),

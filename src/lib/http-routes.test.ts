@@ -263,7 +263,6 @@ describe("route table parity", () => {
       expect(sitemap).toContain(`<loc>${publicPageUrl(page)}</loc>`);
     }
 
-    expect(sitemap).not.toContain("/theme-test");
     expect(sitemap).not.toContain("/memory");
     expect(robots).toContain(
       "Sitemap: https://berean.nathanconnor.dev/sitemap.xml",

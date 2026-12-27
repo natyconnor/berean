@@ -1,22 +1,13 @@
 import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
-import type { Id } from "../../../convex/_generated/dataModel";
 
-import {
-  formatExportWorkbookFileName,
-  getCanonicalBookNameFromFileName,
-} from "@/lib/note-transfer/books";
-import { buildChapterExportRows } from "@/lib/note-transfer/export";
+import { getCanonicalBookNameFromFileName } from "@/lib/note-transfer/books";
 import {
   buildImportPreview,
   parseChapterSheetName,
   parseImportWorkbook,
 } from "@/lib/note-transfer/import";
-import {
-  parseImportedNoteCell,
-  serializeExportedNoteCell,
-} from "@/lib/note-transfer/note-cells";
-import type { ExportableLinkedNote } from "@/lib/note-transfer/types";
+import { parseImportedNoteCell } from "@/lib/note-transfer/note-cells";
 
 function createChapterWorkbook(
   sheetName: string,
@@ -77,11 +68,6 @@ describe("note transfer filename helpers", () => {
     expect(getCanonicalBookNameFromFileName("11 1 Kings.xlsx")).toBe("1 Kings");
     expect(getCanonicalBookNameFromFileName("02-EXODUS.xlsx")).toBe("Exodus");
   });
-
-  it("formats export workbook names with zero-padded order", () => {
-    expect(formatExportWorkbookFileName("Genesis")).toBe("01 Genesis.xlsx");
-    expect(formatExportWorkbookFileName("1 Kings")).toBe("11 1 Kings.xlsx");
-  });
 });
 
 describe("note transfer note cell helpers", () => {
@@ -101,12 +87,6 @@ describe("note transfer note cell helpers", () => {
       content: "Mention #jesus in prose\nSecond line",
       tags: [],
     });
-  });
-
-  it("serializes tags as a trailing hashtag line", () => {
-    expect(
-      serializeExportedNoteCell("A note", ["holiness", "sin & repentance"]),
-    ).toBe("A note\n#holiness, #sin & repentance");
   });
 });
 
@@ -347,61 +327,6 @@ describe("note transfer workbook parsing", () => {
     ).toBe(true);
   });
 });
-
-describe("note transfer export shaping", () => {
-  it("pads note columns to the maximum note count for the chapter", () => {
-    const notesByVerse = new Map<number, ExportableLinkedNote[]>([
-      [
-        1,
-        [
-          {
-            noteId: "n1" as Id<"notes">,
-            content: "First note",
-            tags: ["faith"],
-            createdAt: 1,
-            updatedAt: 1,
-            verseRef: {
-              book: "Genesis",
-              chapter: 1,
-              startVerse: 1,
-              endVerse: 1,
-            },
-          },
-          {
-            noteId: "n2" as Id<"notes">,
-            content: "Passage note",
-            tags: [],
-            createdAt: 2,
-            updatedAt: 2,
-            verseRef: {
-              book: "Genesis",
-              chapter: 1,
-              startVerse: 1,
-              endVerse: 3,
-            },
-          },
-        ],
-      ],
-    ]);
-
-    const rows = buildChapterExportRows(
-      [
-        { number: 1, text: "In the beginning" },
-        { number: 2, text: "The earth was without form" },
-      ],
-      notesByVerse,
-    );
-
-    expect(rows[0]).toEqual(["Verse", "Note 1", "Note 2"]);
-    expect(rows[1]).toEqual([
-      "1 In the beginning",
-      "First note\n#faith",
-      "Passage note",
-    ]);
-    expect(rows[2]).toEqual(["2 The earth was without form", "", ""]);
-  });
-});
-
 describe("chapter sheet name parsing", () => {
   it("accepts zero-padded or non-padded chapter names", () => {
     expect(parseChapterSheetName("Chapter 1")).toBe(1);

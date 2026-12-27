@@ -9,7 +9,7 @@ Berean is a scripture notes app focused on verse by verse note taking, emphasizi
 - Tag notes for later search and categorization, as well as link notes to other verses.
 - Full-text note search with tag filters and scripture context
 - Tag catalog with starter tags, custom tags, and category colors
-- Import notes from `.xlsx` or `.zip` workbooks (export UI is present but currently disabled)
+- Import notes from `.xlsx` or `.zip` workbooks
 - Guided tutorial tours for the main workflow and advanced search
 
 **Berean for Mac**
