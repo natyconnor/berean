@@ -2306,7 +2306,7 @@ describe("persisted draft reload", () => {
       createdAt: 2,
     };
     rerender({
-      chapterDrafts: [{ ...draft, verseRef: rangedRef }],
+      chapterDrafts: [{ ...draft, verseRef: rangedRef, onlyOnDevice: true }],
       singleVerseNotes: new Map([[6, [saved]]]),
     });
 
@@ -2318,6 +2318,84 @@ describe("persisted draft reload", () => {
     expect(onSaveNewNote).not.toHaveBeenCalled();
     expect(takeDiscardOnUnmount(draft.clientKey)).toBe(true);
     expect(readLocalDraft(USER, draft.clientKey)).toBeNull();
+  });
+
+  it.each([
+    ["on the server", {}],
+    ["not yet on the server", { onlyOnDevice: true as const }],
+  ])(
+    "keeps a reopened draft %s when a note is saved on a verse inside it",
+    (_case, flags) => {
+      const range = {
+        ...persistableDraft({
+          editorKey: "new:8:10",
+          startVerse: 8,
+          endVerse: 10,
+          text: "range draft",
+        }),
+        ...flags,
+      };
+      writeLocalDraft(USER, { ...range, synced: !range.onlyOnDevice });
+      const { result, rerender } = renderHook(
+        (singleVerseNotes: Map<number, NoteWithRef[]>) =>
+          usePassageNotesUiState({
+            ...defaultOptions(),
+            chapterDrafts: [range],
+            singleVerseNotes,
+          }),
+        { initialProps: new Map<number, NoteWithRef[]>() },
+      );
+
+      rerender(
+        new Map([
+          [
+            9,
+            [
+              {
+                noteId: "note-9" as Id<"notes">,
+                content: "verse 9",
+                tags: [],
+                verseRef: { ...range.verseRef, startVerse: 9, endVerse: 9 },
+                createdAt: 2,
+              },
+            ],
+          ],
+        ]),
+      );
+
+      expect(result.current.openEditors.has("new:8:10")).toBe(true);
+      expect(readLocalDraft(USER, range.clientKey)).not.toBeNull();
+      expect(takeDiscardOnUnmount(range.clientKey)).toBe(false);
+      clearLocalDraft(USER, range.clientKey);
+    },
+  );
+
+  it("gives a note started before the drafts load its own key", () => {
+    const { result, rerender } = renderHook(
+      (props: { chapterDrafts: PersistableDraft[]; ready: boolean }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          chapterDrafts: props.chapterDrafts,
+          chapterDraftsReady: props.ready,
+        }),
+      {
+        initialProps: { chapterDrafts: [] as PersistableDraft[], ready: false },
+      },
+    );
+    act(() => result.current.handleAddNote(12));
+
+    const waiting = persistableDraft({
+      editorKey: "new:12:12",
+      startVerse: 12,
+      endVerse: 12,
+      text: "from the phone",
+    });
+    rerender({ chapterDrafts: [waiting], ready: true });
+
+    const slot = result.current.openEditors.get("new:12:12");
+    expect(slot?.kind === "new" && slot.draftClientKey).not.toBe(
+      waiting.clientKey,
+    );
   });
 
   it("keeps an auto-opened editor as a draft when this device typed (F23)", () => {

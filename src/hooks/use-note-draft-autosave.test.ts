@@ -13,7 +13,6 @@ import {
   newDraftClientKey,
   readLocalDraft,
   markDraftForDiscard,
-  resolveDraftForOpen,
   writeLocalDraft,
 } from "@/lib/note-draft";
 import {
@@ -453,7 +452,7 @@ describe("useNoteDraftAutosave", () => {
     );
   });
 
-  it("does not upsert when device A opens a draft, stays idle, then reloads B's newer text", async () => {
+  it("does not upsert when a draft is opened, left idle and closed", async () => {
     const { unmount } = renderHook(() =>
       useNoteDraftAutosave({
         enabled: true,
@@ -471,23 +470,9 @@ describe("useNoteDraftAutosave", () => {
     unmount();
     expect(upsertDraft).not.toHaveBeenCalled();
     expect(readLocalDraft(USER, clientKey)).toBeNull();
-
-    const resolved = resolveDraftForOpen({
-      userId: USER,
-      clientKey,
-      server: {
-        clientKey,
-        body: createPlainTextNoteBody("NEWERTEXT"),
-        content: "NEWERTEXT",
-        tags: [],
-        verseRef,
-        updatedAt: 42,
-      },
-    });
-    expect(resolved?.content).toBe("NEWERTEXT");
   });
 
-  it("does not upsert when an idle second tab leaves and reloads the first tab's save", async () => {
+  it("does not upsert when an idle second tab with a synced copy closes", async () => {
     writeLocalDraft(USER, {
       clientKey,
       body: createPlainTextNoteBody("TABBASE"),
@@ -511,20 +496,6 @@ describe("useNoteDraftAutosave", () => {
     });
     unmount();
     expect(upsertDraft).not.toHaveBeenCalled();
-
-    const resolved = resolveDraftForOpen({
-      userId: USER,
-      clientKey,
-      server: {
-        clientKey,
-        body: createPlainTextNoteBody("TAB1NEWER"),
-        content: "TAB1NEWER",
-        tags: [],
-        verseRef,
-        updatedAt: 2,
-      },
-    });
-    expect(resolved?.content).toBe("TAB1NEWER");
   });
 
   it("after reconnect, a second offline burst reaches the server before the local copy is marked synced", async () => {

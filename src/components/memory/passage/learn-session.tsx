@@ -60,7 +60,7 @@ import type {
 import { passageVersesIn } from "@/components/memory/passage/use-passage-review";
 import type { PassageText } from "@/components/memory/passage/use-passage-text";
 import { useVerseRefresher } from "@/components/memory/practice/use-verse-refresher";
-import { getSessionNow } from "@/hooks/use-live-now";
+import { getSessionNow, syncSessionNow } from "@/hooks/use-live-now";
 import {
   PASSAGE_PASS_ACCURACY,
   ropePieceIndexes,
@@ -163,23 +163,26 @@ export function LearnSession({
   async function startNextVerse(): Promise<boolean> {
     if (state.starting) return false;
     dispatch({ type: "starting" });
+    // The server stamps the new verse due at its live clock, so a session
+    // clock frozen when the app opened would read it as locked.
+    const startedAt = syncSessionNow();
     const next = reducePassageSession(countedSession(), {
       type: "introduce",
-      now: getSessionNow(),
+      now: startedAt,
     });
     if (next.pendingMutation) {
       try {
         const saved = await introduceNext({
           packId,
-          now: getSessionNow(),
-          tzOffsetMinutes: tzOffsetMinutesAt(getSessionNow()),
+          now: startedAt,
+          tzOffsetMinutes: tzOffsetMinutesAt(startedAt),
           timeZone: getViewerTimeZone(),
         });
         dispatchProgress({
           type: "introduced",
           next,
           view: saved,
-          now: getSessionNow(),
+          now: startedAt,
         });
       } catch {
         onSaveError(START_VERSE_ERROR);

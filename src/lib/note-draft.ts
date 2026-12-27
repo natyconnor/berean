@@ -83,6 +83,8 @@ export type PersistableDraft = {
   tags: string[];
   verseRef: VerseRef;
   updatedAt: number;
+  /** Not in the server's list: it is still loading, or has no such draft. */
+  onlyOnDevice?: true;
 };
 
 export function newDraftClientKey(
@@ -99,6 +101,18 @@ export function chapterNewDraftClientKey(
   chapter: number,
 ): string {
   return newDraftClientKey(book, chapter, "chapter");
+}
+
+/**
+ * A key no other draft has, for a new note started before the server's drafts
+ * load. One of those may use the usual key, and saving under it would replace
+ * that draft's text.
+ */
+export function separateDraftClientKey(ref: {
+  book: string;
+  chapter: number;
+}): string {
+  return newDraftClientKey(ref.book, ref.chapter, crypto.randomUUID());
 }
 
 export function editDraftClientKey(noteId: string): string {
@@ -376,23 +390,6 @@ export function isOrphanEditDraft(
   return noteId !== null && !liveNoteIds.has(noteId);
 }
 
-/**
- * Prefer a local copy only when it still has unsynced edits. A synced (or
- * idle-hydrated) copy must not beat the server. The unsynced copy is flushed
- * on open, so the last device to reconnect wins.
- */
-export function resolveDraftForOpen(args: {
-  userId: string;
-  clientKey: string;
-  server: PersistableDraft | null;
-}): PersistableDraft | null {
-  const local = readLocalDraft(args.userId, args.clientKey);
-  if (local && !local.synced) return localToPersistable(local);
-  if (args.server) return args.server;
-  if (local) return localToPersistable(local);
-  return null;
-}
-
 function localToPersistable(local: LocalNoteDraft): PersistableDraft {
   return {
     clientKey: local.clientKey,
@@ -443,8 +440,13 @@ function isLocallyDeleted(
 }
 
 /**
- * One list for rings, hydrate, and reopen: server rows, unsynced (and
- * server-missing) local copies, minus local deletions.
+ * One list for rings, hydrate, and reopen: server rows and unsynced local
+ * copies, minus local deletions. The unsynced copy is flushed on open, so the
+ * last device to reconnect wins.
+ *
+ * A synced local copy never stands in for the server's row. While the list
+ * loads, another device may have a newer version; once it has loaded without
+ * that row, the draft was finished or deleted elsewhere.
  */
 export function mergeChapterDrafts(args: {
   server: readonly PersistableDraft[] | null;
@@ -482,14 +484,17 @@ export function mergeChapterDrafts(args: {
   }
 
   for (const local of args.locals) {
-    if (byKey.has(local.clientKey)) continue;
+    if (local.synced || byKey.has(local.clientKey)) continue;
     if (args.liveNoteIds && isOrphanEditDraft(local, args.liveNoteIds)) {
       continue;
     }
     if (isLocallyDeleted(local.clientKey, args.deletedAtByClientKey)) {
       continue;
     }
-    byKey.set(local.clientKey, localToPersistable(local));
+    byKey.set(local.clientKey, {
+      ...localToPersistable(local),
+      onlyOnDevice: true,
+    });
   }
 
   return Array.from(byKey.values());
@@ -541,19 +546,34 @@ export function verseRefsOverlap(a: VerseRef, b: VerseRef): boolean {
 }
 
 /**
- * F22 / F23: close the auto-opened editor when another device clicks Done,
- * unless this device typed new text into that editor. A range-only local
- * copy still in the merged draft list does not keep the editor open.
+ * The keys of `drafts` the server has. Add them to `seen`, so a draft that
+ * later leaves the server can be told from one that never reached it.
+ */
+export function noteDraftsOnServer(
+  drafts: readonly PersistableDraft[],
+  seen: Set<string>,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const draft of drafts) {
+    if (draft.onlyOnDevice) continue;
+    keys.add(draft.clientKey);
+    seen.add(draft.clientKey);
+  }
+  return keys;
+}
+
+/**
+ * F22 / F23: close the auto-opened editor when another device clicks Done:
+ * its draft leaves the server and a note appears there. Keep it if this device
+ * typed new text into that editor. A new note alone proves nothing, since it
+ * may be another note on the same verses.
  */
 export function shouldCloseForRemoteDone(args: {
-  draftStillPresent: boolean;
+  draftLeftServer: boolean;
   locallyEdited: boolean;
   noteAppearedOnSpan: boolean;
-  local?: LocalNoteDraft | null;
 }): boolean {
-  if (args.locallyEdited || !args.noteAppearedOnSpan) return false;
-  if (!args.draftStillPresent) return true;
-  return args.local != null;
+  return args.draftLeftServer && args.noteAppearedOnSpan && !args.locallyEdited;
 }
 
 /**

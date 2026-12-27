@@ -13,6 +13,7 @@ import {
   markDraftForDiscard,
   newDraftClientKey,
   newDraftsToOpen,
+  noteDraftsOnServer,
   readLocalDraft,
   shouldCloseForRemoteDone,
   spanKeyForRef,
@@ -92,6 +93,7 @@ export function usePassageDraftSync({
   const seenNoteIdsForRemoteDoneRef = useRef<Set<string>>(new Set());
   const remoteDoneAppearedRefs = useRef<VerseRef[]>([]);
   const remoteDoneChapterRef = useRef<string | null>(null);
+  const seenOnServerRef = useRef<Set<string>>(new Set());
 
   // Reopen saved new-note drafts.
   useLayoutEffect(() => {
@@ -187,6 +189,10 @@ export function usePassageDraftSync({
       seenNoteIdsForRemoteDoneRef.current = new Set();
       remoteDoneAppearedRefs.current = [];
     }
+    const onServer = noteDraftsOnServer(
+      chapterDrafts ?? [],
+      seenOnServerRef.current,
+    );
     const liveNotes = collectChapterNotes(
       singleVerseNotes,
       passageNotesByAnchor,
@@ -206,9 +212,6 @@ export function usePassageDraftSync({
     }
     seenNoteIdsForRemoteDoneRef.current = liveIds;
 
-    const draftKeys = new Set(
-      (chapterDrafts ?? []).map((draft) => draft.clientKey),
-    );
     const toClose: Array<{
       key: string;
       verseRef: VerseRef;
@@ -225,10 +228,12 @@ export function usePassageDraftSync({
       );
       if (
         !shouldCloseForRemoteDone({
-          draftStillPresent: draftKeys.has(clientKey),
+          draftLeftServer:
+            draftsQueryReady &&
+            seenOnServerRef.current.has(clientKey) &&
+            !onServer.has(clientKey),
           locallyEdited: draftHasLocalEdits(local, opened),
           noteAppearedOnSpan: appeared !== undefined,
-          local,
         })
       ) {
         continue;
@@ -248,6 +253,7 @@ export function usePassageDraftSync({
     chapterDrafts,
     chapterNotesReady,
     closeRemoteEditor,
+    draftsQueryReady,
     editorsRef,
     onRemoteDone,
     passageNotesByAnchor,

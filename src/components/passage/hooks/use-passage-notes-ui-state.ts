@@ -16,6 +16,7 @@ import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   editDraftClientKey,
   editDraftHasChanges,
+  separateDraftClientKey,
   snapshotFromDraft,
   type PersistableDraft,
   type SavedNoteBaseline,
@@ -227,13 +228,7 @@ function matchingEditDraft(
   );
 }
 
-function getVerseRefLogDetails(verseRef: VerseRef): {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  isPassage: boolean;
-} {
+function getVerseRefLogDetails(verseRef: VerseRef) {
   return {
     book: verseRef.book,
     chapter: verseRef.chapter,
@@ -571,10 +566,14 @@ export function usePassageNotesUiState({
         ref,
         verseRef,
         snapshot: persisted ? snapshotFromDraft(persisted) : undefined,
-        draftClientKey: persisted?.clientKey,
+        draftClientKey:
+          persisted?.clientKey ??
+          (chapterDraftsReady === false
+            ? separateDraftClientKey(ref)
+            : undefined),
       });
     },
-    [markTargetActive],
+    [chapterDraftsReady, markTargetActive],
   );
 
   const retargetOpenEditor = useCallback(
