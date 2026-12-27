@@ -39,7 +39,6 @@ interface TutorialStatus {
   mainTutorialCompletedAt?: number;
   advancedSearchTutorialCompletedAt?: number;
   focusModeTutorialCompletedAt?: number;
-  categoryColors: Record<string, string>;
 }
 
 /** "John 1" for `/passage/John-1`; `null` off a chapter route. */
@@ -582,8 +581,6 @@ export function TutorialProvider({
     () => ({
       activeTour,
       activeStep,
-      stepIndex,
-      stepCount: activeSteps.length,
       startTour,
       isTourActive: (tour) => activeTour === tour,
       isStepActive: (tour, stepId) =>
@@ -593,12 +590,10 @@ export function TutorialProvider({
     }),
     [
       activeStep,
-      activeSteps.length,
       activeTour,
       finishedMainTourBeforeMemorizeStep,
       isFocusModeTutorialComplete,
       startTour,
-      stepIndex,
     ],
   );
 
@@ -665,12 +660,6 @@ export function TutorialProvider({
                 </p>
               </div>
 
-              {activeStepRequiresTarget && currentTargetRect === null ? (
-                <p className="text-xs text-muted-foreground">
-                  Preparing this step…
-                </p>
-              ) : null}
-
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground">
                   {stepIndex + 1} / {activeSteps.length}
@@ -697,13 +686,7 @@ export function TutorialProvider({
                       Back
                     </Button>
                   ) : null}
-                  <Button
-                    size="sm"
-                    onClick={handleNext}
-                    disabled={
-                      activeStepRequiresTarget && currentTargetRect === null
-                    }
-                  >
+                  <Button size="sm" onClick={handleNext}>
                     {stepIndex === activeSteps.length - 1 ? "Done" : "Next"}
                   </Button>
                 </div>

@@ -336,7 +336,7 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
           <LogOut className="h-4 w-4" />
         </TooltipButton>
       </div>
-      <SearchDialog showTrigger={false} />
+      <SearchDialog />
     </div>
   );
 }

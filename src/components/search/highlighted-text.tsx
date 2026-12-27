@@ -1,10 +1,8 @@
 import { Fragment, useMemo } from "react";
-import { cn } from "@/lib/utils";
 
 interface HighlightedTextProps {
   text: string;
   query: string;
-  markClassName?: string;
 }
 
 function escapeRegExp(value: string): string {
@@ -22,11 +20,7 @@ function toTokens(query: string): string[] {
   return Array.from(unique).sort((a, b) => b.length - a.length);
 }
 
-export function HighlightedText({
-  text,
-  query,
-  markClassName,
-}: HighlightedTextProps) {
+export function HighlightedText({ text, query }: HighlightedTextProps) {
   const tokens = useMemo(() => toTokens(query), [query]);
   const tokenSet = useMemo(
     () => new Set(tokens.map((token) => token.toLowerCase())),
@@ -54,10 +48,7 @@ export function HighlightedText({
         return (
           <mark
             key={`match-${index}`}
-            className={cn(
-              "rounded-sm bg-amber-200/70 px-0.5 text-foreground dark:bg-amber-600/50",
-              markClassName,
-            )}
+            className="rounded-sm bg-amber-200/70 px-0.5 text-foreground dark:bg-amber-600/50"
           >
             {part}
           </mark>

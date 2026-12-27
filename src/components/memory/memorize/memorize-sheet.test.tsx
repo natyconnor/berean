@@ -139,11 +139,7 @@ async function openSheet(
   { hints = [] }: { hints?: FeatureHintRecord[] } = {},
 ) {
   renderWithProviders(
-    <StagedOnboardingProvider
-      milestones={milestones}
-      hints={hints}
-      isLoading={false}
-    >
+    <StagedOnboardingProvider milestones={milestones} hints={hints}>
       <MemorizeProvider>
         <Opener target={target} />
       </MemorizeProvider>

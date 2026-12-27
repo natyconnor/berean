@@ -65,20 +65,14 @@ function verse(
 
 function Onboarding({
   hints = [],
-  isLoading = false,
   children,
 }: {
   hints?: FeatureHintRecord[];
-  isLoading?: boolean;
   children: ReactNode;
 }) {
   return (
     <TooltipProvider>
-      <StagedOnboardingProvider
-        milestones={milestones}
-        hints={hints}
-        isLoading={isLoading}
-      >
+      <StagedOnboardingProvider milestones={milestones} hints={hints}>
         {children}
       </StagedOnboardingProvider>
     </TooltipProvider>
@@ -127,9 +121,8 @@ describe("first memorized verse banner", () => {
     expect(screen.queryByText(/is memorized\./)).not.toBeInTheDocument();
   });
 
-  it("stays hidden once celebrated, and while hints load", () => {
-    const memorized = [verse(1, { status: "reviewing", justMemorized: true })];
-    const { unmount } = render(
+  it("stays hidden once celebrated", () => {
+    render(
       <Onboarding
         hints={[
           {
@@ -138,15 +131,9 @@ describe("first memorized verse banner", () => {
           },
         ]}
       >
-        <Summary verses={memorized} />
-      </Onboarding>,
-    );
-    expect(screen.queryByText(/is memorized\./)).not.toBeInTheDocument();
-    unmount();
-
-    render(
-      <Onboarding isLoading>
-        <Summary verses={memorized} />
+        <Summary
+          verses={[verse(1, { status: "reviewing", justMemorized: true })]}
+        />
       </Onboarding>,
     );
     expect(screen.queryByText(/is memorized\./)).not.toBeInTheDocument();

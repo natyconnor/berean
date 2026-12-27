@@ -16,15 +16,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Badge } from "@/components/ui/badge";
 import { PassageViewDialogs } from "@/components/passage/passage-view-dialogs";
-import { BookOpen, X } from "lucide-react";
+import { X } from "lucide-react";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { cn } from "@/lib/utils";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
 import { normalizeTags } from "@/lib/tag-utils";
 import type { VerseRef } from "@/lib/verse-ref-utils";
-import { formatVerseRef } from "@/lib/verse-ref-utils";
 import {
   nudgeVerseRange,
   type VerseRangeEnd,
@@ -86,9 +84,9 @@ interface NoteEditorProps {
   onDirtyChange?: (isDirty: boolean) => void;
   onFocusWithin?: () => void;
   /**
-   * When set, the verse badge becomes the range overlay. New drafts and
-   * saved-note edits on the passage both pass this. Dirty tracking for
-   * snapshot remounts is `dirtyAsNewDraft`; saved edits use `rangeDirty`.
+   * Called when the verse range is nudged. Everything but chapter notes
+   * passes this. Dirty tracking for snapshot remounts is `dirtyAsNewDraft`;
+   * saved edits use `rangeDirty`.
    */
   onRetargetVerse?: (
     nextRef: VerseRef,
@@ -356,14 +354,6 @@ export function NoteEditor({
     );
     if (!editor) return;
     editor.focus();
-    if (
-      editor instanceof HTMLTextAreaElement ||
-      editor instanceof HTMLInputElement
-    ) {
-      const end = editor.value.length;
-      editor.setSelectionRange(end, end);
-      return;
-    }
     const selection = window.getSelection();
     if (!selection) return;
     const range = document.createRange();
@@ -390,24 +380,16 @@ export function NoteEditor({
       <div
         className={cn(
           "flex items-center",
-          isChapter ? "justify-end" : "justify-between",
-          onRetargetVerse && "overflow-visible",
+          isChapter ? "justify-end" : "justify-between overflow-visible",
         )}
       >
-        {!isChapter ? (
-          onRetargetVerse ? (
-            <VerseRangeOverlayChip
-              verseRef={verseRef}
-              disabled={isSaving}
-              onNudge={handleVerseNudge}
-            />
-          ) : (
-            <Badge variant="secondary" className="text-xs">
-              {isPassage ? <BookOpen className="h-3 w-3 shrink-0" /> : null}
-              {formatVerseRef(verseRef)}
-            </Badge>
-          )
-        ) : null}
+        {isChapter ? null : (
+          <VerseRangeOverlayChip
+            verseRef={verseRef}
+            disabled={isSaving}
+            onNudge={handleVerseNudge}
+          />
+        )}
         <TooltipButton
           variant="ghost"
           size="icon"
@@ -435,11 +417,8 @@ export function NoteEditor({
           }
           onChange={handleEditorChange}
           className={isChapter ? "min-h-[160px]" : "min-h-[96px]"}
-          editorChrome="candlelight"
           tourId={tour.bodyTourId}
           tutorialPreviewText={tour.tutorialPreviewText}
-          tutorialAnimateText={tour.tutorialAnimateText}
-          tutorialPreviewQuery={tour.tutorialPreviewQuery}
           autoFocus={autoFocus}
         />
       </div>
@@ -477,9 +456,6 @@ export function NoteEditor({
             isChapter &&
               "border-[oklch(0.72_0.06_200)/60] focus:border-[oklch(0.55_0.07_200)] dark:border-[oklch(0.55_0.07_200)/50]",
           )}
-          tourId={tour.tagsTourId}
-          tutorialPreviewTags={tour.tutorialPreviewTags}
-          tutorialAnimatePreview={tour.tutorialAnimateTagPreview}
           trailingSlot={
             <>
               <Button variant="ghost" size="sm" onClick={handleRequestClose}>

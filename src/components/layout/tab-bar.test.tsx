@@ -27,14 +27,12 @@ function StagedOnboardingTestProvider({ children }: { children: ReactNode }) {
         isHintCompleted: () => false,
         isHintDismissed: () => false,
         isHintShown: () => false,
-        isHintPending: () => false,
         isHintDisplayActive: () => false,
         requestHintDisplay: () => {},
         releaseHintDisplay: () => {},
         markShown: () => {},
         complete: () => {},
         dismiss: () => {},
-        isLoading: false,
       }}
     >
       {children}

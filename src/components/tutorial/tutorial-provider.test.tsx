@@ -90,12 +90,7 @@ function renderProvider(
   tutorialStatus: Partial<TutorialProviderStatus> = {},
 ) {
   return render(
-    <TutorialProvider
-      tutorialStatus={{
-        categoryColors: {},
-        ...tutorialStatus,
-      }}
-    >
+    <TutorialProvider tutorialStatus={tutorialStatus}>
       {children}
     </TutorialProvider>,
   );

@@ -169,23 +169,13 @@ describe("VerseRangeOverlayChip", () => {
   });
 });
 
-describe("NoteEditor retarget gate", () => {
+describe("NoteEditor verse nudge", () => {
   beforeEach(() => {
     convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
     convexMock.query(api.tags.listCatalog).mockReturnValue([]);
     convexMock
       .query(api.userSettings.getTutorialStatus)
       .mockReturnValue(tutorialStatus());
-  });
-
-  it("keeps a static badge when onRetargetVerse is absent", () => {
-    renderWithProviders(
-      <NoteEditor verseRef={john(16)} onSave={vi.fn()} onCancel={vi.fn()} />,
-    );
-
-    expect(screen.getByText("John 1:16")).toBeInTheDocument();
-    expect(document.querySelector("[data-verse-range-chip]")).toBeNull();
-    expect(document.querySelector("[data-verse-nudge]")).toBeNull();
   });
 
   it("snapshots body and tags before nudging a new draft", async () => {

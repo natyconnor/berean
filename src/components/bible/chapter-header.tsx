@@ -401,9 +401,7 @@ export function ChapterHeader({
             onOpenChange={handleNavigatorOpenChange}
             initialBookName={navigatorBook}
             trigger={null}
-            onSelectPassage={(passageId, label, search) =>
-              navigateActiveTab(passageId, label, search)
-            }
+            onSelectPassage={navigateActiveTab}
           />
         </h1>
         <TooltipButton

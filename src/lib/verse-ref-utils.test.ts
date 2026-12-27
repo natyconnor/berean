@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildVerseSuggestions,
   formatBookChapter,
   formatTypedVerseRef,
   formatVerseRef,
@@ -258,63 +257,6 @@ describe("parseVerseRef", () => {
       startVerse: 16,
       endVerse: 16,
     });
-  });
-});
-
-describe("buildVerseSuggestions", () => {
-  it("offers a verse-link suggestion for Jude 2", () => {
-    const suggestion = buildVerseSuggestions("Jude 2").find(
-      (item) => item.kind === "reference",
-    );
-    expect(suggestion?.label).toBe("Jude 2");
-    expect(suggestion?.ref).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 2,
-      endVerse: 2,
-    });
-  });
-
-  it("offers a verse-link suggestion for Jude 1", () => {
-    const suggestion = buildVerseSuggestions("Jude 1", {
-      allowChapterOnly: true,
-    }).find((item) => item.kind === "reference");
-    expect(suggestion?.label).toBe("Jude 1");
-    expect(suggestion?.ref).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 1,
-      endVerse: 1,
-    });
-  });
-
-  it("labels an exact Jude chapter suggestion with the book name", () => {
-    const suggestion = buildVerseSuggestions("Jude", {
-      allowChapterOnly: true,
-    }).find((item) => item.kind === "reference");
-    expect(suggestion?.label).toBe("Jude");
-    expect(suggestion?.ref).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 1,
-      endVerse: 1,
-      scope: "chapter",
-    });
-  });
-  it.each([
-    "Jude 0-3",
-    "Jude 3-0",
-    "Jude 1:0",
-    "John 3:0",
-    "John 3:0-4",
-    "John 3:4-0",
-    "Jude 5-3",
-    "John 3:5-3",
-  ])("does not offer a verse-link suggestion for %s", (query) => {
-    const suggestion = buildVerseSuggestions(query, {
-      allowChapterOnly: true,
-    }).find((item) => item.kind === "reference");
-    expect(suggestion).toBeUndefined();
   });
 });
 

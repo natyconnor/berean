@@ -26,8 +26,6 @@ export interface TutorialStep {
 export interface TutorialContextValue {
   activeTour: TutorialTourName | null;
   activeStep: TutorialStep | null;
-  stepIndex: number;
-  stepCount: number;
   startTour: (tour: TutorialTourName) => void;
   isTourActive: (tour: TutorialTourName) => boolean;
   isStepActive: (tour: TutorialTourName, stepId: string) => boolean;

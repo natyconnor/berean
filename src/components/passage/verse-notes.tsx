@@ -478,7 +478,7 @@ function ExpandedBubble({
           hasEditDraft={hasEditDraft}
         />
       </div>
-      <NoteTagList tags={note.tags} size="xs" className="mt-2" />
+      <NoteTagList tags={note.tags} className="mt-2" />
     </div>
   );
 }

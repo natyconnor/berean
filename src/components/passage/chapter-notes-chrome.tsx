@@ -231,11 +231,7 @@ export function ChapterNotesChrome({
                                 chapter: chapterRef.chapter,
                               }}
                             />
-                            <NoteTagList
-                              tags={note.tags}
-                              className="mt-1.5"
-                              size="xs"
-                            />
+                            <NoteTagList tags={note.tags} className="mt-1.5" />
                           </div>
                           <NoteCardActions
                             onEdit={() => startEdit(note.noteId)}

@@ -26,9 +26,8 @@ vi.mock("@/lib/tag-color-styles", () => ({
 async function openSearchDialog() {
   const user = userEvent.setup();
   renderWithProviders(<SearchDialog />);
-  await user.click(screen.getByRole("button", { name: /Search notes/ }));
+  await user.keyboard("{Meta>}k{/Meta}");
   expect(screen.getByRole("dialog")).toBeInTheDocument();
-  return user;
 }
 
 describe("SearchDialog on browser Back and Forward", () => {

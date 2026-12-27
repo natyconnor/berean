@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { TableOfContents } from "lucide-react";
 import { BIBLE_BOOKS, type BookInfo } from "@/lib/bible-books";
 import { useTabs } from "@/lib/use-tabs";
-import type { PassageNavigationSearch } from "@/lib/tab-context-internal";
 import { formatBookChapter, toPassageId } from "@/lib/verse-ref-utils";
 import { cn } from "@/lib/utils";
 import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
@@ -32,12 +31,7 @@ interface PassageNavigatorProps {
   trigger?: ReactNode | null;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** `search` carries the verses to focus when a heart is opened. */
-  onSelectPassage?: (
-    passageId: string,
-    label: string,
-    search?: PassageNavigationSearch,
-  ) => void;
+  onSelectPassage?: (passageId: string, label: string) => void;
   /**
    * When the dialog opens with this set, skip book selection and show
    * chapter selection for the named book.

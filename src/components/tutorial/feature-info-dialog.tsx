@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 
 import {
   Dialog,
@@ -9,51 +9,30 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import type { FeatureHintState } from "./use-feature-hint";
+import {
+  useMarkHintShownWhenPending,
+  type FeatureHintState,
+} from "./use-feature-hint";
 
 interface FeatureInfoDialogProps {
   state: FeatureHintState;
   title: ReactNode;
   description: ReactNode;
   body?: ReactNode;
-  /**
-   * Label for the dismissal button. Defaults to "Got it" since these dialogs
-   * exist purely to inform; there is no required follow-up action.
-   */
-  dismissLabel?: string;
-  /** Optional primary CTA label (shown after dismiss, matching FeatureCallout). */
-  primaryActionLabel?: string;
-  /**
-   * Invoked when the primary CTA is clicked. The dialog then calls
-   * `state.complete()` (same as FeatureCallout).
-   */
-  onPrimaryAction?: () => void;
 }
 
-/**
- * One-time explanation dialog used by Wave 3 (Study) and Wave 4 (Search) to
- * give the user a quick orientation the first time they open a feature.
- */
+/** One-time explanation shown the first time the user opens a feature. */
 export function FeatureInfoDialog({
   state,
   title,
   description,
   body,
-  dismissLabel = "Got it",
-  primaryActionLabel,
-  onPrimaryAction,
 }: FeatureInfoDialogProps) {
-  const open = state.pending;
-
-  useEffect(() => {
-    if (!open) return;
-    if (state.shown) return;
-    state.markShown();
-  }, [open, state]);
+  useMarkHintShownWhenPending(state);
 
   return (
     <Dialog
-      open={open}
+      open={state.pending}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) state.complete();
       }}
@@ -65,23 +44,7 @@ export function FeatureInfoDialog({
         </DialogHeader>
         {body ? <div className="text-sm text-foreground">{body}</div> : null}
         <DialogFooter>
-          {primaryActionLabel ? (
-            <Button variant="outline" onClick={() => state.complete()}>
-              {dismissLabel}
-            </Button>
-          ) : (
-            <Button onClick={() => state.complete()}>{dismissLabel}</Button>
-          )}
-          {primaryActionLabel ? (
-            <Button
-              onClick={() => {
-                onPrimaryAction?.();
-                state.complete();
-              }}
-            >
-              {primaryActionLabel}
-            </Button>
-          ) : null}
+          <Button onClick={() => state.complete()}>Got it</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -122,28 +122,6 @@ describe("PassageNotesBubble overlapping ranges", () => {
     expect(screen.queryByText("9-11")).not.toBeInTheDocument();
   });
 
-  it("keeps a static badge while editing a saved passage note without overlay wiring", () => {
-    renderWithProviders(
-      <PassageNotesBubble
-        notes={overlappingNotes}
-        isOpen
-        isGlowing={false}
-        editingNoteIds={new Set([overlappingNotes[0].noteId])}
-        onSaveEdit={vi.fn()}
-        onCancelEdit={vi.fn()}
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("2 Samuel 23:9-11")).toBeInTheDocument();
-    expect(document.querySelector("[data-verse-range-chip]")).toBeNull();
-    expect(document.querySelector("[data-verse-nudge]")).toBeNull();
-  });
-
   it("shows the range overlay while editing a saved passage note", async () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();

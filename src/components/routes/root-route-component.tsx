@@ -120,7 +120,6 @@ function RootRouteShell() {
         onboardingStatus.advancedSearchTutorialCompletedAt,
       focusModeTutorialCompletedAt:
         onboardingStatus.focusModeTutorialCompletedAt,
-      categoryColors: onboardingStatus.categoryColors,
     };
   }, [onboardingStatus]);
   const lastAuthStateRef = useRef<string | null>(null);
@@ -288,7 +287,6 @@ function RootRouteShell() {
             <StagedOnboardingProvider
               milestones={onboardingStatus.milestones}
               hints={onboardingStatus.hints}
-              isLoading={false}
             >
               <MemorizeProvider>
                 <TutorialProvider tutorialStatus={tutorialStatus}>

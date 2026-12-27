@@ -81,8 +81,6 @@ vi.mock("@/components/tutorial/tutorial-provider", async () => {
   const value = {
     activeTour: null,
     activeStep: null,
-    stepIndex: 0,
-    stepCount: 0,
     startTour: () => undefined,
     isTourActive: () => false,
     isStepActive: () => false,
