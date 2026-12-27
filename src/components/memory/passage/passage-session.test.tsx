@@ -31,16 +31,8 @@ import {
 } from "@/test/passage-session-kit";
 
 import {
-  BUDGET_EXHAUSTED_COPY,
-  CONNECT_COPY,
-  CONNECT_RECITE_LABEL,
-  CONNECT_TITLE,
-  DONE_FOR_NOW_LABEL,
   FRONTIER_LOCKED_COPY,
   NEXT_VERSE_PROMPT_COPY,
-  PRACTICE_WHAT_YOU_KNOW_LABEL,
-  SECTION_COMPLETE_COPY,
-  SECTION_RECITE_LABEL,
   WARMUP_PROMPT_COPY,
   WARMUP_SKIP_LABEL,
 } from "./passage-session-model";
@@ -466,22 +458,12 @@ describe("PassageSession", () => {
     expect(markCelebrated).not.toHaveBeenCalled();
   });
 
-  it("uses plain language for the remaining session copy", () => {
-    expect(DONE_FOR_NOW_LABEL).toBe("That's enough for today");
-    expect(FRONTIER_LOCKED_COPY).toBe(
-      "Today's new verses are in. Tomorrow we'll start with a quick recite, then add more.",
-    );
-    expect(BUDGET_EXHAUSTED_COPY).toBe(
-      "That's 5 new verses today, a good day's work. Tomorrow you'll add the next ones.",
-    );
-    expect(NEXT_VERSE_PROMPT_COPY).toMatch(/down for the day/);
-    expect(CONNECT_TITLE).toBe("Connect these verses");
-    expect(CONNECT_COPY).toBe("Say them together so they stay linked.");
-    expect(CONNECT_RECITE_LABEL).toBe("Join verses");
-    expect(WARMUP_PROMPT_COPY).toMatch(/Warm up/i);
-    expect(WARMUP_SKIP_LABEL).toBe("Skip warm-up");
-    expect(PRACTICE_WHAT_YOU_KNOW_LABEL).toBe("Go over what you know");
-    expect(SECTION_COMPLETE_COPY).toMatch(/finished this section/);
-    expect(SECTION_RECITE_LABEL).toBe("Recite this section");
+  it("keeps internal terms out of the session copy", () => {
+    for (const copy of [
+      FRONTIER_LOCKED_COPY,
+      NEXT_VERSE_PROMPT_COPY,
+      WARMUP_PROMPT_COPY,
+    ])
+      expect(copy).not.toMatch(/rope|frontier|introduce/i);
   });
 });

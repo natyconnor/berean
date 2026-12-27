@@ -333,10 +333,7 @@ export function packDetailProgress(
     return { learned, mastery: null, masteryNote: null };
   }
 
-  const firstMastered = projectedMasteryDate(
-    { mode: "verse", verseCount: 1, learnedCount: 1 },
-    now,
-  );
+  const firstMastered = projectedMasteryDate(now);
   return {
     learned,
     mastery: {
@@ -381,14 +378,7 @@ export function passageDetailProgress(
     };
   }
 
-  const mastered = projectedMasteryDate(
-    {
-      mode: "passage",
-      verseCount: goal.verseCount,
-      learnedCount: goal.verseCount,
-    },
-    now,
-  );
+  const mastered = projectedMasteryDate(now);
   return {
     learned: null,
     mastery: {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { memoryProgressFraction } from "./mastery-ring";
-import { startOfZonedDay } from "./day-time";
 import {
   buildGoalCards,
   goalLearnDaysLeft,
@@ -634,34 +633,22 @@ describe("passageGoal nextDueAt across DST", () => {
     const now = Date.parse("2026-03-08T09:00:00.000Z");
     const offset = 480;
     const goal = passageGoal(lockedBuilding(now, offset), now, offset, pacific);
-    const todayStart = startOfZonedDay(now, pacific);
-    const tomorrow = startOfZonedDay(todayStart + DAY_MS + DAY_MS / 2, pacific);
     expect(goal.hasWorkToday).toBe(false);
-    expect(goal.nextDueAt).toBe(tomorrow);
-    expect(new Date(tomorrow).toISOString()).toBe("2026-03-09T07:00:00.000Z");
+    expect(goal.nextDueAt).toBe(Date.parse("2026-03-09T07:00:00.000Z"));
   });
 
   it("lands on the next local midnight across fall-back", () => {
     const now = Date.parse("2026-11-01T08:00:00.000Z");
     const offset = 420;
     const goal = passageGoal(lockedBuilding(now, offset), now, offset, pacific);
-    const todayStart = startOfZonedDay(now, pacific);
-    const tomorrow = startOfZonedDay(todayStart + DAY_MS + DAY_MS / 2, pacific);
     expect(goal.hasWorkToday).toBe(false);
-    expect(goal.nextDueAt).toBe(tomorrow);
-    expect(new Date(tomorrow).toISOString()).toBe("2026-11-02T08:00:00.000Z");
+    expect(goal.nextDueAt).toBe(Date.parse("2026-11-02T08:00:00.000Z"));
   });
 
   it("keeps the offset midnight when timeZone is omitted", () => {
     const now = Date.parse("2026-03-08T09:00:00.000Z");
     const offset = 480;
     const goal = passageGoal(lockedBuilding(now, offset), now, offset);
-    expect(goal.nextDueAt).toBe(localDayStart(now, offset) + DAY_MS);
-    expect(goal.nextDueAt).not.toBe(
-      startOfZonedDay(
-        startOfZonedDay(now, pacific) + DAY_MS + DAY_MS / 2,
-        pacific,
-      ),
-    );
+    expect(goal.nextDueAt).toBe(Date.parse("2026-03-09T08:00:00.000Z"));
   });
 });

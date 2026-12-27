@@ -23,7 +23,6 @@ import {
   type HeartedMemorySpan,
 } from "./passage-frontier";
 import type { PassagePiece, PassagePieceBase } from "./passage-pieces";
-import { countVerseWords, hintForProgress, maskVerseText } from "./verse-hint";
 
 function base(
   index: number,
@@ -366,34 +365,20 @@ describe("coerceUnstartedLearningPieces", () => {
 
 describe("compositeHintForWindow", () => {
   it("uses per-piece stages: solid is blank, attached uses learnStage", () => {
-    const solidText = "Blessed is the man";
-    const attachedText = "who walks not in the counsel of the wicked";
     const pieces = [
       piece(0, "solid", { learnStage: 3 }),
       piece(1, "attached", { learnStage: 2, stageReps: 0 }),
       piece(2, "learning", { learnStage: 0 }),
     ];
-    const texts = [solidText, attachedText, "unused learning"];
-    const hint = compositeHintForWindow(pieces, 0, 3, texts);
+    const texts = [
+      "Blessed is the man",
+      "who walks not in the counsel of the wicked",
+      "unused learning",
+    ];
 
-    const solidHint = maskVerseText(solidText, "hidden")
-      .map((token) => token.text)
-      .join("");
-    const attachedProgress = hintForProgress(
-      2,
-      0,
-      countVerseWords(attachedText),
+    expect(compositeHintForWindow(pieces, 0, 3, texts)).toBe(
+      "_______ __ ___ ___ w__ w____ ___ i_ ___ c______ __ t__ w_____",
     );
-    const attachedHint = maskVerseText(attachedText, attachedProgress.stage, {
-      density: attachedProgress.density,
-      seed: attachedProgress.seed,
-    })
-      .map((token) => token.text)
-      .join("");
-
-    expect(hint).toBe(`${solidHint} ${attachedHint}`);
-    expect(hint).not.toContain("Blessed");
-    expect(hint.includes("unused")).toBe(false);
   });
 });
 

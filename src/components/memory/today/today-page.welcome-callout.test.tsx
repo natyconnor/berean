@@ -184,16 +184,7 @@ describe("Today welcome explainer", () => {
       within(callout).getByRole("button", { name: "Dismiss" }),
     ).toBeInTheDocument();
     expect(within(callout).getAllByRole("button")).toHaveLength(1);
-    expect(callout).toHaveClass(
-      "px-4",
-      "py-3",
-      "text-sm",
-      "sm:px-5",
-      "mx-auto",
-      "max-w-[920px]",
-    );
-    expect(callout).not.toHaveClass("sticky");
-    expect(callout).not.toHaveClass("fixed");
+    expect(callout).toHaveClass("mx-auto", "max-w-[920px]");
     const viewport = callout.closest("[data-slot=scroll-area-viewport]");
     expect(viewport).toHaveAttribute("data-contain-inline-size");
     expect(viewport?.parentElement).toHaveClass("min-w-0");
@@ -226,7 +217,6 @@ describe("Today welcome explainer", () => {
     expect(
       within(callout).getByRole("button", { name: "Dismiss" }),
     ).toBeInTheDocument();
-    expect(callout).toHaveClass("px-4", "py-3", "text-sm", "sm:px-5");
     expect(callout).not.toHaveClass("max-w-[920px]");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expectBefore(

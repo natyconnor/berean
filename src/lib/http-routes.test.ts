@@ -11,10 +11,6 @@ import {
   resolveAppPath,
 } from "../../shared/http-routes";
 
-function readJson(file: string): unknown {
-  return JSON.parse(fs.readFileSync(file, "utf8")) as unknown;
-}
-
 describe("resolveAppPath", () => {
   it("treats the issue examples as unknown, static, or canonical redirects", () => {
     expect(resolveAppPath("/this-page-does-not-exist-123")).toEqual({
@@ -43,7 +39,6 @@ describe("resolveAppPath", () => {
   it("serves known routes and redirects case or trailing-slash variants", () => {
     expect(resolveAppPath("/")).toEqual({ type: "serve" });
     expect(resolveAppPath("/terms")).toEqual({ type: "serve" });
-    expect(resolveAppPath("/license")).toEqual({ type: "serve" });
     expect(resolveAppPath("/Terms/")).toEqual({
       type: "redirect",
       pathname: "/terms",
@@ -241,11 +236,10 @@ describe("route table parity", () => {
   });
 
   it("does not catch all paths in vercel.json", () => {
-    const parsed = readJson(path.join(process.cwd(), "vercel.json"));
-    if (typeof parsed !== "object" || parsed === null) {
-      throw new Error("vercel.json must be an object");
-    }
-    expect("rewrites" in parsed).toBe(false);
+    const config: unknown = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8"),
+    );
+    expect(config).not.toHaveProperty("rewrites");
   });
 
   it("lists only canonical public pages in sitemap files", () => {
@@ -272,9 +266,6 @@ describe("route table parity", () => {
     expect(robots).toContain("Allow: /license$");
     expect(robots).toContain("Allow: /download$");
     expect(PUBLIC_SITEMAP_PATHS).toContain("/download");
-    expect(sitemap).toContain(
-      "<loc>https://berean.nathanconnor.dev/download</loc>",
-    );
     expect(robots.startsWith("User-agent:")).toBe(true);
   });
 

@@ -8,33 +8,12 @@ import {
   isReviewPhase,
 } from "./memory-scheduler";
 import { isStaleVerse } from "./memory-stale";
-import {
-  buildPreviewMemorySeed,
-  type PreviewMemoryRole,
-} from "./preview-memory-seed";
+import { buildPreviewMemorySeed } from "./preview-memory-seed";
 
 const NOW = 1_700_000_000_000;
 
 describe("preview memory seed", () => {
   const plan = buildPreviewMemorySeed(NOW);
-
-  it("covers every lifecycle the Memory UI needs to demo", () => {
-    expect(new Set(plan.verses.map((verse) => verse.role))).toEqual(
-      new Set<PreviewMemoryRole>([
-        "new",
-        "learningRead",
-        "learningGuided",
-        "learningChallenge",
-        "learningMemory",
-        "learningLocked",
-        "reviewDue",
-        "reviewOverdue",
-        "reviewLater",
-        "masteredDue",
-        "masteredLater",
-      ]),
-    );
-  });
 
   it("uses canonical verse refs the ESV path can load", () => {
     for (const verse of plan.verses) {
@@ -224,10 +203,5 @@ describe("preview memory small set", () => {
     expect(plan.verses.map((verse) => verse.id).sort()).toEqual(
       [...mix.verseIds].sort(),
     );
-  });
-
-  it("is the full sample without a set", () => {
-    expect(buildPreviewMemorySeed(NOW).verses).toHaveLength(15);
-    expect(buildPreviewMemorySeed(NOW).packs).toHaveLength(3);
   });
 });

@@ -5,12 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StagedOnboardingProvider } from "@/components/tutorial/staged-onboarding-provider";
 import type { FeatureHintRecord } from "@/components/tutorial/staged-onboarding-context";
-import { memorizeStartHref } from "@/hooks/use-memorize-start";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
-import {
-  estimateMasteryDays,
-  formatMasteryDuration,
-} from "@/lib/memorize-plan";
 import type { MemorizeTarget } from "@/lib/memorize-target";
 import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
 import { convexMock, LOADING, pageOf } from "@/test/convex-mock";
@@ -211,10 +206,7 @@ describe("MemorizeSheet", () => {
         "Three short daily steps, then we'll review it right before you'd forget it.",
       ),
     ).toBeInTheDocument();
-    const mastery = formatMasteryDuration(
-      estimateMasteryDays({ mode: "verse", verseCount: 1 }),
-    );
-    expect(view.getByText(`${mastery}.`)).toBeInTheDocument();
+    expect(view.getByText("Mastered in about 2 months.")).toBeInTheDocument();
     expect(view.getByText("Learn it in about 3 days")).not.toHaveTextContent(
       "Mastered",
     );
@@ -359,10 +351,7 @@ describe("MemorizeSheet", () => {
 
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith({
-        href: memorizeStartHref(
-          { kind: "pack", packId: "pack_9" as never },
-          "/memory/presets?q=1",
-        ),
+        href: "/memory/pack_9/learn?return=%2Fmemory%2Fpresets%3Fq%3D1",
       }),
     );
     expect(createAndMemorize).toHaveBeenCalledWith(
@@ -400,10 +389,7 @@ describe("MemorizeSheet", () => {
     });
     expect(mocks.navigate).toHaveBeenCalledTimes(1);
     expect(mocks.navigate).toHaveBeenCalledWith({
-      href: memorizeStartHref(
-        { kind: "verse", verseRefId: "vr_1" as never, span: romans828 },
-        "/memory/presets?q=1",
-      ),
+      href: "/memory/learn?book=Romans&chapter=8&startVerse=28&endVerse=28&return=%2Fmemory%2Fpresets%3Fq%3D1",
     });
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
@@ -430,10 +416,7 @@ describe("MemorizeSheet", () => {
 
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith({
-        href: memorizeStartHref(
-          { kind: "verse", verseRefId: "vr_1" as never, span: romans828 },
-          "/memory/presets?q=1",
-        ),
+        href: "/memory/learn?book=Romans&chapter=8&startVerse=28&endVerse=28&return=%2Fmemory%2Fpresets%3Fq%3D1",
       }),
     );
     expect(addVerse).toHaveBeenCalledWith({ id: "pack_hope", ...romans828 });
@@ -920,10 +903,7 @@ describe("MemorizeSheet", () => {
       "It's short, so you'll learn it all together.",
     );
     expect(mocks.navigate).toHaveBeenCalledWith({
-      href: memorizeStartHref(
-        { kind: "verse", verseRefId: "vr_1" as never, span },
-        "/memory/presets?q=1",
-      ),
+      href: "/memory/learn?book=Psalms&chapter=23&startVerse=1&endVerse=4&return=%2Fmemory%2Fpresets%3Fq%3D1",
     });
   });
 

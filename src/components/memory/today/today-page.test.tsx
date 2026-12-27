@@ -42,20 +42,9 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
-vi.mock("@/hooks/use-memorize-start", () => ({
+vi.mock("@/hooks/use-memorize-start", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-memorize-start")>()),
   useMemorizeStart: () => ({ start: mocks.start, pending: false }),
-  memorizeStartHref: (
-    destination: {
-      span: {
-        book: string;
-        chapter: number;
-        startVerse: number;
-        endVerse: number;
-      };
-    },
-    returnTo: string,
-  ) =>
-    `/memory/learn?book=${destination.span.book}&chapter=${destination.span.chapter}&startVerse=${destination.span.startVerse}&endVerse=${destination.span.endVerse}&return=${encodeURIComponent(returnTo)}`,
 }));
 
 vi.mock("@/components/memory/memorize/memorize-context", () => ({
@@ -428,7 +417,7 @@ describe("TodayPage", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "What you're memorizing" }),
+      screen.queryByRole("heading", { name: /^What you're memorizing/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /^Your progress/ }),

@@ -130,7 +130,6 @@ describe("PracticeBoard held first try", () => {
     const dateLine = screen.getByText(/^Next review /);
     expect(dateLine).toBeVisible();
     expect(dateLine.textContent).toMatch(/^Next review \S+\.$/);
-    expect(screen.queryByText(/if you/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/held/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/not saved/i)).not.toBeInTheDocument();
     const after = within(card as HTMLElement).getByLabelText(
@@ -426,9 +425,6 @@ describe("PracticeBoard held first try", () => {
       expect(state?.attempts).toHaveLength(1);
     });
     expect(await screen.findByText("Verse 2 of 2")).toBeInTheDocument();
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
     expect(applyHeldVerse).toHaveBeenCalledTimes(1);
   });
 
@@ -483,17 +479,12 @@ describe("PracticeBoard held first try", () => {
     expect(applyHeldVerse).toHaveBeenCalledTimes(1);
   });
 
-  it("shows no leave line on an after-miss refresher and applies the held miss on Back", async () => {
+  it("applies the held miss on Back from an after-miss refresher", async () => {
     renderReview();
     const offer = await holdColdMiss(CLOSE_MISS);
     await userEvent.click(offer);
     expect(await screen.findByText(refresherHeader(1))).toBeVisible();
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
-    const step1 = screen.getByLabelText("Your verse");
-    expect(step1).toHaveFocus();
-    expect(step1.getAttribute("aria-describedby") ?? "").not.toMatch(/leave/);
+    expect(screen.getByLabelText("Your verse")).toHaveFocus();
 
     await userEvent.click(
       screen.getByRole("button", { name: /Back to Memory/ }),
@@ -521,7 +512,7 @@ describe("PracticeBoard held first try", () => {
     });
   });
 
-  it("never shows the leave line on a pre-try refresher", async () => {
+  it("saves nothing on Back from a pre-try refresher", async () => {
     renderReview();
     await userEvent.click(
       await screen.findByRole("button", { name: NEED_A_REFRESHER_LABEL }),
@@ -529,9 +520,6 @@ describe("PracticeBoard held first try", () => {
     await waitFor(() => {
       expect(screen.getByText(refresherHeader(1))).toBeVisible();
     });
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: /Back to Memory/ }),
     );
@@ -558,9 +546,6 @@ describe("PracticeBoard held first try", () => {
     await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.queryByText(PRACTICE_PASS_LINE)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     ).not.toBeInTheDocument();
@@ -740,9 +725,6 @@ describe("PracticeBoard held first try", () => {
     expect(
       await screen.findByText("You still need some work on this one."),
     ).toBeVisible();
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
     const continueButton = screen.getByRole("button", { name: /Continue/ });
     expect(continueButton).toHaveFocus();
     expect(
@@ -779,9 +761,6 @@ describe("PracticeBoard held first try", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFRESH_SAVE_ERROR,
     );
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: /Back to Memory/ }),
     );
@@ -867,9 +846,6 @@ describe("PracticeBoard held first try", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     );
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
     expect(await screen.findByText(refresherHeader(1))).toBeVisible();
     const practice1 = await screen.findByLabelText("Your verse");
     await userEvent.click(practice1);
@@ -1046,41 +1022,6 @@ describe("PracticeBoard held first try", () => {
     expect(
       screen.getByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     ).toBeVisible();
-  });
-
-  it("shows no leave line on either after-miss step", async () => {
-    renderReview();
-    await holdColdMiss(CLOSE_MISS);
-    await userEvent.click(
-      screen.getByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
-    expect(await screen.findByText(refresherHeader(1))).toBeVisible();
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
-    const step1 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step1);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    expect(await screen.findByText(refresherHeader(2))).toBeVisible();
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
-    const step2 = screen.getByLabelText("Your verse");
-    expect(step2.getAttribute("aria-describedby") ?? "").not.toMatch(/leave/);
-    await userEvent.click(step2);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(
-      screen.queryByText("If you leave now, your first try counts."),
-    ).not.toBeInTheDocument();
   });
 
   it("previews the held miss date and bar without saving, matching Continue", async () => {

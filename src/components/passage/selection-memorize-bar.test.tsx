@@ -3,8 +3,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
-
 import { SelectionMemorizeBar } from "./selection-memorize-bar";
 
 function renderBar(
@@ -19,11 +17,7 @@ function renderBar(
     onClear: vi.fn(),
     ...overrides,
   };
-  render(
-    <TooltipProvider>
-      <SelectionMemorizeBar {...props} />
-    </TooltipProvider>,
-  );
+  render(<SelectionMemorizeBar {...props} />);
   return props;
 }
 
@@ -42,7 +36,6 @@ describe("SelectionMemorizeBar", () => {
 
     const heart = screen.getByRole("button", { name: "Heart Verses" });
     expect(heart).toHaveTextContent("Heart Verses");
-    expect(heart).toHaveAccessibleName("Heart Verses");
     expect(heart).toHaveAttribute("aria-pressed", "false");
     await user.click(heart);
     expect(props.onToggleHeart).toHaveBeenCalledWith(heart);

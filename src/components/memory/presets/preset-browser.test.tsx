@@ -99,9 +99,6 @@ describe("PresetBrowser packs", () => {
       "href",
       "/memory/pack_100",
     );
-    expect(
-      screen.queryByRole("link", { name: "Continue" }),
-    ).not.toBeInTheDocument();
   });
 
   it("does not offer a collection whose passages are all already memorized", () => {

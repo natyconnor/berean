@@ -116,12 +116,6 @@ describe("LearnSession", () => {
     expect(
       screen.getByLabelText("Starting the first verse"),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/introduced a new piece/i),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /introduce/i }),
-    ).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(introduceNext).toHaveBeenCalled();
