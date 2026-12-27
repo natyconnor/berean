@@ -110,7 +110,6 @@ describe("SettingsPage", () => {
         verseRefsDeleted: 6,
       },
       usedTags: ["faith", "love"],
-      chapterSummaries: [],
     });
 
     render(<SettingsPage />);

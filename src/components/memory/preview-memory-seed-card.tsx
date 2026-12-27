@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlaskConical, Loader2 } from "lucide-react";
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
@@ -8,33 +9,9 @@ import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 
-type SeedSummary = {
-  verseCount: number;
-  packCount: number;
-  reviewLogCount: number;
-  dueReviewCount: number;
-  learningDueCount: number;
-  verses: Array<{
-    id: string;
-    label: string;
-    howToTry: string;
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  }>;
-  packs: Array<{
-    name: string;
-    description: string;
-    verseCount: number;
-  }>;
-  passagePacks: Array<{
-    name: string;
-    description: string;
-    howToTry: string;
-    role: string;
-  }>;
-};
+type SeedSummary = FunctionReturnType<
+  typeof api.seedPreviewMemory.seedPreviewMemory
+>;
 
 export function PreviewMemorySeedCard({
   now,

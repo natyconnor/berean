@@ -40,7 +40,6 @@ vi.mock("@/components/ui/button", () => ({
 const sampleSummary = {
   verseCount: 15,
   packCount: 8,
-  reviewLogCount: 20,
   dueReviewCount: 4,
   learningDueCount: 4,
   verses: [
@@ -54,13 +53,10 @@ const sampleSummary = {
       endVerse: 35,
     },
   ],
-  packs: [],
   passagePacks: [
     {
       name: "Sample · Psalm 1 (start passage)",
-      description: "Eligible scope pack with no passage row yet.",
       howToTry: "Open this pack → Learn as a passage.",
-      role: "readyToStart" as const,
     },
   ],
 };

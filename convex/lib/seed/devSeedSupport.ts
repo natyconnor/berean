@@ -7,35 +7,6 @@ export function assertDevOnlySeedAllowed(): void {
   }
 }
 
-export function normalizeTag(rawTag: string): string {
-  return rawTag.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 48);
-}
-
-export function normalizeTags(rawTags: string[]): string[] {
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const rawTag of rawTags) {
-    const tag = normalizeTag(rawTag);
-    if (!tag || seen.has(tag)) continue;
-    seen.add(tag);
-    tags.push(tag);
-  }
-  return tags;
-}
-
-export function clampInteger(
-  value: number | undefined,
-  min: number,
-  max: number,
-  fallback: number,
-): number {
-  if (typeof value !== "number" || Number.isNaN(value)) return fallback;
-  const normalized = Math.floor(value);
-  if (normalized < min) return min;
-  if (normalized > max) return max;
-  return normalized;
-}
-
 export function createRng(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -89,13 +60,9 @@ export function pickBalancedVerseAnchor(
   anchors: number[],
   verseUsage: Map<number, number>,
 ): number {
-  let minUsage = Number.POSITIVE_INFINITY;
-  for (const anchor of anchors) {
-    const usage = verseUsage.get(anchor) ?? 0;
-    if (usage < minUsage) {
-      minUsage = usage;
-    }
-  }
+  const minUsage = Math.min(
+    ...anchors.map((anchor) => verseUsage.get(anchor) ?? 0),
+  );
 
   const leastUsedAnchors = anchors.filter(
     (anchor) => (verseUsage.get(anchor) ?? 0) === minUsage,

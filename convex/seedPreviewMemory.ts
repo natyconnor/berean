@@ -174,35 +174,34 @@ async function assertPreviewMemorySeedAllowed(
 }
 
 async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
-  const passageReviews = await ctx.db
-    .query("passageReviews")
-    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-    .collect();
-  for (const review of passageReviews) {
-    await ctx.db.delete(review._id);
+  for (const table of [
+    "passageMemory",
+    "passageMemoryDue",
+    "userPassageDueState",
+    "savedVerses",
+    "userMemoryStats",
+  ] as const) {
+    for (const row of await ctx.db
+      .query(table)
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .collect()) {
+      await ctx.db.delete(row._id);
+    }
   }
-
-  const passages = await ctx.db
-    .query("passageMemory")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const passage of passages) {
-    await ctx.db.delete(passage._id);
+  for (const table of ["passageReviews", "verseMemoryReviews"] as const) {
+    for (const row of await ctx.db
+      .query(table)
+      .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+      .collect()) {
+      await ctx.db.delete(row._id);
+    }
   }
-
-  const passageDue = await ctx.db
-    .query("passageMemoryDue")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of passageDue) {
-    await ctx.db.delete(row._id);
+  for (const memory of await ctx.db
+    .query("verseMemory")
+    .withIndex("by_userId_dueAt", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(memory._id);
   }
-
-  const passageDueState = await ctx.db
-    .query("userPassageDueState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .unique();
-  if (passageDueState) await ctx.db.delete(passageDueState._id);
 
   await clearPracticeBackfillState(ctx, userId);
 
@@ -220,36 +219,6 @@ async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
     }
     await ctx.db.delete(pack._id);
   }
-
-  const reviews = await ctx.db
-    .query("verseMemoryReviews")
-    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-    .collect();
-  for (const review of reviews) {
-    await ctx.db.delete(review._id);
-  }
-
-  const memories = await ctx.db
-    .query("verseMemory")
-    .withIndex("by_userId_dueAt", (q) => q.eq("userId", userId))
-    .collect();
-  for (const memory of memories) {
-    await ctx.db.delete(memory._id);
-  }
-
-  const saved = await ctx.db
-    .query("savedVerses")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of saved) {
-    await ctx.db.delete(row._id);
-  }
-
-  const stats = await ctx.db
-    .query("userMemoryStats")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .unique();
-  if (stats) await ctx.db.delete(stats._id);
 
   // The build runs after this mutation commits, so it reads the seeded rows.
   await rebuildYearStats(ctx, userId, Date.now());
@@ -284,7 +253,6 @@ async function stampInMemoryBackfill(
 const seedSummaryValidator = v.object({
   verseCount: v.number(),
   packCount: v.number(),
-  reviewLogCount: v.number(),
   dueReviewCount: v.number(),
   learningDueCount: v.number(),
   verses: v.array(
@@ -298,19 +266,10 @@ const seedSummaryValidator = v.object({
       endVerse: v.number(),
     }),
   ),
-  packs: v.array(
-    v.object({
-      name: v.string(),
-      description: v.string(),
-      verseCount: v.number(),
-    }),
-  ),
   passagePacks: v.array(
     v.object({
       name: v.string(),
-      description: v.string(),
       howToTry: v.string(),
-      role: v.string(),
     }),
   ),
 });
@@ -348,11 +307,9 @@ export const seedPreviewMemory = mutation({
       return {
         verseCount: 0,
         packCount: 0,
-        reviewLogCount: 0,
         dueReviewCount: 0,
         learningDueCount: 0,
         verses: [],
-        packs: [],
         passagePacks: [],
       };
     }
@@ -394,15 +351,7 @@ export const seedPreviewMemory = mutation({
         {
           userId,
           verseRefId,
-          status: verse.schedule.status,
-          learnStage: verse.schedule.learnStage,
-          stageReps: verse.schedule.stageReps,
-          ease: verse.schedule.ease,
-          intervalDays: verse.schedule.intervalDays,
-          dueAt: verse.schedule.dueAt,
-          consecutiveCorrect: verse.schedule.consecutiveCorrect,
-          lapses: verse.schedule.lapses,
-          earlyReviewApplied: verse.schedule.earlyReviewApplied,
+          ...verse.schedule,
           lastReviewedAt: verse.lastReviewedAt,
           isHearted: true,
           inMemory: verse.inMemory,
@@ -512,7 +461,6 @@ export const seedPreviewMemory = mutation({
     return {
       verseCount: plan.verses.length,
       packCount: plan.packs.length + passagePacks.length,
-      reviewLogCount: plan.reviews.length,
       dueReviewCount,
       learningDueCount,
       verses: plan.verses.map((verse) => ({
@@ -524,16 +472,9 @@ export const seedPreviewMemory = mutation({
         startVerse: verse.reference.startVerse,
         endVerse: verse.reference.endVerse,
       })),
-      packs: plan.packs.map((pack) => ({
-        name: pack.name,
-        description: pack.description,
-        verseCount: pack.verseIds.length,
-      })),
       passagePacks: passagePacks.map((pack) => ({
         name: pack.name,
-        description: pack.description,
         howToTry: pack.howToTry,
-        role: pack.role,
       })),
     };
   },
