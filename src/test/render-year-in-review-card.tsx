@@ -6,6 +6,7 @@ import {
   type CardProps,
   type StageApi,
 } from "@/components/year-in-review/stage-api";
+import { STILL_STAGE } from "./still-stage";
 
 /** Renders one Year in review card on a still stage (no motion). */
 export function renderYearInReviewCard(
@@ -13,23 +14,8 @@ export function renderYearInReviewCard(
   model: YearInReviewModel,
   stage: Partial<StageApi> = {},
 ) {
-  const card = model.cards[0];
-  if (!card) throw new Error("empty deck");
   return render(
-    <StageContext.Provider
-      value={{
-        tip: () => undefined,
-        hideTip: () => undefined,
-        toast: () => undefined,
-        reducedMotion: true,
-        anim: false,
-        card,
-        restart: () => undefined,
-        next: () => undefined,
-        sample: true,
-        ...stage,
-      }}
-    >
+    <StageContext.Provider value={{ ...STILL_STAGE, ...stage }}>
       <Card model={model} />
     </StageContext.Provider>,
   );

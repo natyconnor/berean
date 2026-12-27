@@ -2,6 +2,7 @@ import { useQuery } from "convex-helpers/react/cache";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
+import { joinList } from "@/lib/join-list";
 import { firstLetters, reciteHits } from "@/lib/year-in-review/recite";
 import { MONTHS_LONG } from "@/lib/year-in-review/year-range";
 import {
@@ -13,12 +14,7 @@ import {
   useStage,
   type CardProps,
 } from "./stage-api";
-import { Foot, Solo, Two } from "./stage";
-
-function joinAnd(parts: string[]) {
-  if (parts.length < 2) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-}
+import { Solo, Two } from "./stage";
 
 /**
  * In quote marks. Verse text often opens or closes with its own (“For God so
@@ -49,10 +45,9 @@ export function WordCard({ model }: CardProps) {
           <h2>Your word of the year</h2>
           <div className="word">{word.word}</div>
           <p className="sub">
-            It came up in {joinAnd(counted)}. No other word showed up in as many
-            places.
+            It came up in {joinList(counted)}. No other word showed up in as
+            many places.
           </p>
-          <Foot />
         </>
       }
       vis={
@@ -139,7 +134,6 @@ export function LineCard({ model }: CardProps) {
               Skip
             </button>
           </div>
-          <Foot />
         </>
       }
       vis={
@@ -234,7 +228,6 @@ export function CompassCard({ model }: CardProps) {
         <>
           <h2>{head}</h2>
           {story ? <p className="sub">{story}</p> : null}
-          <Foot />
         </>
       }
       vis={

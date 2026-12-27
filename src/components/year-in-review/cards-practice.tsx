@@ -11,7 +11,7 @@ import {
   useStage,
   type CardProps,
 } from "./stage-api";
-import { CountUp, Foot, Two } from "./stage";
+import { CountUp, Two } from "./stage";
 
 const NBSP = String.fromCharCode(160);
 
@@ -37,12 +37,12 @@ const DAY_NAMES = [
 /** Act 3: when they practiced, as a 24-hour clock plus weekday bars. */
 export function ClockCard({ model }: CardProps) {
   const { hours, weekdays, tries } = model.memory;
-  const { reducedMotion, anim } = useStage();
+  const { reducedMotion } = useStage();
   const [ref, { w: W, h: H }] = useSize<HTMLDivElement>();
   const mx = Math.max(1, ...hours);
   const peak = hours.indexOf(Math.max(...hours));
   const [hover, setHover] = useState<number | null>(null);
-  const [k, setK] = useState(reducedMotion || !anim ? 1 : 0);
+  const [k, setK] = useState(reducedMotion ? 1 : 0);
   useEffect(() => {
     if (k >= 1) return;
     let raf = 0;
@@ -103,7 +103,6 @@ export function ClockCard({ model }: CardProps) {
               </div>
             ))}
           </div>
-          <Foot />
         </>
       }
       vis={
@@ -244,7 +243,6 @@ export function HardCard({ model }: CardProps) {
               Latest
             </span>
           </div>
-          <Foot />
         </>
       }
       vis={
@@ -394,7 +392,6 @@ export function RhythmCard({ model }: CardProps) {
               </span>
             ) : null}
           </div>
-          <Foot />
         </>
       }
       vis={
@@ -541,7 +538,6 @@ export function CarriedCard({ model }: CardProps) {
               ) : null}
             </div>
           ) : null}
-          <Foot />
         </>
       }
       vis={
@@ -588,7 +584,6 @@ export function LadderCard({ model }: CardProps) {
               ? `${fmt(ladder.stillLearning)} ${ladder.stillLearning === 1 ? "is" : "are"} still in progress, heading into ${model.clock.year + 1}.`
               : ""}
           </p>
-          <Foot />
         </>
       }
       vis={

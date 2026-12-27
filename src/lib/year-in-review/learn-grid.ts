@@ -18,10 +18,8 @@ export type LearnGrid = {
   rows: number;
   m: number;
   s: number | null;
-  n: number;
   squares: LearnSquare[];
   gutter: (number | null)[];
-  blueCount: number;
   greenCount: number;
 };
 
@@ -30,8 +28,6 @@ export type LearnSquareMetrics = {
   gap: number;
   ringGap: number;
   ring: number;
-  gutter: number;
-  gutterGap: number;
   ringSpread: number;
 };
 
@@ -49,7 +45,7 @@ export const LEARN_MAX_SQUARE_PX = 44;
 const GAP_RATIO = 0.18;
 
 /** Memorized/Mastered day numbers on the grid, with 0 lighting Day 1. */
-export function learnMilestones(
+function learnMilestones(
   memorizedDays: number,
   masteredDays: number | null,
 ): { m: number; s: number | null; n: number } {
@@ -110,9 +106,8 @@ export function buildLearnGrid(
   const gutter = Array.from({ length: rows }, (_, row) =>
     row >= 2 && row % 2 === 0 ? 1 + row * cols : null,
   );
-  const blueCount = m;
   const greenCount = s != null && s > m ? s - m : 0;
-  return { cols, rows, m, s, n, squares, gutter, blueCount, greenCount };
+  return { cols, rows, m, s, squares, gutter, greenCount };
 }
 
 function ringParts(small: boolean): {
@@ -123,16 +118,6 @@ function ringParts(small: boolean): {
   const ringGap = small ? 1 : 2;
   const ring = small ? 1.5 : 3.5;
   return { ringGap, ring, ringSpread: 2 * (ringGap + ring) };
-}
-
-/** Gutter + gap + columns + column gaps + outer ring, in CSS pixels. */
-export function learnGridUsedWidth(
-  m: LearnSquareMetrics,
-  cols: number,
-): number {
-  return (
-    m.gutter + m.gutterGap + cols * m.size + (cols - 1) * m.gap + m.ringSpread
-  );
 }
 
 function floorSize(size: number): number {
@@ -167,22 +152,13 @@ function fitMetrics(
     );
   }
   size = floorSize(size);
-  let gap = small ? 1 : size * GAP_RATIO;
-  let m: LearnSquareMetrics = {
+  return {
     size,
-    gap,
+    gap: small ? 1 : size * GAP_RATIO,
     ringGap,
     ring,
-    gutter: LEARN_GUTTER_PX,
-    gutterGap: LEARN_GUTTER_GAP_PX,
     ringSpread,
   };
-  while (size > 1 && learnGridUsedWidth(m, cols) > visW + 1e-9) {
-    size = floorSize(size - 0.01);
-    gap = small ? 1 : size * GAP_RATIO;
-    m = { ...m, size, gap };
-  }
-  return m;
 }
 
 /** Largest square that fits the vis box, capped at 44px. */
@@ -199,11 +175,11 @@ export function learnSquareMetrics(
 
 /** Enter/exit delays for each square, in milliseconds. */
 export function learnGridMotion(grid: LearnGrid): LearnSquareMotion[] {
-  const { cols, rows, m, s, squares, blueCount, greenCount } = grid;
+  const { cols, rows, m, s, squares, greenCount } = grid;
   const maxDiag = Math.max(1, rows - 1 + cols - 1);
-  const blueStep = Math.min(60, 500 / Math.max(1, blueCount));
+  const blueStep = Math.min(60, 500 / m);
   const greenStep = greenCount > 0 ? Math.min(60, 600 / greenCount) : 0;
-  const greenStart = 300 + blueCount * blueStep;
+  const greenStart = 300 + m * blueStep;
   const lastLit = greenCount > 0 && s != null ? s : m;
   const exitStep = Math.min(40, 140 / Math.max(1, lastLit));
   return squares.map((sq) => {

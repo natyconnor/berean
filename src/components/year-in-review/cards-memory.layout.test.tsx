@@ -9,8 +9,9 @@ import path from "node:path";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { findChromeExecutable } from "@/test/find-chrome";
+import { STILL_STAGE } from "@/test/still-stage";
 import { HeartCard } from "./cards-memory";
-import { StageContext, type StageApi } from "./stage-api";
+import { StageContext } from "./stage-api";
 
 /**
  * jsdom doesn't lay out flex wrapping, so this renders the heart wall in
@@ -30,23 +31,12 @@ function heartMarkup(): string {
   const model = buildYearInReview(buildSampleInput("reduced", 2026));
   const card = model.cards.find((c) => c.id === "heart");
   if (!card) throw new Error("no heart card");
-  const api: StageApi = {
-    tip: () => undefined,
-    hideTip: () => undefined,
-    toast: () => undefined,
-    reducedMotion: true,
-    anim: false,
-    card,
-    restart: () => undefined,
-    next: () => undefined,
-    sample: true,
-  };
   return renderToStaticMarkup(
     <div className="year-in-review">
       <div className="frame" style={{ width: FRAME_WIDTH }}>
         <div className="host">
           <div className={`card t-${card.theme}`} data-card="heart">
-            <StageContext.Provider value={api}>
+            <StageContext.Provider value={STILL_STAGE}>
               <HeartCard model={model} />
             </StageContext.Provider>
           </div>

@@ -1,3 +1,4 @@
+import { joinList } from "./join-list";
 import { estimateSessionMinutes } from "./memorize-plan";
 
 /**
@@ -60,12 +61,6 @@ export function planTodaySession<P extends string>({
 
 function countLabel(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-/** "A", "A and B", "A, B and C" */
-function joinList(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 export function todaySegmentMinutes(segment: TodaySegment): number {

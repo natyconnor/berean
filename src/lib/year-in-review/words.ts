@@ -92,7 +92,6 @@ export type WordOfYear = {
   total: number;
   /** Item ids that contain it, per source. */
   items: Record<WordSource, string[]>;
-  runnerUp: string | null;
 };
 
 /**
@@ -114,7 +113,6 @@ export function findWordOfYear(items: readonly WordItem[]): WordOfYear | null {
           sources: 0,
           total: 0,
           items: { notes: [], highlights: [], verses: [] },
-          runnerUp: null,
         };
         table.set(w, row);
       }
@@ -143,9 +141,7 @@ export function findWordOfYear(items: readonly WordItem[]): WordOfYear | null {
         b.sources - a.sources ||
         a.word.localeCompare(b.word),
     );
-  const top = ranked[0];
-  if (!top) return null;
-  return { ...top, runnerUp: ranked[1]?.word ?? null };
+  return ranked[0] ?? null;
 }
 
 /** Does `text` contain `word` (after the same normalizing)? */

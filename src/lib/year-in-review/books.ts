@@ -39,8 +39,6 @@ export type BookStat = {
   chapters: number;
   verses: number;
   words: number;
-  section: number;
-  testament: "OT" | "NT";
 };
 
 export const BOOK_STATS: readonly BookStat[] = BIBLE_BOOKS.map(
@@ -55,10 +53,6 @@ export const BOOK_STATS: readonly BookStat[] = BIBLE_BOOKS.map(
       chapters: book.chapters,
       verses: counts.reduce((sum, n) => sum + n, 0),
       words: APPROX_WORDS[index] ?? 0,
-      section: BIBLE_SECTIONS.findIndex(
-        (s) => index >= s.first && index <= s.last,
-      ),
-      testament: book.testament,
     };
   },
 );

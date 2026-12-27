@@ -1,19 +1,6 @@
-import { displayBookName } from "../bible-books";
+import { formatVerseRefTitle } from "../verse-ref-utils";
 import { BOOK_STATS, bookIndex } from "./books";
 import type { YearInReviewLink, YearInReviewRef } from "./types";
-
-/** "Romans 8:28" (or "Romans 8" for a chapter ref). */
-export function refLabel(ref: YearInReviewRef): string {
-  const book = displayBookName(ref.book);
-  const single = (BOOK_STATS[bookIndex(ref.book)]?.chapters ?? 2) === 1;
-  if (ref.scope === "chapter") return single ? book : `${book} ${ref.chapter}`;
-  const head = single ? book : `${book} ${ref.chapter}:`;
-  const verses =
-    ref.startVerse === ref.endVerse
-      ? `${ref.startVerse}`
-      : `${ref.startVerse}–${ref.endVerse}`;
-  return single ? `${head} ${verses}` : `${head}${verses}`;
-}
 
 /** "Romans 8:28" for one verse. */
 export function verseLabel(v: {
@@ -21,7 +8,7 @@ export function verseLabel(v: {
   chapter: number;
   verse: number;
 }): string {
-  return refLabel({
+  return formatVerseRefTitle({
     book: v.book,
     chapter: v.chapter,
     startVerse: v.verse,
@@ -67,8 +54,8 @@ export function buildLinkGraph(raw: readonly YearInReviewLink[]): LinkGraph {
       b,
       fa: position(l.a),
       fb: position(l.b),
-      ra: refLabel(l.a),
-      rb: refLabel(l.b),
+      ra: formatVerseRefTitle(l.a),
+      rb: formatVerseRefTitle(l.b),
       createdAt: l.createdAt,
     });
   }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { joinList } from "@/lib/join-list";
 import {
   BIBLE_SECTIONS,
   BOOK_STATS,
@@ -6,7 +7,7 @@ import {
 } from "@/lib/year-in-review/books";
 import { topPartners } from "@/lib/year-in-review/links";
 import { fmt, plural, stop, useStage, type CardProps } from "./stage-api";
-import { Foot, Two } from "./stage";
+import { Two } from "./stage";
 
 /**
  * Act 2: the cross-reference web. A port of the mock's canvas ring: books
@@ -29,11 +30,6 @@ for (const b of BOOK_STATS) {
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-
-function joinAnd(names: string[]) {
-  if (names.length < 2) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
 
 export function WebCard({ model }: CardProps) {
   const { graph } = model;
@@ -389,7 +385,7 @@ export function WebCard({ model }: CardProps) {
     caption = (
       <>
         <b>{BOOK_STATS[focus]?.name}</b>: {plural(count, "link")}
-        {partners.length ? `, mostly to ${joinAnd(partners)}.` : "."}
+        {partners.length ? `, mostly to ${joinList(partners)}.` : "."}
       </>
     );
   } else if (graph.hub) {
@@ -440,7 +436,6 @@ export function WebCard({ model }: CardProps) {
               </button>
             ))}
           </div>
-          <Foot />
         </>
       }
       vis={

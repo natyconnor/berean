@@ -1,7 +1,7 @@
 import {
   CARD_DEFS,
   MAX_MEMORY_CARDS,
-  MEMORY_PRIORITY,
+  MEMORY_ACT,
   type CardDef,
   type CardId,
 } from "./cards";
@@ -16,7 +16,8 @@ import {
   type PageVerse,
   type Phrase,
 } from "./highlights";
-import { buildLinkGraph, refLabel, verseLabel, type LinkGraph } from "./links";
+import { formatVerseRefTitle } from "../verse-ref-utils";
+import { buildLinkGraph, verseLabel, type LinkGraph } from "./links";
 import {
   buildLadder,
   buildMemoryModel,
@@ -34,7 +35,6 @@ import {
   buildCompass,
   buildShelf,
   findHomeChapter,
-  homeIsSpread,
   noteChapters,
   notesPerBook,
   notesPerTestament,
@@ -46,11 +46,7 @@ import {
   type ShelfModel,
   type WordsColumn,
 } from "./notes";
-import {
-  MIN_NOTE_WORDS,
-  pickNotesOfYear,
-  type NoteOfYear,
-} from "./note-of-year";
+import { pickNotesOfYear, type NoteOfYear } from "./note-of-year";
 import type {
   YearInReviewInput,
   YearInReviewNote,
@@ -76,15 +72,7 @@ export type HomeLane = {
   events: { day: number; label: string }[];
 };
 
-export type CardStatus = CardDef & {
-  shown: boolean;
-  /** Why it's skipped (or, for Memory, not picked). */
-  reason?: string;
-  /** Raw numbers behind the card, for the notes panel. */
-  numbers: [string, string | number][];
-  /** Memory priority rank (1-based), for Memory cards. */
-  priority?: number;
-};
+type CardStatus = CardDef & { shown: boolean };
 
 export type YearInReviewModel = {
   clock: YearInReviewClock;
@@ -108,7 +96,6 @@ export type YearInReviewModel = {
   };
   graph: LinkGraph;
   phrases: Phrase[];
-  phrasesPending: number;
   /** `lines` is the chapter's text, null while it loads. */
   page: (MarkedPage & { lines: PageVerse[] | null }) | null;
   colors: ColorTile[][];
@@ -138,7 +125,6 @@ export type YearInReviewModel = {
     fallback: boolean;
   } | null;
   cards: CardStatus[];
-  memoryPicked: CardId[];
 };
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -266,23 +252,11 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
     return note ? [{ ...l, meta: noteMeta(note, clock) }] : [];
   });
 
-  const writingDays: number[] = [];
-  const addStampDay = (item: {
-    createdAt?: number;
-    localDate?: string;
-    timeZone?: string;
-  }) => {
-    const p = stampedParts(item, input.timeZone);
-    if (p.year === clock.year) writingDays.push(p.dayOfYear);
-  };
-  notes.forEach(addStampDay);
-  highlights.forEach(addStampDay);
-  links.forEach(addStampDay);
-  const memoryDayList: number[] = [];
-  memory.dayCounts.forEach((n, d) => {
-    if (n > 0) memoryDayList.push(d);
-  });
-  const compass = buildCompass(notes, clock, memoryDayList, writingDays);
+  const writingDays = [...notes, ...highlights, ...links].map(
+    (item) => stampedParts(item, input.timeZone).dayOfYear,
+  );
+  const memoryDays = memory.dayCounts.flatMap((n, d) => (n > 0 ? [d] : []));
+  const compass = buildCompass(notes, clock, memoryDays, writingDays);
 
   const recite = buildRecite(verse, memory);
 
@@ -301,7 +275,7 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
     ]).size,
   };
 
-  const partial: Omit<YearInReviewModel, "cards" | "memoryPicked"> = {
+  const year = {
     clock,
     totals,
     shelf,
@@ -309,7 +283,6 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
     words: { total: noteWords, ...wordsColumns(noteWords) },
     graph,
     phrases,
-    phrasesPending: highlights.length - phrases.length,
     page,
     colors,
     memory,
@@ -324,8 +297,7 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
     verse,
     recite,
   };
-  const { cards, memoryPicked } = cardStatuses(partial);
-  return { ...partial, cards, memoryPicked };
+  return { ...year, cards: cardStatuses(year) };
 }
 
 /** "Mar 9": the day an item was stamped with. */
@@ -350,7 +322,7 @@ function revisitedLabel(
 
 /** A ref's first verse ("Romans 8:28"), or its chapter. */
 function firstVerseLabel(ref: YearInReviewRef): string {
-  return refLabel({ ...ref, endVerse: ref.startVerse });
+  return formatVerseRefTitle({ ...ref, endVerse: ref.startVerse });
 }
 
 function homeLanes(
@@ -495,276 +467,47 @@ function buildRecite(
     : null;
 }
 
-type Partial = Omit<YearInReviewModel, "cards" | "memoryPicked">;
-
-function cardStatuses(m: Partial): {
-  cards: CardStatus[];
-  memoryPicked: CardId[];
-} {
+function cardStatuses(m: Omit<YearInReviewModel, "cards">): CardStatus[] {
   const t = m.totals;
   const mem = m.memory;
   const highlightMonths = m.colors.filter((c) => c.length > 0).length;
   const memorizedMonths = new Set(
     mem.memorized.map((x) => monthOfDay(m.clock.year, x.memorizedDay)),
   ).size;
-  const noteMonths = m.compass.length;
-  const noMemory = "Didn’t use Memory this year.";
 
-  const rules: Record<
-    CardId,
-    () => { ok: boolean; reason?: string; numbers: [string, string | number][] }
-  > = {
-    open: () => ({
-      ok: true,
-      numbers: [
-        ["Notes", t.notes],
-        ["Highlights", t.highlights],
-        ["Links", t.links],
-        ["Memorized", t.memorized],
-      ],
-    }),
-    shelf: () => ({
-      ok: m.shelf.booksUsed > 0,
-      reason: "No notes or memorized verses.",
-      numbers: [
-        ["Unit", m.shelf.unit],
-        ["Books", m.shelf.booksUsed],
-        ["Max per book", m.shelf.max],
-        ["Top", m.shelf.top.join(", ") || "—"],
-      ],
-    }),
-    home: () => ({
-      ok: m.home !== null,
-      reason: "No chapter with 3 or more notes.",
-      numbers: m.home
-        ? [
-            ["Chapter", `${m.home.book} ${m.home.chapter}`],
-            ["Notes", m.home.noteCount],
-            ["Months", m.home.months.length],
-            ["Days", m.home.days],
-            [
-              "Layout",
-              homeIsSpread(m.home) ? "timeline + rankings" : "rankings",
-            ],
-          ]
-        : [],
-    }),
-    words: () => ({
-      ok: t.noteWords >= 1000,
-      reason: `${fmt(t.noteWords)} words, needs 1,000.`,
-      numbers: [
-        ["Words", t.noteWords],
-        ["Notes", t.notes],
-      ],
-    }),
-    web: () => ({
-      ok: t.links >= 5,
-      reason: `${t.links} links, needs 5.`,
-      numbers: [
-        ["Links", t.links],
-        [
-          "Hub",
-          m.graph.hub ? `${m.graph.hub.label} (${m.graph.hub.count})` : "—",
-        ],
-      ],
-    }),
-    poem: () => ({
-      ok: t.highlights >= 10 && m.phrases.length >= 10,
-      reason:
-        t.highlights < 10
-          ? `${t.highlights} highlights, needs 10.`
-          : `Waiting for verse text (${m.phrases.length} of ${t.highlights} loaded).`,
-      numbers: [
-        ["Highlights", t.highlights],
-        ["Phrases with text", m.phrases.length],
-      ],
-    }),
-    page: () => ({
-      ok: m.page !== null && m.page.lines !== null,
-      reason: m.page
-        ? "Waiting for the chapter text."
-        : "No chapter with 3 or more highlights.",
-      numbers: m.page
-        ? [
-            ["Chapter", `${m.page.book} ${m.page.chapter}`],
-            ["Highlights", m.page.count],
-            ["Verses marked", m.page.verses],
-            ["Verses in chapter", m.page.lines?.length ?? "loading"],
-          ]
-        : [],
-    }),
-    color: () => ({
-      ok: t.highlights >= 10 && highlightMonths >= 3,
-      reason:
-        t.highlights < 10
-          ? `${t.highlights} highlights, needs 10.`
-          : `${highlightMonths} months with highlights, needs 3.`,
-      numbers: [
-        ["Highlights", t.highlights],
-        ["Months", highlightMonths],
-      ],
-    }),
-    heart: () => ({
-      ok: t.memorized >= 1,
-      reason: mem.tries.length
-        ? "No verse reached Memorized this year."
-        : noMemory,
-      numbers: [
-        ["Memorized", t.memorized],
-        ["Mastered", mem.masteredCount],
-        ["Passages", t.passages],
-        ["Words", mem.memorizedWords],
-      ],
-    }),
-    strength: () => ({
-      ok: m.timeToLearn.memorizedDays !== null,
-      reason: "No verse started and memorized this year.",
-      numbers: [
-        ["To Memorized (days)", m.timeToLearn.memorizedDays ?? "—"],
-        ["To Mastered (days)", m.timeToLearn.masteredDays ?? "—"],
-        ["Verses", m.timeToLearn.memorizedCount],
-        ["Mastered", m.timeToLearn.masteredCount],
-      ],
-    }),
-    clock: () => ({
-      ok: mem.tries.length >= 20,
-      reason: `${mem.tries.length} tries, needs 20.`,
-      numbers: [
-        ["Tries", mem.tries.length],
-        ["Peak hour", mem.hours.indexOf(Math.max(...mem.hours))],
-      ],
-    }),
-    climb: () => ({
-      ok: t.memorized >= 5 && memorizedMonths >= 2,
-      reason: `${t.memorized} memorized across ${memorizedMonths} months, needs 5 across 2.`,
-      numbers: [
-        ["Memorized", t.memorized],
-        ["Months", memorizedMonths],
-        ["Layout", t.memorized <= 15 ? "steps" : "area"],
-      ],
-    }),
-    hard: () => ({
-      ok: m.hardest !== null,
-      reason: "No verse took 3+ slips or 20+ tries.",
-      numbers: m.hardest
-        ? [
-            ["Verse", m.hardest.label],
-            ["Tries", m.hardest.tries.length],
-            ["Slips", m.hardest.slips],
-          ]
-        : [],
-    }),
-    rhythm: () => ({
-      ok: mem.practiceDays >= 10,
-      reason: `${mem.practiceDays} practice days, needs 10.`,
-      numbers: [
-        ["Days", mem.practiceDays],
-        ["Longest streak", mem.streak.len],
-      ],
-    }),
-    carried: () => ({
-      ok: mem.tries.length >= 50,
-      reason: `${mem.tries.length} tries, needs 50.`,
-      numbers: [
-        ["Words recited", mem.wordsRecited],
-        ["Minutes", mem.minutes],
-      ],
-    }),
-    ladder: () => ({
-      ok: m.ladder.started >= 5,
-      reason: `${m.ladder.started} verses started, needs 5.`,
-      numbers: m.ladder.rungs.map((r) => [r.label, r.count]),
-    }),
-    word: () => ({
-      ok: m.word !== null,
-      reason:
-        "No word showed up in at least two of notes, highlights and memorized verses.",
-      numbers: m.word
-        ? [
-            ["Word", m.word.word],
-            ["Notes", m.word.counts.notes],
-            ["Highlights", m.word.counts.highlights],
-            ["Verses", m.word.counts.verses],
-            ["Runner-up", m.word.runnerUp ?? "—"],
-          ]
-        : [],
-    }),
-    line: () => ({
-      ok: m.noteOfYear.length > 0,
-      reason: `No note with ${MIN_NOTE_WORDS}+ words of your own.`,
-      numbers: m.noteOfYear.map((c, i) => [
-        `#${i + 1} (${c.score})`,
-        c.reasons.join("; "),
-      ]),
-    }),
-    compass: () => ({
-      ok: noteMonths >= 4,
-      reason: `Notes in ${noteMonths} months, needs 4.`,
-      numbers: [
-        ["Months", noteMonths],
-        ["Memory axis", m.usesMemory ? "yes" : "no"],
-      ],
-    }),
-    verse: () => ({
-      ok: m.verse !== null,
-      reason: "No verse-level activity.",
-      numbers: m.verse
-        ? [
-            ["Verse", m.verse.label],
-            ["Kinds", m.verse.kinds.join(", ")],
-            ["Days", m.verse.days],
-          ]
-        : [],
-    }),
-    recite: () => ({
-      ok: m.recite !== null,
-      reason: "No verse text yet.",
-      numbers: m.recite
-        ? [
-            ["Verse", m.recite.label],
-            ["By heart", m.recite.byHeart ? "yes" : "no"],
-          ]
-        : [],
-    }),
-    letter: () => ({ ok: true, numbers: [] }),
-    end: () => ({ ok: true, numbers: [] }),
+  /** Whether the year has enough activity for each card. */
+  const eligible: Record<CardId, boolean> = {
+    open: true,
+    shelf: m.shelf.booksUsed > 0,
+    home: m.home !== null,
+    words: t.noteWords >= 1000,
+    web: t.links >= 5,
+    // Phrases and the page also wait for their Bible text.
+    poem: m.phrases.length >= 10,
+    page: m.page !== null && m.page.lines !== null,
+    color: t.highlights >= 10 && highlightMonths >= 3,
+    heart: t.memorized >= 1,
+    strength: m.timeToLearn.memorizedDays !== null,
+    clock: mem.tries.length >= 20,
+    climb: t.memorized >= 5 && memorizedMonths >= 2,
+    hard: m.hardest !== null,
+    rhythm: mem.practiceDays >= 10,
+    carried: mem.tries.length >= 50,
+    ladder: m.ladder.started >= 5,
+    word: m.word !== null,
+    line: m.noteOfYear.length > 0,
+    compass: m.compass.length >= 4,
+    verse: m.verse !== null,
+    recite: m.recite !== null,
+    letter: true,
+    end: true,
   };
-
-  const memoryPicked: CardId[] = [];
-  const cards: CardStatus[] = CARD_DEFS.map((def) => {
-    const r = rules[def.id]();
-    const rank = MEMORY_PRIORITY.indexOf(def.id);
-    if (rank < 0)
-      return {
-        ...def,
-        shown: r.ok,
-        reason: r.ok ? undefined : r.reason,
-        numbers: r.numbers,
-      };
-    return {
-      ...def,
-      shown: r.ok,
-      reason: r.ok ? undefined : r.reason,
-      numbers: r.numbers,
-      priority: rank + 1,
-    };
-  });
-  for (const id of MEMORY_PRIORITY) {
-    const card = cards.find((c) => c.id === id);
-    if (!card?.shown) continue;
-    if (memoryPicked.length < MAX_MEMORY_CARDS) memoryPicked.push(id);
-    else {
-      card.shown = false;
-      card.reason = `Eligible, but ${MAX_MEMORY_CARDS} Memory cards higher on the list were picked.`;
-    }
-  }
-  // Memory cards show in priority order.
-  const ordered = [
-    ...cards.filter((c) => c.act < 3),
-    ...MEMORY_PRIORITY.map((id) => cards.find((c) => c.id === id)).filter(
-      (c): c is CardStatus => !!c,
-    ),
-    ...cards.filter((c) => c.act > 3),
-  ];
-  return { cards: ordered, memoryPicked };
+  const memoryCards = CARD_DEFS.filter(
+    (c) => c.act === MEMORY_ACT && eligible[c.id],
+  ).slice(0, MAX_MEMORY_CARDS);
+  return CARD_DEFS.map((def) => ({
+    ...def,
+    shown:
+      def.act === MEMORY_ACT ? memoryCards.includes(def) : eligible[def.id],
+  }));
 }

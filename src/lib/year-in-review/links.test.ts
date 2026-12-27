@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bookIndex } from "./books";
-import { buildLinkGraph, refLabel, topPartners } from "./links";
+import { buildLinkGraph, topPartners } from "./links";
 import type { YearInReviewLink } from "./types";
 
 const link = (
@@ -44,28 +44,5 @@ describe("buildLinkGraph", () => {
       bookIndex("Genesis"),
       bookIndex("Jeremiah"),
     ]);
-  });
-});
-
-describe("refLabel", () => {
-  it("formats verses, ranges, Psalms and one-chapter books", () => {
-    expect(
-      refLabel({ book: "Psalms", chapter: 23, startVerse: 1, endVerse: 1 }),
-    ).toBe("Psalm 23:1");
-    expect(
-      refLabel({ book: "Romans", chapter: 12, startVerse: 1, endVerse: 2 }),
-    ).toBe("Romans 12:1–2");
-    expect(
-      refLabel({ book: "Jude", chapter: 1, startVerse: 24, endVerse: 24 }),
-    ).toBe("Jude 24");
-    expect(
-      refLabel({
-        book: "John",
-        chapter: 3,
-        startVerse: 1,
-        endVerse: 1,
-        scope: "chapter",
-      }),
-    ).toBe("John 3");
   });
 });

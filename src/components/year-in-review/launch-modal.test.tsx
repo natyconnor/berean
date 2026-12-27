@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { YearInReviewLaunchModal } from "./launch-modal";
@@ -32,9 +31,6 @@ vi.mock("@/components/tutorial/tutorial-context", () => ({
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ pathname: mocks.pathname }),
   useNavigate: () => mocks.navigate,
-  Link: ({ children, to }: { children: ReactNode; to: string }) => (
-    <a href={to}>{children}</a>
-  ),
 }));
 
 function renderModal() {
@@ -134,43 +130,16 @@ describe("YearInReviewLaunchModal", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("stays hidden while years or state are loading", () => {
-    mocks.availableYears = undefined;
-    const loadingYears = renderModal();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    loadingYears.unmount();
-
-    mocks.availableYears = [2026];
-    mocks.yearState = undefined;
-    renderModal();
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("stays hidden for an empty year, on the recap, after dismiss, and during a tour", () => {
-    mocks.availableYears = [2025];
-    const empty = renderModal();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    empty.unmount();
-
-    mocks.availableYears = [2026];
-    mocks.pathname = "/year-in-review";
-    const onPage = renderModal();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    onPage.unmount();
-    mocks.pathname = "/passage/John-1";
-
-    mocks.yearState = { modalDismissed: true, opened: false };
-    const dismissed = renderModal();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    dismissed.unmount();
-
-    mocks.yearState = { modalDismissed: false, opened: false };
-    mocks.activeTour = "main";
-    const firstTour = renderModal();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    firstTour.unmount();
-
-    mocks.activeTour = "focusMode";
+  it.each<[string, Partial<typeof mocks>]>([
+    ["while the years load", { availableYears: undefined }],
+    ["while its state loads", { yearState: undefined }],
+    ["for an empty year", { availableYears: [2025] }],
+    ["on the recap", { pathname: "/year-in-review" }],
+    ["once dismissed", { yearState: { modalDismissed: true, opened: false } }],
+    ["during the main tour", { activeTour: "main" }],
+    ["during the focus mode tour", { activeTour: "focusMode" }],
+  ])("stays hidden %s", (_when, state) => {
+    Object.assign(mocks, state);
     renderModal();
     expect(screen.queryByRole("dialog")).toBeNull();
   });

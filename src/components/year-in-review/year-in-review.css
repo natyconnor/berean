@@ -1,5 +1,5 @@
 /*
- * Year in review preview. Ported from the design mock: every card is one wide
+ * Year in review. Ported from the design mock: every card is one wide
  * spread (words left, one custom graphic right) on a fixed ground per act.
  * Everything is scoped under .year-in-review so nothing leaks into the app.
  */
@@ -30,8 +30,7 @@
   cursor: pointer;
 }
 .year-in-review button:focus-visible,
-.year-in-review textarea:focus-visible,
-.year-in-review input:focus-visible {
+.year-in-review textarea:focus-visible {
   outline: 2px solid var(--pr);
   outline-offset: 2px;
 }
@@ -175,7 +174,6 @@
 .year-in-review .has-switcher .card {
   padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
 }
-.year-in-review .card.solo,
 .year-in-review .card:has(> .solo-in) {
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
@@ -212,16 +210,6 @@
   font-size: clamp(15px, 1.45cqw, 17px);
   line-height: 1.5;
   text-wrap: pretty;
-}
-.year-in-review .foot {
-  margin: auto 0 0;
-  color: var(--m);
-  font-size: 13px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 .year-in-review .fig {
   position: relative;
@@ -374,27 +362,6 @@
 .year-in-review .tip b {
   font-weight: 600;
 }
-.year-in-review .toast {
-  position: absolute;
-  left: 50%;
-  bottom: 20px;
-  transform: translate(-50%, 8px);
-  z-index: 7;
-  background: #fffdf8;
-  color: #2a2017;
-  border-radius: 10px;
-  padding: 10px 16px;
-  font-size: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-  opacity: 0;
-  transition: 0.25s;
-  pointer-events: none;
-  white-space: nowrap;
-}
-.year-in-review .toast.on {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
 .year-in-review .yr {
   font: 500 clamp(110px, 17cqw, 220px) / 0.86 var(--serif);
   color: var(--a);
@@ -438,7 +405,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .year-in-review .has-switcher .card,
-  .year-in-review .has-switcher .card.solo,
   .year-in-review .has-switcher .card:has(> .solo-in) {
     align-content: start;
   }

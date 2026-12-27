@@ -19,7 +19,7 @@ import {
   useStage,
   type CardProps,
 } from "./stage-api";
-import { CountUp, Foot, Two } from "./stage";
+import { CountUp, Two } from "./stage";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -47,7 +47,6 @@ export function WordsCard({ model }: CardProps) {
               ? `${below ? `That’s more than all of ${below.name}. ` : ""}Another ${fmt(next.words - total)} and you’d pass ${next.name}.`
               : "That’s more words than any single book of the Bible."}
           </p>
-          <Foot />
         </>
       }
       vis={
@@ -253,7 +252,6 @@ export function PoemCard({ model }: CardProps) {
               {grouped ? "Bible order" : "Group by color"}
             </button>
           </div>
-          <Foot />
         </>
       }
       vis={
@@ -281,9 +279,8 @@ export function PoemCard({ model }: CardProps) {
 /** Act 2: the real chapter with the highlights in place. */
 export function PageCard({ model }: CardProps) {
   const page = model.page;
-  const { tip, hideTip } = useStage();
+  const { tip, hideTip, reducedMotion } = useStage();
   const entered = useEntered();
-  const { reducedMotion } = useStage();
   const sheetRef = useRef<HTMLDivElement>(null);
   const lines = page?.lines ?? [];
   const marked = lines
@@ -339,7 +336,6 @@ export function PageCard({ model }: CardProps) {
             {plural(page.count, "highlight")} across{" "}
             {plural(page.verses, "verse")}.
           </p>
-          <Foot />
         </>
       }
       vis={
@@ -462,7 +458,6 @@ export function ColorCard({ model }: CardProps) {
               </button>
             ))}
           </div>
-          <Foot />
         </>
       }
       vis={

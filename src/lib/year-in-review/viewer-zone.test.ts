@@ -9,7 +9,7 @@ import type {
   YearInReviewTry,
   YearInReviewVerseMemory,
 } from "./types";
-import { dayLabel, zonedYearRange } from "./year-range";
+import { dayLabel, monthOfDay, zonedYearRange } from "./year-range";
 
 /**
  * An item keeps the day it was stamped with, wherever the year is viewed
@@ -147,10 +147,10 @@ describe("a verse memorized December 31 in Los Angeles, viewed from Tokyo", () =
         },
       }),
     );
-    expect(model.cards.find((c) => c.id === "climb")?.numbers).toContainEqual([
-      "Months",
-      1,
-    ]);
+    // The climb needs verses from two months; these all count in December.
+    expect(
+      model.memory.memorized.map((m) => monthOfDay(2026, m.memorizedDay)),
+    ).toEqual([11, 11]);
   });
 
   it("reads Dec 31 on the home chapter's timeline", () => {

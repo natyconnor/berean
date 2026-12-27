@@ -39,36 +39,24 @@ function goPrev() {
   fireEvent.keyDown(document, { key: "ArrowLeft" });
 }
 
-beforeEach(() => {
-  onClose.mockReset();
+function stubReducedMotion(matches: boolean) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
-      matches: true,
+      matches,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     })),
   );
+}
+
+beforeEach(() => {
+  onClose.mockReset();
+  stubReducedMotion(true);
 });
 
 describe("YearInReviewPlayer chrome", () => {
-  it("has a close button and no 1 of N nav", () => {
-    play(withText);
-    expect(
-      screen.getByRole("button", { name: "Close Year in Review" }),
-    ).toHaveAttribute("title", "Close");
-    expect(
-      screen.queryByRole("button", { name: "Next card" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Previous card" }),
-    ).not.toBeInTheDocument();
-    expect(document.querySelector(".nav")).toBeNull();
-    expect(document.querySelector(".foot")).toBeNull();
-    expect(document.querySelector(".frame")).not.toHaveClass("has-switcher");
-  });
-
   it("calls onClose from the × and does not change slides", async () => {
     const user = userEvent.setup();
     play(withText);
@@ -145,17 +133,7 @@ describe("YearInReviewPlayer deep links", () => {
 });
 
 describe("YearInReviewPlayer strength exit", () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn((query: string) => ({
-        matches: false,
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })),
-    );
-  });
+  beforeEach(() => stubReducedMotion(false));
 
   afterEach(() => {
     vi.useRealTimers();
