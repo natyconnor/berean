@@ -4,10 +4,11 @@ import {
   packAllowsPassageMode,
   rangeAllowsPassageMode,
 } from "@/lib/passage-eligibility";
+import { rangeCoversWholeChapters } from "@/lib/passage-range";
 import { validateVerseRefBounds } from "../../shared/verse-ref-validation";
 import {
   HUNDRED_VERSES_PRESET_ID,
-  assertPresetCatalogValid,
+  MEMORY_PRESETS,
   chapterPresetRange,
   chapterPresetScope,
   chapterPresetTarget,
@@ -107,8 +108,18 @@ describe("memory presets", () => {
     });
   });
 
-  it("passes its own catalog check", () => {
-    expect(() => assertPresetCatalogValid()).not.toThrow();
+  it("gives every preset its own id", () => {
+    const ids = MEMORY_PRESETS.map((preset) => preset.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("only gives verses to presets that are partial chapters and can be a passage", () => {
+    for (const preset of chapterPresets()) {
+      const range = chapterPresetRange(preset);
+      if (!range) continue;
+      expect(rangeAllowsPassageMode(range), preset.id).toBe(true);
+      expect(rangeCoversWholeChapters(range), preset.id).toBe(false);
+    }
   });
 
   it.each([
