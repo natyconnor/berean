@@ -91,24 +91,17 @@ const BACKSTOP = "backstop" as never;
 describe("acceptedTime", () => {
   const checkInRow = { checkedInAt: CHECK_IN_AT };
 
-  it("uses server time when doneAt is before the check-in", () => {
-    expect(
-      acceptedTime({
-        serverNow: SERVER_NOW,
-        doneAt: CHECK_IN_AT - 1,
-        checkIn: checkInRow,
-      }),
-    ).toBe(SERVER_NOW);
-  });
-
-  it("uses server time when doneAt equals the check-in", () => {
-    expect(
-      acceptedTime({
-        serverNow: SERVER_NOW,
-        doneAt: CHECK_IN_AT,
-        checkIn: checkInRow,
-      }),
-    ).toBe(SERVER_NOW);
+  it.each([
+    ["is before the check-in", CHECK_IN_AT - 1, checkInRow],
+    ["equals the check-in", CHECK_IN_AT, checkInRow],
+    ["equals now", SERVER_NOW, checkInRow],
+    ["is after now", SERVER_NOW + 1, checkInRow],
+    ["is missing", undefined, checkInRow],
+    ["has no check-in row", CHECK_IN_AT + 1, null],
+  ])("uses server time when doneAt %s", (_name, doneAt, checkIn) => {
+    expect(acceptedTime({ serverNow: SERVER_NOW, doneAt, checkIn })).toBe(
+      SERVER_NOW,
+    );
   });
 
   it("uses doneAt when it is between the check-in and now", () => {
@@ -119,42 +112,6 @@ describe("acceptedTime", () => {
         checkIn: checkInRow,
       }),
     ).toBe(CHECK_IN_AT + 1);
-  });
-
-  it("uses server time when doneAt equals now", () => {
-    expect(
-      acceptedTime({
-        serverNow: SERVER_NOW,
-        doneAt: SERVER_NOW,
-        checkIn: checkInRow,
-      }),
-    ).toBe(SERVER_NOW);
-  });
-
-  it("uses server time when doneAt is after now", () => {
-    expect(
-      acceptedTime({
-        serverNow: SERVER_NOW,
-        doneAt: SERVER_NOW + 1,
-        checkIn: checkInRow,
-      }),
-    ).toBe(SERVER_NOW);
-  });
-
-  it("uses server time when doneAt is missing", () => {
-    expect(acceptedTime({ serverNow: SERVER_NOW, checkIn: checkInRow })).toBe(
-      SERVER_NOW,
-    );
-  });
-
-  it("uses server time when there is no check-in row", () => {
-    expect(
-      acceptedTime({
-        serverNow: SERVER_NOW,
-        doneAt: CHECK_IN_AT + 1,
-        checkIn: null,
-      }),
-    ).toBe(SERVER_NOW);
   });
 });
 

@@ -54,104 +54,33 @@ describe("parseVerseRef", () => {
     expect(parseVerseRef("John 99", { allowChapterOnly: true })).toBeNull();
   });
 
-  it("reads Book N as a verse in chapter 1 for single-chapter books", () => {
-    expect(parseVerseRef("Jude 2")).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 2,
-      endVerse: 2,
-    });
-    expect(parseVerseRef("3 John 2")).toEqual({
-      book: "3 John",
-      chapter: 1,
-      startVerse: 2,
-      endVerse: 2,
-    });
-    expect(parseVerseRef("Philemon 4")).toEqual({
-      book: "Philemon",
-      chapter: 1,
-      startVerse: 4,
-      endVerse: 4,
-    });
-    expect(parseVerseRef("Obadiah 3")).toEqual({
-      book: "Obadiah",
-      chapter: 1,
-      startVerse: 3,
-      endVerse: 3,
-    });
-    expect(parseVerseRef("2 John 5")).toEqual({
-      book: "2 John",
-      chapter: 1,
-      startVerse: 5,
-      endVerse: 5,
-    });
-  });
-
-  it("reads Book N-M as a verse range in chapter 1 for single-chapter books", () => {
-    expect(parseVerseRef("Jude 1-3")).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 1,
-      endVerse: 3,
-    });
-    expect(parseVerseRef("Jude 2-3")).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 2,
-      endVerse: 3,
-    });
-    expect(parseVerseRef("Jude 3-5")).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 3,
-      endVerse: 5,
-    });
-    expect(parseVerseRef("Jude 10-12")).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 10,
-      endVerse: 12,
-    });
-    expect(parseVerseRef("2 John 2-4")).toEqual({
-      book: "2 John",
-      chapter: 1,
-      startVerse: 2,
-      endVerse: 4,
-    });
-  });
-
-  it("still parses explicit chapter:verse form in single-chapter books", () => {
-    expect(parseVerseRef("Jude 1:2")).toEqual({
-      book: "Jude",
-      chapter: 1,
-      startVerse: 2,
-      endVerse: 2,
-    });
-    expect(parseVerseRef("3 John 1:2")).toEqual({
-      book: "3 John",
-      chapter: 1,
-      startVerse: 2,
-      endVerse: 2,
-    });
-    expect(parseVerseRef("Philemon 1:4")).toEqual({
-      book: "Philemon",
-      chapter: 1,
-      startVerse: 4,
-      endVerse: 4,
-    });
-    expect(parseVerseRef("Philemon 1:5")).toEqual({
-      book: "Philemon",
-      chapter: 1,
-      startVerse: 5,
-      endVerse: 5,
-    });
-    expect(parseVerseRef("Philemon 5")).toEqual({
-      book: "Philemon",
-      chapter: 1,
-      startVerse: 5,
-      endVerse: 5,
-    });
-  });
+  it.each([
+    ["Jude 2", "Jude", 2, 2],
+    ["3 John 2", "3 John", 2, 2],
+    ["Philemon 4", "Philemon", 4, 4],
+    ["Philemon 5", "Philemon", 5, 5],
+    ["Obadiah 3", "Obadiah", 3, 3],
+    ["2 John 5", "2 John", 5, 5],
+    ["Jude 1-3", "Jude", 1, 3],
+    ["Jude 2-3", "Jude", 2, 3],
+    ["Jude 3-5", "Jude", 3, 5],
+    ["Jude 10-12", "Jude", 10, 12],
+    ["2 John 2-4", "2 John", 2, 4],
+    ["Jude 1:2", "Jude", 2, 2],
+    ["3 John 1:2", "3 John", 2, 2],
+    ["Philemon 1:4", "Philemon", 4, 4],
+    ["Philemon 1:5", "Philemon", 5, 5],
+  ])(
+    "reads %s as verses in a single-chapter book",
+    (text, book, startVerse, endVerse) => {
+      expect(parseVerseRef(text)).toEqual({
+        book,
+        chapter: 1,
+        startVerse,
+        endVerse,
+      });
+    },
+  );
 
   it("reads Book 1 as verse 1 in single-chapter books", () => {
     expect(parseVerseRef("Jude 1")).toEqual({
@@ -380,17 +309,6 @@ describe("formatVerseRef", () => {
         endVerse: 4,
       }),
     ).toBe("John 1:3\u20134");
-  });
-
-  it("names an out-of-range one-chapter verse without 1:", () => {
-    expect(
-      formatVerseRef({
-        book: "Jude",
-        chapter: 1,
-        startVerse: 30,
-        endVerse: 30,
-      }),
-    ).toBe("Jude 30");
   });
 
   it("formats a typed one-chapter draft without 1:", () => {

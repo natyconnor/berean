@@ -166,6 +166,7 @@ describe("PracticeBoard not-due Practice", () => {
         screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
       ).not.toBeInTheDocument();
       expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       const [state, result] = onRunStateChange.mock.lastCall ?? [];
       expect(state?.graded).toEqual([]);
       expect(state?.attempts).toEqual([]);
@@ -419,21 +420,6 @@ describe("PracticeBoard not-due Practice", () => {
     await userEvent.click(resultButton);
     expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
     expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
-  });
-
-  it("a not-due Practice result shows neither Next review nor a save error", async () => {
-    recordVerse.mockRejectedValue(new Error("offline"));
-    renderPractice();
-    await findVisibleRefresherLink();
-    await recite(PASSAGE_ONE);
-
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(
-      await screen.findByRole("button", { name: /Try again|Continue/ }),
-    ).toBeEnabled();
-    expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expectNoProgressWrite();
   });
 
   it("offers the quiet link on a due Practice card, and its From memory try counts", async () => {

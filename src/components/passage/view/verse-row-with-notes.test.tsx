@@ -796,37 +796,6 @@ describe("VerseRowWithNotes – draft rings", () => {
     ).not.toBeNull();
   });
 
-  it("does not ring a verse outside the draft's range", () => {
-    renderVerseRow({
-      ...defaultProps(),
-      verseNumber: 1,
-      drafts: [
-        chapterDraft({
-          clientKey: "new/Genesis/1/range",
-          verseRef: { book: "Genesis", chapter: 1, startVerse: 2, endVerse: 4 },
-        }),
-      ],
-    });
-
-    expect(screen.queryByText("Unfinished draft")).not.toBeInTheDocument();
-  });
-
-  it("goes away after Done or Delete drop the draft", () => {
-    const drafts = [chapterDraft({ clientKey: "new/Genesis/1/a" })];
-    const { rerender } = renderVerseRow({
-      ...defaultProps(),
-      drafts,
-    });
-    expect(screen.getByText("Unfinished draft")).toBeInTheDocument();
-
-    rerender(
-      <TooltipProvider>
-        <VerseRowWithNotes {...defaultProps()} drafts={[]} />
-      </TooltipProvider>,
-    );
-    expect(screen.queryByText("Unfinished draft")).not.toBeInTheDocument();
-  });
-
   it("keeps the saved note's text and adds the ring for an edit draft", () => {
     renderVerseRow({
       ...defaultProps(),

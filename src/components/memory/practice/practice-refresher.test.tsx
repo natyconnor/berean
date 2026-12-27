@@ -101,98 +101,6 @@ describe("PracticeBoard pre-try refresher", () => {
     await userEvent.click(link);
   }
 
-  it("shows the quiet link on a due Memorized verse once the text has loaded", async () => {
-    renderReview();
-    const link = await screen.findByRole("button", {
-      name: NEED_A_REFRESHER_LABEL,
-    });
-    await waitFor(() => {
-      expect(link).toBeVisible();
-    });
-  });
-
-  it("hides the link on Learning, New, the Learn flow, and composite cards", async () => {
-    const hideLink = () => {
-      expect(
-        screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-      ).not.toBeInTheDocument();
-    };
-
-    const learning = render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[{ ...reviewingVerse, status: "learning", learnStage: 3 }]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    hideLink();
-    learning.unmount();
-
-    const learnFlow = render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[reviewingVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    hideLink();
-    learnFlow.unmount();
-
-    const asNew = render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[{ ...reviewingVerse, status: "new", learnStage: 0 }]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-    expect(
-      await screen.findByText("Read it through, then continue"),
-    ).toBeInTheDocument();
-    hideLink();
-    asNew.unmount();
-
-    getPassage.mockResolvedValue(psalm23);
-    getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
-    const pack = renderComposite();
-    expect(
-      await screen.findByLabelText("Your recited passage"),
-    ).toBeInTheDocument();
-    hideLink();
-    pack.unmount();
-  });
-
-  it("hides the link when verse text fails to load", async () => {
-    getPassage.mockRejectedValue(new Error("ESV is down"));
-    renderReview({ verses: [reviewingVerse] });
-    expect(
-      await screen.findByText("Couldn't load verse text."),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("hides the link while verse text is still loading", async () => {
-    getPassage.mockReturnValue(new Promise(() => {}));
-    renderReview({ verses: [reviewingVerse] });
-    expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/No hint text/)).not.toBeInTheDocument();
-  });
-
   function verseHint(text: string) {
     return screen.getByText(
       (_, element) => element?.tagName === "P" && element.textContent === text,
@@ -1038,9 +946,16 @@ describe("PracticeBoard stale Refresh it first", () => {
   it("shows no button while the text loads or after it fails", async () => {
     getVerseDetail.mockReturnValue(overdueDetail);
     getPassage.mockReturnValue(new Promise(() => {}));
+    const noCueOrLink = () => {
+      expect(cue()).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
+      ).not.toBeInTheDocument();
+    };
     const loading = renderBoard();
     expect(await screen.findByLabelText("Your verse")).toBeInTheDocument();
-    expect(cue()).not.toBeInTheDocument();
+    noCueOrLink();
+    expect(screen.queryByText(/No hint text/)).not.toBeInTheDocument();
     loading.unmount();
 
     getPassage.mockRejectedValue(new Error("ESV is down"));
@@ -1048,7 +963,7 @@ describe("PracticeBoard stale Refresh it first", () => {
     expect(
       await screen.findByText("Couldn't load verse text."),
     ).toBeInTheDocument();
-    expect(cue()).not.toBeInTheDocument();
+    noCueOrLink();
   });
 
   it("never appears once typing has started, even if the history arrives later", async () => {

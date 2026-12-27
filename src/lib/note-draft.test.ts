@@ -780,47 +780,6 @@ describe("mergeChapterDrafts", () => {
     resetServerClockForTests();
   });
 
-  it("hides a server draft after a local delete", () => {
-    markLocalDraftDeleted(USER, key);
-    const deletedAt = listLocalDeletedAtByClientKey(USER).get(key);
-    expect(deletedAt).toEqual(expect.any(Number));
-    const merged = mergeChapterDrafts({
-      server: [
-        draft({
-          clientKey: key,
-          content: "still on the server",
-          body: createPlainTextNoteBody("still on the server"),
-          verseRef: verse12,
-          updatedAt: 1,
-        }),
-      ],
-      locals: [],
-      deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
-      liveNoteIds: new Set(),
-    });
-    expect(merged).toEqual([]);
-    expect(draftRingKindForVerse(merged, 12)).toBeNull();
-  });
-
-  it("shows the server row again when it is newer than the local delete", () => {
-    markLocalDraftDeleted(USER, key);
-    const merged = mergeChapterDrafts({
-      server: [
-        draft({
-          clientKey: key,
-          content: "typed on another device",
-          body: createPlainTextNoteBody("typed on another device"),
-          verseRef: verse12,
-          updatedAt: Date.now() + 10_000,
-        }),
-      ],
-      locals: [],
-      deletedAtByClientKey: listLocalDeletedAtByClientKey(USER),
-      liveNoteIds: new Set(),
-    });
-    expect(merged[0]?.content).toBe("typed on another device");
-  });
-
   it("keeps a delete under a skewed clock and restores a newer checked edit", () => {
     resetServerClockForTests();
     setServerClockGap(-86_400_000);

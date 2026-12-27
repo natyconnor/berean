@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  NOTE_DRAFT_ACK_MS,
-  NOTE_DRAFT_IDLE_MS,
-  readLocalDraft,
-} from "@/lib/note-draft";
+import { NOTE_DRAFT_IDLE_MS, readLocalDraft } from "@/lib/note-draft";
 import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
 import {
   NoteDraftSaver,
@@ -13,8 +9,8 @@ import {
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 
 /*
- * The saver on its own, without React. `use-note-draft-autosave.test.ts` covers
- * the same promises through the hook the editors use.
+ * The saver on its own, without React: only what
+ * `use-note-draft-autosave.test.ts` doesn't cover through the hook.
  */
 
 const USER = "user_1";
@@ -82,8 +78,7 @@ function openEditor(server: ReturnType<typeof fakeServer>, text = "") {
     tags: [],
     verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
   };
-  const onFailedChange = vi.fn<(failed: boolean) => void>();
-  const saver = new NoteDraftSaver(note, server.backend, onFailedChange);
+  const saver = new NoteDraftSaver(note, server.backend, () => {});
   const open = () => {
     const stop = saver.start();
     const close = () => {
@@ -96,7 +91,6 @@ function openEditor(server: ReturnType<typeof fakeServer>, text = "") {
   };
   return {
     saver,
-    onFailedChange,
     close: open(),
     reopen: open,
     type: (next: string) => {
@@ -123,80 +117,6 @@ describe("NoteDraftSaver", () => {
     localStorage.clear();
   });
 
-  it("keeps a change on this device at once and sends it after a pause", async () => {
-    const server = fakeServer();
-    const editor = openEditor(server);
-
-    editor.type("grace");
-    expect(readLocalDraft(USER, KEY)).toMatchObject({
-      body: createPlainTextNoteBody("grace"),
-      synced: false,
-    });
-    await pause(NOTE_DRAFT_IDLE_MS - 1);
-    expect(server.sentTexts()).toEqual([]);
-
-    await pause(1);
-    expect(server.sentTexts()).toEqual(bodies("grace"));
-    expect(readLocalDraft(USER, KEY)?.synced).toBe(false);
-
-    await server.answer("save");
-    expect(readLocalDraft(USER, KEY)?.synced).toBe(true);
-    expect(editor.saver.hasUnsavedDraft()).toBe(false);
-  });
-
-  it("holds later changes until the save in flight is answered", async () => {
-    const server = fakeServer();
-    const editor = openEditor(server);
-    editor.type("one");
-    await pause();
-    editor.type("two");
-    await pause();
-    editor.type("three");
-    await pause();
-    expect(server.sentTexts()).toEqual(bodies("one"));
-
-    await server.answer("save");
-    expect(server.sentTexts()).toEqual(bodies("one", "three"));
-    expect(readLocalDraft(USER, KEY)?.synced).toBe(false);
-
-    await server.answer("save");
-    expect(server.sentTexts()).toHaveLength(2);
-    expect(readLocalDraft(USER, KEY)?.synced).toBe(true);
-  });
-
-  it("retries a failed save with the latest text", async () => {
-    const server = fakeServer();
-    const editor = openEditor(server);
-    editor.type("one");
-    await pause();
-    await server.answer("fail");
-    expect(editor.onFailedChange).toHaveBeenLastCalledWith(true);
-
-    editor.type("two");
-    await pause(FIRST_RETRY_MS);
-    expect(server.sentTexts()).toEqual(bodies("one", "two"));
-
-    await server.answer("save");
-    expect(editor.onFailedChange).toHaveBeenLastCalledWith(false);
-  });
-
-  it("reports an unanswered save without sending it again", async () => {
-    const server = fakeServer();
-    const editor = openEditor(server);
-    editor.type("one");
-    await pause();
-    await pause(NOTE_DRAFT_ACK_MS);
-    expect(editor.onFailedChange).toHaveBeenLastCalledWith(true);
-
-    server.setConnected(false);
-    server.setConnected(true);
-    await pause(60_000);
-    expect(server.sentTexts()).toEqual(bodies("one"));
-
-    await server.answer("save");
-    expect(editor.onFailedChange).toHaveBeenLastCalledWith(false);
-  });
-
   it("waits before retrying when an unanswered save fails after a reconnect", async () => {
     const server = fakeServer();
     const editor = openEditor(server);
@@ -210,21 +130,6 @@ describe("NoteDraftSaver", () => {
     expect(server.sentTexts()).toHaveLength(1);
     await pause(1);
     expect(server.sentTexts()).toHaveLength(2);
-  });
-
-  it("answers flush with whether the text was saved", async () => {
-    const server = fakeServer();
-    const editor = openEditor(server);
-    editor.type("one");
-    const worked = editor.saver.flush();
-    await pause(0);
-    await server.answer("save");
-    await expect(worked).resolves.toBe(true);
-
-    editor.type("two");
-    const hung = editor.saver.flush();
-    await pause(NOTE_DRAFT_ACK_MS);
-    await expect(hung).resolves.toBe(false);
   });
 
   it("saves on close, and stops listening for anything else", async () => {

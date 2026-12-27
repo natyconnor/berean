@@ -177,51 +177,6 @@ describe("NoteEditor autosave", () => {
     expect(onSave).toHaveBeenCalled();
   });
 
-  it("Done clicked offline stays a draft on reconnect", async () => {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
-    convexMock.setConnected(false);
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderWithProviders(
-      <NoteEditor
-        verseRef={verseRef}
-        onSave={onSave}
-        onCancel={vi.fn()}
-        autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
-      />,
-    );
-
-    await user.type(screen.getByLabelText("Note"), "Offline base");
-    await user.click(screen.getByRole("button", { name: "Done" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      NOTE_DRAFT_SAVE_ERROR,
-    );
-    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
-
-    await user.type(screen.getByLabelText("Note"), " AFTERDONE-LATER");
-
-    upsertDraft.mockResolvedValue("draft_2" as DraftId);
-    await act(async () => {
-      resolveUpsert?.("draft_1" as DraftId);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Note")).toHaveValue(
-      "Offline base AFTERDONE-LATER",
-    );
-    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
-  });
-
   it("Done while saves are failing keeps the editor open with the same error line", async () => {
     upsertDraft.mockRejectedValue(new Error("offline"));
     const onSave = vi.fn().mockResolvedValue(undefined);

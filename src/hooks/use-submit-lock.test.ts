@@ -15,32 +15,11 @@ function deferred() {
 }
 
 describe("useSubmitLock", () => {
-  it("runs a single submit and reflects pending state across its lifetime", async () => {
-    const first = deferred();
-    const task = vi.fn(() => first.promise);
-    const { result } = renderHook(() => useSubmitLock());
-
-    expect(result.current.pending).toBe(false);
-
-    act(() => {
-      result.current.submit(task);
-    });
-
-    expect(task).toHaveBeenCalledTimes(1);
-    expect(result.current.pending).toBe(true);
-
-    await act(async () => {
-      first.resolve();
-      await first.promise;
-    });
-
-    expect(result.current.pending).toBe(false);
-  });
-
   it("drops a second submit fired while the first is still in flight", async () => {
     const first = deferred();
     const task = vi.fn(() => first.promise);
     const { result } = renderHook(() => useSubmitLock());
+    expect(result.current.pending).toBe(false);
 
     // Both calls happen in the same tick, before any re-render — the synchronous
     // ref guard must reject the second one.

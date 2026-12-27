@@ -41,36 +41,35 @@ afterEach(() => {
   else process.env.CONVEX_DEPLOYMENT = previousDeployment;
 });
 
-describe("dormant-slice-1 preview seed", () => {
-  it("rejects when the preview flag is unset", async () => {
-    delete process.env[PREVIEW_SEED_FLAG];
-    process.env.CONVEX_DEPLOYMENT = "dev:test";
-    const fake = withAuth(createFakeConvexCtx());
-    await expect(
-      seedHandler(fake.ctx, {
-        now: NOW,
-        tokens: [DORMANT_SLICE_1_SEED_TOKEN],
-      }),
-    ).rejects.toThrow(/only on preview deployments/i);
-  });
-
-  it("rejects on a prod deployment even with the preview flag", async () => {
-    process.env[PREVIEW_SEED_FLAG] = "1";
-    process.env.CONVEX_DEPLOYMENT = "prod:test";
-    const fake = withAuth(createFakeConvexCtx());
-    await fake.ctx.db.insert("authAccounts", {
-      userId: USER,
-      provider: "anonymous",
-      providerAccountId: "anon",
+describe.each([DORMANT_SLICE_1_SEED_TOKEN, NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN])(
+  "%s preview seed",
+  (token) => {
+    it("rejects when the preview flag is unset", async () => {
+      delete process.env[PREVIEW_SEED_FLAG];
+      process.env.CONVEX_DEPLOYMENT = "dev:test";
+      const fake = withAuth(createFakeConvexCtx());
+      await expect(
+        seedHandler(fake.ctx, { now: NOW, tokens: [token] }),
+      ).rejects.toThrow(/only on preview deployments/i);
     });
-    await expect(
-      seedHandler(fake.ctx, {
-        now: NOW,
-        tokens: [DORMANT_SLICE_1_SEED_TOKEN],
-      }),
-    ).rejects.toThrow(/only on preview deployments/i);
-  });
 
+    it("rejects on a prod deployment even with the preview flag", async () => {
+      process.env[PREVIEW_SEED_FLAG] = "1";
+      process.env.CONVEX_DEPLOYMENT = "prod:test";
+      const fake = withAuth(createFakeConvexCtx());
+      await fake.ctx.db.insert("authAccounts", {
+        userId: USER,
+        provider: "anonymous",
+        providerAccountId: "anon",
+      });
+      await expect(
+        seedHandler(fake.ctx, { now: NOW, tokens: [token] }),
+      ).rejects.toThrow(/only on preview deployments/i);
+    });
+  },
+);
+
+describe("dormant-slice-1 preview seed", () => {
   it("leaves unstamped tries with no practice days or backfill", async () => {
     process.env[PREVIEW_SEED_FLAG] = "1";
     process.env.CONVEX_DEPLOYMENT = "dev:test";
@@ -99,35 +98,6 @@ describe("dormant-slice-1 preview seed", () => {
 });
 
 describe("notes-highlights-only preview seed", () => {
-  it("rejects when the preview flag is unset", async () => {
-    delete process.env[PREVIEW_SEED_FLAG];
-    process.env.CONVEX_DEPLOYMENT = "dev:test";
-    const fake = withAuth(createFakeConvexCtx());
-    await expect(
-      seedHandler(fake.ctx, {
-        now: NOW,
-        tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN],
-      }),
-    ).rejects.toThrow(/only on preview deployments/i);
-  });
-
-  it("rejects on a prod deployment even with the preview flag", async () => {
-    process.env[PREVIEW_SEED_FLAG] = "1";
-    process.env.CONVEX_DEPLOYMENT = "prod:test";
-    const fake = withAuth(createFakeConvexCtx());
-    await fake.ctx.db.insert("authAccounts", {
-      userId: USER,
-      provider: "anonymous",
-      providerAccountId: "anon",
-    });
-    await expect(
-      seedHandler(fake.ctx, {
-        now: NOW,
-        tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN],
-      }),
-    ).rejects.toThrow(/only on preview deployments/i);
-  });
-
   it("leaves unstamped notes and highlights with no practice logs", async () => {
     process.env[PREVIEW_SEED_FLAG] = "1";
     process.env.CONVEX_DEPLOYMENT = "dev:test";

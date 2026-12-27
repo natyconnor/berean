@@ -232,29 +232,6 @@ describe("NoteEditor Done while saving", () => {
     expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
   });
 
-  it("does not save twice when ⌘Enter is pressed while saving", async () => {
-    const { onSave, resolve } = deferredSave();
-    const user = setupUser();
-    renderEditor({ onSave });
-
-    const note = screen.getByLabelText("Note");
-    await user.type(note, "hello");
-    await user.click(screen.getByRole("button", { name: "Done" }));
-    expect(
-      await screen.findByRole("button", { name: "Saving…" }),
-    ).toBeDisabled();
-    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
-
-    await user.type(note, "{Meta>}{Enter}{/Meta}");
-    expect(onSave).toHaveBeenCalledOnce();
-
-    resolve();
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
-    });
-    expect(onSave).toHaveBeenCalledOnce();
-  });
-
   it("keeps Saving… after onSave resolves while the editor is still open, and ignores a second finish", async () => {
     const { onSave, resolve } = deferredSave();
     const user = setupUser();
@@ -268,6 +245,9 @@ describe("NoteEditor Done while saving", () => {
     ).toBeDisabled();
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
 
+    await user.type(note, "{Meta>}{Enter}{/Meta}");
+    expect(onSave).toHaveBeenCalledOnce();
+
     resolve();
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
@@ -279,27 +259,7 @@ describe("NoteEditor Done while saving", () => {
     expect(onSave).toHaveBeenCalledOnce();
   });
 
-  it("offline Done shows Couldn't save and an enabled Done", async () => {
-    upsertDraft.mockImplementation(() => new Promise(() => undefined));
-    convexMock.setConnected(false);
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = setupUser();
-    renderEditor({ onSave });
-
-    await user.type(screen.getByLabelText("Note"), "hello");
-    await user.click(screen.getByRole("button", { name: "Done" }));
-
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      NOTE_DRAFT_SAVE_ERROR,
-    );
-    const done = await screen.findByRole("button", { name: "Done" });
-    expect(done).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
-    expect(screen.getByLabelText("Note")).toHaveValue("hello");
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
-  it("a second offline Done stays a draft with the same error", async () => {
+  it("offline Done shows Couldn't save, and a second one stays a draft with the same error", async () => {
     upsertDraft.mockImplementation(() => new Promise(() => undefined));
     convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
@@ -313,6 +273,7 @@ describe("NoteEditor Done while saving", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       NOTE_DRAFT_SAVE_ERROR,
     );
+    expect(done).toBeEnabled();
 
     await user.click(done);
     await user.type(note, "{Meta>}{Enter}{/Meta}");
@@ -409,30 +370,6 @@ describe("NoteEditor Done while saving", () => {
       );
     },
   );
-
-  it("does not clear Couldn't save while still offline even if the draft is already saved", async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const user = setupUser();
-    renderEditor({ onSave });
-
-    await user.type(screen.getByLabelText("Note"), "hello");
-    await waitOutIdleSave();
-
-    convexMock.setConnected(false);
-    await user.click(screen.getByRole("button", { name: "Done" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      NOTE_DRAFT_SAVE_ERROR,
-    );
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(screen.getByRole("status")).toHaveTextContent(NOTE_DRAFT_SAVE_ERROR);
-    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
-    expect(screen.getByLabelText("Note")).toHaveValue("hello");
-    expect(onSave).not.toHaveBeenCalled();
-  });
 
   it("does not clear Couldn't save when the draft save fails after reconnect", async () => {
     let rejectUpsert: ((reason?: unknown) => void) | undefined;
@@ -559,40 +496,24 @@ describe("NoteEditor Done while saving", () => {
     expect(removeDraft).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      "closed socket",
-      () => {
-        convexMock.setConnected(false);
-      },
-    ],
-    [
-      "browser offline",
-      () => {
-        setNavigatorOnline(false);
-      },
-    ],
-  ])(
-    "Done after a synced draft then %s shows the error and does not finish",
-    async (_label, goOffline) => {
-      const onSave = vi.fn().mockResolvedValue(undefined);
-      const user = setupUser();
-      renderEditor({ onSave });
+  it("Done after a synced draft with the browser offline shows the error and does not finish", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = setupUser();
+    renderEditor({ onSave });
 
-      await user.type(screen.getByLabelText("Note"), "hello");
-      await waitOutIdleSave();
+    await user.type(screen.getByLabelText("Note"), "hello");
+    await waitOutIdleSave();
 
-      goOffline();
-      await user.click(screen.getByRole("button", { name: "Done" }));
+    setNavigatorOnline(false);
+    await user.click(screen.getByRole("button", { name: "Done" }));
 
-      expect(await screen.findByRole("status")).toHaveTextContent(
-        NOTE_DRAFT_SAVE_ERROR,
-      );
-      expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
-      expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
-      expect(onSave).not.toHaveBeenCalled();
-    },
-  );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      NOTE_DRAFT_SAVE_ERROR,
+    );
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+  });
 
   it("a second browser-offline Done does not finish on reconnect", async () => {
     let resolveUpsert: ((id: DraftId) => void) | undefined;

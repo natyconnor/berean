@@ -228,72 +228,6 @@ describe("PracticeBoard held first try", () => {
     });
   });
 
-  it("slides a Mastered bad miss to about 63% Memorized, then a pass to about 75%", async () => {
-    const now = getSessionNow();
-    const mastered = {
-      ...reviewingVerse,
-      status: "mastered" as const,
-      intervalDays: MASTERED_INTERVAL_DAYS,
-      stageReps: 0,
-      consecutiveCorrect: 11,
-      ease: 2.3,
-    };
-    const pass = previewNextSchedule(
-      {
-        status: "mastered",
-        learnStage: mastered.learnStage,
-        stageReps: mastered.stageReps ?? 0,
-        dueAt: mastered.dueAt ?? now,
-        ease: mastered.ease,
-        intervalDays: mastered.intervalDays,
-        consecutiveCorrect: mastered.consecutiveCorrect,
-        lapses: mastered.lapses,
-        earlyReviewApplied: mastered.earlyReviewApplied,
-      },
-      {
-        quality: "exact",
-        accuracy: 100,
-        mode: "review",
-        now,
-        wordCount: 9,
-        refresherUsed: true,
-        heldMissAccuracy: 40,
-      },
-    );
-    expect(pass).not.toBeNull();
-    recordVerse.mockResolvedValue(pass!);
-    renderReview({ verses: [mastered] });
-    await holdColdMiss(BAD_MISS);
-    const held = withinCard().getByLabelText(/Progress to mastered: Memorized/);
-    expect(held.getAttribute("aria-label")).toMatch(/63%/);
-    expect(held).toHaveAttribute("data-journey-motion", "slide");
-    expect(
-      screen.queryByLabelText(/Learning journey: Fill in the blanks/),
-    ).not.toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
-    const step1 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step1);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    const step2 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step2);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    await waitFor(() => {
-      expect(
-        withinCard()
-          .getByLabelText(/Progress to mastered: Memorized/)
-          .getAttribute("aria-label"),
-      ).toMatch(/75%/);
-    });
-  });
-
   function sideJourney(): HTMLElement {
     const heading = screen.getByText("Progress");
     const panel = heading.parentElement;
@@ -309,7 +243,7 @@ describe("PracticeBoard held first try", () => {
     return Number.parseFloat((fill as HTMLElement).style.width);
   }
 
-  it("keeps the dropped side progress on refresher step 2 and rises on a pass", async () => {
+  it("slides a Mastered bad miss to about 63%, keeps it on refresher step 2, and rises to about 75% on a pass", async () => {
     const now = getSessionNow();
     const mastered = {
       ...reviewingVerse,
@@ -348,10 +282,12 @@ describe("PracticeBoard held first try", () => {
     const droppedLabel = sideJourney().getAttribute("aria-label");
     expect(droppedLabel).toMatch(/Memorized/);
     expect(droppedLabel).toMatch(/63%/);
-    expect(withinCard().getByLabelText(/Progress to mastered/)).toHaveAttribute(
-      "aria-label",
-      droppedLabel,
-    );
+    const held = withinCard().getByLabelText(/Progress to mastered/);
+    expect(held).toHaveAttribute("aria-label", droppedLabel);
+    expect(held).toHaveAttribute("data-journey-motion", "slide");
+    expect(
+      screen.queryByLabelText(/Learning journey: Fill in the blanks/),
+    ).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole("button", { name: NEED_A_REFRESHER_LABEL }),
@@ -1204,48 +1140,6 @@ describe("PracticeBoard held first try", () => {
     );
   });
 
-  it("after a 40% miss, a refresher pass stays Memorized two steps back", async () => {
-    const tomorrow = getSessionNow() + 24 * 60 * 60 * 1000;
-    recordVerse.mockResolvedValue({
-      status: "reviewing",
-      learnStage: 3,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 1,
-      dueAt: tomorrow,
-      consecutiveCorrect: 0,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
-    renderReview();
-    await holdColdMiss(BAD_MISS);
-    await userEvent.click(
-      screen.getByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
-    const step1 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step1);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    const step2 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step2);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(screen.getByText("Next review tomorrow.")).toBeVisible();
-    await waitFor(() => {
-      expect(
-        withinCard().getByLabelText(/Progress to mastered: Memorized/),
-      ).toBeInTheDocument();
-    });
-    expect(
-      screen.queryByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
-    ).not.toBeInTheDocument();
-    expect(REVIEW_LAPSE_LEARN_STAGE).toBe(2);
-  });
-
   it("disables the offer and shows Saving... while Continue applies the held miss", async () => {
     let release: (value: {
       applied: boolean;
@@ -1405,6 +1299,7 @@ describe("PracticeBoard held first try", () => {
     await userEvent.paste(PASSAGE_ONE);
     await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
     expect(await screen.findByText("Perfect!")).toBeVisible();
+    expect(screen.getByText("Next review tomorrow.")).toBeVisible();
     const bar = withinCard().getByLabelText(
       /Progress to mastered: Memorized · 0%/,
     );

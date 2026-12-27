@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useVerseLinkNavigation } from "@/hooks/use-verse-link-navigation";
+import type { VerseRef } from "@/lib/verse-ref-utils";
 
 const openTab = vi.fn();
 const navigateActiveTab = vi.fn();
@@ -18,112 +19,79 @@ describe("useVerseLinkNavigation", () => {
     navigateActiveTab.mockReset();
   });
 
-  it("navigates chapter links without verse focus in the same chapter", () => {
-    const { result } = renderHook(() =>
-      useVerseLinkNavigation({ book: "John", chapter: 3 }),
-    );
+  const john3: VerseRef = {
+    book: "John",
+    chapter: 3,
+    startVerse: 1,
+    endVerse: 1,
+    scope: "chapter",
+  };
+  const jude: VerseRef = { ...john3, book: "Jude", chapter: 1 };
+  const john3Verses: VerseRef = {
+    book: "John",
+    chapter: 3,
+    startVerse: 16,
+    endVerse: 18,
+  };
 
-    act(() => {
-      result.current({
-        book: "John",
-        chapter: 3,
-        startVerse: 1,
-        endVerse: 1,
-        scope: "chapter",
-      });
-    });
+  it.each<
+    [
+      name: string,
+      current: { book: string; chapter: number } | undefined,
+      ref: VerseRef,
+      used: typeof openTab,
+      expected: [id: string, label: string, search: object],
+    ]
+  >([
+    [
+      "a chapter link to this chapter stays in the tab",
+      { book: "John", chapter: 3 },
+      john3,
+      navigateActiveTab,
+      ["John-3", "John 3", {}],
+    ],
+    [
+      "a chapter link to another chapter opens a tab",
+      { book: "John", chapter: 2 },
+      john3,
+      openTab,
+      ["John-3", "John 3", {}],
+    ],
+    [
+      "a one-chapter book opens under its name",
+      { book: "John", chapter: 3 },
+      jude,
+      openTab,
+      ["Jude-1", "Jude", {}],
+    ],
+    [
+      "a verse link in this chapter stays in the tab with verse focus",
+      { book: "John", chapter: 3 },
+      john3Verses,
+      navigateActiveTab,
+      ["John-3", "John 3", { startVerse: 16, endVerse: 18 }],
+    ],
+    [
+      "a verse link to another chapter opens a tab with verse focus",
+      { book: "John", chapter: 2 },
+      john3Verses,
+      openTab,
+      ["John-3", "John 3", { startVerse: 16, endVerse: 18 }],
+    ],
+    [
+      "a verse link with no current chapter opens a tab",
+      undefined,
+      john3Verses,
+      openTab,
+      ["John-3", "John 3", { startVerse: 16, endVerse: 18 }],
+    ],
+  ])("%s", (_name, current, ref, used, expected) => {
+    const { result } = renderHook(() => useVerseLinkNavigation(current));
 
-    expect(navigateActiveTab).toHaveBeenCalledWith("John-3", "John 3", {});
-    expect(openTab).not.toHaveBeenCalled();
-  });
+    act(() => result.current(ref));
 
-  it("opens a new tab for chapter links without verse focus", () => {
-    const { result } = renderHook(() =>
-      useVerseLinkNavigation({ book: "John", chapter: 2 }),
-    );
-
-    act(() => {
-      result.current({
-        book: "John",
-        chapter: 3,
-        startVerse: 1,
-        endVerse: 1,
-        scope: "chapter",
-      });
-    });
-
-    expect(openTab).toHaveBeenCalledWith("John-3", "John 3", {});
-  });
-
-  it("opens a one-chapter book tab with the book name and the chapter slug", () => {
-    const { result } = renderHook(() =>
-      useVerseLinkNavigation({ book: "John", chapter: 3 }),
-    );
-
-    act(() => {
-      result.current({
-        book: "Jude",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-        scope: "chapter",
-      });
-    });
-
-    expect(openTab).toHaveBeenCalledWith("Jude-1", "Jude", {});
-  });
-
-  it("navigates active tab with verse focus params for a verse link in the same chapter", () => {
-    const { result } = renderHook(() =>
-      useVerseLinkNavigation({ book: "John", chapter: 3 }),
-    );
-
-    act(() => {
-      result.current({
-        book: "John",
-        chapter: 3,
-        startVerse: 16,
-        endVerse: 18,
-      });
-    });
-
-    expect(navigateActiveTab).toHaveBeenCalledWith("John-3", "John 3", {
-      startVerse: 16,
-      endVerse: 18,
-    });
-    expect(openTab).not.toHaveBeenCalled();
-  });
-
-  it("opens a new tab with verse focus params for another chapter or when currentChapter is omitted", () => {
-    const { result: fromOther } = renderHook(() =>
-      useVerseLinkNavigation({ book: "John", chapter: 2 }),
-    );
-    act(() => {
-      fromOther.current({
-        book: "Romans",
-        chapter: 8,
-        startVerse: 28,
-        endVerse: 28,
-      });
-    });
-    expect(openTab).toHaveBeenLastCalledWith("Romans-8", "Romans 8", {
-      startVerse: 28,
-      endVerse: 28,
-    });
-
-    const { result: noCurrent } = renderHook(() => useVerseLinkNavigation());
-    act(() => {
-      noCurrent.current({
-        book: "John",
-        chapter: 3,
-        startVerse: 16,
-        endVerse: 16,
-      });
-    });
-    expect(openTab).toHaveBeenLastCalledWith("John-3", "John 3", {
-      startVerse: 16,
-      endVerse: 16,
-    });
-    expect(navigateActiveTab).not.toHaveBeenCalled();
+    expect(used).toHaveBeenCalledExactlyOnceWith(...expected);
+    const other = used === openTab ? navigateActiveTab : openTab;
+    expect(other).not.toHaveBeenCalled();
   });
 });
