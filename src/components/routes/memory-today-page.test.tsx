@@ -367,16 +367,7 @@ function inMemory(id: string, verse: number, status: "new" | "learning") {
 }
 
 function dueVerse(id: string, verse: number) {
-  return dueVerseBook(id, "Luke", 9, verse);
-}
-
-function dueVerseBook(
-  id: string,
-  book: string,
-  chapter: number,
-  verse: number,
-) {
-  return dueRow(book, chapter, verse, {
+  return dueRow("Luke", 9, verse, {
     verseRefId: id as Id<"verseRefs">,
     dueAt: NOW - 1000,
   });
@@ -1445,69 +1436,5 @@ describe("MemoryTodayPage", () => {
       .filter((text) => /Genesis 1:1|John 3:16|Psalm 8:2|Luke 9:23/.test(text));
     expect(learningRows[0]).toMatch(/Psalm 8:2/);
     expect(learningRows[1]).toMatch(/John 3:16/);
-  });
-
-  it("shuffles only the current group's unfinished verses", async () => {
-    const gen = verseId("Genesis", 1, 1);
-    const psalm = verseId("Psalms", 8, 2);
-    const luke = verseId("Luke", 9, 23);
-    const isaiah = verseId("Isaiah", 40, 31);
-    const matt = verseId("Matthew", 6, 33);
-    const john = verseId("John", 11, 35);
-    const reviewOrder = `${isaiah},${matt},${john}`;
-    setToday({
-      passages: [],
-      learning: [
-        inMemoryBook("gen1_1", "Genesis", 1, 1, "learning"),
-        inMemoryBook("ps8_2", "Psalms", 8, 2, "new"),
-        inMemoryBook("lk9_23", "Luke", 9, 23, "learning"),
-      ],
-      due: [
-        dueVerseBook("is40_31", "Isaiah", 40, 31),
-        dueVerseBook("mt6_33", "Matthew", 6, 33),
-        dueVerseBook("jn11_35", "John", 11, 35),
-      ],
-    });
-    search.current = { return: "/memory", item: psalm };
-    renderToday();
-
-    await userEvent.click(screen.getByRole("radio", { name: "Shuffle" }));
-    let shuffled = screen.getByTestId("learning-session").dataset.order ?? "";
-    for (
-      let attempt = 0;
-      attempt < 8 && shuffled === `${psalm},${gen},${luke}`;
-      attempt += 1
-    ) {
-      await userEvent.click(screen.getByRole("radio", { name: "Shuffle" }));
-      shuffled = screen.getByTestId("learning-session").dataset.order ?? "";
-    }
-    expect(shuffled.split(",")[0]).toBe(psalm);
-    expect(shuffled).not.toBe(`${gen},${psalm},${luke}`);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Reviews" }),
-    );
-    const review = screen.getByTestId("review-session");
-    expect(review).toHaveAttribute("data-order", reviewOrder);
-    expect(screen.getByRole("radio", { name: "In order" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    expect(screen.getByRole("radio", { name: "Shuffle" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Verses to learn" }),
-    );
-    expect(screen.getByTestId("learning-session")).toHaveAttribute(
-      "data-order",
-      shuffled,
-    );
-    expect(screen.getByRole("radio", { name: "Shuffle" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
   });
 });

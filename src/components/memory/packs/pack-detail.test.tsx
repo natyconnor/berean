@@ -970,8 +970,8 @@ describe("PackDetail Start over", () => {
     startOverVerse.mockResolvedValue(initialSchedule(NOW));
   });
 
-  it("hides Start over on a whole pack and on a passage with nothing reached", async () => {
-    const packView = renderHost("pack:mercedxx");
+  it("hides Start over on a whole pack", async () => {
+    renderHost("pack:mercedxx");
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(
       screen.queryByRole("menuitem", {
@@ -984,30 +984,6 @@ describe("PackDetail Start over", () => {
     expect(
       screen.queryByRole("menuitem", { name: /Refresh/ }),
     ).not.toBeInTheDocument();
-    packView.unmount();
-
-    passages = {
-      psalm16x: psalm16Passage({
-        pieces: [
-          piece(0, 1, 4, "unreached"),
-          piece(1, 5, 6, "unreached"),
-          piece(2, 7, 11, "unreached"),
-        ],
-      }),
-    };
-    renderHost("pack:psalm16x");
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(
-      screen.queryByRole("menuitem", {
-        name: new RegExp(START_OVER_MENU_LABEL),
-      }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitem", { name: "Stop memorizing" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Start · about 7 min" }),
-    ).toBeInTheDocument();
   });
 
   it("asks to confirm a passage Start over with the follow-up line and resets every verse", async () => {

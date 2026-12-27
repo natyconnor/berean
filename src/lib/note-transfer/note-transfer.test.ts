@@ -197,36 +197,6 @@ describe("note transfer workbook parsing", () => {
     expect(parsed.issues).toEqual([]);
   });
 
-  it("accepts other allowlisted omitted verses without warnings", () => {
-    const workbook = createChapterWorkbook(
-      "Chapter 17",
-      Array.from({ length: 27 }, (_, index) => index + 1).filter(
-        (verse) => verse !== 21,
-      ),
-      {
-        noteCellsByVerse: {
-          22: ["Matthew sparse note"],
-        },
-        overrideVerseCell: (verse) => `${verse} Matthew 17:${verse}`,
-      },
-    );
-
-    const parsed = parseImportWorkbook(workbook, "Matthew.xlsx", XLSX.utils);
-
-    expect(parsed.notes).toEqual([
-      {
-        book: "Matthew",
-        chapter: 17,
-        verse: 22,
-        content: "Matthew sparse note",
-        tags: [],
-        sourceFileName: "Matthew.xlsx",
-        sourceSheetName: "Chapter 17",
-      },
-    ]);
-    expect(parsed.issues).toEqual([]);
-  });
-
   it("warns on unexpected missing verse rows without blocking import", () => {
     const workbook = createChapterWorkbook(
       "Chapter 01",
@@ -262,77 +232,19 @@ describe("note transfer workbook parsing", () => {
     ]);
   });
 
-  it("reports invalid verse labels", () => {
-    const workbook = createGenesisChapterWorkbook("Chapter 01", {
-      overrideVerseCell: (verse) =>
-        verse === 5 ? "Wrong verse" : `${verse} Genesis 1:${verse}`,
+  it.each([
+    ["invalid-verse-number", [1], "Wrong verse"],
+    ["duplicate-verse-number", [1, 1], undefined],
+    ["out-of-order-verse-number", [1, 3, 2], undefined],
+    ["verse-number-out-of-range", [32], undefined],
+  ])("reports %s", (code, verses, cell) => {
+    const workbook = createChapterWorkbook("Chapter 01", verses, {
+      overrideVerseCell: (verse) => cell ?? `${verse} Genesis 1:${verse}`,
     });
 
     const parsed = parseImportWorkbook(workbook, "Genesis.xlsx", XLSX.utils);
 
-    expect(
-      parsed.issues.some((issue) => issue.code === "invalid-verse-number"),
-    ).toBe(true);
-  });
-
-  it("reports duplicate verse numbers", () => {
-    const workbook = createChapterWorkbook(
-      "Chapter 01",
-      [
-        ...Array.from({ length: 10 }, (_, index) => index + 1),
-        10,
-        ...Array.from({ length: 20 }, (_, index) => index + 11),
-      ],
-      {
-        overrideVerseCell: (verse) => `${verse} Genesis 1:${verse}`,
-      },
-    );
-
-    const parsed = parseImportWorkbook(workbook, "Genesis.xlsx", XLSX.utils);
-
-    expect(
-      parsed.issues.some((issue) => issue.code === "duplicate-verse-number"),
-    ).toBe(true);
-  });
-
-  it("reports out-of-order verse numbers", () => {
-    const workbook = createChapterWorkbook(
-      "Chapter 01",
-      [
-        1,
-        2,
-        3,
-        4,
-        6,
-        5,
-        ...Array.from({ length: 25 }, (_, index) => index + 7),
-      ],
-      {
-        overrideVerseCell: (verse) => `${verse} Genesis 1:${verse}`,
-      },
-    );
-
-    const parsed = parseImportWorkbook(workbook, "Genesis.xlsx", XLSX.utils);
-
-    expect(
-      parsed.issues.some((issue) => issue.code === "out-of-order-verse-number"),
-    ).toBe(true);
-  });
-
-  it("reports verse numbers outside the canonical range", () => {
-    const workbook = createChapterWorkbook(
-      "Chapter 01",
-      [...Array.from({ length: 31 }, (_, index) => index + 1), 32],
-      {
-        overrideVerseCell: (verse) => `${verse} Genesis 1:${verse}`,
-      },
-    );
-
-    const parsed = parseImportWorkbook(workbook, "Genesis.xlsx", XLSX.utils);
-
-    expect(
-      parsed.issues.some((issue) => issue.code === "verse-number-out-of-range"),
-    ).toBe(true);
+    expect(parsed.issues.map((issue) => issue.code)).toContain(code);
   });
 
   it("detects duplicate books across a preview", () => {

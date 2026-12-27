@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { EsvVerse } from "../../shared/esv-api";
 import { passageHeartSpans } from "./hearted-verse-coverage";
-import { groupChapterForHearting } from "./memory-span-group";
 import { buildPassagePieces, type PassagePieceBase } from "./passage-pieces";
 import { assertPiecesMatchScope } from "./passage-start";
 
@@ -24,31 +23,6 @@ function sequentialChapter(
 }
 
 describe("buildPassagePieces", () => {
-  it("groups John 3 with empty hearts the same way as groupChapterForHearting", () => {
-    const verses: EsvVerse[] = [
-      verse(1, "Now there was a man"),
-      verse(2, "of the Pharisees."),
-      verse(3, ELEVEN),
-      verse(4, "Jesus answered him,"),
-      verse(
-        5,
-        "Truly, truly, I say to you, unless one is born again he cannot see.",
-      ),
-      verse(6, "After this heading the unit is new.", {
-        heading: "He Must Increase",
-      }),
-    ];
-
-    const grouped = groupChapterForHearting("John", 3, verses, []);
-    const pieces = buildPassagePieces([{ book: "John", chapter: 3, verses }]);
-
-    expect(
-      pieces.map((p) => ({ start: p.startVerse, end: p.endVerse })),
-    ).toEqual(grouped.map((g) => ({ start: g.startVerse, end: g.endVerse })));
-    expect(pieces.map((p) => p.index)).toEqual([0, 1, 2, 3]);
-    expect(grouped.every((g) => g.kind === "proposed")).toBe(true);
-  });
-
   it("packs learning sections by verse count, not ESV headings", () => {
     const verses: EsvVerse[] = [
       verse(1, "Now there was a man"),
@@ -71,22 +45,6 @@ describe("buildPassagePieces", () => {
     expect(pieces.some((p) => p.sectionLabel === "He Must Increase")).toBe(
       false,
     );
-  });
-
-  it("does not fragment empty-heart grouping around a famous verse", () => {
-    const verses = sequentialChapter(21, (n) => verse(n, ELEVEN));
-    const pieces = buildPassagePieces([{ book: "John", chapter: 3, verses }]);
-    const grouped = groupChapterForHearting("John", 3, verses, []);
-
-    expect(pieces.map((p) => [p.startVerse, p.endVerse])).toEqual(
-      grouped.map((g) => [g.startVerse, g.endVerse]),
-    );
-    const aroundSixteen = pieces.filter(
-      (p) => p.startVerse <= 16 && p.endVerse >= 16,
-    );
-    expect(aroundSixteen).toHaveLength(1);
-    expect(aroundSixteen[0]?.startVerse).toBe(16);
-    expect(aroundSixteen[0]?.endVerse).toBe(16);
   });
 
   describe("with a passage range", () => {

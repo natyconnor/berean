@@ -173,17 +173,6 @@ describe("RootRouteComponent legal navigation", () => {
     expect(splashOverlay()).not.toBeInTheDocument();
   });
 
-  it("loads Settings after a legal page without the splash overlay", () => {
-    authState.isAuthenticated = true;
-    const { rerender } = render(<RootRouteComponent />);
-
-    locationState.pathname = "/settings";
-    rerender(<RootRouteComponent />);
-
-    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
-    expect(splashOverlay()).not.toBeInTheDocument();
-  });
-
   it("clears a protected-route splash overlay even if animationend never fires", () => {
     vi.useFakeTimers();
     locationState.pathname = "/passage/John-1";

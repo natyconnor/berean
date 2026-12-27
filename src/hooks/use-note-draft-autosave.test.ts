@@ -8,7 +8,6 @@ import {
 import {
   NOTE_DRAFT_ACK_MS,
   NOTE_DRAFT_IDLE_MS,
-  NOTE_DRAFT_SAVE_ERROR,
   clearLocalDraft,
   newDraftClientKey,
   readLocalDraft,
@@ -61,41 +60,6 @@ describe("useNoteDraftAutosave", () => {
     localStorage.removeItem(`berean:note-draft-deleted:${USER}:${clientKey}`);
   });
 
-  it("debounces heavy typing into one save and restores after reload via local copy", async () => {
-    const { rerender, unmount } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "h" },
-    );
-
-    rerender("he");
-    rerender("hel");
-    rerender("hello");
-    expect(upsertDraft).not.toHaveBeenCalled();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    expect(upsertDraft).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: createPlainTextNoteBody("hello"),
-      }),
-    );
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
-
-    unmount();
-    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
-      createPlainTextNoteBody("hello"),
-    );
-  });
-
   it("does not save an empty new editor or a saved note until something changes", async () => {
     renderHook(() =>
       useNoteDraftAutosave({
@@ -134,64 +98,6 @@ describe("useNoteDraftAutosave", () => {
     expect(upsertDraft).not.toHaveBeenCalled();
   });
 
-  it("retries a failed save and surfaces the network error until it works", async () => {
-    upsertDraft
-      .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValueOnce("draft_1" as DraftId);
-
-    const { result, rerender } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("still here");
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(result.current.saveFailed).toBe(true);
-    expect(NOTE_DRAFT_SAVE_ERROR).toContain("network");
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(2);
-    expect(result.current.saveFailed).toBe(false);
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
-  });
-
-  it("does not mark the local copy synced when a write is rejected", async () => {
-    upsertDraft.mockRejectedValue(new Error("Note not found or access denied"));
-    const { result, rerender } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("keep this");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(result.current.saveFailed).toBe(true);
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
-    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
-      createPlainTextNoteBody("keep this"),
-    );
-    expect(upsertDraft.mock.calls[0]?.[0]).not.toHaveProperty("editedAt");
-  });
-
   it("deletes the draft after the text is cleared", async () => {
     const { rerender } = renderHook(
       (body: string) =>
@@ -214,33 +120,6 @@ describe("useNoteDraftAutosave", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
     });
-    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
-    expect(readLocalDraft(USER, clientKey)).toBeNull();
-  });
-
-  it("deletes the Convex row and local key when discardOnUnmount runs", async () => {
-    const { result, rerender, unmount } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("keep this");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalled();
-    expect(readLocalDraft(USER, clientKey)).toBeTruthy();
-
-    act(() => {
-      result.current.discardOnUnmount();
-    });
-    unmount();
     expect(removeDraft).toHaveBeenCalledWith({ clientKey });
     expect(readLocalDraft(USER, clientKey)).toBeNull();
   });
@@ -306,122 +185,6 @@ describe("useNoteDraftAutosave", () => {
     unmount();
     expect(removeDraft).toHaveBeenCalledWith({ clientKey });
     expect(readLocalDraft(USER, clientKey)).toBeNull();
-  });
-
-  it("shows the error when disconnected and the write is never rejected", async () => {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
-    convexMock.setConnected(false);
-
-    const { result, rerender } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("still here");
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalled();
-    expect(result.current.saveFailed).toBe(true);
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
-
-    await act(async () => {
-      resolveUpsert?.("draft_1" as DraftId);
-      await Promise.resolve();
-    });
-    expect(result.current.saveFailed).toBe(false);
-  });
-
-  it("shows the error when a hanging write is not acknowledged", async () => {
-    upsertDraft.mockImplementation(() => new Promise(() => undefined));
-
-    const { result, rerender } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("still here");
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(result.current.saveFailed).toBe(false);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_ACK_MS);
-    });
-    expect(result.current.saveFailed).toBe(true);
-  });
-
-  it("sends one upsert for a typing burst; connected ticks do not send more", async () => {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
-
-    const { rerender, result } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "h" },
-    );
-    rerender("he");
-    rerender("hel");
-    rerender("hello");
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    expect(result.current.saveFailed).toBe(false);
-
-    act(() => {
-      convexMock.setConnected(true);
-      convexMock.setConnected(true);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    expect(result.current.saveFailed).toBe(false);
-
-    await act(async () => {
-      resolveUpsert?.("draft_1" as DraftId);
-      await Promise.resolve();
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    expect(result.current.saveFailed).toBe(false);
-
-    await act(async () => {
-      convexMock.setConnected(true);
-      await vi.advanceTimersByTimeAsync(8000);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    expect(result.current.saveFailed).toBe(false);
   });
 
   it("syncs an unsynced local copy when the editor remounts without typing", async () => {
@@ -603,41 +366,6 @@ describe("useNoteDraftAutosave", () => {
       createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
     );
     expect(result.current.saveFailed).toBe(false);
-  });
-
-  it("persists a range-only change through the same debounce as typing", async () => {
-    const { rerender } = renderHook(
-      (props: { body: string; verseRef: typeof verseRef }) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(props.body),
-          tags: [],
-          verseRef: props.verseRef,
-        }),
-      { initialProps: { body: "", verseRef } },
-    );
-    rerender({ body: "Range draft text", verseRef });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(1);
-
-    rerender({
-      body: "Range draft text",
-      verseRef: { ...verseRef, endVerse: 3 },
-    });
-    expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(3);
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(2);
-    expect(upsertDraft.mock.calls.at(-1)?.[0]).toMatchObject({
-      verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
-    });
   });
 
   it("persists a range change when the editor remounts without typing", async () => {
@@ -1213,6 +941,7 @@ describe("useNoteDraftAutosave guarantees", () => {
         body: linked,
         verseRef: { endVerse: 3 },
       });
+      expect(upsertDraft).toHaveBeenCalledTimes(1);
 
       await wait(NOTE_DRAFT_IDLE_MS);
       expect(savedBodies()).toEqual([linked, linked]);

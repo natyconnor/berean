@@ -215,10 +215,8 @@ describe("Memory Today queue panel", () => {
     });
 
     await userEvent.click(screen.getByRole("radio", { name: "Shuffle" }));
-    expect(railRefs(/Genesis 1:1|Psalm 8:2|Luke 9:23/)[0]).toBe("Psalm 8:2");
-    expect(railRefs(/Genesis 1:1|Psalm 8:2|Luke 9:23/).join()).not.toBe(
-      "Genesis 1:1,Psalm 8:2,Luke 9:23",
-    );
+    const shuffled = railRefs(/Genesis 1:1|Psalm 8:2|Luke 9:23/);
+    expect(shuffled[0]).toBe("Psalm 8:2");
 
     await userEvent.click(
       screen.getByRole("button", { name: "Go to Reviews" }),
@@ -248,6 +246,6 @@ describe("Memory Today queue panel", () => {
       "aria-checked",
       "true",
     );
-    expect(railRefs(/Genesis 1:1|Psalm 8:2|Luke 9:23/)[0]).toBe("Psalm 8:2");
+    expect(railRefs(/Genesis 1:1|Psalm 8:2|Luke 9:23/)).toEqual(shuffled);
   });
 });

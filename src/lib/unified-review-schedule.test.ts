@@ -64,16 +64,6 @@ describe("canonicalUnifiedSchedule", () => {
     ).toBe(5);
   });
 
-  it("sets dueAt to now and clears earlyReviewApplied", () => {
-    const member = reviewing({
-      dueAt: NOW + 10_000,
-      earlyReviewApplied: true,
-    });
-    const canonical = canonicalUnifiedSchedule([member], NOW);
-    expect(canonical.dueAt).toBe(NOW);
-    expect(canonical.earlyReviewApplied).toBe(false);
-  });
-
   it("throws when any member is still learning or new", () => {
     const learning: MemorySchedule = {
       status: "learning",

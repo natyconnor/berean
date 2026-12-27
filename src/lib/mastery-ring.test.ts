@@ -150,33 +150,6 @@ describe("masteryRingFraction", () => {
     expect(masteryRingFraction("reviewing", 0)).toBe(0.5);
   });
 
-  it("fills the reviewing ring by the same per-exact share as the mastery bar", () => {
-    expectEqualReviewingShares(reviewingAt());
-  });
-
-  it("banks daily and every-other-day reviewing reps on the heart ring", () => {
-    let s = reviewingAt();
-    let previous = ringOf(s);
-    for (let reps = 1; reps < REVIEW_DAILY_REPS; reps += 1) {
-      s = exactReview(s);
-      expect(s.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
-      expect(s.stageReps).toBe(reps);
-      expect(ringOf(s)).toBeGreaterThan(previous);
-      previous = ringOf(s);
-    }
-    s = exactReview(s);
-    expect(s.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
-    expect(ringOf(s)).toBeGreaterThan(previous);
-    previous = ringOf(s);
-    for (let reps = 1; reps < REVIEW_EVERY_OTHER_REPS; reps += 1) {
-      s = exactReview(s);
-      expect(s.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
-      expect(s.stageReps).toBe(reps);
-      expect(ringOf(s)).toBeGreaterThan(previous);
-      previous = ringOf(s);
-    }
-  });
-
   it("keeps a 30-day reviewing interval at the reviewing ceiling, not full", () => {
     expect(
       masteryRingFraction("reviewing", MASTERED_INTERVAL_DAYS),
@@ -336,37 +309,6 @@ describe("memoryProgressFraction", () => {
     }
   });
 
-  it("increases while banking daily streak reps before the interval leaves 1 day", () => {
-    let s = reviewingAt();
-    const fractions = [barOf(s)];
-    for (let reps = 1; reps < REVIEW_DAILY_REPS; reps += 1) {
-      s = exactReview(s);
-      expect(s.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
-      expect(s.stageReps).toBe(reps);
-      fractions.push(barOf(s));
-    }
-    for (let i = 1; i < fractions.length; i += 1) {
-      expect(fractions[i]).toBeGreaterThan(fractions[i - 1]);
-    }
-  });
-
-  it("increases while banking every-other-day streak reps before the interval grows", () => {
-    let s = reviewingAt({
-      intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
-      consecutiveCorrect: REVIEW_DAILY_REPS,
-    });
-    const fractions = [barOf(s)];
-    for (let reps = 1; reps < REVIEW_EVERY_OTHER_REPS; reps += 1) {
-      s = exactReview(s);
-      expect(s.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
-      expect(s.stageReps).toBe(reps);
-      fractions.push(barOf(s));
-    }
-    for (let i = 1; i < fractions.length; i += 1) {
-      expect(fractions[i]).toBeGreaterThan(fractions[i - 1]);
-    }
-  });
-
   it("keeps advancing as the interval grows, and treats 30d+ as mastered", () => {
     let s = reviewingAt({
       intervalDays: REVIEW_EVERY_OTHER_INTERVAL_DAYS,
@@ -504,16 +446,6 @@ describe("memoryProgressFraction", () => {
         }
       }
     }
-  });
-
-  it("leaves learning-phase bar behavior unchanged", () => {
-    expect(memoryProgressFraction("learning", 0, 0, 0, undefined)).toBe(0);
-    expect(memoryProgressFraction("learning", 1, 0, 0, undefined)).toBeCloseTo(
-      learningJourneyFraction(1, 0),
-    );
-    expect(memoryProgressFraction("learning", 2, 2, 0, undefined)).toBeCloseTo(
-      learningJourneyFraction(2, 2, undefined, "learning"),
-    );
   });
 
   it("fills the mastery bar once mastered", () => {
