@@ -4,7 +4,6 @@ import { diffWords } from "@/lib/diff-words";
 import {
   classifyVerseAttempt,
   countAttemptErrors,
-  hasAttemptErrors,
   verseAttemptAccuracy,
 } from "./study-attempt-quality";
 
@@ -43,7 +42,6 @@ describe("classifyVerseAttempt", () => {
     const tokens = diffWords("Jesus asnwered him", "Jesus answered him");
     expect(verseAttemptAccuracy(tokens)).toBe(93);
     expect(classifyVerseAttempt(tokens)).toBe("exact");
-    expect(hasAttemptErrors(tokens)).toBe(true);
   });
 
   it("treats two typos as exact", () => {
@@ -73,7 +71,6 @@ describe("classifyVerseAttempt", () => {
     const tokens = diffWords(typed, actual);
     expect(verseAttemptAccuracy(tokens)).toBe(100);
     expect(classifyVerseAttempt(tokens)).toBe("exact");
-    expect(hasAttemptErrors(tokens)).toBe(false);
   });
 
   it("marks a two-word verse with one wrong word as off (50%)", () => {
@@ -98,18 +95,6 @@ describe("classifyVerseAttempt", () => {
   });
 });
 
-describe("hasAttemptErrors", () => {
-  it("returns false when every token matches", () => {
-    const tokens = diffWords("Jesus wept.", "Jesus wept.");
-    expect(hasAttemptErrors(tokens)).toBe(false);
-  });
-
-  it("returns true when at least one token is a mismatch/missing/extra", () => {
-    const tokens = diffWords("Jesus cried", "Jesus wept");
-    expect(hasAttemptErrors(tokens)).toBe(true);
-  });
-});
-
 describe("verseAttemptAccuracy", () => {
   it("returns 0 when there are no tokens", () => {
     expect(verseAttemptAccuracy([])).toBe(0);
@@ -129,7 +114,6 @@ describe("verseAttemptAccuracy", () => {
 describe("countAttemptErrors", () => {
   it("tallies a one-word mix-up", () => {
     expect(countAttemptErrors(diffWords("Jesus cried", "Jesus wept"))).toEqual({
-      matches: 1,
       typos: 0,
       mismatches: 1,
       missing: 0,
@@ -139,7 +123,6 @@ describe("countAttemptErrors", () => {
 
   it("tallies a missing word separately from a mix-up", () => {
     expect(countAttemptErrors(diffWords("Jesus", "Jesus wept"))).toEqual({
-      matches: 1,
       typos: 0,
       mismatches: 0,
       missing: 1,

@@ -103,7 +103,7 @@ describe("VerseMemoryFeedback", () => {
       <VerseMemoryFeedback
         quality="exact"
         accuracy={97}
-        errors={{ matches: 9, typos: 1, mismatches: 0, missing: 0, extra: 0 }}
+        errors={{ typos: 1, mismatches: 0, missing: 0, extra: 0 }}
         attemptKey="learn-typo"
       />,
     );
@@ -120,7 +120,6 @@ describe("VerseMemoryFeedback", () => {
         quality="close"
         accuracy={91}
         errors={{
-          matches: 10,
           typos: 0,
           mismatches: 1,
           missing: 0,
@@ -213,7 +212,7 @@ describe("VerseMemoryFeedback", () => {
       <VerseMemoryFeedback
         quality="close"
         accuracy={91}
-        errors={{ matches: 10, typos: 0, mismatches: 1, missing: 0, extra: 0 }}
+        errors={{ typos: 0, mismatches: 1, missing: 0, extra: 0 }}
         attemptKey="review-one-word"
         showScheduleOutcome
         nextSchedule={{
