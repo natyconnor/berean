@@ -361,15 +361,26 @@ function parseSegmentsFromNodeList(
       return true;
     }
     if (node.tagName === "BR") {
-      return true;
+      return node.dataset.noteBreakSentinel !== "true";
     }
     return Array.from(node.childNodes).some((child) =>
       nodeHasMeaningfulContent(child),
     );
   };
 
-  for (let index = 0; index < nodeArray.length; index += 1) {
-    const node = nodeArray[index];
+  // A block starts a new line, and so does whatever follows it.
+  let hasContent = false;
+  let followsBlock = false;
+
+  for (const node of nodeArray) {
+    if (!nodeHasMeaningfulContent(node)) continue;
+    const isBlock =
+      node instanceof HTMLElement &&
+      (node.tagName === "DIV" || node.tagName === "P");
+    if (hasContent && (isBlock || followsBlock)) pushLineBreak();
+    hasContent = true;
+    followsBlock = isBlock;
+
     if (node.nodeType === Node.TEXT_NODE) {
       pushTextWithLineBreaks(node.textContent ?? "");
       continue;
@@ -398,28 +409,14 @@ function parseSegmentsFromNodeList(
     }
 
     if (node.tagName === "BR") {
-      if (node.dataset.noteBreakSentinel === "true") {
-        continue;
-      }
       pushLineBreak();
       continue;
     }
 
-    if (node.tagName === "DIV" || node.tagName === "P") {
-      if (segments.length > 0) {
-        pushLineBreak();
-      }
-      appendSegments(parseSegmentsFromNodeList(node.childNodes));
-      const hasFollowingContent = nodeArray
-        .slice(index + 1)
-        .some((child) => nodeHasMeaningfulContent(child));
-      if (hasFollowingContent) {
-        pushLineBreak();
-      }
-      continue;
-    }
-
-    appendSegments(parseSegmentsFromNodeList(node.childNodes));
+    const children = Array.from(node.childNodes);
+    // A line break that ends a block isn't a line of its own.
+    if (isBlock && children.at(-1)?.nodeName === "BR") children.pop();
+    appendSegments(parseSegmentsFromNodeList(children));
   }
 
   return segments;

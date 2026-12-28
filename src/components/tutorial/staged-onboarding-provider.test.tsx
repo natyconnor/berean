@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -81,6 +81,45 @@ describe("StagedOnboardingProvider hint queue", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows a hint that is eligible at once under StrictMode", async () => {
+    render(
+      <StrictMode>
+        <TestProvider>
+          <HintProbe
+            hintId={FEATURE_HINTS.VERSE_LINKS_AFTER_NOTES}
+            label="verse-links"
+          />
+        </TestProvider>
+      </StrictMode>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("verse-links-pending")).toHaveTextContent(
+        "true",
+      );
+    });
+  });
+
+  it("keeps a hint open in one editor when another showing it closes", async () => {
+    const editors = (labels: string[]) => (
+      <TestProvider>
+        {labels.map((label) => (
+          <HintProbe
+            key={label}
+            hintId={FEATURE_HINTS.VERSE_LINKS_AFTER_NOTES}
+            label={label}
+          />
+        ))}
+      </TestProvider>
+    );
+    const { rerender } = render(editors(["first", "second"]));
+    await waitFor(() => {
+      expect(screen.getByTestId("second-pending")).toHaveTextContent("true");
+    });
+
+    rerender(editors(["second"]));
+    expect(screen.getByTestId("second-pending")).toHaveTextContent("true");
   });
 
   it("shows the highest-priority eligible hint instead of the first mounted hint", async () => {

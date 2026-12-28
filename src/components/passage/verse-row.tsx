@@ -267,6 +267,10 @@ export const PassageHeartAnimatedButton = memo(
       Boolean(offerChoices),
       memoryCopy,
     );
+    // Nothing to confirm once memorizing stopped, such as on another device.
+    if (confirmUnheartOpen && !passageHeart.stopsMemorizing) {
+      setConfirmUnheartOpen(false);
+    }
     const suppressTooltip =
       confirmUnheartOpen || playHeartAnim || Boolean(passageHeart.nudgeOpen);
     if (suppressTooltip && tooltipOpen) {

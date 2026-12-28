@@ -29,7 +29,8 @@ interface StagedOnboardingProviderProps {
 }
 
 interface HintCandidate {
-  eligible: boolean;
+  /** How many mounted components ask for this hint. */
+  requests: number;
   order: number;
 }
 
@@ -45,7 +46,6 @@ function selectHintCandidate(
   let selected: { hintId: FeatureHintId; candidate: HintCandidate } | null =
     null;
   for (const [hintId, candidate] of candidates) {
-    if (!candidate.eligible) continue;
     const priority = FEATURE_HINT_METADATA[hintId].priority;
     const selectedPriority =
       selected === null
@@ -87,6 +87,8 @@ export function StagedOnboardingProvider({
     () => () => {
       if (selectionTimerRef.current !== null) {
         window.clearTimeout(selectionTimerRef.current);
+        // StrictMode runs this and mounts again; a leftover id blocks the queue.
+        selectionTimerRef.current = null;
       }
     },
     [],
@@ -153,24 +155,19 @@ export function StagedOnboardingProvider({
   }, [runQueuedSelection]);
 
   const requestHintDisplay = useCallback(
-    (hintId: FeatureHintId, eligible: boolean) => {
+    (hintId: FeatureHintId) => {
       const current = hintCandidatesRef.current;
       const existing = current.get(hintId);
-      if (existing && existing.eligible === eligible) return;
-
       const next = new Map(current);
       next.set(hintId, {
-        eligible,
+        requests: (existing?.requests ?? 0) + 1,
         order: existing?.order ?? nextCandidateOrderRef.current,
       });
       if (!existing) {
         nextCandidateOrderRef.current += 1;
       }
       hintCandidatesRef.current = next;
-
-      if (eligible) {
-        scheduleQueuedSelection();
-      }
+      scheduleQueuedSelection();
     },
     [scheduleQueuedSelection],
   );
@@ -178,10 +175,15 @@ export function StagedOnboardingProvider({
   const releaseHintDisplay = useCallback(
     (hintId: FeatureHintId) => {
       const current = hintCandidatesRef.current;
-      if (current.has(hintId)) {
+      const existing = current.get(hintId);
+      if (existing) {
         const next = new Map(current);
-        next.delete(hintId);
+        const requests = existing.requests - 1;
+        if (requests > 0) next.set(hintId, { ...existing, requests });
+        else next.delete(hintId);
         hintCandidatesRef.current = next;
+        // Another open note editor still shows it.
+        if (requests > 0) return;
       }
       if (activeDisplayHintIdRef.current === hintId) {
         setActiveHint(null);

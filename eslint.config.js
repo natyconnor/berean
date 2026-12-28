@@ -31,12 +31,12 @@ const NO_UI_IMPORTS = {
 const MAX_LINES = 800;
 const OVERSIZED_FILE_CAPS = {
   "src/components/memory/practice/practice-board.tsx": 1900,
-  "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1304,
+  "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1239,
   "convex/seed.ts": 856,
   "convex/verseMemory.ts": 1303,
   "src/components/memory/packs/pack-detail.tsx": 1453,
   "shared/memory-presets.ts": 1340,
-  "src/components/notes/editor/inline-verse-editor.tsx": 1307,
+  "src/components/notes/editor/inline-verse-editor.tsx": 1097,
   "src/components/routes/memory-today-page.tsx": 977,
   "src/lib/preview-passage-seed.ts": 987,
   "src/components/settings/import-export-section.tsx": 828,

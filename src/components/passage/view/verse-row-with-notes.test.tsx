@@ -707,6 +707,36 @@ describe("VerseRowWithNotes – verse heart tooltip", () => {
   });
 });
 
+describe("VerseRowWithNotes – memorizing stops while its confirm is open", () => {
+  it.each([
+    ["verse heart", "Unheart"],
+    ["range pill", /Hearted passage: verses 5–6/],
+  ])("drops the %s's confirm for good", async (_control, name) => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    const row = (stopsMemorizing: boolean) => (
+      <TooltipProvider>
+        <VerseRowWithNotes
+          {...props}
+          verseNumber={5}
+          currentChapter={{ book: "Psalms", chapter: 1 }}
+          passageHeart={{ filled: true, onToggle: vi.fn(), stopsMemorizing }}
+          savedPassagesAtAnchor={[
+            { startVerse: 5, endVerse: 6, stopsMemorizing },
+          ]}
+        />
+      </TooltipProvider>
+    );
+    const { rerender } = render(row(true));
+    await user.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    rerender(row(false));
+    rerender(row(true));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
 describe("VerseRowWithNotes – range pill", () => {
   function renderPill(
     span: NonNullable<

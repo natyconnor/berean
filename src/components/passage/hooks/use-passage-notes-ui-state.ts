@@ -26,6 +26,14 @@ import {
   type NoteWithRef,
 } from "@/components/notes/model/note-model";
 import {
+  areFocusTargetsEqual,
+  createPassageTarget,
+  createVerseTarget,
+  getSelectedVersesForTarget,
+  targetFromSelection,
+  targetFromVerseRef,
+} from "./focus-target";
+import {
   editEditorKey,
   editorViews,
   findNewDraftKey,
@@ -236,111 +244,6 @@ function getVerseRefLogDetails(verseRef: VerseRef) {
     endVerse: verseRef.endVerse,
     isPassage: verseRef.startVerse !== verseRef.endVerse,
   };
-}
-
-function createVerseTarget(verseNumber: number): FocusTarget {
-  return { kind: "verse", verseNumber };
-}
-
-function createPassageTarget(
-  anchorVerse: number,
-  startVerse: number,
-  endVerse: number,
-): FocusTarget {
-  return { kind: "passage", anchorVerse, startVerse, endVerse };
-}
-
-function targetFromVerseRef(ref: VerseRef): FocusTarget {
-  if (ref.startVerse === ref.endVerse) {
-    return createVerseTarget(ref.startVerse);
-  }
-  return createPassageTarget(ref.startVerse, ref.startVerse, ref.endVerse);
-}
-
-function targetFromSelection(
-  startVerse: number,
-  endVerse: number,
-  verseToPassageAnchor: Map<number, number>,
-  passageNotesByAnchor: Map<number, NoteWithRef[]>,
-): FocusTarget {
-  if (startVerse === endVerse) {
-    const anchorVerse = verseToPassageAnchor.get(startVerse);
-    if (anchorVerse === startVerse) {
-      const verses = getPassageVersesForAnchor(
-        anchorVerse,
-        passageNotesByAnchor,
-      );
-      return createPassageTarget(
-        anchorVerse,
-        Math.min(...verses),
-        Math.max(...verses),
-      );
-    }
-    return createVerseTarget(startVerse);
-  }
-
-  return createPassageTarget(startVerse, startVerse, endVerse);
-}
-
-function getPassageVersesForAnchor(
-  anchorVerse: number,
-  passageNotesByAnchor: Map<number, NoteWithRef[]>,
-): number[] {
-  const passageNotes = passageNotesByAnchor.get(anchorVerse) ?? [];
-  if (passageNotes.length === 0) return [anchorVerse];
-
-  const verses = new Set<number>();
-  for (const note of passageNotes) {
-    for (
-      let verse = note.verseRef.startVerse;
-      verse <= note.verseRef.endVerse;
-      verse += 1
-    ) {
-      verses.add(verse);
-    }
-  }
-  return Array.from(verses).sort((a, b) => a - b);
-}
-
-function getSelectedVersesForTarget(
-  target: FocusTarget,
-  passageNotesByAnchor: Map<number, NoteWithRef[]>,
-): Set<number> {
-  if (target.kind === "verse") {
-    return new Set([target.verseNumber]);
-  }
-
-  const verses = getPassageVersesForAnchor(
-    target.anchorVerse,
-    passageNotesByAnchor,
-  );
-  if (verses.length === 1 && verses[0] === target.anchorVerse) {
-    for (let verse = target.startVerse; verse <= target.endVerse; verse += 1) {
-      verses.push(verse);
-    }
-    verses.shift();
-  }
-  return new Set(verses);
-}
-
-function areFocusTargetsEqual(
-  left: FocusTarget | null,
-  right: FocusTarget | null,
-): boolean {
-  if (left === right) return true;
-  if (left === null || right === null) return false;
-  if (left.kind !== right.kind) return false;
-  if (left.kind === "verse" && right.kind === "verse") {
-    return left.verseNumber === right.verseNumber;
-  }
-  if (left.kind === "passage" && right.kind === "passage") {
-    return (
-      left.anchorVerse === right.anchorVerse &&
-      left.startVerse === right.startVerse &&
-      left.endVerse === right.endVerse
-    );
-  }
-  return false;
 }
 
 export function usePassageNotesUiState({
@@ -576,16 +479,17 @@ export function usePassageNotesUiState({
     [chapterDraftsReady, markTargetActive],
   );
 
-  const retargetOpenEditor = useCallback(
-    (key: string, nextRef: VerseRef, snapshot: NewDraftSnapshot) => {
-      const slot = editorsRef.current.editors.get(key);
-      if (!slot) return;
-      if (verseRefsMatch(slot.verseRef, nextRef)) return;
-
-      markTargetActive(targetFromVerseRef(nextRef));
-      setIsPassageSelection(nextRef.startVerse !== nextRef.endVerse);
+  /** Opens `nextRef` for an editor that moved there, and closes `oldRef`. */
+  const showEditorAtRange = useCallback(
+    (
+      editedNoteId: Id<"notes"> | undefined,
+      oldRef: VerseRef,
+      nextRef: VerseRef,
+    ) => {
+      const nextIsRange = nextRef.startVerse !== nextRef.endVerse;
+      setIsPassageSelection(nextIsRange);
       setViewSelectedVerses((prev) => {
-        const next = versesOutside(prev, slot.verseRef);
+        const next = versesOutside(prev, oldRef);
         for (
           let verse = nextRef.startVerse;
           verse <= nextRef.endVerse;
@@ -595,10 +499,8 @@ export function usePassageNotesUiState({
         }
         return next;
       });
-      dispatchEditors({ type: "retarget", key, nextRef, snapshot });
-      if (slot.kind === "edit") {
-        const oldStart = slot.verseRef.startVerse;
-        const nextIsRange = nextRef.startVerse !== nextRef.endVerse;
+      if (editedNoteId) {
+        const oldStart = oldRef.startVerse;
         setOpenVerseKeys((prev) => {
           const next = new Set(prev);
           next.delete(oldStart);
@@ -612,15 +514,32 @@ export function usePassageNotesUiState({
           return next;
         });
       }
-      if (nextRef.startVerse !== nextRef.endVerse) {
+      if (nextIsRange) {
         closePassagesIntersectingRange(
           nextRef.startVerse,
           nextRef.endVerse,
-          slot.kind === "edit" ? slot.noteId : undefined,
+          editedNoteId,
         );
       }
     },
-    [closePassagesIntersectingRange, markTargetActive],
+    [closePassagesIntersectingRange],
+  );
+
+  const retargetOpenEditor = useCallback(
+    (key: string, nextRef: VerseRef, snapshot: NewDraftSnapshot) => {
+      const slot = editorsRef.current.editors.get(key);
+      if (!slot) return;
+      if (verseRefsMatch(slot.verseRef, nextRef)) return;
+
+      markTargetActive(targetFromVerseRef(nextRef));
+      dispatchEditors({ type: "retarget", key, nextRef, snapshot });
+      showEditorAtRange(
+        slot.kind === "edit" ? slot.noteId : undefined,
+        slot.verseRef,
+        nextRef,
+      );
+    },
+    [markTargetActive, showEditorAtRange],
   );
 
   const retargetNewDraft = useCallback(
@@ -1167,14 +1086,22 @@ export function usePassageNotesUiState({
       const key = editEditorKey(noteId);
       if (editorsRef.current.editors.has(key)) return;
       clearActiveEditorFocus();
+      const persisted = matchingEditDraft(chapterDraftsRef.current, noteId);
+      // The unfinished draft may have moved to another range.
+      const movedRef =
+        persisted && !verseRefsMatch(persisted.verseRef, verseRef)
+          ? persisted.verseRef
+          : null;
       markTargetActive(
-        isPassage
-          ? createPassageTarget(
-              verseNumber,
-              verseRef.startVerse,
-              verseRef.endVerse,
-            )
-          : createVerseTarget(verseNumber),
+        movedRef
+          ? targetFromVerseRef(movedRef)
+          : isPassage
+            ? createPassageTarget(
+                verseNumber,
+                verseRef.startVerse,
+                verseRef.endVerse,
+              )
+            : createVerseTarget(verseNumber),
       );
       logInteraction("notes", "editor-opened", {
         mode: "edit",
@@ -1182,7 +1109,6 @@ export function usePassageNotesUiState({
         ...getVerseRefLogDetails(verseRef),
         isPassage,
       });
-      const persisted = matchingEditDraft(chapterDraftsRef.current, noteId);
       const savedBaseline = baselineFromNote(
         findSavedNote(noteId, singleVerseNotes, passageNotesByAnchor),
         verseRef,
@@ -1208,7 +1134,9 @@ export function usePassageNotesUiState({
             savedBaseline,
           ),
       });
-      if (isPassage) {
+      if (movedRef) {
+        showEditorAtRange(noteId, verseRef, movedRef);
+      } else if (isPassage) {
         if (!openPassageKeys.has(verseNumber)) {
           closePassagesIntersectingRange(
             verseRef.startVerse,
@@ -1232,6 +1160,7 @@ export function usePassageNotesUiState({
       markTargetActive,
       openPassageKeys,
       passageNotesByAnchor,
+      showEditorAtRange,
       singleVerseNotes,
     ],
   );

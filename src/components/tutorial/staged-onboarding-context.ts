@@ -16,7 +16,8 @@ export interface StagedOnboardingValue {
   isHintDismissed: (hintId: FeatureHintId) => boolean;
   isHintShown: (hintId: FeatureHintId) => boolean;
   isHintDisplayActive: (hintId: FeatureHintId) => boolean;
-  requestHintDisplay: (hintId: FeatureHintId, eligible: boolean) => void;
+  /** Ask for a turn to show the hint. Pair each call with a release. */
+  requestHintDisplay: (hintId: FeatureHintId) => void;
   releaseHintDisplay: (hintId: FeatureHintId) => void;
   markShown: (hintId: FeatureHintId) => void;
   complete: (hintId: FeatureHintId) => void;

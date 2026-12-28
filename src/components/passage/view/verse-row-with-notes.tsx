@@ -58,6 +58,8 @@ const SavedPassagePill = memo(function SavedPassagePill({
   onToggleSavedPassage: (startVerse: number, endVerse: number) => void;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Nothing to confirm once memorizing stopped, such as on another device.
+  if (confirmOpen && !stopsMemorizing) setConfirmOpen(false);
   const offerChoices = stopsMemorizing ? undefined : onOfferChoices;
 
   return (

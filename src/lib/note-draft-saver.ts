@@ -75,6 +75,9 @@ export function openNoteSignature(note: OpenNote): string {
   return [note.enabled, note.clientKey, contentSignature(note)].join("|");
 }
 
+/** The editor that opened each draft last, open or closed. */
+const lastOpened = new Map<string, NoteDraftSaver>();
+
 /**
  * Saves the draft in one open note editor. `useNoteDraftAutosave` connects it
  * to React. It promises that:
@@ -85,7 +88,8 @@ export function openNoteSignature(note: OpenNote): string {
  *   editor closes, the page is hidden, or `flush` is called.
  * - One save is sent at a time. Changes made meanwhile go in one more save.
  * - A failed save is retried with the latest text: after a growing delay, on
- *   reconnect, and even after the editor has closed.
+ *   reconnect, and even after the editor has closed. Opening the draft again
+ *   ends the closed editor's retries, so its old text can't replace newer text.
  * - An unanswered save is reported as failed but not sent again, because
  *   Convex itself sends it once it reconnects.
  * - A discarded or emptied draft is deleted, and a late answer to an earlier
@@ -102,6 +106,9 @@ export class NoteDraftSaver {
   /** This draft has been worth saving, so there may be a copy to delete. */
   private mayBeStored = false;
   private discarded = false;
+  private closed = false;
+  /** This editor closed, and the same draft was opened in another one. */
+  private replaced = false;
 
   /** The note has changes the server hasn't confirmed. */
   private unsaved = false;
@@ -136,6 +143,8 @@ export class NoteDraftSaver {
   /** The editor opened. Returns what to call when it closes. */
   start(): () => void {
     this.openKey = null;
+    this.closed = false;
+    this.replaced = false;
     const unregisterFlusher = registerNoteDraftFlusher(() => this.enqueue());
     const saveUnsaved = () => {
       if (this.hasUnsavedDraft()) void this.enqueue();
@@ -163,6 +172,7 @@ export class NoteDraftSaver {
     window.addEventListener("online", retryFailed);
 
     return () => {
+      this.closed = true;
       unregisterFlusher();
       unsubscribeConnection();
       window.removeEventListener("pagehide", saveUnsaved);
@@ -208,6 +218,10 @@ export class NoteDraftSaver {
         }
         // Opening a draft isn't a change, unless it moved to another range.
         if (!local || localMatches) return;
+        // Other text than a synced copy here is newer text from the server.
+        const { noteId, verseRef } = note;
+        const localAtRange = contentSignature({ ...local, noteId, verseRef });
+        if (local.synced && localAtRange !== contentSignature(note)) return;
       }
       this.unsaved = true;
       this.writeLocal(note, { synced: false, updatedAt: checkedNow() });
@@ -242,6 +256,11 @@ export class NoteDraftSaver {
   };
 
   private openDraft(clientKey: string): void {
+    const previous = lastOpened.get(clientKey);
+    if (previous?.closed && previous.openKey === clientKey) {
+      previous.replaced = true;
+    }
+    lastOpened.set(clientKey, this);
     this.openKey = clientKey;
     this.lastSeen = null;
     this.mayBeStored = false;
@@ -267,6 +286,8 @@ export class NoteDraftSaver {
   private save(): Promise<void> {
     const { note } = this;
     if (this.discarded || !note.enabled) return Promise.resolve();
+    // The editor open now saves the copy kept on this device.
+    if (this.replaced && this.backend.userId) return Promise.resolve();
     if (!this.isWorthSaving() || !shouldKeepDraftOnLeave(note.body)) {
       return this.deleteDraft(note.clientKey);
     }
@@ -285,6 +306,7 @@ export class NoteDraftSaver {
     try {
       await this.backend.upsert({ ...sent, clientUpdatedAt: checkedNow() });
       this.stopAwaitingAnswer();
+      if (this.replaced) return;
       if (this.discarded) {
         this.deleteDiscarded(sent.clientKey);
         return;
@@ -303,6 +325,7 @@ export class NoteDraftSaver {
       this.note.onDraftSaveSuccess?.();
     } catch {
       this.stopAwaitingAnswer();
+      if (this.replaced) return;
       if (this.discarded) {
         this.deleteDiscarded(sent.clientKey);
         return;
