@@ -140,6 +140,36 @@ describe("SearchWorkspace", () => {
     });
   });
 
+  it("keeps a whole-chapter note apart from notes on verse 1", () => {
+    const verseOne = { book: "John", chapter: 3, startVerse: 1, endVerse: 1 };
+    const refs = [verseOne, { ...verseOne, scope: "chapter" as const }];
+    listCatalog.mockReturnValue([]);
+    searchWorkspace.mockReturnValue(
+      refs.map((ref, i) => ({
+        noteId: `note-${i}` as Id<"notes">,
+        content: "Beloved",
+        body: null,
+        tags: [],
+        createdAt: 1,
+        updatedAt: 1,
+        verseRefs: [ref],
+        primaryRef: ref,
+      })),
+    );
+
+    render(<SearchWorkspace search={{ q: "beloved", mode: "any" }} />);
+
+    expect(
+      screen.getByRole("heading", { name: "John 3:1" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "John 3" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to chapter" }));
+    expect(openTabMock).toHaveBeenCalledWith("John-3", "John 3", {
+      source: "search",
+    });
+  });
+
   it("lists passages in Bible order", () => {
     const refs = [
       { book: "Acts", chapter: 2, startVerse: 1, endVerse: 1 },

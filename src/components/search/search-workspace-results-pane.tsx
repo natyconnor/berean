@@ -1,10 +1,8 @@
 import type { CSSProperties, RefObject } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchResultGroupRow } from "./search-result-group-row";
-import type {
-  SearchResultGroup,
-  SearchVerseRef,
-} from "./search-workspace-model";
+import type { VerseRef } from "@/lib/verse-ref-utils";
+import type { SearchResultGroup } from "./search-workspace-model";
 
 interface SearchWorkspaceResultsPaneProps {
   effectiveShouldSearch: boolean;
@@ -18,7 +16,7 @@ interface SearchWorkspaceResultsPaneProps {
   isSearchTourActive: boolean;
   resultsViewportRef: RefObject<HTMLDivElement | null>;
   onSelectNote: (noteId: string) => void;
-  onJumpToReference: (ref: SearchVerseRef) => void;
+  onJumpToReference: (ref: VerseRef) => void;
 }
 
 export function SearchWorkspaceResultsPane({

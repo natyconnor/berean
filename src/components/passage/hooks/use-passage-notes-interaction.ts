@@ -49,6 +49,7 @@ export interface PassageNotesInteraction {
   inPlaceRetargetActive: boolean;
   isPassageSelection: boolean;
 
+  chapterNotesReady: boolean;
   chapterScopedNotes: NoteWithRef[];
   chapterNotesPanel: ChapterNotesPanelState;
   chapterDrafts: PersistableDraft[];
@@ -308,6 +309,7 @@ export function usePassageNotesInteraction(
     ...uiState,
     hasDirtyEditors,
     handleClickAway,
+    chapterNotesReady,
     chapterScopedNotes,
     chapterNotesPanel,
     chapterDrafts: chapterDrafts ?? EMPTY_CHAPTER_DRAFTS,

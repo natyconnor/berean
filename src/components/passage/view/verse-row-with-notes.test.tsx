@@ -141,6 +141,26 @@ function renderVerseRow(props: ComponentProps<typeof VerseRowWithNotes>) {
   );
 }
 
+describe("VerseRowWithNotes – copying text", () => {
+  it.each([true, false])(
+    "keeps the hidden copy of the verse out of a selection (expanded: %s)",
+    (expanded) => {
+      const props = defaultProps();
+      if (expanded) props.openVerseKeys = new Set([1]);
+      renderVerseRow(props);
+
+      const copies = screen.getAllByText(VERSE_TEXT, { selector: "mark" });
+      expect(copies).toHaveLength(2);
+      for (const copy of copies) {
+        const layer = copy.closest("[aria-hidden]");
+        expect(layer?.classList.contains("select-none")).toBe(
+          layer?.getAttribute("aria-hidden") === "true",
+        );
+      }
+    },
+  );
+});
+
 describe("VerseRowWithNotes – highlight interaction", () => {
   it("keeps highlighted verse text readable in dark mode", () => {
     const props = defaultProps();

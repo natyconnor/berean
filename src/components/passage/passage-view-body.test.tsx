@@ -55,6 +55,7 @@ function interaction(): PassageNotesInteraction {
     retargetingEditorKey: null,
     inPlaceRetargetActive: false,
     isPassageSelection: false,
+    chapterNotesReady: true,
     chapterScopedNotes: [],
     chapterDrafts: [],
     // ChapterNotesChrome is mocked, so the panel is never read.

@@ -153,7 +153,12 @@ export function navigateCurrentTab(
     nextActiveTabId = materialized.activeTabId;
   }
 
-  if (!nextActiveTabId) {
+  // The active tab is worked out from the passage in the URL, so two tabs can't
+  // share one. If another tab already has this passage, switch to it.
+  const passageIsOpen = nextStore.tabs.some(
+    (tab) => tab.passageId === options.passageId,
+  );
+  if (!nextActiveTabId || passageIsOpen) {
     return openOrReuseTab(nextStore, options);
   }
   const materializedActiveTabId = nextActiveTabId;

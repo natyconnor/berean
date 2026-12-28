@@ -5,7 +5,12 @@ import { api } from "../../../convex/_generated/api";
 import { compareVerseRefs } from "../../../shared/compare-verse-refs";
 import { useTabs } from "@/lib/use-tabs";
 import { logInteraction } from "@/lib/dev-log";
-import { formatBookChapter, toPassageId } from "@/lib/verse-ref-utils";
+import {
+  formatBookChapter,
+  isChapterScopeRef,
+  toPassageId,
+  type VerseRef,
+} from "@/lib/verse-ref-utils";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
 import { useSearchWorkspaceRouting } from "./hooks/use-search-workspace-routing";
 import { useSearchWorkspacePersistence } from "./hooks/use-search-workspace-persistence";
@@ -17,7 +22,6 @@ import {
   SEARCH_TUTORIAL_DEMO_TAGS,
   type SearchResultGroup,
   type SearchResultNote,
-  type SearchVerseRef,
 } from "./search-workspace-model";
 import { SearchWorkspaceResultsPane } from "./search-workspace-results-pane";
 import { SearchWorkspaceSidebar } from "./search-workspace-sidebar";
@@ -34,8 +38,9 @@ interface SearchWorkspaceProps {
   search: SearchWorkspaceRouteState;
 }
 
-function toRefKey(ref: SearchVerseRef | null): string {
+function toRefKey(ref: VerseRef | null): string {
   if (!ref) return "__unlinked__";
+  if (isChapterScopeRef(ref)) return `${ref.book}|${ref.chapter}`;
   return `${ref.book}|${ref.chapter}|${ref.startVerse}|${ref.endVerse}`;
 }
 
@@ -135,7 +140,7 @@ export function SearchWorkspace({ search }: SearchWorkspaceProps) {
     : (searchResults?.length ?? 0);
 
   const jumpToReference = useCallback(
-    (ref: SearchVerseRef) => {
+    (ref: VerseRef) => {
       const passageId = toPassageId(ref.book, ref.chapter);
       const label = formatBookChapter(ref.book, ref.chapter);
       logInteraction("search", "result-opened", {
@@ -146,8 +151,9 @@ export function SearchWorkspace({ search }: SearchWorkspaceProps) {
       });
       openTab(passageId, label, {
         source: "search",
-        startVerse: ref.startVerse,
-        endVerse: ref.endVerse,
+        ...(isChapterScopeRef(ref)
+          ? {}
+          : { startVerse: ref.startVerse, endVerse: ref.endVerse }),
       });
     },
     [openTab],

@@ -764,6 +764,8 @@ export const VerseRowLeft = memo(function VerseRowLeft({
             )}
           </motion.span>
           <div className="relative flex-1 min-w-0">
+            {/* Only the visible copy can be selected, so copying takes the
+                verse once. */}
             {/* Collapsed copy — drives layout when not expanded */}
             <span
               aria-hidden={isExpanded}
@@ -776,7 +778,10 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                   ? { position: "absolute" as const, top: 0, left: 0, right: 0 }
                   : {}),
               }}
-              className={READER_VERSE_TEXT_CLASS}
+              className={cn(
+                READER_VERSE_TEXT_CLASS,
+                isExpanded && "select-none",
+              )}
             >
               {renderHighlightedText(false)}
             </span>
@@ -794,7 +799,10 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                   ? { position: "absolute" as const, top: 0, left: 0, right: 0 }
                   : {}),
               }}
-              className={READER_VERSE_TEXT_CLASS}
+              className={cn(
+                READER_VERSE_TEXT_CLASS,
+                !isExpanded && "select-none",
+              )}
             >
               {renderHighlightedText(isExpanded)}
             </span>

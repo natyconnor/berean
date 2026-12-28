@@ -5,6 +5,7 @@ import type { EsvChapterData } from "../../shared/esv-api";
 import { logInteraction } from "@/lib/dev-log";
 import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
 import { joinPrefetchOrFetch } from "@/lib/esv-passage-prefetch";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 
 interface AsyncQueryState {
   query: string | null;
@@ -117,8 +118,7 @@ export function useCachedEsvQuery(
         setAsyncState({
           query,
           data: null,
-          error:
-            error instanceof Error ? error.message : "Couldn't load passage",
+          error: userFacingErrorMessage(error, "Couldn't load passage"),
         });
       });
   }, [enabled, fetchPassage, query, retryNonce]);
