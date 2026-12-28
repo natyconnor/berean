@@ -1,6 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { app, BrowserWindow, dialog, type MessageBoxOptions } from "electron";
+import {
+  app,
+  autoUpdater as macUpdater,
+  BrowserWindow,
+  dialog,
+  type MessageBoxOptions,
+} from "electron";
 import { autoUpdater } from "electron-updater";
 import { createUpdateFlow } from "./update-flow";
 
@@ -46,13 +52,34 @@ function tellUser(message: string, detail: string): void {
     : dialog.showMessageBox(options));
 }
 
+type AcceptedListener = () => void;
+
+/** Listeners for macOS accepting a download. */
+function acceptedListeners(): AcceptedListener[] {
+  return macUpdater.listeners("update-downloaded") as AcceptedListener[];
+}
+
+/**
+ * What `quitAndInstall` leaves behind when macOS hasn't accepted the download
+ * yet: electron-updater restarts the app as soon as it accepts any.
+ */
+let installListeners: AcceptedListener[] = [];
+
 const flow = createUpdateFlow({
   canUpdate,
   appVersion: () => app.getVersion(),
   tellUser,
   startCheck: () => autoUpdater.checkForUpdates(),
   quitAndInstall: () => {
+    const before = new Set(acceptedListeners());
     autoUpdater.quitAndInstall();
+    installListeners = acceptedListeners().filter((l) => !before.has(l));
+  },
+  cancelInstall: () => {
+    for (const listener of installListeners) {
+      macUpdater.removeListener("update-downloaded", listener);
+    }
+    installListeners = [];
   },
 });
 
@@ -84,6 +111,9 @@ export function startUpdater(): void {
   });
   autoUpdater.on("update-downloaded", (info) => {
     flow.handleUpdateDownloaded(info.version);
+  });
+  macUpdater.on("update-downloaded", () => {
+    flow.handleUpdateAccepted();
   });
   autoUpdater.on("error", (error) => {
     console.error("[berean] Update failed:", error.message);

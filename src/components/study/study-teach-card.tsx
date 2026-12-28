@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2 } from "lucide-react";
 import { useMutation } from "convex/react";
-import { useState, type JSX } from "react";
+import { useMemo, useState, type JSX } from "react";
 
 import { api } from "../../../convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
@@ -12,15 +12,28 @@ import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 import { saveStamp } from "@/lib/server-clock";
 import { cn } from "@/lib/utils";
-import { formatVerseRef } from "@/lib/verse-ref-utils";
+import { getChapterVerseCount } from "@/lib/bible-verse-counts";
+import { formatVerseRef, isChapterScopeRef } from "@/lib/verse-ref-utils";
 
 import { FlipFaces } from "./flip-faces";
 import type {
+  CardReference,
   PassageNote,
   TeachCard as TeachCardData,
 } from "./study-card-model";
 
 const ESV_FADE_S = 0.3;
+
+/**
+ * The verses to show. A whole-chapter reference is saved as verses 1–1, and
+ * `useEsvReference` shows only its first few verses, so ask for all of them.
+ */
+function versesToShow(ref: CardReference): CardReference {
+  if (!isChapterScopeRef(ref)) return ref;
+  const { book, chapter } = ref;
+  const endVerse = getChapterVerseCount(book, chapter);
+  return endVerse === null ? ref : { book, chapter, startVerse: 1, endVerse };
+}
 
 interface StudyTeachCardProps {
   card: TeachCardData;
@@ -42,7 +55,11 @@ export function StudyTeachCard({
   const resolveTagStyle = useStarterTagBadgeStyle();
   const refLabel = formatVerseRef(card.reference);
 
-  const { data, loading, error } = useEsvReference(card.reference);
+  const verseText = useMemo(
+    () => versesToShow(card.reference),
+    [card.reference],
+  );
+  const { data, loading, error } = useEsvReference(verseText);
 
   const createNote = useMutation(api.notes.create);
   const findOrCreateRef = useMutation(api.verseRefs.findOrCreate);
@@ -72,6 +89,7 @@ export function StudyTeachCard({
         chapter: card.reference.chapter,
         startVerse: card.reference.startVerse,
         endVerse: card.reference.endVerse,
+        scope: card.reference.scope,
       });
       await linkNote({ noteId, verseRefId });
       onPassageNoteSaved(card.id, {

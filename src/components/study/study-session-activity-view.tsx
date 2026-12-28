@@ -1,18 +1,13 @@
 import { useMemo } from "react";
 import { StudyActivityDeck } from "./study-activity-deck";
-import { buildStudyCards } from "./study-card-model";
+import { buildStudyCards, type CardReference } from "./study-card-model";
 
 interface StudySessionActivityViewProps {
   notes: ReadonlyArray<{
     noteId: string;
     content: string;
     tags: string[];
-    refs: ReadonlyArray<{
-      book: string;
-      chapter: number;
-      startVerse: number;
-      endVerse: number;
-    }>;
+    refs: ReadonlyArray<CardReference>;
   }>;
   scopeLabel: string;
 }
@@ -28,12 +23,7 @@ export function StudySessionActivityView({
           noteId: n.noteId,
           content: n.content,
           tags: n.tags,
-          refs: n.refs.map((r) => ({
-            book: r.book,
-            chapter: r.chapter,
-            startVerse: r.startVerse,
-            endVerse: r.endVerse,
-          })),
+          refs: [...n.refs],
         })),
       ),
     [notes],

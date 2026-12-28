@@ -1,4 +1,4 @@
-import type { VerseSpan } from "../../../shared/verse-ref";
+import type { VerseRef } from "../../../shared/verse-ref";
 import { verseRefKey } from "../../../shared/verse-ref-key";
 
 /**
@@ -10,8 +10,8 @@ export type ActivityType = "teach";
 /** The kinds of cards a deck can render. */
 export type CardType = StudyCard["type"];
 
-/** A card's verse span; same shape as the shared {@link VerseSpan}. */
-export type CardReference = VerseSpan;
+/** What a card is about: verses, or a whole chapter. */
+export type CardReference = VerseRef;
 
 export interface PassageNote {
   noteId: string;
@@ -36,12 +36,7 @@ export interface ResolvedNote {
 }
 
 export function refEquals(a: CardReference, b: CardReference): boolean {
-  return (
-    a.book === b.book &&
-    a.chapter === b.chapter &&
-    a.startVerse === b.startVerse &&
-    a.endVerse === b.endVerse
-  );
+  return verseRefKey(a) === verseRefKey(b);
 }
 
 export function collectPassageNotes(
@@ -71,14 +66,7 @@ export function referenceKey(ref: CardReference): string {
  * One Teach card per distinct verse/linked passage. Matches how {@link buildTeachCards} counts cards.
  */
 export function countDistinctTeachPassageRefs(
-  notes: ReadonlyArray<{
-    refs: ReadonlyArray<{
-      book: string;
-      chapter: number;
-      startVerse: number;
-      endVerse: number;
-    }>;
-  }>,
+  notes: ReadonlyArray<{ refs: ReadonlyArray<CardReference> }>,
 ): number {
   const keys = new Set<string>();
   for (const note of notes) {

@@ -75,4 +75,19 @@ describe("buildStudyCards", () => {
     expect(cards).toHaveLength(2);
     expect(cards.every((c) => c.type === "teach")).toBe(true);
   });
+
+  it("keeps a whole-chapter note apart from a note on verse 1", () => {
+    const verse1 = { book: "Romans", chapter: 8, startVerse: 1, endVerse: 1 };
+    const chapter = { ...verse1, scope: "chapter" as const };
+    const cards = buildStudyCards([
+      { noteId: "on-verse", content: "verse", tags: [], refs: [verse1] },
+      { noteId: "on-chapter", content: "chapter", tags: [], refs: [chapter] },
+    ]);
+    const noteIds = (scope: "chapter" | undefined) =>
+      cards
+        .filter((c) => c.reference.scope === scope)
+        .map((c) => c.passageNotes.map((n) => n.noteId));
+    expect(noteIds("chapter")).toEqual([["on-chapter"]]);
+    expect(noteIds(undefined)).toEqual([["on-verse"]]);
+  });
 });

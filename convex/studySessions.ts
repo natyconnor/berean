@@ -4,11 +4,13 @@ import {
   paginationOptsValidator,
   paginationResultValidator,
 } from "convex/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { scopeValidator } from "./lib/passageValues";
+import { verseRefSummaryValue } from "./lib/publicValues";
 import { matchesTagFilters } from "./lib/tags";
 import { sortByVerseRef } from "../shared/compare-verse-refs";
+import type { VerseRef } from "../shared/verse-ref";
 import { verseRefKey } from "../shared/verse-ref-key";
 import { verseMatchesScope } from "../src/lib/verse-scope-match";
 
@@ -16,12 +18,7 @@ type Scope = Infer<typeof scopeValidator>;
 
 function countDistinctTeachPassageKeysFromNotes(
   notes: Array<{
-    refs: Array<{
-      book: string;
-      chapter: number;
-      startVerse: number;
-      endVerse: number;
-    }>;
+    refs: VerseRef[];
   }>,
 ): number {
   const keys = new Set<string>();
@@ -31,6 +28,17 @@ function countDistinctTeachPassageKeysFromNotes(
     }
   }
   return keys.size;
+}
+
+/** The row's reference. A whole-chapter one keeps its scope: verses are 1–1. */
+function toVerseRef(row: Doc<"verseRefs">): VerseRef {
+  return {
+    book: row.book,
+    chapter: row.chapter,
+    startVerse: row.startVerse,
+    endVerse: row.endVerse,
+    ...(row.scope === "chapter" ? { scope: row.scope } : {}),
+  };
 }
 
 const sessionListItem = v.object({
@@ -99,26 +107,13 @@ export const listMine = query({
       .withIndex("by_userId", (q) => q.eq("userId", userId))
       .collect();
 
-    const verseRefMap = new Map<
-      string,
-      {
-        book: string;
-        chapter: number;
-        startVerse: number;
-        endVerse: number;
-      }
-    >();
+    const verseRefMap = new Map<string, VerseRef>();
     for (const link of noteLinks) {
       const key = String(link.verseRefId);
       if (verseRefMap.has(key)) continue;
       const ref = await ctx.db.get(link.verseRefId);
       if (!ref || ref.userId !== userId) continue;
-      verseRefMap.set(key, {
-        book: ref.book,
-        chapter: ref.chapter,
-        startVerse: ref.startVerse,
-        endVerse: ref.endVerse,
-      });
+      verseRefMap.set(key, toVerseRef(ref));
     }
 
     const noteMap = new Map<string, { tags: string[] }>();
@@ -306,12 +301,7 @@ async function collectNotesForScope(
       tags: string[];
       createdAt: number;
       updatedAt: number;
-      refs: Array<{
-        book: string;
-        chapter: number;
-        startVerse: number;
-        endVerse: number;
-      }>;
+      refs: VerseRef[];
     }
   >();
 
@@ -345,12 +335,7 @@ async function collectNotesForScope(
 
     const entry = noteMap.get(noteIdStr);
     if (entry) {
-      entry.refs.push({
-        book: ref.book,
-        chapter: ref.chapter,
-        startVerse: ref.startVerse,
-        endVerse: ref.endVerse,
-      });
+      entry.refs.push(toVerseRef(ref));
     }
   }
 
@@ -371,14 +356,7 @@ const resolvedNote = v.object({
   tags: v.array(v.string()),
   createdAt: v.number(),
   updatedAt: v.number(),
-  refs: v.array(
-    v.object({
-      book: v.string(),
-      chapter: v.number(),
-      startVerse: v.number(),
-      endVerse: v.number(),
-    }),
-  ),
+  refs: v.array(verseRefSummaryValue),
 });
 
 export const resolveScope = query({

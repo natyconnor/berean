@@ -18,6 +18,8 @@ export type UpdateFlowDeps = {
   /** Starts electron-updater's check; null when it considers itself off. */
   startCheck: () => Promise<unknown>;
   quitAndInstall: () => void;
+  /** Stops a `quitAndInstall` that is still waiting from restarting later. */
+  cancelInstall: () => void;
 };
 
 const DOWNLOADING_DETAIL =
@@ -33,6 +35,8 @@ export function createUpdateFlow(deps: UpdateFlowDeps) {
   let readyVersion: string | null = null;
   let isChecking = false;
   let installRequested = false;
+  /** macOS has accepted a download, so quitting can install it. */
+  let accepted = false;
   /** Callers waiting for the check in progress to find something. */
   let checkWaiters: ((result: DesktopUpdateCheckResult) => void)[] = [];
   const stateListeners = new Set<(state: DesktopUpdateState) => void>();
@@ -208,8 +212,31 @@ export function createUpdateFlow(deps: UpdateFlowDeps) {
       setState("downloaded");
     },
 
-    /** Logged by the caller; shown only to a check the user started. */
+    /** macOS checks a download itself, after electron-updater reports it. */
+    handleUpdateAccepted: (): void => {
+      accepted = true;
+    },
+
+    /**
+     * Logged by the caller; shown only to a check or a restart the user
+     * started.
+     */
     handleError: (): void => {
+      // macOS turned the download down, so a restart can't install it. The
+      // next check downloads it again.
+      if (state === "downloaded" && !isChecking && !accepted) {
+        readyVersion = null;
+        setState("idle");
+        if (installRequested) {
+          installRequested = false;
+          deps.cancelInstall();
+          deps.tellUser(
+            "Berean couldn’t install the update.",
+            "It will try again later. You can keep using this version.",
+          );
+        }
+        return;
+      }
       downloadingVersion = null;
       finishCheck(settledState(), { kind: "error" });
     },
