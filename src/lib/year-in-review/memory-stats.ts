@@ -174,7 +174,7 @@ export function buildMemoryModel(
           words: wordsOf(text),
           memorizedAt: h.memorizedAt,
           memorizedDay: dayOfDate(h.memorizedDate, clock),
-          mastered: v.status === "mastered",
+          mastered: h.mastered,
           history: h,
         },
       ];
@@ -447,7 +447,7 @@ export function buildLadder(model: MemoryModel): Ladder {
       { label: "Memorized", count: memo.length, tone: "memo" },
       {
         label: "Mastered",
-        count: memo.filter((h) => h.verse.status === "mastered").length,
+        count: memo.filter((h) => h.mastered).length,
         tone: "mast",
       },
     ],

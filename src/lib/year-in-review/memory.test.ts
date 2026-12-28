@@ -152,6 +152,44 @@ describe("buildVerseHistory", () => {
     expect(h.masteredAt).toBeNull();
     expect(h.masteredThisYear).toBe(false);
   });
+
+  it("leaves Mastered out of a past year when it was reached later", () => {
+    const v = verse({
+      status: "mastered",
+      intervalDays: 60,
+      tries: [learn(300, 3), review(340), review(350)],
+      firstReviewAfterYearAt: day(370),
+    });
+    const h = buildVerseHistory(v, clock);
+    expect(h.masteredAt).toBeNull();
+    expect(h.masteredThisYear).toBe(false);
+    expect(h.mastered).toBe(false);
+
+    const model = buildMemoryModel(
+      { verses: [v], passages: [] },
+      new Map(),
+      clock,
+    );
+    expect(model.memorized.map((m) => m.mastered)).toEqual([false]);
+    expect(buildLadder(model).rungs.at(-1)).toMatchObject({
+      label: "Mastered",
+      count: 0,
+    });
+  });
+
+  it("dates Mastered in a past year by the gap to the first Review after it", () => {
+    const h = buildVerseHistory(
+      verse({
+        status: "mastered",
+        intervalDays: 60,
+        tries: [learn(300, 3), review(340), review(350)],
+        firstReviewAfterYearAt: day(385),
+      }),
+      clock,
+    );
+    expect(h.masteredAt).toBe(day(350));
+    expect(h.mastered).toBe(true);
+  });
 });
 
 describe("time to learn", () => {

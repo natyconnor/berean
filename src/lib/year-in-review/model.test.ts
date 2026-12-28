@@ -59,6 +59,22 @@ describe("buildYearInReview", () => {
     expect(model.totals.memorized).toBe(10);
   });
 
+  it("quotes the person's own writing for the word of the year", () => {
+    const input = buildSampleInput("full", 2026);
+    const verse =
+      "For by grace you have been saved through faith. And this is not your own doing; it is the gift of God.";
+    input.notes = input.notes.map((n) => ({
+      ...n,
+      text: `> ${verse}\n${n.text}`,
+    }));
+    const examples = buildYearInReview(input).word?.examples.notes ?? [];
+    expect(examples).toHaveLength(2);
+    for (const example of examples) {
+      expect(example.text).toMatch(/grace/i);
+      expect(example.text).not.toContain("saved through faith");
+    }
+  });
+
   it("skips a card with too little data", () => {
     const input = buildSampleInput("reduced", 2026);
     expect(shown(input)).toContain("poem");

@@ -13,8 +13,10 @@ import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
  *   A verse still in Learning with no Review is unmemorized.
  * - Mastered (only verses Mastered now): the first counted Review try after
  *   which the gap to the next Review try (or, for the latest, the current
- *   `intervalDays`) reached 30 days. The real scheduler isn't replayed: the
- *   log lacks the word count and held-try context it needs.
+ *   `intervalDays`) reached 30 days. A past year ends with the gap to the
+ *   first Review after it; when no gap reached 30 days, the verse was
+ *   Mastered later. The real scheduler isn't replayed: the log lacks the word
+ *   count and held-try context it needs.
  */
 
 export const DAY = 86_400_000;
@@ -34,6 +36,8 @@ export type VerseHistory = {
   memorizedSource: MemorizedSource | null;
   /** Memorized inside this year. */
   memorizedThisYear: boolean;
+  /** Mastered by the end of the year, or by now in the current one. */
+  mastered: boolean;
   /** Estimated time it reached Mastered (only for verses Mastered now). */
   masteredAt: number | null;
   masteredDate: string | null;
@@ -172,7 +176,7 @@ export function buildVerseHistory(
   if (verse.status === "mastered" && reviewPoints.length > 0) {
     for (let i = 0; i < reviewPoints.length; i++) {
       const cur = reviewPoints[i] ?? 0;
-      const next = reviewPoints[i + 1];
+      const next = reviewPoints[i + 1] ?? verse.firstReviewAfterYearAt;
       const gapDays =
         next === undefined ? verse.intervalDays : (next - cur) / DAY;
       if (gapDays >= MASTERED_GAP_DAYS) {
@@ -180,7 +184,9 @@ export function buildVerseHistory(
         break;
       }
     }
-    masteredAt ??= reviewPoints[reviewPoints.length - 1] ?? null;
+    if (verse.firstReviewAfterYearAt === undefined) {
+      masteredAt ??= reviewPoints[reviewPoints.length - 1] ?? null;
+    }
   }
 
   const masteredDate =
@@ -199,6 +205,9 @@ export function buildVerseHistory(
       memorizedDate !== null &&
       memorizedSource !== "before-year" &&
       localDateInYear(memorizedDate, clock.year),
+    mastered:
+      verse.status === "mastered" &&
+      (masteredAt !== null || verse.firstReviewAfterYearAt === undefined),
     masteredAt,
     masteredDate,
     masteredThisYear:
