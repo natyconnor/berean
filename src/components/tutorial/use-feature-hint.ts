@@ -87,7 +87,8 @@ function useFeatureHintWithContext(
 
   useEffect(() => {
     if (!requestHintDisplay || !releaseHintDisplay || !useDisplayQueue) return;
-    requestHintDisplay(hintId, eligible);
+    if (!eligible) return;
+    requestHintDisplay(hintId);
     return () => releaseHintDisplay(hintId);
   }, [
     eligible,

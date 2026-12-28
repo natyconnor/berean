@@ -235,6 +235,39 @@ describe("useNoteDraftAutosave", () => {
     expect(readLocalDraft(USER, clientKey)).toBeNull();
   });
 
+  it("does not send back newer text from another device when it opens", async () => {
+    writeLocalDraft(USER, {
+      clientKey,
+      body: createPlainTextNoteBody("older copy here"),
+      tags: [],
+      verseRef,
+      updatedAt: 1,
+      synced: true,
+    });
+    const { rerender, unmount } = renderHook(
+      (body: string) =>
+        useNoteDraftAutosave({
+          enabled: true,
+          clientKey,
+          body: createPlainTextNoteBody(body),
+          tags: [],
+          verseRef,
+        }),
+      { initialProps: "newer text from the server" },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertDraft).not.toHaveBeenCalled();
+
+    rerender("newer text from the server, edited");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
+    });
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   it("does not upsert when an idle second tab with a synced copy closes", async () => {
     writeLocalDraft(USER, {
       clientKey,
@@ -799,6 +832,44 @@ describe("useNoteDraftAutosave guarantees", () => {
       await wait(4000);
       expect(upsertDraft).toHaveBeenCalledTimes(3);
       expect(localDraft()).toMatchObject({ body: bodyOf("a"), synced: true });
+    });
+
+    it("stops retrying old text once the draft is open again", async () => {
+      upsertDraft.mockRejectedValue(new Error("network"));
+      const closed = openEditor();
+      closed.edit({ text: "old" });
+      await wait(NOTE_DRAFT_IDLE_MS);
+      closed.close();
+      await settle();
+
+      upsertDraft.mockReset().mockResolvedValue("draft_1" as DraftId);
+      const open = openEditor({ text: "old" });
+      open.edit({ text: "old and new" });
+      await wait(60_000);
+      expect(savedBodies()).toEqual([bodyOf("old and new")]);
+
+      // Done, or Delete: the old text must not come back either.
+      act(() => open.result.current.discardOnUnmount());
+      open.close();
+      await wait(60_000);
+      expect(upsertDraft).toHaveBeenCalledTimes(1);
+      expect(localDraft()).toBeNull();
+    });
+
+    it("ignores a late answer to a closed editor's save once the draft is open again", async () => {
+      const saves = holdSaves();
+      const closed = openEditor();
+      closed.edit({ text: "old" });
+      closed.close();
+      await settle();
+
+      const open = openEditor({ text: "old" });
+      open.edit({ text: "old and new" });
+      await saves.succeed();
+      expect(localDraft()).toMatchObject({
+        body: bodyOf("old and new"),
+        synced: false,
+      });
     });
 
     it("doesn't bring back a deleted draft when its save then fails", async () => {

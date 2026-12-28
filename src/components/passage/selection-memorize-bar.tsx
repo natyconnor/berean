@@ -43,6 +43,8 @@ export function SelectionMemorizeBar({
 }: SelectionMemorizeBarProps) {
   const heartRef = useRef<HTMLButtonElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Nothing to confirm once memorizing stopped, such as on another device.
+  if (confirmOpen && !stopsMemorizing) setConfirmOpen(false);
   const offerChoices = hearted && !stopsMemorizing ? onOfferChoices : undefined;
   const target = pinned ? "h-11 px-4 text-sm" : "h-[26px] px-2.5 text-xs";
   const focusRing =

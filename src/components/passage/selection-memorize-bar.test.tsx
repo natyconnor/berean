@@ -92,4 +92,24 @@ describe("SelectionMemorizeBar", () => {
     await user.click(screen.getByRole("button", { name: "Unheart and stop" }));
     expect(props.onToggleHeart).toHaveBeenCalledWith(heart);
   });
+
+  it("drops an open confirm for good when memorizing stops elsewhere", async () => {
+    const user = userEvent.setup();
+    const bar = (stopsMemorizing: boolean) => (
+      <SelectionMemorizeBar
+        reference="Psalm 1:5–6"
+        hearted
+        stopsMemorizing={stopsMemorizing}
+        onToggleHeart={vi.fn()}
+        onClear={vi.fn()}
+      />
+    );
+    const { rerender } = render(bar(true));
+    await user.click(screen.getByRole("button", { name: "Hearted" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    rerender(bar(false));
+    rerender(bar(true));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
 });

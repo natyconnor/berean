@@ -1836,6 +1836,40 @@ describe("persisted draft reload", () => {
     expect(slot.savedBaseline.content).toBe("saved");
   });
 
+  it.each([
+    { draftRef: johnRef(9, 9), openVerses: [9], openPassages: [] },
+    { draftRef: johnRef(8, 10), openVerses: [], openPassages: [8] },
+  ])(
+    "opens only the verses an edit draft moved to",
+    ({ draftRef, openVerses, openPassages }) => {
+      const saved = johnSavedOnSix();
+      const { result } = renderHook(() =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          book: "John",
+          singleVerseNotes: new Map([[6, [saved]]]),
+          chapterDrafts: [
+            persistableDraft({
+              ...draftRef,
+              editorKey: "",
+              noteId: saved.noteId,
+              text: "moved",
+            }),
+          ],
+        }),
+      );
+
+      act(() => {
+        result.current.startEditingNote(saved.noteId, saved.verseRef, 6, false);
+      });
+      expect(
+        result.current.openEditors.get(`edit:${saved.noteId}`)?.verseRef,
+      ).toEqual(draftRef);
+      expect([...result.current.openVerseKeys]).toEqual(openVerses);
+      expect([...result.current.openPassageKeys]).toEqual(openPassages);
+    },
+  );
+
   it("closes an edit editor and drops its local key when the note is gone", () => {
     const noteId = "note-1" as Id<"notes">;
     const key = editDraftClientKey(noteId);

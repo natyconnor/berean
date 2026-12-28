@@ -116,7 +116,13 @@ describe("InlineVerseEditor", () => {
     addRange.mockRestore();
   });
 
-  it("reads a browser-inserted line break between inline and block content", () => {
+  it.each([
+    ["Line one<div>Line two</div>", "Line one\nLine two"],
+    ["<div>Line one</div>Line two", "Line one\nLine two"],
+    ["a<div>b</div><div>c</div>", "a\nb\nc"],
+    ["<p>a</p><p></p><p>b</p>", "a\nb"],
+    ["<p>a</p><p><br></p><p>b</p>", "a\n\nb"],
+  ])("reads the lines of %s as the browser shows them", (html, text) => {
     let latestBody: NoteBody = EMPTY_NOTE_BODY;
 
     render(
@@ -130,12 +136,12 @@ describe("InlineVerseEditor", () => {
     );
 
     const editor = screen.getByRole("textbox");
-    editor.innerHTML = "Line one<div>Line two</div>";
+    editor.innerHTML = html;
     act(() => {
       fireEvent.input(editor);
     });
 
-    expect(noteBodyToPlainText(latestBody)).toBe("Line one\nLine two");
+    expect(noteBodyToPlainText(latestBody)).toBe(text);
   });
 
   it("preserves consecutive explicit line breaks", () => {
