@@ -7,11 +7,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { SaveErrorLine } from "./save-error-line";
 
 interface DeleteStudySessionDialogProps {
   /** When non-null, the dialog is open and targets this session. */
   candidate: { id: string; title: string } | null;
   busy: boolean;
+  /** Why the last try failed. */
+  error: string | null;
   onOpenChange: (open: boolean) => void;
   onCancel: () => void;
   onConfirm: () => void | Promise<void>;
@@ -20,6 +23,7 @@ interface DeleteStudySessionDialogProps {
 export function DeleteStudySessionDialog({
   candidate,
   busy,
+  error,
   onOpenChange,
   onCancel,
   onConfirm,
@@ -35,6 +39,7 @@ export function DeleteStudySessionDialog({
               : "This can't be undone."}
           </DialogDescription>
         </DialogHeader>
+        <SaveErrorLine error={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={busy}>
             Cancel

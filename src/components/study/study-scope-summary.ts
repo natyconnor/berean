@@ -53,27 +53,34 @@ function formatBookWithRange(
   return `${book} ${range.startChapter}\u2013${range.endChapter}`;
 }
 
+/** A name for a group of books that is too long to list. */
+function bookGroupName(books: string[]): string | null {
+  if (sameSet(books, OT_BOOKS)) return "Old Testament";
+  if (sameSet(books, NT_BOOKS)) return "New Testament";
+  if (sameSet(books, GOSPEL_BOOKS)) return "Gospels";
+  if (sameSet(books, PAULINE_BOOKS)) return "Paul\u2019s Letters";
+  return books.length > 3 ? `${books.length} books` : null;
+}
+
 export function formatScopeSummary(scope: StudyScope): string {
   const parts: string[] = [];
 
   if (scope.books.length === 0) {
     parts.push("All Scripture");
-  } else if (sameSet(scope.books, OT_BOOKS)) {
-    parts.push("Old Testament");
-  } else if (sameSet(scope.books, NT_BOOKS)) {
-    parts.push("New Testament");
-  } else if (sameSet(scope.books, GOSPEL_BOOKS)) {
-    parts.push("Gospels");
-  } else if (sameSet(scope.books, PAULINE_BOOKS)) {
-    parts.push("Paul\u2019s Letters");
-  } else if (scope.books.length <= 3) {
-    parts.push(
-      scope.books
-        .map((b) => formatBookWithRange(b, scope.chapterRanges))
-        .join(", "),
-    );
   } else {
-    parts.push(`${scope.books.length} books`);
+    const groupName = bookGroupName(scope.books);
+    if (groupName) {
+      const isNarrowed = scope.chapterRanges?.some((r) =>
+        scope.books.includes(r.book),
+      );
+      parts.push(isNarrowed ? `${groupName} (some chapters)` : groupName);
+    } else {
+      parts.push(
+        scope.books
+          .map((b) => formatBookWithRange(b, scope.chapterRanges))
+          .join(", "),
+      );
+    }
   }
 
   if (scope.tags.length > 0) {

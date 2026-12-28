@@ -7,6 +7,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { SaveErrorLine } from "./save-error-line";
 import { ScopeForm } from "./scope-form";
 import { useScopeForm } from "./use-scope-form";
 import { StudyModeExplainerDialog } from "./study-mode-explainer-dialog";
@@ -15,6 +16,7 @@ export function StudyScopeBuilder() {
   const navigate = useNavigate();
   const createSession = useMutation(api.studySessions.create);
   const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const {
     selectedBooks,
@@ -35,6 +37,7 @@ export function StudyScopeBuilder() {
 
   const handleCreate = useCallback(async () => {
     setIsCreating(true);
+    setCreateError(null);
     try {
       const id = await createSession({
         name: summaryText,
@@ -44,6 +47,8 @@ export function StudyScopeBuilder() {
         to: "/study/$sessionId",
         params: { sessionId: id },
       });
+    } catch {
+      setCreateError("Couldn’t start the session. Try again.");
     } finally {
       setIsCreating(false);
     }
@@ -96,6 +101,7 @@ export function StudyScopeBuilder() {
                 {preview.teachPassagesCount !== 1 ? "s" : ""}
               </p>
             )}
+            <SaveErrorLine error={createError} />
           </div>
           <Button onClick={handleCreate} disabled={isCreating}>
             {isCreating ? "Creating\u2026" : "Start session"}

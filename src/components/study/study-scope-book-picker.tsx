@@ -55,6 +55,11 @@ export function StudyScopeBookPicker({
 
   const showChapterGrid = singleBook && singleBook.chapters > 1;
 
+  function toggleBook(bookName: string) {
+    onToggleBook(bookName);
+    if (editingRangeBook === bookName) setEditingRangeBook(null);
+  }
+
   return (
     <div className="space-y-2">
       {selectedBooks.length > 0 && (
@@ -95,11 +100,8 @@ export function StudyScopeBookPicker({
                       className="hover:text-destructive"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onToggleBook(bookName);
+                        toggleBook(bookName);
                         onSetChapterRange(bookName, null);
-                        if (editingRangeBook === bookName) {
-                          setEditingRangeBook(null);
-                        }
                       }}
                     >
                       <X className="h-2.5 w-2.5" />
@@ -113,15 +115,18 @@ export function StudyScopeBookPicker({
         </div>
       )}
 
-      {editingRangeBook && !showChapterGrid && (
-        <ChapterRangeEditor
-          bookName={editingRangeBook}
-          bookInfo={BIBLE_BOOKS.find((b) => b.name === editingRangeBook)!}
-          range={chapterRanges.get(editingRangeBook) ?? null}
-          onSetRange={(range) => onSetChapterRange(editingRangeBook, range)}
-          onClose={() => setEditingRangeBook(null)}
-        />
-      )}
+      {editingRangeBook &&
+        selectedSet.has(editingRangeBook) &&
+        !showChapterGrid && (
+          <ChapterRangeEditor
+            key={editingRangeBook}
+            bookName={editingRangeBook}
+            bookInfo={BIBLE_BOOKS.find((b) => b.name === editingRangeBook)!}
+            range={chapterRanges.get(editingRangeBook) ?? null}
+            onSetRange={(range) => onSetChapterRange(editingRangeBook, range)}
+            onClose={() => setEditingRangeBook(null)}
+          />
+        )}
 
       <Input
         placeholder="Search books…"
@@ -144,7 +149,7 @@ export function StudyScopeBookPicker({
                 key={book.name}
                 book={book}
                 selected={selectedSet.has(book.name)}
-                onToggle={() => onToggleBook(book.name)}
+                onToggle={() => toggleBook(book.name)}
               />
             ))}
           </div>
@@ -166,7 +171,7 @@ export function StudyScopeBookPicker({
                         key={book.name}
                         book={book}
                         selected={selectedSet.has(book.name)}
-                        onToggle={() => onToggleBook(book.name)}
+                        onToggle={() => toggleBook(book.name)}
                       />
                     ))}
                   </div>
@@ -403,7 +408,7 @@ function ChapterRangeEditor({
     <div className="rounded-md border bg-muted/30 p-3 space-y-2">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold">
-          {bookName} chapters (1\u2013{bookInfo.chapters})
+          {bookName} chapters (1&ndash;{bookInfo.chapters})
         </p>
         <button
           type="button"

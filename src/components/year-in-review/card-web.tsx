@@ -405,9 +405,9 @@ export function WebCard({ model }: CardProps) {
           {crossing > 0 ? (
             <p className="sub">
               {crossing === graph.links.length
-                ? "Every one of them"
-                : `${fmt(crossing)} of them`}{" "}
-              {crossing === 1 ? "ties" : "tie"} the Old Testament to the New.
+                ? "Every one of them ties"
+                : `${fmt(crossing)} of them ${crossing === 1 ? "ties" : "tie"}`}{" "}
+              the Old Testament to the New.
             </p>
           ) : null}
           <p className="webcap">{caption}</p>

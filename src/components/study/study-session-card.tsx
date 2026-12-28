@@ -277,10 +277,7 @@ function StatsRow({
             {passageNoun}
           </span>
         </span>
-        <span
-          className="inline-flex items-center gap-1.5"
-          title="Distinct verse-linked passages in this scope (one card each in Teach)"
-        >
+        <span className="inline-flex items-center gap-1.5">
           <Clock aria-hidden className="h-3.5 w-3.5" />
           <span>Last studied {formatRelativeTime(lastOpenedAt)}</span>
         </span>

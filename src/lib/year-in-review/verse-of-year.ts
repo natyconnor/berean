@@ -1,3 +1,4 @@
+import { verseRefKey } from "../../../shared/verse-ref-key";
 import { compareBibleOrder } from "./books";
 import { verseLabel } from "./links";
 import type { YearInReviewClock } from "./context";
@@ -47,7 +48,8 @@ type Row = {
   kinds: Set<ActivityKind>;
   days: Set<number>;
   notes: number;
-  links: number;
+  /** Keys of what it's linked to: two links to one verse count once. */
+  linkedTo: Set<string>;
   memorizedAt: number | null;
   memorizedStamp?: StampedInstant;
   memoryTries: number;
@@ -109,7 +111,7 @@ export function findVerseOfYear(
         kinds: new Set(),
         days: new Set(),
         notes: 0,
-        links: 0,
+        linkedTo: new Set(),
         memorizedAt: null,
         memoryTries: 0,
       };
@@ -140,9 +142,12 @@ export function findVerseOfYear(
       touch(h.ref.book, h.ref.chapter, v, "heart", h);
   }
   for (const l of input.links) {
-    for (const r of [l.a, l.b]) {
+    for (const [r, other] of [
+      [l.a, l.b],
+      [l.b, l.a],
+    ] as const) {
       for (const v of versesOf(r))
-        touch(r.book, r.chapter, v, "link", l).links += 1;
+        touch(r.book, r.chapter, v, "link", l).linkedTo.add(verseRefKey(other));
     }
   }
   for (const h of input.memory.activeVerses) {
@@ -184,8 +189,8 @@ export function findVerseOfYear(
       `Practiced ${top.memoryTries} time${top.memoryTries === 1 ? "" : "s"}`,
     );
   }
-  if (top.links)
-    evidence.push(`Linked to ${top.links} verse${top.links === 1 ? "" : "s"}`);
+  const links = top.linkedTo.size;
+  if (links) evidence.push(`Linked to ${links} verse${links === 1 ? "" : "s"}`);
   return {
     book: top.book,
     chapter: top.chapter,
@@ -194,7 +199,7 @@ export function findVerseOfYear(
     kinds: [...top.kinds],
     days: top.days.size,
     notes: top.notes,
-    links: top.links,
+    links,
     memorizedAt: top.memorizedAt,
     memoryTries: top.memoryTries,
     evidence,

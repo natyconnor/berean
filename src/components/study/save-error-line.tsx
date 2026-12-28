@@ -2,7 +2,7 @@ import type { JSX } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Says a try couldn't be saved. Announced when it appears. */
+/** Says something couldn't be saved or deleted. Announced when it appears. */
 export function SaveErrorLine({
   id,
   error,

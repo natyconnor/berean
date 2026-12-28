@@ -62,7 +62,6 @@ export type MemorizedPassage = {
 
 export type Try = {
   t: number;
-  durationMs: number;
   words: number;
   localDate?: string;
   timeZone?: string;
@@ -82,12 +81,19 @@ export type MemoryModel = {
   hours: number[];
   weekdays: number[];
   wordsRecited: number;
+  /** Time reciting, estimated from the words. */
   minutes: number;
   /** Verses with a counted try or memorized in the year. */
   activeVerses: VerseHistory[];
 };
 
 const DEFAULT_VERSE_WORDS = 24;
+
+/**
+ * A guess at typing from memory: just under a minute for a typical verse.
+ * Verse tries don't record how long they took.
+ */
+const WORDS_PER_MINUTE = 30;
 
 function wordsOf(text: string | null): number {
   return text ? countWords(text) : DEFAULT_VERSE_WORDS;
@@ -223,7 +229,6 @@ export function buildMemoryModel(
       const recited = !(t.mode === "learn" && t.stage === 0);
       tries.push({
         t: t.t,
-        durationMs: t.durationMs ?? 0,
         words: recited ? words : 0,
         ...(t.localDate !== undefined ? { localDate: t.localDate } : {}),
         ...(t.timeZone !== undefined ? { timeZone: t.timeZone } : {}),
@@ -238,7 +243,6 @@ export function buildMemoryModel(
       if (!tryInYear(t, clock)) continue;
       tries.push({
         t: t.t,
-        durationMs: t.durationMs ?? 0,
         words: Math.round(t.kind === "review" ? total : pieceWords),
         ...(t.localDate !== undefined ? { localDate: t.localDate } : {}),
         ...(t.timeZone !== undefined ? { timeZone: t.timeZone } : {}),
@@ -266,6 +270,8 @@ export function buildMemoryModel(
       h.memorizedThisYear || h.verse.tries.some((t) => tryInYear(t, clock)),
   );
 
+  const wordsRecited = tries.reduce((s, t) => s + t.words, 0);
+
   return {
     histories,
     memorized,
@@ -278,8 +284,8 @@ export function buildMemoryModel(
     streak: longestStreak(dayCounts.map((n) => n > 0)),
     hours,
     weekdays,
-    wordsRecited: tries.reduce((s, t) => s + t.words, 0),
-    minutes: Math.round(tries.reduce((s, t) => s + t.durationMs, 0) / 60000),
+    wordsRecited,
+    minutes: Math.round(wordsRecited / WORDS_PER_MINUTE),
     activeVerses,
   };
 }

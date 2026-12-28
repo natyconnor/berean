@@ -30,9 +30,11 @@ export function StudyHub() {
   const [deleteCandidate, setDeleteCandidate] =
     useState<DeleteCandidate | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const requestDelete = useCallback((candidate: DeleteCandidate) => {
     setDeleteCandidate(candidate);
+    setDeleteError(null);
   }, []);
 
   const cancelDelete = useCallback(() => {
@@ -43,9 +45,12 @@ export function StudyHub() {
   const confirmDelete = useCallback(async () => {
     if (!deleteCandidate || isDeleting) return;
     setIsDeleting(true);
+    setDeleteError(null);
     try {
       await removeSession({ id: deleteCandidate.id });
       setDeleteCandidate(null);
+    } catch {
+      setDeleteError("Couldn’t delete this session. Try again.");
     } finally {
       setIsDeleting(false);
     }
@@ -156,6 +161,7 @@ export function StudyHub() {
       <DeleteStudySessionDialog
         candidate={deleteCandidate}
         busy={isDeleting}
+        error={deleteError}
         onOpenChange={handleDialogOpenChange}
         onCancel={cancelDelete}
         onConfirm={confirmDelete}
