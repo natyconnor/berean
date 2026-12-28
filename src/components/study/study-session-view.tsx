@@ -41,12 +41,8 @@ function normalizeSessionView(
 }
 
 export function StudySessionView({ sessionId }: StudySessionViewProps) {
-  const session = useQuery(api.studySessions.get, {
-    id: sessionId as Id<"studySessions">,
-  });
-  const resolved = useQuery(api.studySessions.resolveScope, {
-    id: sessionId as Id<"studySessions">,
-  });
+  const session = useQuery(api.studySessions.get, { id: sessionId });
+  const resolved = useQuery(api.studySessions.resolveScope, { id: sessionId });
   const touchSession = useMutation(api.studySessions.touch);
 
   const hasTouched = useRef(false);
@@ -169,10 +165,17 @@ export function StudySessionView({ sessionId }: StudySessionViewProps) {
         </Link>
         <h1 className="text-lg font-semibold tracking-tight">{summaryText}</h1>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {notes.length} note{notes.length !== 1 ? "s" : ""},{" "}
-          {savedVerses.length} hearted verse
-          {savedVerses.length !== 1 ? "s" : ""}, {teachPassagesCount} passage
-          {teachPassagesCount !== 1 ? "s" : ""}
+          {resolved === undefined ? (
+            "Loading…"
+          ) : (
+            <>
+              {notes.length} note{notes.length !== 1 ? "s" : ""},{" "}
+              {savedVerses.length} hearted verse
+              {savedVerses.length !== 1 ? "s" : ""}, {teachPassagesCount}{" "}
+              passage
+              {teachPassagesCount !== 1 ? "s" : ""}
+            </>
+          )}
         </p>
       </header>
 
@@ -190,11 +193,14 @@ export function StudySessionView({ sessionId }: StudySessionViewProps) {
                 <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />
                 Back to overview
               </Button>
-              <StudySessionActivityView
-                key={view}
-                notes={notes}
-                scopeLabel={formatScopeSummary(session.scope)}
-              />
+              {/* With no notes yet, it would say there are no cards. */}
+              {resolved !== undefined && (
+                <StudySessionActivityView
+                  key={view}
+                  notes={notes}
+                  scopeLabel={formatScopeSummary(session.scope)}
+                />
+              )}
             </div>
           ) : (
             <div className="space-y-4">

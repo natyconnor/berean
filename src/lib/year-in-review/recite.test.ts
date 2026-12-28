@@ -18,6 +18,20 @@ describe("reciteHits", () => {
     ).toBe(verse.length);
   });
 
+  it("matches words joined by a dash, however they were typed", () => {
+    const dashed = "a righteous person—though perhaps".split(" ");
+    for (const typed of [
+      "a righteous person though perhaps",
+      "a righteous person—though perhaps",
+      "a righteous person - though perhaps",
+    ]) {
+      expect(reciteHits(dashed, typed.split(" ")).size).toBe(4);
+    }
+    expect(reciteHits(dashed, "a righteous person perhaps".split(" "))).toEqual(
+      new Set([0, 1, 3]),
+    );
+  });
+
   it("marks only the words typed in order", () => {
     const hits = reciteHits(
       verse,

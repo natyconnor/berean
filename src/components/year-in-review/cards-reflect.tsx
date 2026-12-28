@@ -45,8 +45,8 @@ export function WordCard({ model }: CardProps) {
           <h2>Your word of the year</h2>
           <div className="word">{word.word}</div>
           <p className="sub">
-            It came up in {joinList(counted)}. No other word showed up in as
-            many places.
+            It came up in {joinList(counted)}. No other word ran through as much
+            of your year.
           </p>
         </>
       }
@@ -542,7 +542,10 @@ export function EndCard({ model }: CardProps) {
   const tiles: [string, string][] = [];
   if (t.notes) tiles.push([fmt(t.notes), t.notes === 1 ? "note" : "notes"]);
   if (model.totals.booksTouched)
-    tiles.push([fmt(t.booksTouched), "books of the Bible"]);
+    tiles.push([
+      fmt(t.booksTouched),
+      t.booksTouched === 1 ? "book of the Bible" : "books of the Bible",
+    ]);
   if (t.links)
     tiles.push([fmt(t.links), t.links === 1 ? "verse link" : "verse links"]);
   if (t.highlights)

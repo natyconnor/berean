@@ -76,7 +76,9 @@ export function YearInReviewPlayer({
   const go = (i: number) => {
     if (leavingRef.current) return;
     const next = visible[Math.max(0, Math.min(visible.length - 1, i))];
-    if (!next) return;
+    // Next on the last card or Previous on the first: showing it again would
+    // replay it and lose what was typed there.
+    if (!next || next.id === current?.id) return;
     const holdExit =
       current?.id === "strength" && next.id !== "strength" && !reducedMotion;
     const commit = () => {
@@ -103,6 +105,8 @@ export function YearInReviewPlayer({
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.("textarea,input")) return;
+      // Cmd+Left and Alt+Left are the browser's Back.
+      if (e.metaKey || e.altKey || e.ctrlKey) return;
       if (e.key === "ArrowRight") {
         e.preventDefault();
         go(index + 1);

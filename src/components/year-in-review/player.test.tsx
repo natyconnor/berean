@@ -132,6 +132,34 @@ describe("YearInReviewPlayer deep links", () => {
   });
 });
 
+describe("YearInReviewPlayer arrow keys", () => {
+  it("doesn't restart the first or last card", () => {
+    const last = withText.cards.filter((c) => c.shown).at(-1);
+    for (const [initialCard, press] of [
+      ["open", goPrev],
+      [last?.id, goNext],
+    ] as const) {
+      const { unmount } = play(withText, { initialCard });
+      expect(shownCard()).toBe(initialCard);
+      const card = document.querySelector(".card");
+      press();
+      expect(document.querySelector(".card")).toBe(card);
+      unmount();
+    }
+  });
+
+  it("leaves the browser's Back shortcuts alone", () => {
+    play(withText, { initialCard: "clock" });
+    for (const modifier of [{ metaKey: true }, { altKey: true }]) {
+      // True when nothing cancelled the key.
+      expect(
+        fireEvent.keyDown(document, { key: "ArrowLeft", ...modifier }),
+      ).toBe(true);
+    }
+    expect(shownCard()).toBe("clock");
+  });
+});
+
 describe("YearInReviewPlayer strength exit", () => {
   beforeEach(() => stubReducedMotion(false));
 

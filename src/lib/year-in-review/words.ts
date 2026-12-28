@@ -151,6 +151,15 @@ export function containsWord(text: string, word: string): boolean {
   return wordSet(text, known).has(word);
 }
 
+/** Where `word`, or a form merged into it ("mercies"), starts in `text`. */
+function indexOfWord(text: string, word: string): number {
+  const known = new Set([word]);
+  for (const match of text.matchAll(/[A-Za-z'’]+/g)) {
+    if (wordSet(match[0], known).has(word)) return match.index;
+  }
+  return -1;
+}
+
 /**
  * About `max` characters of `text` around `word`, cut only between words,
  * with an ellipsis wherever it was cut.
@@ -158,7 +167,7 @@ export function containsWord(text: string, word: string): boolean {
 export function excerptAround(text: string, word: string, max = 90): string {
   const s = text.replace(/\s+/g, " ").trim();
   if (s.length <= max) return s;
-  let from = Math.max(0, s.toLowerCase().indexOf(word) - 40);
+  let from = Math.max(0, indexOfWord(s, word) - 40);
   if (from > 0 && s[from - 1] !== " ") {
     const space = s.indexOf(" ", from);
     if (space >= 0) from = space + 1;

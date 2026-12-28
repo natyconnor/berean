@@ -181,15 +181,24 @@ export const listMine = query({
   },
 });
 
+/**
+ * The signed-in user's session, or null. The id comes from the address bar, so
+ * it can be any text.
+ */
+async function findOwnSession(ctx: QueryCtx, sessionId: string) {
+  const userId = await getCurrentUserIdOrNull(ctx);
+  const id = ctx.db.normalizeId("studySessions", sessionId);
+  if (!userId || !id) return null;
+  const session = await ctx.db.get(id);
+  return session?.userId === userId ? session : null;
+}
+
 export const get = query({
-  args: { id: v.id("studySessions") },
+  args: { id: v.string() },
   returns: v.union(sessionListItem, v.null()),
   handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return null;
-
-    const session = await ctx.db.get(args.id);
-    if (!session || session.userId !== userId) return null;
+    const session = await findOwnSession(ctx, args.id);
+    if (!session) return null;
 
     return {
       _id: session._id,
@@ -382,7 +391,7 @@ const resolvedNote = v.object({
 });
 
 export const resolveScope = query({
-  args: { id: v.id("studySessions") },
+  args: { id: v.string() },
   returns: v.union(
     v.object({
       savedVerses: v.array(resolvedSavedVerse),
@@ -392,13 +401,10 @@ export const resolveScope = query({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return null;
+    const session = await findOwnSession(ctx, args.id);
+    if (!session) return null;
 
-    const session = await ctx.db.get(args.id);
-    if (!session || session.userId !== userId) return null;
-
-    const scope = session.scope;
+    const { scope, userId } = session;
     const savedVerses = await collectSavedVersesForScope(ctx, userId, scope);
     const notes = await collectNotesForScope(ctx, userId, scope);
     return {

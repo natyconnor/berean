@@ -52,6 +52,15 @@ describe("excerptAround", () => {
     );
   });
 
+  it("finds a form of the word that was merged into it", () => {
+    expect(
+      excerptAround(
+        "Every morning this spring I sat by the window with the same page open, and it still surprised me how his mercies never run out.",
+        "mercy",
+      ),
+    ).toContain("mercies");
+  });
+
   it("leaves a short note whole", () => {
     expect(excerptAround("All things work for good.", "good")).toBe(
       "All things work for good.",

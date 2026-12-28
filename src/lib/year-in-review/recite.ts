@@ -4,18 +4,33 @@
  * words, ignoring case and punctuation).
  */
 
-const norm = (w: string) =>
-  w
+/** The words in one space-separated piece: "person—though" holds two. */
+const wordsIn = (piece: string): string[] =>
+  piece
     .toLowerCase()
     .replace(/[’‘]/g, "'")
-    .replace(/[^a-z']/g, "");
+    .split(/[-–—]/)
+    .map((w) => w.replace(/[^a-z']/g, ""))
+    .filter(Boolean);
 
+/** Indexes in `target` whose every word was typed. */
 export function reciteHits(
   target: readonly string[],
   typed: readonly string[],
 ): Set<number> {
-  const T = target.map(norm);
-  const U = typed.map(norm).filter(Boolean);
+  const pieces = target.map(wordsIn);
+  const typedWords = matchedWords(pieces.flat(), typed.flatMap(wordsIn));
+  const hits = new Set<number>();
+  let next = 0;
+  pieces.forEach((words, i) => {
+    if (words.every((_, k) => typedWords.has(next + k))) hits.add(i);
+    next += words.length;
+  });
+  return hits;
+}
+
+/** Indexes in `T` of its longest common subsequence with `U`. */
+function matchedWords(T: readonly string[], U: readonly string[]): Set<number> {
   const L = Array.from({ length: T.length + 1 }, () =>
     new Array<number>(U.length + 1).fill(0),
   );

@@ -96,7 +96,7 @@ export function ClockCard({ model }: CardProps) {
               <div
                 key={i}
                 className={i === di ? "hi" : undefined}
-                title={`${DAY_NAMES[i]}: ${plural(v, "try", "tries")}`}
+                title={`${DAY_NAMES[i]}: ${plural(v, "practice day")}`}
               >
                 <span style={{ height: `${((v / dmx) * 64).toFixed(0)}px` }} />
                 {"SMTWTFS"[i]}
@@ -533,7 +533,7 @@ export function CarriedCard({ model }: CardProps) {
               {perDay > 0 ? (
                 <div>
                   <span>A typical practice day</span>
-                  <b>About {fmt(perDay)} minutes</b>
+                  <b>About {plural(perDay, "minute")}</b>
                 </div>
               ) : null}
             </div>
