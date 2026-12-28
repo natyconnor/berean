@@ -101,6 +101,20 @@ describe("useCachedEsvQuery", () => {
     expect(fetchPassageMock).toHaveBeenLastCalledWith({ query: "John 1" });
   });
 
+  it("shows a plain message when the server fails", async () => {
+    fetchPassageMock.mockRejectedValue(
+      new Error(
+        "[CONVEX A(esv:getPassage)] [Request ID: 1] Server Error\n  Called by client",
+      ),
+    );
+
+    const { result } = renderHook(() => useCachedEsvQuery("John 1"));
+
+    await waitFor(() => {
+      expect(result.current.error).toBe("Couldn't load passage");
+    });
+  });
+
   it("does not fetch when disabled and fetches once enabled", async () => {
     fetchPassageMock.mockResolvedValue(john1);
     const { result, rerender } = renderHook(

@@ -1,9 +1,4 @@
-export interface SearchVerseRef {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}
+import type { VerseRef } from "@/lib/verse-ref-utils";
 
 export interface SearchResultNote {
   noteId: string;
@@ -13,7 +8,7 @@ export interface SearchResultNote {
 
 export interface SearchResultGroup {
   key: string;
-  ref: SearchVerseRef | null;
+  ref: VerseRef | null;
   notes: SearchResultNote[];
 }
 

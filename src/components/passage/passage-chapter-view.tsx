@@ -140,6 +140,7 @@ export function PassageChapterView({
   const {
     containerRef,
     expandedPassageRanges,
+    chapterNotesReady,
     chapterScopedNotes,
     chapterNotesPanel,
     singleVerseNotes,
@@ -563,8 +564,10 @@ export function PassageChapterView({
   const focusRequestKey = hasFocusRange
     ? `${book}|${chapter}|${focusStartVerse}|${focusEndVerse}`
     : null;
+  // Notes loading in moves the verse, so scroll to it again then, but not when
+  // a note is added or deleted later.
   const focusLayoutKey = focusRequestKey
-    ? `${focusRequestKey}|${noteById.size}`
+    ? `${focusRequestKey}|${chapterNotesReady}`
     : null;
 
   useEffect(() => {

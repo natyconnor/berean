@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import {
   fireEvent,
   render,
@@ -71,7 +71,13 @@ vi.mock("@/components/bible/chapter-pager", () => ({
   ChapterPager: () => null,
 }));
 vi.mock("@/components/ui/scroll-area", () => ({
-  ScrollArea: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  ScrollArea: ({
+    children,
+    viewportRef,
+  }: {
+    children: ReactNode;
+    viewportRef?: Ref<HTMLDivElement>;
+  }) => <div ref={viewportRef}>{children}</div>,
 }));
 vi.mock("@/components/notes/note-editor", () => ({
   NoteEditor: ({
@@ -196,8 +202,20 @@ function renderChapter(
       notesData.current = { ...notesData.current, chapterDrafts: next };
       view.rerender(<Reader searchHit={searchHit} />);
     },
+    /** The chapter's notes as saved now, or `null` while they load. */
+    setNotes: (next: NoteWithRef[] | null) => {
+      setChapter(next ?? [], drafts);
+      notesData.current = {
+        ...notesData.current,
+        chapterNotesReady: next !== null,
+      };
+      view.rerender(<Reader searchHit={searchHit} />);
+    },
   };
 }
+
+/** JSDOM elements have no scrollTo. */
+const scrollTo = vi.fn();
 
 const ALL_VERSES = Array.from({ length: VERSE_COUNT }, (_, i) => i + 1);
 
@@ -261,6 +279,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  scrollTo.mockReset();
+  Element.prototype.scrollTo = scrollTo;
   passage.current = {
     data: {
       copyright: "",
@@ -369,6 +389,21 @@ describe("PassageChapterView with overlapping passage notes", () => {
       searchHit,
     });
     await expectBlocks(container, [block]);
+  });
+
+  it("scrolls to a search hit again when notes load, but not when one is added or deleted", () => {
+    const { setNotes } = renderChapter([note(1, 5)], {
+      searchHit: { startVerse: 3, endVerse: 3 },
+    });
+    setNotes(null);
+    scrollTo.mockClear();
+
+    setNotes([note(1, 5)]);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    setNotes([note(1, 5), note(9)]);
+    setNotes([note(9)]);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -3,36 +3,27 @@ import { useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { useEsvReference } from "@/hooks/use-esv-reference";
 import { useNearViewportVisible } from "@/hooks/use-near-viewport-visible";
-import { formatVerseRef, type VerseRef } from "@/lib/verse-ref-utils";
+import {
+  formatVerseRef,
+  isChapterScopeRef,
+  type VerseRef,
+} from "@/lib/verse-ref-utils";
 import { HighlightedText } from "@/components/search/highlighted-text";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type {
-  SearchResultGroup,
-  SearchVerseRef,
-} from "./search-workspace-model";
+import type { SearchResultGroup } from "./search-workspace-model";
 
 interface SearchResultGroupRowProps {
   group: SearchResultGroup;
   selectedNoteId: string | undefined;
   normalizedQuery: string;
   onSelectNote: (noteId: string) => void;
-  onJumpToRef: (ref: SearchVerseRef) => void;
+  onJumpToRef: (ref: VerseRef) => void;
   resolveTagStyle: (tag: string) => CSSProperties | undefined;
   isTutorialDemo?: boolean;
   markTourTargets?: boolean;
   resultsViewportRef: RefObject<HTMLDivElement | null>;
-}
-
-function toVerseRefLabel(ref: SearchVerseRef): string {
-  const normalizedRef: VerseRef = {
-    book: ref.book,
-    chapter: ref.chapter,
-    startVerse: ref.startVerse,
-    endVerse: ref.endVerse,
-  };
-  return formatVerseRef(normalizedRef);
 }
 
 export function SearchResultGroupRow({
@@ -47,6 +38,7 @@ export function SearchResultGroupRow({
   resultsViewportRef,
 }: SearchResultGroupRowProps) {
   const ref = group.ref;
+  const isWholeChapter = ref !== null && isChapterScopeRef(ref);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const isNearViewport = useNearViewportVisible(rowRef, resultsViewportRef);
   const shouldFetchEsv = !!ref && (isTutorialDemo || isNearViewport);
@@ -67,7 +59,7 @@ export function SearchResultGroupRow({
       >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">
-            {ref ? toVerseRefLabel(ref) : "Unlinked notes"}
+            {ref ? formatVerseRef(ref) : "Unlinked notes"}
           </h3>
           {ref && (
             <div className="flex gap-1">
@@ -78,7 +70,7 @@ export function SearchResultGroupRow({
                   ? { "data-tour-id": "search-demo-go-to-verse" }
                   : {})}
               >
-                Go to verse
+                {isWholeChapter ? "Go to chapter" : "Go to verse"}
               </Button>
             </div>
           )}
@@ -91,7 +83,9 @@ export function SearchResultGroupRow({
 
         {query && (
           <p className="text-xs text-muted-foreground">
-            Showing exact verse range: {query}
+            {isWholeChapter
+              ? `Showing the start of ${query}`
+              : `Showing exact verse range: ${query}`}
           </p>
         )}
 

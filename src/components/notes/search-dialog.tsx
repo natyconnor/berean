@@ -18,7 +18,12 @@ import { useTabs } from "@/lib/use-tabs";
 import { logInteraction } from "@/lib/dev-log";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
 import { normalizeTags, type TagMatchMode } from "@/lib/tag-utils";
-import { formatBookChapter, toPassageId } from "@/lib/verse-ref-utils";
+import {
+  formatBookChapter,
+  isChapterScopeRef,
+  toPassageId,
+  type VerseRef,
+} from "@/lib/verse-ref-utils";
 import { HighlightedText } from "@/components/search/highlighted-text";
 import { TagFilterControl } from "@/components/search/tag-filter-control";
 import { useCloseOnHistoryNavigation } from "@/hooks/use-close-on-history-navigation";
@@ -130,15 +135,7 @@ export function SearchDialog() {
   );
 
   const jumpToSearchResultVerse = useCallback(
-    (
-      noteId: string,
-      primaryRef: {
-        book: string;
-        chapter: number;
-        startVerse: number;
-        endVerse: number;
-      } | null,
-    ) => {
+    (noteId: string, primaryRef: VerseRef | null) => {
       if (!primaryRef) {
         openAdvancedSearch(noteId);
         return;
@@ -154,8 +151,12 @@ export function SearchDialog() {
       });
       openTab(passageId, label, {
         source: "search",
-        startVerse: primaryRef.startVerse,
-        endVerse: primaryRef.endVerse,
+        ...(isChapterScopeRef(primaryRef)
+          ? {}
+          : {
+              startVerse: primaryRef.startVerse,
+              endVerse: primaryRef.endVerse,
+            }),
       });
       setDialogOpen(false, "result");
     },
