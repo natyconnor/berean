@@ -15,6 +15,9 @@ describe("parseBereanOpenUrl: route links", () => {
     expect(parseBereanOpenUrl("berean://passage/John-1")).toEqual(
       route("/passage/John-1"),
     );
+    expect(
+      parseBereanOpenUrl("berean://passage/Song%20of%20Solomon-8"),
+    ).toEqual(route("/passage/SongOfSolomon-8"));
   });
 
   it("accepts the triple-slash form some OSes produce", () => {

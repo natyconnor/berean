@@ -134,6 +134,10 @@ export function useOpenNoteGroups({
     openNotesInRange && chapterNotesReady
       ? `${openNotesInRange.startVerse}-${openNotesInRange.endVerse}`
       : null;
+  if (!openNotesInRange && openedRangeKey !== null) {
+    // The span is gone, so the same one arriving later is a new request.
+    setOpenedRangeKey(null);
+  }
   if (
     openNotesInRange &&
     pendingRangeKey !== null &&

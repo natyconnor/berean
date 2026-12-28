@@ -51,24 +51,44 @@ export function TagPicker({
 }: TagPickerProps) {
   const [input, setInput] = useState("");
   const [isFocused, setIsFocused] = useState(false);
-  const [highlightedSuggestion, setHighlightedSuggestion] = useState(0);
+  /** Set by the arrow keys; null until then. */
+  const [highlightedSuggestion, setHighlightedSuggestion] = useState<
+    number | null
+  >(null);
 
+  const typedTag = normalizeTag(input);
+
+  // The typed tag itself first, then tags that start with it, then the rest.
   const suggestions = useMemo(() => {
-    const normalizedInput = input.trim().toLowerCase();
-    return availableTags
+    const matches = availableTags
       .filter((tag) => !selectedTags.includes(tag))
-      .filter((tag) => tag.toLowerCase().includes(normalizedInput))
+      .map((tag) => ({ tag, lower: tag.toLowerCase() }))
+      .filter(({ lower }) => lower.includes(typedTag));
+    const exact = matches.filter(({ lower }) => lower === typedTag);
+    const prefixed = matches.filter(
+      ({ lower }) => lower !== typedTag && lower.startsWith(typedTag),
+    );
+    const rest = matches.filter(({ lower }) => !lower.startsWith(typedTag));
+    return [...exact, ...prefixed, ...rest]
+      .map(({ tag }) => tag)
       .slice(0, MAX_SUGGESTIONS);
-  }, [availableTags, input, selectedTags]);
+  }, [availableTags, selectedTags, typedTag]);
 
-  const activeSuggestionIndex =
-    suggestions.length === 0
+  // Where new tags can be made, Enter only completes what was typed: "love"
+  // must not become "beloved".
+  const defaultSuggestionIndex =
+    suggestions.length === 0 ||
+    (allowCreate && !suggestions[0].toLowerCase().startsWith(typedTag))
       ? -1
+      : 0;
+  const activeSuggestionIndex =
+    highlightedSuggestion === null
+      ? defaultSuggestionIndex
       : Math.min(highlightedSuggestion, suggestions.length - 1);
 
   const resetInput = useCallback(() => {
     setInput("");
-    setHighlightedSuggestion(0);
+    setHighlightedSuggestion(null);
   }, [setHighlightedSuggestion, setInput]);
 
   const handleSelectSuggestion = useCallback(
@@ -99,7 +119,7 @@ export function TagPicker({
         value={input}
         onChange={(event) => {
           setInput(event.target.value);
-          setHighlightedSuggestion(0);
+          setHighlightedSuggestion(null);
         }}
         onFocus={() => setIsFocused(true)}
         onBlur={() => {
@@ -111,14 +131,18 @@ export function TagPicker({
           }
           if (event.key === "ArrowDown" && suggestions.length > 0) {
             event.preventDefault();
-            setHighlightedSuggestion((prev) => (prev + 1) % suggestions.length);
+            setHighlightedSuggestion(
+              (activeSuggestionIndex + 1) % suggestions.length,
+            );
             return;
           }
 
           if (event.key === "ArrowUp" && suggestions.length > 0) {
             event.preventDefault();
-            setHighlightedSuggestion((prev) =>
-              prev === 0 ? suggestions.length - 1 : prev - 1,
+            setHighlightedSuggestion(
+              activeSuggestionIndex <= 0
+                ? suggestions.length - 1
+                : activeSuggestionIndex - 1,
             );
             return;
           }

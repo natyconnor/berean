@@ -199,6 +199,12 @@ describe("passage references", () => {
       type: "redirect",
       pathname: "/passage/SongOfSolomon-1",
     });
+    // Escapes as `URL.pathname` leaves them.
+    expect(resolveAppPath("/passage/Song%20of%20Solomon-8")).toEqual({
+      type: "redirect",
+      pathname: "/passage/SongOfSolomon-8",
+    });
+    expect(resolveAppPath("/passage/John%zz-3")).toEqual({ type: "not-found" });
     expect(
       canonicalRedirectHref("/passage/john-3", "?startVerse=16", "top"),
     ).toBe("/passage/John-3?startVerse=16#top");

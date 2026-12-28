@@ -65,7 +65,11 @@ export function useChapterHearts({
   chapter: number;
   items: VerseItem[];
   savedVersesForChapter: SavedSpan[] | undefined;
-  onToggleSaved: (startVerse: number, endVerse: number) => void;
+  /** Resolves to false when the change could not be saved. */
+  onToggleSaved: (
+    startVerse: number,
+    endVerse: number,
+  ) => Promise<boolean> | void;
   selectedVerses: ReadonlySet<number>;
   isPassageSelection: boolean;
   onClearSelection: () => void;
@@ -129,7 +133,7 @@ export function useChapterHearts({
   const toggleHeart = useCallback(
     (startVerse: number, endVerse: number, anchor: HTMLElement) => {
       heartClicked({ book, chapter, startVerse, endVerse }, anchor, savedSpans);
-      onToggleSaved(startVerse, endVerse);
+      return onToggleSaved(startVerse, endVerse);
     },
     [book, chapter, heartClicked, onToggleSaved, savedSpans],
   );
@@ -159,6 +163,18 @@ export function useChapterHearts({
     startVerse: number;
     endVerse: number;
   } | null>(null);
+  // Unhearting removes the pill under the pointer, and React sends no
+  // mouseleave for an element that is gone.
+  if (
+    hoveredSavedPassage &&
+    !hasExactSavedSpan(
+      savedSpans,
+      hoveredSavedPassage.startVerse,
+      hoveredSavedPassage.endVerse,
+    )
+  ) {
+    setHoveredSavedPassage(null);
+  }
 
   const handleSavedPassageHoverEnter = useCallback(
     (startVerse: number, endVerse: number) => {
@@ -201,7 +217,7 @@ export function useChapterHearts({
                   ariaLabel: copy.ariaLabel,
                   title: passage.title,
                   onUnheart: () =>
-                    onToggleSaved(span.startVerse, span.endVerse),
+                    void onToggleSaved(span.startVerse, span.endVerse),
                   onHoverChange: (hovering) =>
                     hovering
                       ? handleSavedPassageHoverEnter(
@@ -267,8 +283,11 @@ export function useChapterHearts({
         stopsMemorizing: span.stopsMemorizing === true,
         onOfferChoices: offersChoices(startVerse, endVerse)
           ? (anchor) =>
-              offerChoices(startVerse, endVerse, anchor, () =>
-                onToggleSaved(startVerse, endVerse),
+              offerChoices(
+                startVerse,
+                endVerse,
+                anchor,
+                () => void onToggleSaved(startVerse, endVerse),
               )
           : undefined,
       });
@@ -370,11 +389,15 @@ export function useChapterHearts({
         reference: spanTitle(startVerse, endVerse),
         hearted: hasExactSavedSpan(savedSpans, startVerse, endVerse),
         stopsMemorizing: stopsMemorizingSpan(startVerse, endVerse),
-        onToggleHeart: (anchor) => toggleHeart(startVerse, endVerse, anchor),
+        onToggleHeart: (anchor) =>
+          void toggleHeart(startVerse, endVerse, anchor),
         onOfferChoices: offersChoices(startVerse, endVerse)
           ? (anchor) =>
-              offerChoices(startVerse, endVerse, anchor, () =>
-                onToggleSaved(startVerse, endVerse),
+              offerChoices(
+                startVerse,
+                endVerse,
+                anchor,
+                () => void onToggleSaved(startVerse, endVerse),
               )
           : undefined,
         onClear: onClearSelection,

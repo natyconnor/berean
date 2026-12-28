@@ -371,7 +371,7 @@ export function NoteEditor({
         isPassage
           ? "bg-amber-50/90 dark:bg-[var(--cl-passage-surface)] cl-depth-3-passage cl-transition cl-editor-lift-passage cl-focus-bloom"
           : isChapter
-            ? "border border-[oklch(0.72_0.06_200)] bg-[oklch(0.96_0.02_200)] dark:border-[oklch(0.55_0.07_200)/50] dark:bg-[oklch(0.28_0.035_200)] cl-depth-3 cl-transition cl-editor-lift cl-focus-bloom"
+            ? "border border-[oklch(0.72_0.06_200)] bg-[oklch(0.96_0.02_200)] dark:border-[oklch(0.55_0.07_200)]/50 dark:bg-[oklch(0.28_0.035_200)] cl-depth-3 cl-transition cl-editor-lift cl-focus-bloom"
             : "bg-card cl-depth-3 cl-transition cl-editor-lift cl-focus-bloom",
       )}
       onKeyDown={handleKeyDown}
@@ -444,7 +444,7 @@ export function NoteEditor({
             isPassage &&
               "border-amber-300 dark:border-[var(--cl-passage-line)]",
             isChapter &&
-              "border-[oklch(0.72_0.06_200)] dark:border-[oklch(0.55_0.07_200)/50]",
+              "border-[oklch(0.72_0.06_200)] dark:border-[oklch(0.55_0.07_200)]/50",
           )}
           inputClassName={cn(
             "border-0 border-b rounded-none bg-transparent px-0 h-7",
@@ -454,7 +454,7 @@ export function NoteEditor({
             isPassage &&
               "border-amber-300/60 focus:border-amber-400/70 dark:border-[var(--cl-passage-line)] dark:focus:border-[var(--cl-passage-ink-dim)]",
             isChapter &&
-              "border-[oklch(0.72_0.06_200)/60] focus:border-[oklch(0.55_0.07_200)] dark:border-[oklch(0.55_0.07_200)/50]",
+              "border-[oklch(0.72_0.06_200)]/60 focus:border-[oklch(0.55_0.07_200)] dark:border-[oklch(0.55_0.07_200)]/50",
           )}
           trailingSlot={
             <>

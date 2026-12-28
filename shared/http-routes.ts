@@ -188,7 +188,14 @@ function canonicalizeDynamicPath(
     param?.type === "param";
   if (!isPassage) return matchedPath;
 
-  const passageId = canonicalPassageId(matchedPath.slice("/passage/".length));
+  // `URL.pathname` keeps escapes, so `Song%20of%20Solomon-8` arrives encoded.
+  let requestedId: string;
+  try {
+    requestedId = decodeURIComponent(matchedPath.slice("/passage/".length));
+  } catch {
+    return null;
+  }
+  const passageId = canonicalPassageId(requestedId);
   if (!passageId) return null;
   return `/passage/${passageId}`;
 }

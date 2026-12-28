@@ -151,9 +151,13 @@ export function PassageNavigator({
       setUncontrolledOpen(nextOpen);
     }
     onOpenChange?.(nextOpen);
-    if (!nextOpen) {
-      resetState();
-    }
+  }
+
+  // However it closes, including a parent changing `open`, it reopens fresh.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) resetState();
   }
 
   useCloseOnHistoryNavigation(open, () => handleOpenChange(false));

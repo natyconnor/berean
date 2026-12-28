@@ -65,12 +65,18 @@ export function validateMemoryVerseSearch(
   };
 }
 
-/** `refresh=1`: open straight into the refresher (••• or summary Refresh). */
+/**
+ * Open straight into the refresher (••• or summary Refresh).
+ * Links write `refresh=1`; the router then serializes the flag as `true`.
+ */
 export function parseRefreshSearch(search: Record<string, unknown>): {
   refresh?: true;
 } {
   const refresh =
-    search.refresh === true || search.refresh === 1 || search.refresh === "1";
+    search.refresh === true ||
+    search.refresh === 1 ||
+    search.refresh === "1" ||
+    search.refresh === "true";
   return refresh ? { refresh: true } : {};
 }
 

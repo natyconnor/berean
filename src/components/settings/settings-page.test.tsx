@@ -1,5 +1,11 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_TAG_CATEGORIES } from "@/lib/starter-tags";
@@ -234,6 +240,30 @@ describe("SettingsPage", () => {
       expect(setCategoryColor.mock.calls).toEqual([
         [{ categoryId: first.id, color: "#222222" }],
       ]);
+    });
+
+    it("keeps showing a color still waiting when another one is saved", async () => {
+      const status = convexMock.query(api.userSettings.getTutorialStatus);
+      const page = renderAndPick([first.id, "#111111"]);
+      vi.advanceTimersByTime(400);
+      const secondInput = page.container.querySelector(
+        `#category-color-${second.id}`,
+      );
+      fireEvent.change(secondInput as Element, {
+        target: { value: "#333333" },
+      });
+
+      // The first save lands, and the server's colors come back without the
+      // second.
+      status.mockReturnValue({
+        ...tutorialStatus(),
+        categoryColors: { [first.id]: "#111111" },
+      });
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      page.rerender(<SettingsPage />);
+
+      expect(setCategoryColor).toHaveBeenCalledTimes(1);
+      expect(secondInput).toHaveValue("#333333");
     });
 
     it("saves colors still waiting when the page is left, once", () => {

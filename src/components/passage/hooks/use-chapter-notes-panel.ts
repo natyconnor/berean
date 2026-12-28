@@ -79,7 +79,13 @@ export function useChapterNotesPanel({
     null,
   );
   const [editingId, setEditingId] = useState<Id<"notes"> | null>(null);
-  const [dirty, setDirty] = useState(false);
+  // A new note and an edit can be open together, so each keeps its own flag.
+  const [newDraftDirty, setNewDraftDirty] = useState(false);
+  const [editDirty, setEditDirty] = useState(false);
+  /** The note whose delete failed last, so its card can say so. */
+  const [failedDeleteId, setFailedDeleteId] = useState<Id<"notes"> | null>(
+    null,
+  );
 
   const chapterRef = chapterScopeVerseRef(book, chapter);
   const drafting = newDraftSlot !== null;
@@ -158,7 +164,7 @@ export function useChapterNotesPanel({
     remoteDoneAppearedRef.current = false;
     markDraftForDiscard(slot.clientKey, userId);
     setNewDraftSlot(null);
-    setDirty(false);
+    setNewDraftDirty(false);
   }, [
     chapterDrafts,
     chapterNotesReady,
@@ -176,7 +182,9 @@ export function useChapterNotesPanel({
     setOpen(false);
     setNewDraftSlot(null);
     setEditingId(null);
-    setDirty(false);
+    setNewDraftDirty(false);
+    setEditDirty(false);
+    setFailedDeleteId(null);
   }, []);
 
   const startDraft = useCallback(() => {
@@ -196,7 +204,7 @@ export function useChapterNotesPanel({
 
   const cancelDraft = useCallback(() => {
     setNewDraftSlot(null);
-    setDirty(false);
+    setNewDraftDirty(false);
     if (notes.length === 0) setOpen(false);
   }, [notes.length]);
 
@@ -214,7 +222,7 @@ export function useChapterNotesPanel({
         tags,
       );
       setNewDraftSlot(null);
-      setDirty(false);
+      setNewDraftDirty(false);
       setOpen(true);
     },
     [book, chapter, onSaveNew],
@@ -227,22 +235,31 @@ export function useChapterNotesPanel({
 
   const cancelEdit = useCallback(() => {
     setEditingId(null);
-    setDirty(false);
+    setEditDirty(false);
   }, []);
 
   const saveEdit = useCallback(
     async (noteId: Id<"notes">, body: NoteBody, tags: string[]) => {
       await onSaveEdit(noteId, body, tags);
       setEditingId(null);
-      setDirty(false);
+      setEditDirty(false);
     },
     [onSaveEdit],
   );
 
   const deleteNote = useCallback(
     async (noteId: Id<"notes">) => {
-      await onDelete(noteId);
-      if (editingId === noteId) setEditingId(null);
+      setFailedDeleteId(null);
+      try {
+        await onDelete(noteId);
+      } catch {
+        setFailedDeleteId(noteId);
+        return;
+      }
+      if (editingId === noteId) {
+        setEditingId(null);
+        setEditDirty(false);
+      }
     },
     [editingId, onDelete],
   );
@@ -281,8 +298,10 @@ export function useChapterNotesPanel({
     chapterDrafts,
     hasChapterDraft: chapterHasDraftRing(chapterDrafts),
     editingId,
-    dirty,
-    setDirty,
+    dirty: newDraftDirty || editDirty,
+    setNewDraftDirty,
+    setEditDirty,
+    failedDeleteId,
     openPanel,
     closePanel,
     startDraft,

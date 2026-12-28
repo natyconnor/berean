@@ -494,6 +494,26 @@ describe("usePassageNotesUiState expand all notes", () => {
     expect(result.current.openVerseKeys.has(5)).toBe(false);
   });
 
+  it("opens a requested range again when it comes back after going away", () => {
+    const { result, rerender } = renderHook(
+      ({ isRequested }: { isRequested: boolean }) =>
+        usePassageNotesUiState({
+          ...defaultOptions(),
+          openNotesInRange: isRequested ? { startVerse: 5, endVerse: 5 } : null,
+          singleVerseNotes: new Map([[5, [verseNote]]]),
+        }),
+      { initialProps: { isRequested: true } },
+    );
+    act(() => {
+      result.current.closeVerseNotes(5);
+    });
+    rerender({ isRequested: false });
+    expect(result.current.openVerseKeys.has(5)).toBe(false);
+
+    rerender({ isRequested: true });
+    expect(result.current.openVerseKeys.has(5)).toBe(true);
+  });
+
   it("opens only the verse group for a one-verse hit inside a passage", () => {
     const widePassage: NoteWithRef = {
       ...passageNote,

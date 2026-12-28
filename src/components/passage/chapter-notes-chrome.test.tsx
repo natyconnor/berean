@@ -4,7 +4,9 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 import { editDraftClientKey } from "@/lib/note-draft";
+import { convexMock, LOADING } from "@/test/convex-mock";
 import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
 import { ChapterNotesChrome } from "./chapter-notes-chrome";
 import type { ChapterNotesPanelState } from "./hooks/use-chapter-notes-panel";
 
@@ -53,7 +55,9 @@ function panel(
     hasChapterDraft: false,
     editingId: null,
     dirty: false,
-    setDirty: vi.fn(),
+    setNewDraftDirty: vi.fn(),
+    setEditDirty: vi.fn(),
+    failedDeleteId: null,
     openPanel: vi.fn(),
     closePanel: vi.fn(),
     startDraft: vi.fn(),
@@ -96,5 +100,34 @@ describe("ChapterNotesChrome", () => {
       screen.queryByRole("button", { name: "Edit note" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("saved chapter note")).toBeInTheDocument();
+  });
+
+  it("says so on the card when a delete fails", () => {
+    renderChrome({ failedDeleteId: chapterNote.noteId });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't delete this note. Please try again.",
+    );
+  });
+
+  it("keeps the new note's unsaved flag apart from an edit's", () => {
+    convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+    convexMock.query(api.users.getMe).mockReturnValue(LOADING);
+    const setNewDraftDirty = vi.fn();
+    const setEditDirty = vi.fn();
+    renderChrome({
+      drafting: true,
+      newDraftSnapshot: {
+        body: "typed",
+        noteBody: createPlainTextNoteBody("typed"),
+        tags: [],
+      },
+      editingId: chapterNote.noteId,
+      setNewDraftDirty,
+      setEditDirty,
+    });
+
+    expect(setNewDraftDirty).toHaveBeenLastCalledWith(true);
+    expect(setEditDirty).toHaveBeenLastCalledWith(false);
   });
 });
