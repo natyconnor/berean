@@ -1,6 +1,7 @@
-import { isDueForReview } from "./memory-scheduler";
+import { isDueForReview, isLearningLocked } from "./memory-scheduler";
 import {
   coerceUnstartedLearningPieces,
+  isPassagePieceLocked,
   passageTodayKey,
   remainingIntroduces,
 } from "./passage-frontier";
@@ -37,8 +38,9 @@ export function isPassageDueForReview(
 /**
  * A building passage increments `memoryStats.learningDue` by 1 when a
  * learning session is available today:
- * - any introduced non-solid piece (`learning` / `attached`) with `dueAt`
- *   missing or ≤ now, or
+ * - any introduced non-solid piece (`learning` / `attached`) that isn't
+ *   locked. A piece just started is stamped with the server's clock, a little
+ *   ahead of the `now` a client sends, and still counts; or
  * - an unreached piece with remaining introduces.
  *
  * Soft-locked frontier with no introduces left still allows rope practice
@@ -70,7 +72,7 @@ export function isPassageDueForLearning(
     if (piece.attachment !== "learning" && piece.attachment !== "attached") {
       continue;
     }
-    if (piece.dueAt === undefined || piece.dueAt <= now) return true;
+    if (!isPassagePieceLocked(piece, now)) return true;
   }
   return false;
 }
@@ -177,7 +179,10 @@ export function isProjectedPassageDueForLearning(
   });
   if (remaining > 0 && row.hasUnreached) return true;
   if (!row.hasIntroduced) return false;
-  return (row.minIntroducedDueAt ?? 0) <= now;
+  return !isLearningLocked(
+    { status: "learning", dueAt: row.minIntroducedDueAt ?? 0 },
+    now,
+  );
 }
 
 export function countProjectedPassageLearning(

@@ -13,7 +13,10 @@ import {
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
+import { DAY_MS } from "@/lib/memory-scheduler";
+
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { verseRefKey } from "../../../shared/verse-ref-key";
 import type { EsvChapterData } from "../../../shared/esv-api";
 import { MemoryTodayPage } from "./memory-today-page";
@@ -195,6 +198,55 @@ describe("Memory Today queue panel", () => {
         "Scripture order. Verses from the same chapter stay together.",
       ),
     ).toBeNull();
+  });
+
+  it.each([
+    { jump: "another review", target: "Go to Matthew 6:33" },
+    { jump: "another part of the day", target: "Go to Genesis 1:1" },
+  ])("counts a held miss before a queue jump to $jump", async ({ target }) => {
+    const heldId = "held" as Id<"heldVerseAttempts">;
+    const locked = {
+      status: "reviewing" as const,
+      learnStage: 3,
+      stageReps: 0,
+      ease: 2.3,
+      intervalDays: 1,
+      dueAt: NOW + DAY_MS,
+      consecutiveCorrect: 0,
+      lapses: 0,
+      earlyReviewApplied: false,
+    };
+    convexMock
+      .mutation(api.verseMemory.holdAttempt)
+      .mockResolvedValue({ heldId });
+    const applyHeld = convexMock
+      .mutation(api.verseMemory.applyHeldAttempt)
+      .mockResolvedValue({ applied: true, schedule: locked });
+    search.current = {
+      return: "/memory",
+      item: verseRefKey({
+        book: "Isaiah",
+        chapter: 40,
+        startVerse: 31,
+        endVerse: 31,
+      }),
+    };
+    renderWithProviders(<MemoryTodayPage />);
+
+    await userEvent.type(await screen.findByLabelText("Your verse"), "They");
+    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await screen.findByRole("button", { name: /refresher/i });
+    await userEvent.click(screen.getByRole("button", { name: target }));
+
+    await waitFor(() => {
+      expect(queueRow("Isaiah 40:31")).toHaveAttribute("data-state", "done");
+      expect(queueRow(target.replace("Go to ", ""))).toHaveAttribute(
+        "data-state",
+        "current",
+      );
+    });
+    expect(applyHeld).toHaveBeenCalledTimes(1);
+    expect(applyHeld).toHaveBeenCalledWith({ heldId });
   });
 
   it("keeps Reviews in Scripture order and the switch on the session's per-group setting", async () => {

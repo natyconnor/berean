@@ -19,8 +19,10 @@ const getForPack = convexMock.query(api.passageMemory.getForPack);
 vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
+const { leftovers } = vi.hoisted(() => ({ leftovers: { ready: true } }));
+
 vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
-  useLeftoverHeldAttemptsReady: () => true,
+  useLeftoverHeldAttemptsReady: () => leftovers.ready,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -76,6 +78,16 @@ describe("MemoryPackLearnPage", () => {
     convexMock
       .action(api.esv.getChaptersBatch)
       .mockResolvedValue([{ chapter: 23, data: psalm23 }]);
+  });
+
+  it("reads the pack's verses only after leftover held misses are applied", async () => {
+    leftovers.ready = false;
+    const view = renderLearn([member(1, "new")]);
+    expect(resolveMembers).not.toHaveBeenCalled();
+
+    leftovers.ready = true;
+    view.rerender(<MemoryPackLearnPage />);
+    expect(await screen.findByText("Verse 1 of 1")).toBeInTheDocument();
   });
 
   it("learns only the pack's paced Up-next verses, not every one", async () => {

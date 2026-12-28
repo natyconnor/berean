@@ -149,6 +149,7 @@ import {
   type VerseRefresherPhase,
 } from "./use-verse-refresher";
 import { useHeldMiss, type HeldAttemptId } from "./use-held-miss";
+import { useLeaveBoard } from "./use-leave-board";
 import {
   usePracticeSaves,
   type HoldResult,
@@ -188,6 +189,16 @@ export interface PracticeSessionResult {
   attempts: ReviewSessionAttempt[];
 }
 
+/** What the board gives a sidebar that replaces its own. */
+export interface PracticeRailApi {
+  changeOrder: (order: PracticeOrder) => void;
+  /**
+   * Take the learner off this board with `go`, once a save in flight and a
+   * held miss have settled and been reported with `onRunStateChange`.
+   */
+  leaveBoard: (go: () => void) => void;
+}
+
 interface PracticeBoardProps {
   /** Learning advances today's ladder; Practice is optional graduated recall. */
   kind: MemorySessionKind;
@@ -219,7 +230,7 @@ interface PracticeBoardProps {
   /** One part of a longer session: hand the results up instead of a summary. */
   onComplete?: (result: PracticeSessionResult) => void;
   /** Replaces the board's own sidebar. */
-  rail?: (api: { changeOrder: (order: PracticeOrder) => void }) => ReactNode;
+  rail?: (api: PracticeRailApi) => ReactNode;
   /** Card id to open first; the first card in order when absent or unknown. */
   initialVerseId?: string;
   /**
@@ -663,16 +674,17 @@ export function PracticeBoard({
     setFinished(true);
   }
 
-  const leaveHeldRef = useRef<(() => void) | undefined>(undefined);
+  const leaveHeldRef = useRef<(() => Promise<void>) | undefined>(undefined);
+  const leaveBoard = useLeaveBoard(leaveHeldRef, cardSaving);
   const shellProps = {
     sessionLabel,
     scopeLabel,
     onExit: () => {
-      leaveHeldRef.current?.();
+      void leaveHeldRef.current?.();
       onExit();
     },
     onHome: () => {
-      leaveHeldRef.current?.();
+      void leaveHeldRef.current?.();
     },
     backLabel,
     exitHref,
@@ -838,7 +850,7 @@ export function PracticeBoard({
         </div>
         <div className="order-1 space-y-3 md:order-2">
           {rail ? (
-            rail({ changeOrder: handleOrderChange })
+            rail({ changeOrder: handleOrderChange, leaveBoard })
           ) : (
             <PracticeVerseRail
               sessionLabel={sessionLabel}
@@ -942,7 +954,7 @@ interface PracticeCardProps {
   /** Practice more: a result's Done leaves for where the run started. */
   onDone?: () => void;
   /** Back / Home flush a held miss even if the card has not unmounted yet. */
-  leaveHeldRef?: MutableRefObject<(() => void) | undefined>;
+  leaveHeldRef?: MutableRefObject<(() => Promise<void>) | undefined>;
   onSavingChange?: (saving: boolean) => void;
   /**
    * A due Memorized passage's text verse by verse, and the verses its first

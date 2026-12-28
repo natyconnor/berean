@@ -69,6 +69,19 @@ export function mergeTodayCarry(
   };
 }
 
+/**
+ * The day this visit's work counts for: the day its first work was done, even
+ * when the page is left open past midnight. Before that, the current day.
+ */
+export function useTodayWorkDay(dayKey: number, hasWork: boolean): number {
+  const [work, setWork] = useState({ dayKey, started: hasWork });
+  if (!work.started && (hasWork || work.dayKey !== dayKey)) {
+    setWork({ dayKey, started: hasWork });
+    return dayKey;
+  }
+  return work.dayKey;
+}
+
 /** Re-reads when `dayKey` changes, including the first server-clock gap. */
 export function useTodayCarry(
   scope: string,

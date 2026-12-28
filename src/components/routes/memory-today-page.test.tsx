@@ -4,10 +4,12 @@ import userEvent from "@testing-library/user-event";
 import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { PracticeRailApi } from "@/components/memory/practice/practice-board";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
+import { DAY_MS } from "@/lib/memory-scheduler";
 import { convexMock, LOADING } from "@/test/convex-mock";
 import {
   duePassage,
@@ -37,9 +39,10 @@ type TodaySearch = {
 
 type StubProgress = (run: { done: number; total: number }) => { label: string };
 
-const { search, onExit, navigate, historyState } = vi.hoisted(() => {
+const { clock, search, onExit, navigate, historyState } = vi.hoisted(() => {
   const initial: TodaySearch = {};
   return {
+    clock: { now: 0 },
     search: { current: initial },
     onExit: vi.fn(),
     navigate: vi.fn(),
@@ -70,7 +73,7 @@ vi.mock("@/hooks/use-memory-back", () => ({
 
 vi.mock("@/hooks/use-live-now", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-live-now")>()),
-  useLiveNow: () => NOW,
+  useLiveNow: () => clock.now,
 }));
 
 vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
@@ -146,9 +149,7 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
     kind: string;
     verses: StubVerse[];
     progress?: StubProgress;
-    rail?: (api: {
-      changeOrder: (order: "in-order" | "shuffle") => void;
-    }) => ReactNode;
+    rail?: (api: PracticeRailApi) => ReactNode;
     onComplete?: (result: unknown) => void;
     initialVerseId?: string;
     runState?: unknown;
@@ -217,7 +218,10 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
         {currentId ? (
           <p>{`Verse ${ids.indexOf(currentId) + 1} of ${ids.length}`}</p>
         ) : null}
-        {rail?.({ changeOrder: (next) => onSessionOrderChange?.(next) })}
+        {rail?.({
+          changeOrder: (next) => onSessionOrderChange?.(next),
+          leaveBoard: (go) => go(),
+        })}
         <ul>
           {orderedVerses.map((verse) => (
             <li
@@ -433,6 +437,7 @@ function renderToday() {
 describe("MemoryTodayPage", () => {
   beforeEach(() => {
     localStorage.clear();
+    clock.now = NOW;
     onExit.mockReset();
     navigate.mockReset();
     search.current = { return: "/memory" };
@@ -1180,6 +1185,22 @@ describe("MemoryTodayPage", () => {
     renderToday();
     expect(screen.queryByText("All caught up")).not.toBeInTheDocument();
     expect(screen.getByText("John 15:2")).toBeInTheDocument();
+  });
+
+  it("doesn't count a summary left open overnight as the new day's work", async () => {
+    setToday({ passages: [], due: [] });
+    const first = renderToday();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Finish learning" }),
+    );
+    clock.now = NOW + DAY_MS;
+    first.rerender(<MemoryTodayPage />);
+    expect(screen.getByText("John 15:2")).toBeInTheDocument();
+    first.unmount();
+
+    setToday({ passages: [], learning: [], due: [] });
+    renderToday();
+    expect(screen.getByText("All caught up")).toBeInTheDocument();
   });
 
   it("keeps the rail's Reviews count after a mid-run reload (#391)", async () => {
