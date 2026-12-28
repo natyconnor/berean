@@ -19,6 +19,7 @@ function setup({ canUpdate = true } = {}) {
         }),
     ),
     quitAndInstall: vi.fn(),
+    cancelInstall: vi.fn(),
   };
   const flow = createUpdateFlow(deps);
   return {
@@ -164,6 +165,61 @@ describe("update flow", () => {
     expect(flow.getUpdateState()).toMatchObject({
       state: "downloaded",
       readyVersion: "1.0.3",
+    });
+  });
+
+  it("drops a download macOS turns down, without a window", async () => {
+    const { deps, flow, download } = setup();
+    void flow.checkForUpdates();
+    download();
+    flow.handleError();
+
+    expect(flow.getUpdateState()).toMatchObject({
+      state: "idle",
+      readyVersion: null,
+    });
+    expect(flow.installDownloadedUpdate()).toBe(false);
+    expect(deps.tellUser).not.toHaveBeenCalled();
+
+    // The next check downloads it again.
+    const check = flow.checkForUpdates();
+    download();
+    await expect(check).resolves.toEqual({
+      kind: "downloading",
+      version: "1.0.2",
+    });
+    expect(flow.installDownloadedUpdate()).toBe(true);
+  });
+
+  it("tells the user when a restart can't install, and lets them try again", () => {
+    const { deps, flow, download, messages } = setup();
+    download();
+    flow.installDownloadedUpdate();
+    // electron-updater reports macOS's refusal twice.
+    flow.handleError();
+    flow.handleError();
+
+    expect(deps.cancelInstall).toHaveBeenCalledOnce();
+    expect(messages()).toEqual([
+      {
+        message: "Berean couldn’t install the update.",
+        detail: "It will try again later. You can keep using this version.",
+      },
+    ]);
+
+    download();
+    flow.installDownloadedUpdate();
+    expect(deps.quitAndInstall).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an update macOS has accepted when a later step fails", () => {
+    const { flow, download } = setup();
+    download();
+    flow.handleUpdateAccepted();
+    flow.handleError();
+    expect(flow.getUpdateState()).toMatchObject({
+      state: "downloaded",
+      readyVersion: "1.0.2",
     });
   });
 

@@ -5,7 +5,12 @@ import { useEsvReference } from "@/hooks/use-esv-reference";
 import { cn } from "@/lib/utils";
 import { formatRelativeTime } from "@/lib/format-relative-time";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
-import { formatVerseRef, toPassageId } from "@/lib/verse-ref-utils";
+import {
+  formatVerseRef,
+  isChapterScopeRef,
+  toPassageId,
+  type VerseRef,
+} from "@/lib/verse-ref-utils";
 
 export interface OverviewSavedVerse {
   _id: string;
@@ -20,12 +25,7 @@ export interface OverviewNote {
   content: string;
   tags: string[];
   updatedAt: number;
-  refs: ReadonlyArray<{
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  }>;
+  refs: ReadonlyArray<VerseRef>;
 }
 
 interface StudySessionOverviewProps {
@@ -284,10 +284,14 @@ function NoteOverviewCard({ note }: { note: OverviewNote }) {
           <Link
             to="/passage/$passageId"
             params={{ passageId }}
-            search={{
-              startVerse: primaryRef.startVerse,
-              endVerse: primaryRef.endVerse,
-            }}
+            search={
+              isChapterScopeRef(primaryRef)
+                ? {}
+                : {
+                    startVerse: primaryRef.startVerse,
+                    endVerse: primaryRef.endVerse,
+                  }
+            }
             className="text-xs font-medium text-primary hover:underline truncate"
           >
             {refLabel}

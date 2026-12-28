@@ -1,4 +1,9 @@
-import { query, mutation, type MutationCtx } from "./_generated/server";
+import {
+  query,
+  mutation,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
@@ -21,8 +26,10 @@ import { stampArgValidators, stampFor } from "./lib/dayStamp";
 
 const DEFAULT_SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 100;
-const SEARCH_WINDOW_MULTIPLIER = 4;
-const MAX_SEARCH_WINDOW = 400;
+/** The most results Convex text search returns; with tags, look through all. */
+const MAX_TAGGED_TEXT_WINDOW = 1024;
+/** The most notes a search by tag alone looks through, newest first. */
+const MAX_TAG_SCAN = 2000;
 const MAX_WORKSPACE_RESULTS = 100;
 
 const noteBodySummary = v.union(noteBodyValue, v.null());
@@ -107,6 +114,28 @@ async function syncInlineVerseLinksForNote(
   }
 }
 
+/** The newest `limit` notes with these tags. Stops reading once it has them. */
+async function newestNotesWithTags(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  tags: string[],
+  matchMode: "any" | "all",
+  limit: number,
+): Promise<Doc<"notes">[]> {
+  const found: Doc<"notes">[] = [];
+  let scanned = 0;
+  const newestFirst = ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .order("desc");
+  for await (const note of newestFirst) {
+    scanned += 1;
+    if (matchesTagFilters(note.tags, tags, matchMode)) found.push(note);
+    if (found.length >= limit || scanned >= MAX_TAG_SCAN) break;
+  }
+  return found;
+}
+
 export const searchWorkspace = query({
   args: {
     query: v.optional(v.string()),
@@ -126,32 +155,34 @@ export const searchWorkspace = query({
       resolveSearchLimit(args.limit),
       MAX_WORKSPACE_RESULTS,
     );
-    const searchWindow = Math.min(
-      Math.max(limit * SEARCH_WINDOW_MULTIPLIER, DEFAULT_SEARCH_LIMIT),
-      MAX_SEARCH_WINDOW,
-    );
 
     if (queryText.length < 2 && selectedTags.length === 0) {
       return [];
     }
 
-    const baseResults =
+    // The tags are checked after the text search, so look past the first
+    // `limit` matches: the ones with these tags can come later.
+    const notes =
       queryText.length >= 2
-        ? await ctx.db
-            .query("notes")
-            .withSearchIndex("search_content", (search) =>
-              search.search("content", queryText).eq("userId", userId),
+        ? (
+            await ctx.db
+              .query("notes")
+              .withSearchIndex("search_content", (search) =>
+                search.search("content", queryText).eq("userId", userId),
+              )
+              .take(selectedTags.length > 0 ? MAX_TAGGED_TEXT_WINDOW : limit)
+          )
+            .filter((note) =>
+              matchesTagFilters(note.tags, selectedTags, matchMode),
             )
-            .take(searchWindow)
-        : await ctx.db
-            .query("notes")
-            .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .order("desc")
-            .take(searchWindow);
-
-    const notes = baseResults
-      .filter((note) => matchesTagFilters(note.tags, selectedTags, matchMode))
-      .slice(0, limit);
+            .slice(0, limit)
+        : await newestNotesWithTags(
+            ctx,
+            userId,
+            selectedTags,
+            matchMode,
+            limit,
+          );
 
     const linksByNote = await Promise.all(
       notes.map(async (note) => ({
