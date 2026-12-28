@@ -2,7 +2,6 @@ import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
 import { FeedbackFab } from "@/components/feedback/feedback-fab";
 import { GRAIN_CONFIG } from "@/lib/candlelight-grain";
-import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
 import { YearInReviewLaunchModal } from "@/components/year-in-review/launch-modal";
 import { ModeDock } from "./mode-dock";
 import { TabBar } from "./tab-bar";
@@ -17,10 +16,6 @@ type AppShellProps = {
 function AppShellSurface({ children, webUpdate }: AppShellProps) {
   const pathname = useLocation({ select: (location) => location.pathname });
   const hideChrome = pathname.replace(/\/+$/, "") === "/year-in-review";
-  useEffect(
-    () => window.bereanDesktop?.onFlushDrafts?.(flushOpenNoteDrafts),
-    [],
-  );
 
   const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {

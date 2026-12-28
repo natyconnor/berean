@@ -69,6 +69,7 @@ CHECKED_PATHS=(
   shared
   electron
   scripts
+  middleware.ts
   package.json
   pnpm-lock.yaml
   tsconfig.json

@@ -130,10 +130,6 @@ function walkNodes(node: Node, emit: (event: WalkEvent) => void): void {
     // like `&nbsp;` in verse bodies. Map real NBSPs to spaces so poetry
     // indent from Crossway still works after soft breaks.
     const value = (node.text ?? "").replace(/\u00a0/g, " ");
-    // Inter-tag whitespace from pretty-printed HTML is noise; intentional
-    // poetry indent is non-empty after trim only when it has content nearby —
-    // pure whitespace/newline text nodes are skipped.
-    if (value.trim().length === 0) return;
     emit({ kind: "text", value });
     return;
   }
@@ -167,6 +163,8 @@ interface OpenVerse {
   leadingSubs: string[];
   seenText: boolean;
   needsParagraphBreak: boolean;
+  /** The HTML had whitespace after the text added so far. */
+  hasSpaceAfter: boolean;
 }
 
 function flushPendingsIntoMid(verse: OpenVerse): void {
@@ -206,8 +204,11 @@ function expandHtmlPoetryIndent(part: string): string {
 }
 
 function appendText(verse: OpenVerse, raw: string): void {
-  const hasContent = raw.trim().length > 0;
-  if (!hasContent) return;
+  if (raw.trim().length === 0) {
+    // Whitespace between tags is never text, but it can separate two words.
+    verse.hasSpaceAfter = true;
+    return;
+  }
 
   if (verse.seenText) {
     flushPendingsIntoMid(verse);
@@ -238,23 +239,14 @@ function appendText(verse: OpenVerse, raw: string): void {
     // Keep poetry indentation after soft breaks; drop only blank lead-ins.
     part = part.replace(/^(?:[ \t]*\n)+/, "");
     part = expandHtmlPoetryIndent(part);
-  } else if (!verse.needsParagraphBreak) {
-    // Soft-join when text continues after a heading flush already added \n\n.
-  }
-
-  if (
-    !isFirstPart &&
-    !verse.text.endsWith("\n") &&
-    !verse.text.endsWith("\n\n")
-  ) {
-    // Adjacent text nodes without an explicit break — keep a single space if
-    // neither side supplies separation (rare in Crossway HTML).
-    if (!/\s$/.test(verse.text) && !/^\s/.test(part)) {
-      verse.text += " ";
-    }
+  } else if (verse.hasSpaceAfter && !/^\s/.test(part)) {
+    // Inline tags split a line into parts. Only put back a space the HTML had,
+    // so `“<i>Eli</i>,”` stays in one piece.
+    verse.text += " ";
   }
 
   verse.text += part;
+  verse.hasSpaceAfter = /\s$/.test(raw);
   verse.seenText = true;
 }
 
@@ -338,6 +330,7 @@ export function parsePassageHtmlIntoVerses(html: string): EsvVerse[] {
       leadingSubs: [],
       seenText: false,
       needsParagraphBreak: false,
+      hasSpaceAfter: false,
     };
     // Pending labels collected before this verse number belong on it.
     // They stay in pendingHeading/Sub until finalize reads them.

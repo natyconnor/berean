@@ -39,7 +39,6 @@ interface SeedResultSummary {
   cleanup: {
     notesDeleted: number;
     linksDeleted: number;
-    verseRefsDeleted: number;
   };
   usedTags: string[];
 }

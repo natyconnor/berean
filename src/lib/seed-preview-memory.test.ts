@@ -126,4 +126,49 @@ describe("notes-highlights-only preview seed", () => {
     expect(fake.rows("userTimeState")).toEqual([]);
     expectOnlyYearStatsScheduled(fake);
   });
+
+  it("clears the old notes' links and counts the notes again", async () => {
+    process.env[PREVIEW_SEED_FLAG] = "1";
+    process.env.CONVEX_DEPLOYMENT = "dev:test";
+    const fake = withAuth(createFakeConvexCtx());
+    const { db } = fake.ctx;
+    const verseRefId = await db.insert("verseRefs", {
+      userId: USER,
+      book: "John",
+      chapter: 3,
+      startVerse: 16,
+      endVerse: 16,
+    });
+    for (const content of ["One", "Two"]) {
+      const noteId = await db.insert("notes", {
+        userId: USER,
+        content,
+        tags: ["faith"],
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+      const link = { userId: USER, noteId, verseRefId };
+      await db.insert("noteVerseLinks", link);
+      await db.insert("noteInlineVerseLinks", link);
+    }
+    await db.insert("userOnboardingMilestones", {
+      userId: USER,
+      notesCount: 2,
+      taggedNotesCount: 2,
+      tagCounts: [{ tag: "faith", count: 2 }],
+      updatedAt: NOW,
+      builtAt: NOW,
+    });
+
+    await seedHandler(fake.ctx, {
+      now: NOW,
+      tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN],
+    });
+
+    expect(fake.rows("noteVerseLinks")).toEqual([]);
+    expect(fake.rows("noteInlineVerseLinks")).toEqual([]);
+    expect(fake.rows("userOnboardingMilestones")).toMatchObject([
+      { notesCount: 1, taggedNotesCount: 0, tagCounts: [] },
+    ]);
+  });
 });

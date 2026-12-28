@@ -12,6 +12,7 @@ import { readUserTimeState } from "./lib/dayStamp";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { insertVerseMemory } from "./lib/verseMemory";
 import { ensurePassageHearts } from "./lib/memorize";
+import { resetNoteMilestones } from "./lib/onboarding";
 import { rebuildYearStats } from "./lib/yearStats";
 import {
   ensurePassageDueBackfill,
@@ -126,6 +127,14 @@ async function leaveNotesHighlightsOnly(
     .query("notes")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect()) {
+    for (const table of ["noteVerseLinks", "noteInlineVerseLinks"] as const) {
+      for (const link of await ctx.db
+        .query(table)
+        .withIndex("by_noteId", (q) => q.eq("noteId", row._id))
+        .collect()) {
+        await ctx.db.delete(link._id);
+      }
+    }
     await ctx.db.delete(row._id);
   }
   for (const row of await ctx.db
@@ -153,6 +162,7 @@ async function leaveNotesHighlightsOnly(
     color: "yellow",
     createdAt,
   });
+  await resetNoteMilestones(ctx, userId);
   await dropUserTimeState(ctx, userId);
 }
 

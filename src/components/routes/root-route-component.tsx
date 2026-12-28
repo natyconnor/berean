@@ -22,6 +22,7 @@ import {
   heroBackgroundLayerStyle,
   heroGradientOverlayLayerStyle,
 } from "@/lib/hero-backdrop";
+import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
 import { TabProvider } from "@/lib/tab-context";
 import { ThemeProvider } from "@/lib/theme-provider";
 import {
@@ -42,6 +43,13 @@ const PUBLIC_LEGAL_PATH_SET = new Set<string>(PUBLIC_LEGAL_PATHS);
 export function RootRouteComponent() {
   const { pathname, searchStr } = useLocation();
   const decision = resolveAppPath(pathname, searchStr);
+
+  // The desktop app waits for this answer before it closes, so every page has
+  // to give one, including those with no notes to save.
+  useEffect(
+    () => window.bereanDesktop?.onFlushDrafts?.(flushOpenNoteDrafts),
+    [],
+  );
 
   if (decision.type === "not-found") {
     return <NotFoundPage />;
