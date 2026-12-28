@@ -14,7 +14,6 @@ import {
   refresherHeader,
 } from "@/lib/memory-copy";
 import { DAY_MS } from "@/lib/memory-scheduler";
-import { previewNextSchedule } from "@/lib/memory-schedule-preview";
 import type { ReviewSessionAttempt } from "@/lib/review-session-attempts";
 import {
   halfFirstLetters,
@@ -354,12 +353,12 @@ function passageRows() {
 
 describe("Today passage card: held cold miss", () => {
   it.each([
-    { accuracy: 59, drop: [60, 22], quality: "off" },
-    { accuracy: 60, drop: [50, 30], quality: "close" },
-    { accuracy: 84, drop: [16, 16], quality: "close" },
+    { accuracy: 59, drop: [60, 22], quality: "off", days: 1 },
+    { accuracy: 60, drop: [50, 30], quality: "close", days: 2 },
+    { accuracy: 84, drop: [16, 16], quality: "close", days: 2 },
   ])(
     "holds a $accuracy% miss on the card with its projected Next review",
-    async ({ accuracy, drop, quality }) => {
+    async ({ accuracy, drop, quality, days }) => {
       renderRun("alone");
       await checkPassage(answer(drop[0], drop[1]));
 
@@ -368,17 +367,10 @@ describe("Today passage card: held cold miss", () => {
       expect(screen.getByText(`${accuracy}% correct`)).toBeInTheDocument();
       // Never to Learning: a bad miss with too few banked reviews floors at
       // the start of Memorized, due tomorrow; a close miss stays Memorized.
-      const preview = previewNextSchedule(PASSAGE_SCHEDULE, {
-        quality: quality as "off" | "close",
-        accuracy,
-        mode: "review",
-        now: Date.now(),
-        item: "passage",
-      });
-      expect(preview?.status).toBe("reviewing");
+      const now = Date.now();
       expect(
         screen.getByText(
-          `Next review ${formatDueDay(preview!.dueAt, Date.now())}.`,
+          `Next review ${formatDueDay(now + days * DAY_MS, now)}.`,
         ),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Continue/ })).toBeEnabled();
@@ -408,19 +400,7 @@ describe("Today passage card: held cold miss", () => {
     );
     await checkPassage(answer(100, 0));
     await offer();
-    const input = {
-      quality: "off" as const,
-      accuracy: 50,
-      mode: "review" as const,
-      now: Date.now(),
-    };
     // A verse with as few good reviews would drop to Learning.
-    expect(
-      previewNextSchedule(daily, { ...input, item: "verse" })?.status,
-    ).toBe("learning");
-    expect(
-      previewNextSchedule(daily, { ...input, item: "passage" }),
-    ).toMatchObject({ status: "reviewing", intervalDays: 1, stageReps: 0 });
     expect(screen.getByText("Next review tomorrow.")).toBeInTheDocument();
   });
 

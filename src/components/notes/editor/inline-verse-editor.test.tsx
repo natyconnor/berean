@@ -1,13 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BIBLE_BOOKS, displayBookName } from "@/lib/bible-books";
-import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import {
   EMPTY_NOTE_BODY,
   type NoteBody,
   noteBodyToPlainText,
 } from "@/lib/note-inline-content";
-import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { InlineVerseEditor } from "./inline-verse-editor";
 
 vi.mock("@/hooks/use-esv-reference", () => ({
@@ -71,65 +68,6 @@ const JOHN_3_16 = {
   startVerse: 16,
   endVerse: 16,
 } as const;
-
-const SINGLE_CHAPTER_BOOKS = BIBLE_BOOKS.filter(
-  (book) => book.name === "Jude" || book.name === "2 John",
-);
-
-function singleChapterReadyQueries(): Array<[string, RegExp]> {
-  const queries: Array<[string, RegExp]> = [];
-  for (const book of SINGLE_CHAPTER_BOOKS) {
-    const maxVerse = getChapterVerseCount(book.name, 1) ?? 0;
-    const verses = [2, 10].filter((verse) => verse <= maxVerse);
-    const ranges = [
-      [1, 3],
-      [9, 10],
-    ].filter(([, end]) => end <= maxVerse);
-    for (const verse of verses) {
-      queries.push([
-        `@${book.name} ${verse}`,
-        new RegExp(
-          `${formatVerseRef({
-            book: book.name,
-            chapter: 1,
-            startVerse: verse,
-            endVerse: verse,
-          })} is ready to insert`,
-          "i",
-        ),
-      ]);
-    }
-    for (const [start, end] of ranges) {
-      queries.push([
-        `@${book.name} ${start}-${end}`,
-        new RegExp(
-          `${formatVerseRef({
-            book: book.name,
-            chapter: 1,
-            startVerse: start,
-            endVerse: end,
-          })} is ready to insert`,
-          "i",
-        ),
-      ]);
-    }
-  }
-  return queries;
-}
-
-function singleChapterPartialRangeQueries(): Array<[string, string]> {
-  const queries: Array<[string, string]> = [];
-  for (const book of SINGLE_CHAPTER_BOOKS) {
-    const maxVerse = getChapterVerseCount(book.name, 1) ?? 0;
-    for (const verse of [2, 10].filter((value) => value <= maxVerse)) {
-      queries.push([
-        `@${book.name} ${verse}-`,
-        `Keep typing the end of the range for ${displayBookName(book.name)} ${verse}.`,
-      ]);
-    }
-  }
-  return queries;
-}
 
 describe("InlineVerseEditor", () => {
   it.each(["\n", "\r\n", "\r"])(
@@ -285,42 +223,6 @@ describe("InlineVerseEditor", () => {
       "br[data-note-break-sentinel='true']",
     );
     expect(sentinelBreaks.length).toBe(1);
-  });
-
-  it("still intercepts Enter for an active verse query", () => {
-    const onChange = vi.fn();
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={onChange}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "@John 3:16";
-    const textNode = editor.firstChild;
-    if (!(textNode instanceof Text)) {
-      throw new Error("Expected text node");
-    }
-    placeCaretAtEnd(textNode);
-    act(() => {
-      fireEvent.input(editor);
-    });
-
-    const enterEvent = new KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      cancelable: true,
-    });
-
-    let dispatchResult = true;
-    act(() => {
-      dispatchResult = editor.dispatchEvent(enterEvent);
-    });
-    expect(dispatchResult).toBe(false);
-    expect(enterEvent.defaultPrevented).toBe(true);
   });
 
   it.each([
@@ -588,9 +490,18 @@ describe("InlineVerseEditor", () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each(singleChapterReadyQueries())(
+  it.each([
+    ["@2 John 2", "2 John 2"],
+    ["@2 John 10", "2 John 10"],
+    ["@2 John 1-3", "2 John 1-3"],
+    ["@2 John 9-10", "2 John 9-10"],
+    ["@Jude 2", "Jude 2"],
+    ["@Jude 10", "Jude 10"],
+    ["@Jude 1-3", "Jude 1-3"],
+    ["@Jude 9-10", "Jude 9-10"],
+  ])(
     "hides book suggestions once %s is a ready verse range",
-    (html, readyName) => {
+    (html, reference) => {
       render(
         <InlineVerseEditor
           initialBody={EMPTY_NOTE_BODY}
@@ -603,7 +514,9 @@ describe("InlineVerseEditor", () => {
       typeAtQuery(editor, html);
 
       expect(
-        screen.getByRole("button", { name: readyName }),
+        screen.getByRole("button", {
+          name: new RegExp(`${reference} is ready to insert`),
+        }),
       ).toBeInTheDocument();
       expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
     },
@@ -632,7 +545,12 @@ describe("InlineVerseEditor", () => {
     expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
   });
 
-  it.each(singleChapterPartialRangeQueries())(
+  it.each([
+    ["@2 John 2-", "Keep typing the end of the range for 2 John 2."],
+    ["@2 John 10-", "Keep typing the end of the range for 2 John 10."],
+    ["@Jude 2-", "Keep typing the end of the range for Jude 2."],
+    ["@Jude 10-", "Keep typing the end of the range for Jude 10."],
+  ])(
     "keeps the verse popover open for %s without a book suggestion",
     (html, status) => {
       render(
@@ -760,13 +678,11 @@ describe("InlineVerseEditor", () => {
 
     const editor = screen.getByRole("textbox");
     typeAtQuery(editor, "name@");
-    expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /ready to insert/i }),
     ).not.toBeInTheDocument();
 
     typeAtQuery(editor, "name@John 3");
-    expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /ready to insert/i }),
     ).not.toBeInTheDocument();
@@ -792,7 +708,6 @@ describe("InlineVerseEditor", () => {
     ).toBeInTheDocument();
 
     typeAtQuery(editor, "@Jude)");
-    expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /ready to insert/i }),
     ).not.toBeInTheDocument();

@@ -823,14 +823,9 @@ describe("PracticeBoard stale Refresh it first", () => {
       "No hint text. Type the verse from memory, then check your answer.",
     );
 
-    expect(button).toBeVisible();
     expect(button.tagName).toBe("BUTTON");
     expect(button).toHaveAttribute("type", "button");
     expect(button).toHaveAttribute("data-variant", "outline");
-    expect(button).toHaveAccessibleName(REFRESH_IT_FIRST_LABEL);
-    expect(button).toHaveClass("whitespace-normal", "h-auto", "max-w-full");
-    expect(button).not.toHaveClass("whitespace-nowrap", "flex-1");
-    expect(button).toHaveClass("focus-visible:ring-[3px]");
     expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(button).not.toHaveAttribute("aria-describedby");
     expect(

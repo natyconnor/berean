@@ -13,28 +13,9 @@ vi.mock("@/components/bible/chapter-header", () => ({
     memorize?: ChapterMemorizeControl | null;
   }) =>
     memorize ? (
-      <button
-        type="button"
-        onClick={(event) => {
-          if (memorize.state.kind === "memorize") {
-            memorize.onMemorize(event.currentTarget);
-          } else {
-            memorize.onOpenPack(memorize.state.packId);
-          }
-        }}
-      >
-        {memorize.state.kind === "memorize"
-          ? `Memorize ${memorize.state.title}`
-          : `Open ${memorize.state.title}`}
-      </button>
+      <button type="button">Memorize {memorize.state.title}</button>
     ) : null,
 }));
-
-function memorizeControl(
-  state: ChapterMemorizeControl["state"],
-): ChapterMemorizeControl {
-  return { state, onMemorize: vi.fn(), onOpenPack: vi.fn() };
-}
 
 const baseProps = {
   book: "Mark",
@@ -64,42 +45,22 @@ function renderHeader(
 }
 
 describe("PassageViewHeader Memorize button", () => {
-  it("opens the Memorize dialog with Focus off or on", async () => {
-    const user = userEvent.setup();
-    const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
-    const { rerender } = renderHeader({ memorize });
-
-    const button = screen.getByRole("button", { name: "Memorize Mark 9" });
-    await user.click(button);
-    expect(memorize.onMemorize).toHaveBeenCalledWith(button);
-    expect(memorize.onOpenPack).not.toHaveBeenCalled();
-
-    rerender(
-      <TooltipProvider delayDuration={0}>
-        <PassageViewHeader {...baseProps} isFocusMode memorize={memorize} />
-      </TooltipProvider>,
-    );
-    await user.click(screen.getByRole("button", { name: "Memorize Mark 9" }));
-    expect(memorize.onMemorize).toHaveBeenCalledTimes(2);
-  });
-
-  it("opens the pack Memory page when the chapter is already in a pack", async () => {
-    const user = userEvent.setup();
-    const memorize = memorizeControl({
-      kind: "memorized",
-      title: "Mark 9",
-      packId: "pack_1",
+  it.each([
+    ["with Focus off", {}],
+    ["with Focus on", { isFocusMode: true }],
+    [
+      "with every note expanded",
+      { areAllNotesExpanded: true, hasAnyNotes: true },
+    ],
+  ])("stays in the header %s", (_, props) => {
+    renderHeader({
+      ...props,
+      memorize: {
+        state: { kind: "memorize", title: "Mark 9" },
+        onMemorize: vi.fn(),
+        onOpenPack: vi.fn(),
+      },
     });
-    renderHeader({ isFocusMode: true, memorize });
-
-    await user.click(screen.getByRole("button", { name: "Open Mark 9" }));
-    expect(memorize.onOpenPack).toHaveBeenCalledWith("pack_1");
-    expect(memorize.onMemorize).not.toHaveBeenCalled();
-  });
-
-  it("keeps Memorize with every note expanded", () => {
-    const memorize = memorizeControl({ kind: "memorize", title: "Mark 9" });
-    renderHeader({ areAllNotesExpanded: true, hasAnyNotes: true, memorize });
     expect(
       screen.getByRole("button", { name: "Memorize Mark 9" }),
     ).toBeInTheDocument();

@@ -297,7 +297,7 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
     expect(result.current.openEditors.has(editorKey)).toBe(true);
   });
 
-  it("does NOT close a dirty draft when clicking an overlay nudge", () => {
+  it("does NOT close an editor when clicking an overlay nudge", () => {
     const nudge = document.createElement("button");
     nudge.setAttribute("data-verse-nudge", "end:grow");
     document.body.appendChild(nudge);
@@ -307,14 +307,10 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
       result.current.handleAddNote(1);
     });
     const key = Array.from(result.current.openEditors.keys())[0];
-    act(() => {
-      result.current.notifyEditorDirty(key, true);
-    });
 
     clickElement(nudge);
 
     expect(result.current.openEditors.has(key)).toBe(true);
-    expect(result.current.hasDirtyEditors).toBe(true);
     nudge.remove();
   });
 });

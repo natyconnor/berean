@@ -156,24 +156,6 @@ function passageGoal(
   return goal;
 }
 
-function reviewingMasteryPercent(
-  member: Pick<
-    PackDetailMember,
-    "learnStage" | "stageReps" | "intervalDays" | "ease"
-  >,
-): number {
-  return Math.round(
-    memoryProgressFraction(
-      "reviewing",
-      member.learnStage,
-      member.stageReps,
-      member.intervalDays,
-      undefined,
-      member.ease,
-    ) * 100,
-  );
-}
-
 function packGoal(
   members: PackDetailMember[],
   pack: PackDetailPack = MERCED,
@@ -535,16 +517,6 @@ describe("matches Today's goal card", () => {
       session: "practice",
     });
   });
-
-  it("pack Learned bar reads the same on Today and the pack page", () => {
-    const goal = packGoal(MERCED_MEMBERS);
-    const today = todayGoalCardModel(goal, NOW, TZ).signature;
-    const learned = packDetailProgress(goal, NOW, TZ).learned;
-    expect(today).toMatchObject({
-      label: learned.label,
-      detail: learned.detail,
-    });
-  });
 });
 
 describe("packDetailSubtitle", () => {
@@ -637,7 +609,7 @@ describe("packMemberRow", () => {
   it("due memorized offers Review and Practice", () => {
     expect(packMemberRow(MERCED_MEMBERS[0], opts)).toEqual({
       status: "reviewing",
-      line: `Memorized · review due today · mastery ${reviewingMasteryPercent(MERCED_MEMBERS[0])}%`,
+      line: "Memorized · review due today · mastery 57%",
       actions: ["review", "practice"],
     });
   });
@@ -647,7 +619,7 @@ describe("packMemberRow", () => {
       packMemberRow(member("luke", { dueAt: Date.UTC(2026, 9, 15, 12) }), opts),
     ).toEqual({
       status: "reviewing",
-      line: `Memorized · next review Thu · mastery ${reviewingMasteryPercent(MERCED_MEMBERS[0])}%`,
+      line: "Memorized · next review Thu · mastery 57%",
       actions: ["practice"],
     });
     expect(
@@ -815,14 +787,7 @@ describe("progress", () => {
       TZ,
     );
     expect(progress.learned).toBeNull();
-    expect(progress.mastery).toMatchObject({
-      label: `Mastery ${reviewingMasteryPercent({
-        learnStage: 3,
-        stageReps: 0,
-        intervalDays: 6.6,
-        ease: 2.3,
-      })}%`,
-    });
+    expect(progress.mastery).toMatchObject({ label: "Mastery 57%" });
   });
 
   it("pack shows both bars once a verse is learned", () => {
@@ -832,17 +797,7 @@ describe("progress", () => {
       fraction: 0.5,
       detail: "1 learning · 1 up next",
     });
-    const reviewingShare = memoryProgressFraction(
-      "reviewing",
-      3,
-      0,
-      6.6,
-      undefined,
-      2.3,
-    );
-    expect(progress.mastery).toMatchObject({
-      label: `Mastery ${Math.round(((reviewingShare + reviewingShare) / 4) * 100)}%`,
-    });
+    expect(progress.mastery).toMatchObject({ label: "Mastery 29%" });
     expect(progress.mastery?.detail).toMatch(/^first ones mastered /);
   });
 

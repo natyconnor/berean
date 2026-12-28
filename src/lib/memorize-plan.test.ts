@@ -355,38 +355,11 @@ describe("formatDueDay", () => {
   });
 });
 
-describe("projected dates", () => {
-  function calendarDay(date: Date): [number, number, number] {
-    return [date.getFullYear(), date.getMonth(), date.getDate()];
-  }
-
-  it("projects mastery from the same scheduler estimate", () => {
-    const start = new Date(2026, 9, 30, 12);
-    const expected = new Date(start);
-    expected.setDate(
-      expected.getDate() +
-        estimateMasteryDays({ mode: "verse", verseCount: 1 }) -
-        1,
+describe("projectedMasteryDate", () => {
+  it("lands 55 days of reviews after today", () => {
+    expect(projectedMasteryDate(new Date(2026, 9, 30, 12).getTime())).toEqual(
+      new Date(2026, 11, 24, 12),
     );
-    expect(
-      calendarDay(
-        projectedMasteryDate(
-          { mode: "verse", verseCount: 1, learnedCount: 0 },
-          start.getTime(),
-        ),
-      ),
-    ).toEqual(calendarDay(expected));
-
-    const learned = new Date(start);
-    learned.setDate(learned.getDate() + estimateReviewDaysToMastery());
-    expect(
-      calendarDay(
-        projectedMasteryDate(
-          { mode: "verse", verseCount: 1, learnedCount: 1 },
-          start.getTime(),
-        ),
-      ),
-    ).toEqual(calendarDay(learned));
   });
 });
 

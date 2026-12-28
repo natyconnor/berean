@@ -29,11 +29,6 @@ export interface MemorizeSize {
   verseCount: number;
 }
 
-export interface MemorizeProgress extends MemorizeSize {
-  /** Verses that have already finished the learning steps. */
-  learnedCount: number;
-}
-
 /**
  * Calendar days one verse spends on the learning steps: Read and First letters
  * on day 1, Fill in the blanks on day 2, From memory on day 3. The scheduler
@@ -259,30 +254,14 @@ export function formatDueDay(
     : formatShortDate(due, timeZone);
 }
 
-function remainingVerses({ verseCount, learnedCount }: MemorizeProgress) {
-  return Math.max(0, wholeCount(verseCount) - wholeCount(learnedCount));
-}
-
-function addCalendarDays(now: number, days: number): Date {
-  const date = new Date(now);
-  date.setDate(date.getDate() + days);
-  return date;
-}
-
 /**
- * The day it would first be mastered if every review passes. A target that
- * has finished learning is projected as if it graduated today.
+ * The day something that finished learning would first be mastered if every
+ * review passes, as if it graduated today.
  */
-export function projectedMasteryDate(
-  progress: MemorizeProgress,
-  now: number,
-): Date {
-  const remaining = remainingVerses(progress);
-  const offset =
-    remaining > 0
-      ? estimateMasteryDays({ mode: progress.mode, verseCount: remaining }) - 1
-      : estimateReviewDaysToMastery();
-  return addCalendarDays(now, offset);
+export function projectedMasteryDate(now: number): Date {
+  const date = new Date(now);
+  date.setDate(date.getDate() + estimateReviewDaysToMastery());
+  return date;
 }
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();

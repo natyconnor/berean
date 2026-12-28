@@ -525,23 +525,16 @@ describe("passage saves use server arrival time", () => {
     expect(applied.remainingIntroduces).toBe(PASSAGE_MAX_ADDS_PER_DAY);
   });
 
-  it("keys today's introduces with the IANA zone and falls back to the offset", async () => {
+  it("keys today's introduces with the IANA zone", async () => {
     const fake = withAuth(createFakeConvexCtx());
     const zoned = await insertBuildingPassage(fake);
     const zonedView = (await introduceHandler(fake.ctx, {
       packId: zoned.packId,
       now: DEVICE_NOW,
       tzOffsetMinutes: 0,
-      timeZone: "UTC",
+      timeZone: "Asia/Tokyo",
     })) as { addDayKey?: number };
-    expect(zonedView.addDayKey).toBe(passageTodayKey(NOW, 0, "UTC"));
-
-    const offset = await insertBuildingPassage(fake);
-    const offsetView = (await introduceHandler(fake.ctx, {
-      packId: offset.packId,
-      now: DEVICE_NOW,
-      tzOffsetMinutes: 0,
-    })) as { addDayKey?: number };
-    expect(offsetView.addDayKey).toBe(localDayIndex(NOW, 0));
+    // Already the next day in Tokyo.
+    expect(zonedView.addDayKey).toBe(passageTodayKey(NOW, 0) + 1);
   });
 });

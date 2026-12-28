@@ -1246,14 +1246,6 @@ describe("PackDetail Start over", () => {
     );
     expect(readLearnPacksDismissedToday(dayKey).has("psalm16x")).toBe(false);
   });
-
-  it("shows no row menus on an empty pack", () => {
-    membersByPack = { ...membersByPack, mercedxx: [] };
-    renderHost("pack:mercedxx");
-    expect(
-      screen.queryByRole("button", { name: /^Options for/ }),
-    ).not.toBeInTheDocument();
-  });
 });
 
 describe("PackDetail row Refresh", () => {

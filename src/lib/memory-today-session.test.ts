@@ -89,16 +89,6 @@ describe("planTodaySession", () => {
     );
   });
 
-  it("lists a passage once even if the queue repeats it", () => {
-    expect(
-      planTodaySession({
-        passages: [PSALM_16, { ...PSALM_16, dueAt: 300 }],
-        learningVerses: 0,
-        reviews: 0,
-      }),
-    ).toHaveLength(1);
-  });
-
   it("keeps passages and new verses for only learning", () => {
     expect(
       planTodaySession({

@@ -39,11 +39,8 @@ export function planTodaySession<P extends string>({
   const segments: TodaySegment<P>[] = [];
   const includeLearning = only !== "review";
   const includeReviews = only !== "learning";
-  const seen = new Set<P>();
   const passageQueue = includeLearning ? passages : [];
   for (const passage of [...passageQueue].sort((a, b) => a.dueAt - b.dueAt)) {
-    if (seen.has(passage.packId)) continue;
-    seen.add(passage.packId);
     segments.push({
       kind: "passage",
       packId: passage.packId,

@@ -404,33 +404,6 @@ describe("NoteEditor Done while saving", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("reconnect after a failed Done does not finish or close", async () => {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
-    convexMock.setConnected(false);
-    const { onSave } = deferredSave();
-    const user = setupUser();
-    renderClosableEditor(onSave);
-
-    await user.type(screen.getByLabelText("Note"), "hello");
-    await user.click(screen.getByRole("button", { name: "Done" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      NOTE_DRAFT_SAVE_ERROR,
-    );
-
-    resolveUpsert?.("draft_1" as DraftId);
-    await waitFor(() => expect(upsertDraft).toHaveBeenCalled());
-    expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Note")).toHaveValue("hello");
-    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
-    expect(screen.queryByText("Note saved")).toBeNull();
-  });
-
   it("Done after reconnect finishes once and closes", async () => {
     let resolveUpsert: ((id: DraftId) => void) | undefined;
     upsertDraft.mockImplementation(

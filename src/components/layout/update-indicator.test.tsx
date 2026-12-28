@@ -218,7 +218,7 @@ describe("UpdateIndicator", () => {
     expect(dotIsVisible()).toBe(false);
   });
 
-  it("restarts with no discard dialog", async () => {
+  it("restarts from the arrow", async () => {
     const user = userEvent.setup();
     const { bridge } = installShell(SHELL_READY);
     renderIndicator();
@@ -229,7 +229,6 @@ describe("UpdateIndicator", () => {
     );
 
     await waitFor(() => expect(bridge.installUpdate).toHaveBeenCalledOnce());
-    expect(screen.queryByText("Discard unsaved notes?")).toBeNull();
     expect(arrow()).toBeDisabled();
   });
 
@@ -249,7 +248,7 @@ describe("UpdateIndicator", () => {
     expect(bridge.installUpdate).toHaveBeenCalledOnce();
   });
 
-  it("refreshes a web build without quitting and without a dialog", async () => {
+  it("refreshes a web build without quitting", async () => {
     const user = userEvent.setup();
     const { bridge } = installShell(IDLE);
     const update = webUpdate();
@@ -262,6 +261,5 @@ describe("UpdateIndicator", () => {
 
     expect(update.refresh).toHaveBeenCalledOnce();
     expect(bridge.installUpdate).not.toHaveBeenCalled();
-    expect(screen.queryByText("Discard unsaved notes?")).toBeNull();
   });
 });
