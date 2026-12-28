@@ -11,6 +11,7 @@ import { PassageSession } from "@/components/memory/passage/passage-session";
 import { ExtraPracticeLink } from "@/components/memory/practice/extra-practice-link";
 import { MemorySessionRunner } from "@/components/memory/practice/memory-session-runner";
 import type {
+  PracticeRailApi,
   PracticeRunState,
   PracticeSessionResult,
   PracticeVerse,
@@ -25,6 +26,7 @@ import {
   hasTodayCarry,
   mergeTodayCarry,
   useTodayCarry,
+  useTodayWorkDay,
   writeTodayCarry,
   type TodaySessionCarry,
 } from "@/components/memory/practice/today-session-carry";
@@ -44,6 +46,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
 import { useLiveNow, withViewerTimeZone } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import {
@@ -524,7 +527,6 @@ function TodaySession({
     Readonly<Record<number, PracticeRunState>>
   >({});
   const [tally, setTally] = useState<TodayTally>({ passages: [], runs: {} });
-  const earlier = useTodayCarry(carryScope, dayKey);
 
   const hasPassages = segments.some((segment) => segment.kind === "passage");
   const livePassages = useQuery(
@@ -582,6 +584,14 @@ function TodaySession({
     }
   };
   const doneItems = todayDoneItems(progressInput);
+
+  const workDay = useTodayWorkDay(
+    dayKey,
+    tally.passages.length > 0 ||
+      doneItems.some((count) => count > 0) ||
+      Object.values(tally.runs).some((run) => run.attempts.length > 0),
+  );
+  const earlier = useTodayCarry(carryScope, workDay);
 
   const finishSegment = (index: number) => {
     const nextDone = new Set(done).add(index);
@@ -678,7 +688,7 @@ function TodaySession({
   useEffect(() => {
     writeTodayCarry(
       carryScope,
-      dayKey,
+      workDay,
       dayCarry(segments, tally, earlier, {
         passage,
         learning: learningDone,
@@ -687,7 +697,7 @@ function TodaySession({
     );
   }, [
     carryScope,
-    dayKey,
+    workDay,
     segments,
     tally,
     earlier,
@@ -773,7 +783,8 @@ function TodaySession({
     });
   const showQueue =
     segments.length > 1 || queue.learning.length + queue.reviews.length > 1;
-  const queueRail = (current: number | null) =>
+  /** `board` is the verse run on screen, which must settle its try first. */
+  const queueRail = (current: number | null, board?: PracticeRailApi) =>
     showQueue ? (
       <TodayQueueRail
         groups={queueGroups(current)}
@@ -784,7 +795,11 @@ function TodaySession({
             earlier.doneItems,
           ).counts
         }
-        onSelect={openQueueItem}
+        onSelect={(item) => {
+          if (!board) openQueueItem(item);
+          else if (item.segment === current) setShownVerseId(item.id);
+          else board.leaveBoard(() => openQueueItem(item));
+        }}
         order={
           current === null
             ? "in-order"
@@ -792,7 +807,7 @@ function TodaySession({
               ? reviewOrder
               : learningOrder
         }
-        onOrderChange={applySessionOrder}
+        onOrderChange={board?.changeOrder ?? applySessionOrder}
         open={queueOpen}
         onOpenChange={setQueueOpen}
       />
@@ -868,31 +883,7 @@ function TodaySession({
           doneItems.map((count, item) => (item === index ? run.done : count)),
         )
       }
-      rail={
-        showQueue
-          ? (api) => (
-              <TodayQueueRail
-                groups={queueGroups(index)}
-                counts={
-                  carryTodayProgress(
-                    todaySessionCounts(segments, doneItems),
-                    0,
-                    earlier.doneItems,
-                  ).counts
-                }
-                onSelect={openQueueItem}
-                order={
-                  segments[index]?.kind === "review"
-                    ? reviewOrder
-                    : learningOrder
-                }
-                onOrderChange={api.changeOrder}
-                open={queueOpen}
-                onOpenChange={setQueueOpen}
-              />
-            )
-          : undefined
-      }
+      rail={showQueue ? (board) => queueRail(index, board) : undefined}
       initialVerseId={step.verseId}
       orderedIds={segment.kind === "learning" ? learningIds : reviewIds}
       shownId={shownVerseId ?? step.verseId}
@@ -932,9 +923,9 @@ function TodayPassageSegment({
 }): JSX.Element {
   const now = useLiveNow();
   // prettier-ignore
-  const view = useQuery(api.passageMemory.getForPack, withViewerTimeZone({
+  const view = useLastLoaded(useQuery(api.passageMemory.getForPack, withViewerTimeZone({
     packId, now, tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-  }));
+  })), packId);
 
   const skipped = useRef(false);
   useEffect(() => {

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import { usePassageRefreshExit } from "@/components/memory/use-start-verse-refresh";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
@@ -43,16 +44,19 @@ export function MemoryPackReviewPage() {
     leftoversReady ? { id: typedPackId, now } : "skip",
   );
   // A held passage miss left by a reload or closed tab counts first.
-  const passage = useQuery(
-    api.passageMemory.getForPack,
-    leftoversReady
-      ? {
-          packId: typedPackId,
-          now,
-          tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-          timeZone: getViewerTimeZone(),
-        }
-      : "skip",
+  const passage = useLastLoaded(
+    useQuery(
+      api.passageMemory.getForPack,
+      leftoversReady
+        ? {
+            packId: typedPackId,
+            now,
+            tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+            timeZone: getViewerTimeZone(),
+          }
+        : "skip",
+    ),
+    typedPackId,
   );
 
   const verses = useMemo(

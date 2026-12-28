@@ -7,6 +7,7 @@ import {
   mergeTodayCarry,
   readTodayCarry,
   useTodayCarry,
+  useTodayWorkDay,
   writeTodayCarry,
 } from "./today-session-carry";
 
@@ -58,6 +59,22 @@ describe("today session carry", () => {
     expect(result.current.doneItems).toBe(0);
     rerender({ dayKey: 20_000 });
     expect(result.current.doneItems).toBe(3);
+  });
+
+  it("follows the day until work is done, then stays on that day", () => {
+    const { result, rerender } = renderHook(
+      ({ dayKey, hasWork }: { dayKey: number; hasWork: boolean }) =>
+        useTodayWorkDay(dayKey, hasWork),
+      { initialProps: { dayKey: DAY, hasWork: false } },
+    );
+    rerender({ dayKey: DAY + 1, hasWork: false });
+    expect(result.current).toBe(DAY + 1);
+    rerender({ dayKey: DAY + 1, hasWork: true });
+    rerender({ dayKey: DAY + 2, hasWork: true });
+    expect(result.current).toBe(DAY + 1);
+    // A learning verse done yesterday opens again, so it stops counting.
+    rerender({ dayKey: DAY + 2, hasWork: false });
+    expect(result.current).toBe(DAY + 1);
   });
 
   it("clears this day's carry when writing empty", () => {

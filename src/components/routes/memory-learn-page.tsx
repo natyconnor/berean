@@ -9,6 +9,7 @@ import { AllLearnEmptyState } from "@/components/memory/session-empty-states";
 import { toPracticeVerse } from "@/components/memory/to-practice-verse";
 import { MemoryAllSessionPage } from "@/components/routes/memory-practice-page";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import { notePassageDismissedDueBadge } from "@/lib/due-badge-session";
@@ -186,12 +187,15 @@ function BuildingPassageLearnCard({
   onDismissPack: () => void;
 }): JSX.Element {
   const now = useLiveNow();
-  const view = useQuery(api.passageMemory.getForPack, {
+  const view = useLastLoaded(
+    useQuery(api.passageMemory.getForPack, {
+      packId,
+      now,
+      tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+      timeZone: getViewerTimeZone(),
+    }),
     packId,
-    now,
-    tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-    timeZone: getViewerTimeZone(),
-  });
+  );
 
   if (view === undefined) {
     return (

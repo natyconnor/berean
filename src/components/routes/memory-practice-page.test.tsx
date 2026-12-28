@@ -8,10 +8,15 @@ import { inMemoryVerse, memoryStats } from "@/test/fixtures";
 import { MemoryAllSessionPage } from "./memory-practice-page";
 import { api } from "../../../convex/_generated/api";
 
-const { exitGo, exitGoWith, history } = vi.hoisted(() => ({
+const { exitGo, exitGoWith, history, leftovers } = vi.hoisted(() => ({
   exitGo: vi.fn(),
   exitGoWith: vi.fn(),
   history: { state: {}, back: vi.fn() },
+  leftovers: { ready: true },
+}));
+
+vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
+  useLeftoverHeldAttemptsReady: () => leftovers.ready,
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -100,6 +105,29 @@ describe("MemoryAllSessionPage", () => {
     listInMemory.mockReturnValue([psalm46, john316]);
     getInMemory.mockReturnValue(psalm46);
   });
+
+  it.each([
+    { scope: "all verses", search: {}, title: "All learned verses" },
+    {
+      scope: "one verse",
+      search: { book: "Psalms", chapter: 46, startVerse: 10, endVerse: 10 },
+      title: "Psalm 46:10",
+    },
+  ])(
+    "reads $scope only after leftover held misses are applied",
+    ({ search, title }) => {
+      leftovers.ready = false;
+      const { rerender } = render(
+        <MemoryAllSessionPage kind="practice" search={search} />,
+      );
+      expect(listInMemory).not.toHaveBeenCalled();
+      expect(getInMemory).not.toHaveBeenCalled();
+
+      leftovers.ready = true;
+      rerender(<MemoryAllSessionPage kind="practice" search={search} />);
+      expect(screen.getByText(title)).toBeInTheDocument();
+    },
+  );
 
   it("loads one in-Memory verse for a scoped practice URL", () => {
     render(

@@ -5,6 +5,7 @@ import { ReviewSummary } from "@/components/memory/review-summary";
 import {
   PracticeBoard,
   PracticeShell,
+  type PracticeRailApi,
   type PracticeRunState,
   type PracticeSessionResult,
   type PracticeVerse,
@@ -38,7 +39,7 @@ interface MemorySessionRunnerProps {
   /** One part of a longer session: hand the results up instead of a summary. */
   onComplete?: (result: PracticeSessionResult) => void;
   /** Replaces the board's own sidebar. */
-  rail?: (api: { changeOrder: (order: PracticeOrder) => void }) => ReactNode;
+  rail?: (api: PracticeRailApi) => ReactNode;
   /** Card id to open first; the first card in order when absent. */
   initialVerseId?: string;
   /** ••• Refresh: open in the refresher and leave after its result. */

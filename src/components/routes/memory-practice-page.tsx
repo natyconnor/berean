@@ -8,6 +8,7 @@ import {
   PracticeEmptyState,
 } from "@/components/memory/session-empty-states";
 import { toPracticeVerse } from "@/components/memory/to-practice-verse";
+import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
@@ -57,13 +58,15 @@ export function MemoryAllSessionPage({
       ? () => exit.goWith(refreshReturnState(search))
       : exit.go;
   const backLabel = toSummary ? toSummary.label : exit.label;
+  // A held miss left by a reload or closed tab counts first.
+  const leftoversReady = useLeftoverHeldAttemptsReady();
   const library = useFrozenQuery(
     api.verseMemory.listInMemory,
-    scoped ? "skip" : {},
+    scoped || !leftoversReady ? "skip" : {},
   );
   const scopedVerse = useFrozenQuery(
     api.verseMemory.getInMemory,
-    scoped
+    scoped && leftoversReady
       ? {
           book: search.book,
           chapter: search.chapter,

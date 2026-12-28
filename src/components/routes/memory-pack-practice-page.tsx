@@ -10,6 +10,7 @@ import type { PracticeVerse } from "@/components/memory/practice/practice-board"
 import { toPracticeVerse } from "@/components/memory/to-practice-verse";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import { usePassageRefreshExit } from "@/components/memory/use-start-verse-refresh";
@@ -64,22 +65,25 @@ export function MemoryPackSessionPage({
   const refreshExit = usePassageRefreshExit(exit, typedPackId);
 
   const pack = useQuery(api.packs.get, { id: typedPackId });
-  const members = useFrozenQuery(api.packs.resolveMembers, {
-    id: typedPackId,
-    now,
-  });
-  // A held passage miss left by a reload or closed tab counts first.
+  // A held miss left by a reload or closed tab counts first.
   const leftoversReady = useLeftoverHeldAttemptsReady();
-  const passage = useQuery(
-    api.passageMemory.getForPack,
-    leftoversReady
-      ? {
-          packId: typedPackId,
-          now,
-          tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-          timeZone: getViewerTimeZone(),
-        }
-      : "skip",
+  const members = useFrozenQuery(
+    api.packs.resolveMembers,
+    leftoversReady ? { id: typedPackId, now } : "skip",
+  );
+  const passage = useLastLoaded(
+    useQuery(
+      api.passageMemory.getForPack,
+      leftoversReady
+        ? {
+            packId: typedPackId,
+            now,
+            tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+            timeZone: getViewerTimeZone(),
+          }
+        : "skip",
+    ),
+    typedPackId,
   );
 
   const sessionVerses = useMemo<PracticeVerse[]>(() => {

@@ -22,8 +22,9 @@ export interface HeldMiss {
 /**
  * The cold miss a review card is holding while the learner decides on a
  * refresher. Applying it counts the miss. Leaving the card applies it too: on
- * unmount, on `pagehide`, and through `leaveRef` (Back / Home, which can run
- * before the card unmounts).
+ * unmount, on `pagehide`, and through `leaveRef` (Back, Home, or a jump to
+ * another part of Today, which can run before the card unmounts). `leaveRef`
+ * resolves once the miss has counted.
  *
  * The miss lives in a ref so two paths can't apply it twice: whichever takes
  * it first owns it, and puts it back if the apply fails. `hasHeldTry` mirrors
@@ -37,7 +38,7 @@ export function useHeldMiss({
   apply: (miss: HeldMiss) => Promise<RecordVerseAttemptResult>;
   /** The miss was applied, so it counted as today's review. */
   onApplied: () => void;
-  leaveRef?: MutableRefObject<(() => void) | undefined>;
+  leaveRef?: MutableRefObject<(() => Promise<void>) | undefined>;
 }) {
   const heldRef = useRef<HeldMiss | null>(null);
   const [hasHeldTry, setHasHeldTry] = useState(false);
@@ -70,14 +71,15 @@ export function useHeldMiss({
     return await applyMiss(miss, apply);
   }
 
-  const flushLatest = useEffectEvent(() => {
-    const miss = take();
-    if (miss) void applyMiss(miss, apply);
-  });
+  const flushLatest = useEffectEvent(() => applyHeld());
 
   useEffect(() => {
-    const flush = () => flushLatest();
-    if (leaveRef) leaveRef.current = flush;
+    const flush = () => void flushLatest();
+    if (leaveRef) {
+      leaveRef.current = async () => {
+        await flushLatest();
+      };
+    }
     window.addEventListener("pagehide", flush);
     return () => {
       if (leaveRef) leaveRef.current = undefined;

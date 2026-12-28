@@ -109,6 +109,20 @@ describe("isPassageDueForLearning", () => {
     ).toBe(true);
   });
 
+  it("counts a piece just started on a clock a little ahead of the caller's", () => {
+    const row: PassageDueRow = {
+      status: "building",
+      dueAt: NOW,
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(NOW / DAY_MS),
+      pieces: [piece(0, "learning", { dueAt: NOW + 500 })],
+    };
+    expect(isPassageDueForLearning(row, NOW, TZ)).toBe(true);
+    expect(
+      isProjectedPassageDueForLearning(projectPassageDue(row, NOW), NOW, TZ),
+    ).toBe(true);
+  });
+
   it("does not inflate learningDue when the frontier is soft-locked and introduces are spent", () => {
     expect(
       isPassageDueForLearning(

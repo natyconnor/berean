@@ -1,16 +1,20 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getSessionNow } from "@/hooks/use-live-now";
+import {
+  getSessionNow,
+  resetSessionNowForTests,
+  syncSessionNow,
+} from "@/hooks/use-live-now";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "@/lib/memory-scheduler";
 import type { PassagePiece } from "@/lib/passage-pieces";
-import { convexMock } from "@/test/convex-mock";
+import { convexMock, LOADING } from "@/test/convex-mock";
 import {
   esvChapter,
   inMemoryVerse,
@@ -229,6 +233,39 @@ describe("MemoryLearnPage", () => {
       expect(introduceNext).not.toHaveBeenCalled();
     },
   );
+
+  it("keeps a typed answer when the session clock moves on", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const view = passageView([
+        piece(0, "learning", { learnStage: 1, dueAt: getSessionNow() }),
+      ]);
+      renderLearn(view);
+      const openedAt = getSessionNow();
+      convexMock
+        .query(api.passageMemory.getForPack)
+        .mockImplementation(({ now }) => (now === openedAt ? view : LOADING));
+      const answer = await screen.findByPlaceholderText(
+        "Type what you remember",
+      );
+      await userEvent.type(answer, "The Lord is");
+
+      vi.setSystemTime(Date.now() + DAY_MS);
+      act(() => {
+        syncSessionNow();
+      });
+
+      expect(convexMock.query(api.passageMemory.getForPack)).toHaveReturnedWith(
+        LOADING,
+      );
+      expect(screen.getByPlaceholderText("Type what you remember")).toHaveValue(
+        "The Lord is",
+      );
+    } finally {
+      vi.useRealTimers();
+      resetSessionNowForTests();
+    }
+  });
 
   it("keeps Start next verse on the current pack", async () => {
     renderLearn(nextVerseView());
