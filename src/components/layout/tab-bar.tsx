@@ -98,7 +98,8 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-        if (event.key.toLowerCase() === "w") {
+        // Option+W types "∑" on a Mac, so check the physical key as well.
+        if (event.code === "KeyW" || event.key.toLowerCase() === "w") {
           event.preventDefault();
           if (activeTabId) closeTab(activeTabId);
           return;

@@ -88,14 +88,18 @@ export function ModeDock() {
   if (typeof dueCountResult === "number" && dueCountResult !== dueCount) {
     setDueCount(dueCountResult);
   }
-  if (!skipDueCount && typeof dueCountResult === "number") {
+  const liveDueCountLoaded =
+    !skipDueCount && typeof dueCountResult === "number";
+  if (liveDueCountLoaded) {
     resetDueBadgeSession();
   }
+  // The held count predates the session, so it needs the session's changes
+  // until the live count has loaded again.
   const shownDueCount =
     typeof dueCount === "number"
-      ? skipDueCount
-        ? Math.max(0, dueCount + sessionDelta)
-        : dueCount
+      ? liveDueCountLoaded
+        ? dueCount
+        : Math.max(0, dueCount + sessionDelta)
       : undefined;
 
   const isNotesRoute = location.pathname.startsWith("/passage");

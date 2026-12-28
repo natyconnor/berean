@@ -125,7 +125,14 @@ describe("resolveMemoryExit", () => {
   });
 
   it("falls back to Memory when a valid return has no name", () => {
-    for (const raw of ["/memory/presets/psalm-23", "/memory/verse"]) {
+    for (const raw of [
+      "/memory/presets/psalm-23",
+      "/memory/verse",
+      // Damaged escapes.
+      "/memory/%zz",
+      "/memory/verse/%zz",
+      "/passage/%zz",
+    ]) {
       const exit = resolveMemoryExit(raw);
       expect(exit.href).toBe("/memory");
       expect(exit.label).toBe("Back to Memory");

@@ -548,4 +548,37 @@ describe("useChapterNotesPanel", () => {
     expect(result.current.editingId).toBeNull();
     expect(result.current.drafting).toBe(false);
   });
+
+  it("stays unsaved while the new note has text, whatever an edit reports", () => {
+    const { result } = renderHook(() => useChapterNotesPanel(panelOptions()));
+
+    act(() => {
+      result.current.setNewDraftDirty(true);
+      result.current.setEditDirty(false);
+    });
+    expect(result.current.dirty).toBe(true);
+
+    act(() => result.current.cancelEdit());
+    expect(result.current.dirty).toBe(true);
+
+    act(() => result.current.cancelDraft());
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("names the note whose delete failed, until it is tried again", async () => {
+    const saved = makeNote({ noteId: "n1" as Id<"notes">, content: "A" });
+    const onDelete = vi
+      .fn<(noteId: Id<"notes">) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("server error"))
+      .mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useChapterNotesPanel(panelOptions({ notes: [saved], onDelete })),
+    );
+
+    await act(() => result.current.deleteNote(saved.noteId));
+    expect(result.current.failedDeleteId).toBe(saved.noteId);
+
+    await act(() => result.current.deleteNote(saved.noteId));
+    expect(result.current.failedDeleteId).toBeNull();
+  });
 });

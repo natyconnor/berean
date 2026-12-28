@@ -6,4 +6,4 @@ export const chapterNoteElevatedClass =
 export const chapterNoteInkClass =
   "text-[oklch(0.42_0.07_200)] dark:text-[oklch(0.78_0.07_200)]";
 export const chapterNoteLineClass =
-  "border-[oklch(0.72_0.06_200)] dark:border-[oklch(0.55_0.07_200)/50]";
+  "border-[oklch(0.72_0.06_200)] dark:border-[oklch(0.55_0.07_200)]/50";

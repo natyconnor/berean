@@ -215,9 +215,10 @@ export function FeedbackFab() {
         });
       }
       setOpen(next);
-      if (!next) resetForm();
+      // A report still sending keeps its text, in case the send fails.
+      if (!next && !submitting) resetForm();
     },
-    [kind, open, resetForm],
+    [kind, open, resetForm, submitting],
   );
 
   const onSubmit = useCallback(async () => {
@@ -392,6 +393,8 @@ export function FeedbackFab() {
         message: e instanceof Error ? e.message : "unknown-error",
       });
       setError(userFacingErrorMessage(e, "Something went wrong."));
+      // Closed while sending: bring it back, or the failure goes unseen.
+      setOpen(true);
     } finally {
       setSubmitting(false);
     }

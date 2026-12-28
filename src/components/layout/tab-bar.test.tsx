@@ -171,6 +171,21 @@ describe("TabBar", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["a Mac, where Option+W types ∑", { key: "∑", code: "KeyW" }],
+    ["other keyboards", { key: "w", code: "KeyW" }],
+  ])("closes the active tab with Alt+W on %s", (_name, key) => {
+    render(
+      <TooltipProvider delayDuration={0}>
+        <TabBar />
+      </TooltipProvider>,
+    );
+
+    fireEvent.keyDown(document, { ...key, altKey: true });
+
+    expect(mocks.closeTab.mock.calls).toEqual([["john-1"]]);
+  });
+
   it("pins the new-tab action beside app actions when the tabs overflow", () => {
     render(
       <TooltipProvider delayDuration={0}>

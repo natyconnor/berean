@@ -12,7 +12,11 @@ import {
   removeStorageItem,
   writeStorageItem,
 } from "@/lib/browser-storage";
-import { validateMemoryPackSearch } from "@/lib/memory-pack-search";
+import {
+  validateMemoryPackSearch,
+  validateMemoryPackSessionSearch,
+} from "@/lib/memory-pack-search";
+import { validateMemoryReturnSearch } from "@/lib/memory-return";
 import { isMemorySessionPath } from "@/lib/memory-session-path";
 import { validateMemoryVerseSearch } from "@/lib/memory-verse-search";
 
@@ -181,14 +185,14 @@ export type ModeNavigateTarget =
       };
     }
   | { to: "/memory" }
-  | { to: "/memory/new" }
   | { to: "/memory/presets" }
   | {
       to: "/memory/presets/$presetId";
       params: { presetId: string };
     }
   | {
-      to: "/memory/learn" | "/memory/practice" | "/memory/review";
+      to:
+        "/memory/new" | "/memory/learn" | "/memory/practice" | "/memory/review";
       search: ReturnType<typeof validateMemoryVerseSearch>;
     }
   | {
@@ -202,7 +206,7 @@ export type ModeNavigateTarget =
         | "/memory/$packId/practice"
         | "/memory/$packId/review";
       params: { packId: string };
-      search: ReturnType<typeof validateMemoryVerseSearch>;
+      search: ReturnType<typeof validateMemoryPackSessionSearch>;
     }
   | { to: "/study" }
   | { to: "/study/new" }
@@ -266,7 +270,9 @@ export function modeNavigateTargetFromHref(
 
   if (parts[0] === "memory") {
     if (parts.length === 1) return { to: "/memory" };
-    if (parts.length === 2 && parts[1] === "new") return { to: "/memory/new" };
+    if (parts.length === 2 && parts[1] === "new") {
+      return { to: "/memory/new", search: verseSearch };
+    }
     if (parts.length === 2 && parts[1] === "presets") {
       return { to: "/memory/presets" };
     }
@@ -301,21 +307,21 @@ export function modeNavigateTargetFromHref(
       return {
         to: "/memory/$packId/learn",
         params: { packId: parts[1] },
-        search: verseSearch,
+        search: validateMemoryReturnSearch(searchRecord),
       };
     }
     if (parts.length === 3 && parts[1] && parts[2] === "practice") {
       return {
         to: "/memory/$packId/practice",
         params: { packId: parts[1] },
-        search: verseSearch,
+        search: validateMemoryPackSessionSearch(searchRecord),
       };
     }
     if (parts.length === 3 && parts[1] && parts[2] === "review") {
       return {
         to: "/memory/$packId/review",
         params: { packId: parts[1] },
-        search: verseSearch,
+        search: validateMemoryPackSessionSearch(searchRecord),
       };
     }
   }

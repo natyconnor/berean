@@ -227,6 +227,32 @@ describe("note transfer workbook parsing", () => {
     expect(parsed.issues.map((issue) => issue.code)).toContain(code);
   });
 
+  it.each([
+    ["with", [["Verse", "Note 1"]], 4],
+    ["without", [], 3],
+  ])(
+    "names the Excel row after a blank one, %s a header",
+    (_name, header, excelRow) => {
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(
+        workbook,
+        XLSX.utils.aoa_to_sheet([
+          ...header,
+          ["1 In the beginning"],
+          [],
+          ["Wrong verse"],
+        ]),
+        "Chapter 01",
+      );
+
+      const parsed = parseImportWorkbook(workbook, "Genesis.xlsx", XLSX.utils);
+
+      expect(parsed.issues.map((issue) => issue.message)).toContain(
+        `Sheet "Chapter 01" row ${excelRow} must start with a verse number.`,
+      );
+    },
+  );
+
   it("detects duplicate books across a preview", () => {
     const workbook = createGenesisChapterWorkbook("Chapter 01");
     const first = parseImportWorkbook(workbook, "Genesis.xlsx", XLSX.utils);

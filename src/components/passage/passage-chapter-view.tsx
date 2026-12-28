@@ -71,36 +71,6 @@ export function PassageChapterView({
     book,
     chapter,
   });
-  const toggleSavedMutation = useMutation(api.savedVerses.toggle);
-  const handleToggleSaved = useCallback(
-    (startVerse: number, endVerse: number) => {
-      void toggleSavedMutation({
-        book,
-        chapter,
-        startVerse,
-        endVerse,
-      })
-        .then((result) => {
-          logInteraction("savedVerses", "toggled", {
-            book,
-            chapter,
-            startVerse,
-            endVerse,
-            result,
-          });
-        })
-        .catch((err) => {
-          logInteraction("savedVerses", "toggle-failed", {
-            book,
-            chapter,
-            startVerse,
-            endVerse,
-            message: err instanceof Error ? err.message : "unknown-error",
-          });
-        });
-    },
-    [book, chapter, toggleSavedMutation],
-  );
   const memorizeSheet = useMemorizeSheet();
   const navigate = useNavigate();
   const chapterMemorize = useMemo(
@@ -233,40 +203,80 @@ export function PassageChapterView({
   const removeHighlightMutation = useMutation(api.highlights.remove);
   const updateHighlightColorMutation = useMutation(api.highlights.updateColor);
 
-  const [highlightMutationBanner, setHighlightMutationBanner] = useState<
-    string | null
-  >(null);
-  const highlightBannerTimeoutRef = useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null);
+  const [mutationBanner, setMutationBanner] = useState<string | null>(null);
+  const bannerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastChapterLifecycleLogRef = useRef<string | null>(null);
 
-  const clearHighlightMutationBanner = useCallback(() => {
-    if (highlightBannerTimeoutRef.current) {
-      clearTimeout(highlightBannerTimeoutRef.current);
-      highlightBannerTimeoutRef.current = null;
+  const clearMutationBanner = useCallback(() => {
+    if (bannerTimeoutRef.current) {
+      clearTimeout(bannerTimeoutRef.current);
+      bannerTimeoutRef.current = null;
     }
-    setHighlightMutationBanner(null);
+    setMutationBanner(null);
   }, []);
 
-  const showHighlightMutationError = useCallback(() => {
-    if (highlightBannerTimeoutRef.current) {
-      clearTimeout(highlightBannerTimeoutRef.current);
+  const showMutationError = useCallback((message: string) => {
+    if (bannerTimeoutRef.current) {
+      clearTimeout(bannerTimeoutRef.current);
     }
-    setHighlightMutationBanner("Couldn't update highlight. Please try again.");
-    highlightBannerTimeoutRef.current = setTimeout(() => {
-      setHighlightMutationBanner(null);
-      highlightBannerTimeoutRef.current = null;
+    setMutationBanner(message);
+    bannerTimeoutRef.current = setTimeout(() => {
+      setMutationBanner(null);
+      bannerTimeoutRef.current = null;
     }, 5000);
   }, []);
+  const showHighlightMutationError = useCallback(
+    () => showMutationError("Couldn't update highlight. Please try again."),
+    [showMutationError],
+  );
 
   useEffect(() => {
     return () => {
-      if (highlightBannerTimeoutRef.current) {
-        clearTimeout(highlightBannerTimeoutRef.current);
+      if (bannerTimeoutRef.current) {
+        clearTimeout(bannerTimeoutRef.current);
       }
     };
   }, []);
+
+  const toggleSavedMutation = useMutation(api.savedVerses.toggle);
+  const handleToggleSaved = useCallback(
+    (startVerse: number, endVerse: number): Promise<boolean> =>
+      toggleSavedMutation({
+        book,
+        chapter,
+        startVerse,
+        endVerse,
+      })
+        .then((result) => {
+          logInteraction("savedVerses", "toggled", {
+            book,
+            chapter,
+            startVerse,
+            endVerse,
+            result,
+          });
+          clearMutationBanner();
+          return true;
+        })
+        .catch((err: unknown) => {
+          logInteraction("savedVerses", "toggle-failed", {
+            book,
+            chapter,
+            startVerse,
+            endVerse,
+            message: err instanceof Error ? err.message : "unknown-error",
+          });
+          showMutationError("Couldn't update heart. Please try again.");
+          return false;
+        }),
+    [
+      book,
+      chapter,
+      clearMutationBanner,
+      showMutationError,
+      toggleSavedMutation,
+    ],
+  );
 
   const highlightsByVerse = useMemo(() => {
     const map = new Map<number, HighlightRange[]>();
@@ -303,7 +313,7 @@ export function PassageChapterView({
             color,
             verse,
           });
-          clearHighlightMutationBanner();
+          clearMutationBanner();
         })
         .catch(() => {
           logInteraction("reader", "highlight-create-failed", {
@@ -318,7 +328,7 @@ export function PassageChapterView({
     [
       book,
       chapter,
-      clearHighlightMutationBanner,
+      clearMutationBanner,
       createHighlightMutation,
       showHighlightMutationError,
     ],
@@ -332,7 +342,7 @@ export function PassageChapterView({
             book,
             chapter,
           });
-          clearHighlightMutationBanner();
+          clearMutationBanner();
         })
         .catch(() => {
           logInteraction("reader", "highlight-delete-failed", {
@@ -345,7 +355,7 @@ export function PassageChapterView({
     [
       book,
       chapter,
-      clearHighlightMutationBanner,
+      clearMutationBanner,
       removeHighlightMutation,
       showHighlightMutationError,
     ],
@@ -363,7 +373,7 @@ export function PassageChapterView({
             chapter,
             color,
           });
-          clearHighlightMutationBanner();
+          clearMutationBanner();
         })
         .catch(() => {
           logInteraction("reader", "highlight-recolor-failed", {
@@ -377,7 +387,7 @@ export function PassageChapterView({
     [
       book,
       chapter,
-      clearHighlightMutationBanner,
+      clearMutationBanner,
       showHighlightMutationError,
       updateHighlightColorMutation,
     ],
@@ -656,13 +666,13 @@ export function PassageChapterView({
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {highlightMutationBanner ? (
+      {mutationBanner ? (
         <div
           role="status"
           aria-live="polite"
           className="shrink-0 border-b border-destructive/30 bg-destructive/10 px-3 py-2 text-center text-sm text-destructive"
         >
-          {highlightMutationBanner}
+          {mutationBanner}
         </div>
       ) : null}
       <PassageViewHeader

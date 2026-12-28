@@ -230,6 +230,32 @@ describe("mode-last-location", () => {
     expect(modeNavigateTargetFromHref("/settings")).toBeNull();
   });
 
+  it("keeps New pack's starting verse and a pack session's refresh", () => {
+    expect(
+      modeNavigateTargetFromHref(
+        "/memory/new?book=John&chapter=3&startVerse=16&return=%2Fmemory%2Fverses",
+      ),
+    ).toEqual({
+      to: "/memory/new",
+      search: {
+        book: "John",
+        chapter: 3,
+        startVerse: 16,
+        endVerse: 16,
+        return: "/memory/verses",
+      },
+    });
+    for (const page of ["review", "practice"] as const) {
+      expect(
+        modeNavigateTargetFromHref(`/memory/pack-abc/${page}?refresh=1`),
+      ).toEqual({
+        to: `/memory/$packId/${page}`,
+        params: { packId: "pack-abc" },
+        search: { refresh: true },
+      });
+    }
+  });
+
   it("leaves static Memory pages to href navigation instead of pack ids", () => {
     expect(
       modeNavigateTargetFromHref("/memory/today?packId=p1&return=%2Fmemory"),

@@ -46,7 +46,11 @@ interface PassageViewBodyProps {
   onDeleteHighlight: (highlightId: string) => void;
   onRecolorHighlight: (highlightId: string, color: string) => void;
   savedVersesForChapter: SavedSpan[] | undefined;
-  onToggleSaved: (startVerse: number, endVerse: number) => void;
+  /** Resolves to false when the change could not be saved. */
+  onToggleSaved: (
+    startVerse: number,
+    endVerse: number,
+  ) => Promise<boolean> | void;
   /** A tour is running: no selection bar and no heart nudge. */
   tourActive: boolean;
 }
@@ -167,7 +171,8 @@ export function PassageViewBody({
     handleRecolorHighlight: onRecolorHighlight,
     handleSavedPassageHoverEnter,
     handleSavedPassageHoverLeave,
-    handleToggleSaved: onToggleSaved,
+    handleToggleSaved: (startVerse, endVerse) =>
+      void onToggleSaved(startVerse, endVerse),
   });
 
   const { darkMode } = useTheme();

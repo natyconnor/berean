@@ -61,7 +61,9 @@ export function ChapterNotesChrome({
     cancelEdit,
     saveEdit,
     deleteNote,
-    setDirty,
+    setNewDraftDirty,
+    setEditDirty,
+    failedDeleteId,
   } = panel;
 
   const label = formatVerseRef(chapterRef);
@@ -165,7 +167,7 @@ export function ChapterNotesChrome({
                         dirtyAsNewDraft
                         onSave={saveDraft}
                         onCancel={cancelDraft}
-                        onDirtyChange={setDirty}
+                        onDirtyChange={setNewDraftDirty}
                       />
                     </motion.div>
                   )}
@@ -200,7 +202,7 @@ export function ChapterNotesChrome({
                             saveEdit(note.noteId, body, tags)
                           }
                           onCancel={cancelEdit}
-                          onDirtyChange={setDirty}
+                          onDirtyChange={setEditDirty}
                         />
                       </motion.div>
                     ) : (
@@ -232,6 +234,15 @@ export function ChapterNotesChrome({
                               }}
                             />
                             <NoteTagList tags={note.tags} className="mt-1.5" />
+                            {failedDeleteId === note.noteId ? (
+                              <p
+                                role="alert"
+                                className="mt-1.5 text-xs text-destructive"
+                              >
+                                Couldn&apos;t delete this note. Please try
+                                again.
+                              </p>
+                            ) : null}
                           </div>
                           <NoteCardActions
                             onEdit={() => startEdit(note.noteId)}

@@ -24,7 +24,7 @@ import {
 } from "@/lib/memory-scheduler";
 import { clearModeLastLocations } from "@/lib/mode-last-location";
 import { PASSAGE_MAX_ADDS_PER_DAY } from "@/lib/passage-frontier";
-import { convexMock, useConvexAuth } from "@/test/convex-mock";
+import { convexMock, LOADING, useConvexAuth } from "@/test/convex-mock";
 
 import { api } from "../../../convex/_generated/api";
 import { ModeDock } from "./mode-dock";
@@ -659,6 +659,12 @@ describe("ModeDock dueCount subscription", () => {
       pathname: "/memory",
       href: "/memory",
     });
+    // The query was skipped during the session, so it loads again first.
+    dueCount.mockReturnValue(LOADING);
+    rerender(<ModeDock />);
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    dueCount.mockReturnValue(3);
     rerender(<ModeDock />);
     expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
   });

@@ -250,6 +250,25 @@ describe("PassageNavigator", () => {
     });
   });
 
+  it("reopens fresh after its parent closes it, as the shortcut does", async () => {
+    const user = userEvent.setup();
+    const picker = (open: boolean) => (
+      <TooltipProvider>
+        <PassageNavigator open={open} trigger={null} />
+      </TooltipProvider>
+    );
+    const { rerender } = render(picker(true));
+    await user.keyboard("Romans{Enter}");
+    expect(await screen.findByLabelText("Chapter number")).toBeInTheDocument();
+
+    rerender(picker(false));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    rerender(picker(true));
+
+    expect(screen.getByPlaceholderText("Search books…")).toHaveValue("");
+    expect(screen.queryByLabelText("Chapter number")).toBeNull();
+  });
+
   describe("browser Back and Forward", () => {
     afterEach(() => {
       window.history.replaceState(null, "", "/");

@@ -74,12 +74,19 @@ function writeState(next: SearchWorkspaceStoredState): void {
   writeStorageItem("local", SEARCH_WORKSPACE_STORAGE_KEY, JSON.stringify(next));
 }
 
+/** A scroll position belongs to its search, so a different search drops it. */
 export function writeSearchWorkspaceParams(
   params: SearchWorkspaceStoredParams,
 ) {
+  const saved = readSearchWorkspaceState();
+  const next = normalizeParams(params);
+  const isSameSearch =
+    next.q === saved.params.q &&
+    next.tags === saved.params.tags &&
+    next.mode === saved.params.mode;
   writeState({
-    ...readSearchWorkspaceState(),
-    params: normalizeParams(params),
+    params: next,
+    scrollTop: isSameSearch ? saved.scrollTop : 0,
   });
 }
 

@@ -52,12 +52,18 @@ function pathOf(href: string): string {
 }
 
 function classify(href: string): Classified {
-  const path = pathOf(href);
+  let path: string;
+  try {
+    path = decodeURIComponent(pathOf(href));
+  } catch {
+    // A damaged escape (`/memory/%zz`) names no page.
+    return { type: "other" };
+  }
   if (path === "/memory") return { type: "memory" };
   if (isMemorySessionPath(path)) return { type: "other" };
 
   if (path.startsWith("/passage/")) {
-    const passageId = decodeURIComponent(path.slice("/passage/".length));
+    const passageId = path.slice("/passage/".length);
     if (passageId.length > 0 && !passageId.includes("/")) {
       return { type: "passage", passageId };
     }
@@ -74,10 +80,10 @@ function classify(href: string): Classified {
     if (parts[0] === "hearts") return { type: "hearts" };
     if (parts[0] === "new") return { type: "new" };
     if (parts[0] === "verse") return { type: "other" };
-    return { type: "pack", packId: decodeURIComponent(parts[0]) };
+    return { type: "pack", packId: parts[0] };
   }
   if (parts.length === 2 && parts[0] === "verse" && parts[1]) {
-    return { type: "verse", verseRefId: decodeURIComponent(parts[1]) };
+    return { type: "verse", verseRefId: parts[1] };
   }
   return { type: "other" };
 }

@@ -32,7 +32,8 @@ import { PassageChapterView } from "./passage-chapter-view";
 
 const VERSE_COUNT = 14;
 
-const { notesData, passage } = vi.hoisted(() => ({
+const { mutation, notesData, passage } = vi.hoisted(() => ({
+  mutation: vi.fn(),
   notesData: { current: {} },
   passage: { current: {} },
 }));
@@ -44,9 +45,7 @@ vi.mock("@/hooks/use-esv-passage", () => ({
   useEsvPassage: () => passage.current,
 }));
 vi.mock("convex-helpers/react/cache", () => ({ useQuery: () => undefined }));
-vi.mock("convex/react", () => ({
-  useMutation: () => vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("convex/react", () => ({ useMutation: () => mutation }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({ navigateActiveTab: vi.fn() }),
@@ -279,6 +278,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  mutation.mockReset().mockResolvedValue(undefined);
   scrollTo.mockReset();
   Element.prototype.scrollTo = scrollTo;
   passage.current = {
@@ -293,6 +293,31 @@ beforeEach(() => {
     error: null,
     retry: vi.fn(),
   };
+});
+
+it("takes a heart back and says so when it can't be saved", async () => {
+  const user = userEvent.setup();
+  const { container } = renderChapter([]);
+  const firstVerse = container.querySelector<HTMLElement>(
+    '[data-verse-number="1"]',
+  );
+  if (!firstVerse) throw new Error("Expected verse 1");
+  const heart = within(firstVerse).getByRole("button", { name: "Heart Verse" });
+  let failSave: (error: Error) => void = () => {};
+  mutation.mockReturnValue(
+    new Promise((_resolve, reject) => {
+      failSave = reject;
+    }),
+  );
+
+  await user.click(heart);
+  expect(heart).toHaveAttribute("aria-pressed", "true");
+
+  failSave(new Error("server error"));
+  expect(
+    await screen.findByText("Couldn't update heart. Please try again."),
+  ).toBeInTheDocument();
+  await waitFor(() => expect(heart).toHaveAttribute("aria-pressed", "false"));
 });
 
 describe("PassageChapterView with overlapping passage notes", () => {

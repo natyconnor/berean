@@ -130,13 +130,14 @@ export function SettingsPage() {
     [setupStatus?.categoryColors],
   );
 
-  const [draftCategoryColors, setDraftCategoryColors] =
-    useState(categoryColors);
-  const [prevCategoryColors, setPrevCategoryColors] = useState(categoryColors);
-  if (categoryColors !== prevCategoryColors) {
-    setPrevCategoryColors(categoryColors);
-    setDraftCategoryColors(categoryColors);
-  }
+  /** Colors picked here that the server doesn't have yet, by category id. */
+  const [unsavedColors, setUnsavedColors] = useState<Record<string, string>>(
+    {},
+  );
+  const draftCategoryColors = useMemo(
+    () => ({ ...categoryColors, ...unsavedColors }),
+    [categoryColors, unsavedColors],
+  );
 
   const selectedStarterCount = useMemo(() => {
     let count = 0;
@@ -206,7 +207,15 @@ export function SettingsPage() {
       if (!pending) return;
       clearTimeout(pending.timer);
       pendingColors.current.delete(categoryId);
-      void setCategoryColor({ categoryId, color: pending.color });
+      void setCategoryColor({ categoryId, color: pending.color }).then(() => {
+        setUnsavedColors((prev) => {
+          // Picked again while this one was saving.
+          if (prev[categoryId] !== pending.color) return prev;
+          const next = { ...prev };
+          delete next[categoryId];
+          return next;
+        });
+      });
     },
     [setCategoryColor],
   );
@@ -216,7 +225,7 @@ export function SettingsPage() {
       logInteraction("settings", "starter-tag-category-color-changed", {
         categoryId,
       });
-      setDraftCategoryColors((prev) => ({ ...prev, [categoryId]: color }));
+      setUnsavedColors((prev) => ({ ...prev, [categoryId]: color }));
 
       clearTimeout(pendingColors.current.get(categoryId)?.timer);
       pendingColors.current.set(categoryId, {

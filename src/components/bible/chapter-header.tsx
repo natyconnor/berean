@@ -467,7 +467,7 @@ export function ChapterHeader({
                 "@max-xs/chapter-chrome:ml-auto",
                 chapterNoteSurfaceClass,
                 chapterNotesOpen
-                  ? "brightness-[0.97] ring-1 ring-[oklch(0.72_0.06_200)/40] dark:brightness-110"
+                  ? "brightness-[0.97] ring-1 ring-[oklch(0.72_0.06_200)]/40 dark:brightness-110"
                   : "hover:brightness-[0.98] dark:hover:brightness-110",
               )}
             >

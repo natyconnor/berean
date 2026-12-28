@@ -4,9 +4,9 @@ export type AppVersionInfo = {
 };
 
 const STALE_CLIENT_ERROR_PATTERNS = [
-  /ChunkLoadError/i,
-  /Loading CSS chunk \d+ failed/i,
+  /Unable to preload CSS/i,
   /Failed to fetch dynamically imported module/i,
+  /Error loading dynamically imported module/i,
   /Importing a module script failed/i,
 ];
 

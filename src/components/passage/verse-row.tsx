@@ -57,8 +57,11 @@ export interface VerseInteractionHandlers {
 
 export interface PassageHeartControl {
   filled: boolean;
-  /** `anchor` is the heart button, for a popover that points at it. */
-  onToggle: (anchor: HTMLElement) => void;
+  /**
+   * `anchor` is the heart button, for a popover that points at it. Resolves to
+   * false when the change could not be saved.
+   */
+  onToggle: (anchor: HTMLElement) => Promise<boolean> | void;
   alwaysVisible?: boolean;
   /**
    * Mastery-ring fill fraction (0..1) drawn subtly around the heart to reflect
@@ -241,6 +244,13 @@ export const PassageHeartAnimatedButton = memo(
       setPrevServerFilled(passageHeart.filled);
       setOptimisticFilled(passageHeart.filled);
     }
+    /** Shows the change at once, and takes it back if it could not be saved. */
+    const toggleTo = (filled: boolean, anchor: HTMLElement) => {
+      setOptimisticFilled(filled);
+      void Promise.resolve(passageHeart.onToggle(anchor)).then((saved) => {
+        if (saved === false) setOptimisticFilled(!filled);
+      });
+    };
 
     const masteryFraction = Math.max(
       0,
@@ -349,19 +359,15 @@ export const PassageHeartAnimatedButton = memo(
                 }
                 if (offerChoices) {
                   const anchor = e.currentTarget;
-                  offerChoices(anchor, () => {
-                    setOptimisticFilled(false);
-                    passageHeart.onToggle(anchor);
-                  });
+                  offerChoices(anchor, () => toggleTo(false, anchor));
                   return;
                 }
                 const nextFilled = !optimisticFilled;
-                setOptimisticFilled(nextFilled);
                 if (nextFilled && !reduceMotion) {
                   setFxKey((k) => k + 1);
                   setPlayHeartAnim(true);
                 }
-                passageHeart.onToggle(e.currentTarget);
+                toggleTo(nextFilled, e.currentTarget);
               }}
               whileTap={
                 reduceMotion
@@ -432,8 +438,7 @@ export const PassageHeartAnimatedButton = memo(
             onOpenChange={setConfirmUnheartOpen}
             reference={passageHeart.reference ?? "this verse"}
             onConfirm={() => {
-              setOptimisticFilled(false);
-              if (buttonRef.current) passageHeart.onToggle(buttonRef.current);
+              if (buttonRef.current) toggleTo(false, buttonRef.current);
             }}
           />
         ) : null}

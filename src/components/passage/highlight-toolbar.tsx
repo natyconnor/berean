@@ -114,6 +114,17 @@ export function HighlightToolbar({
     return () => onVisibleChange(false);
   }, [visible, onVisibleChange]);
 
+  // The toolbar is `fixed`, so it has to follow the text when the page scrolls.
+  useEffect(() => {
+    if (!visible) return;
+    const handleScroll = () => {
+      if (!isPrimaryPointerDownRef.current) updatePosition();
+    };
+    const opts = { capture: true, passive: true };
+    window.addEventListener("scroll", handleScroll, opts);
+    return () => window.removeEventListener("scroll", handleScroll, opts);
+  }, [updatePosition, visible]);
+
   const handleColorClick = useCallback(
     (colorId: string) => {
       if (!selectionOffsets) return;
