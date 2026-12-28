@@ -10,7 +10,6 @@ import {
   pieceCardTitle,
   pieceStatus,
   PRACTICE_ROPE_PROMPT_COPY,
-  sectionIndexes,
   stopBeforeCue,
   verseCountIn,
   WARMUP_PROMPT_COPY,
@@ -340,7 +339,7 @@ export function learnRecall({
     case "section-complete":
       return reciting === "section"
         ? rope(
-            sectionIndexes(pieces),
+            rehearsalRopeIndexes ?? [],
             "Recite this section from memory",
             "This section",
           )

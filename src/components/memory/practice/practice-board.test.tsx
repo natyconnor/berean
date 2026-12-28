@@ -1093,6 +1093,26 @@ describe("PracticeBoard spent reviews", () => {
     expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the picked verse's own progress after a missed one", async () => {
+    renderBoard("review");
+    /** The rail's bar; both verses start on the same schedule. */
+    const railProgress = () =>
+      screen
+        .getAllByLabelText(/ · \d+%$/)
+        .at(-1)
+        ?.getAttribute("aria-label");
+    const unchecked = railProgress();
+
+    await recite("The Lord is");
+    await waitFor(() => {
+      expect(railProgress()).not.toBe(unchecked);
+    });
+
+    await userEvent.click(railButton("Psalm 23:2"));
+    expect(await screen.findByText("Verse 2 of 2")).toBeInTheDocument();
+    expect(railProgress()).toBe(unchecked);
+  });
+
   it("spends an 85–99% review on Continue only, then opens it read-only", async () => {
     renderBoard("review");
 

@@ -248,7 +248,7 @@ function HeartResults({
       </div>
     );
   }
-  if (spans.length === 0) {
+  if (spans.length === 0 && !canLoadMore) {
     return (
       <p className="px-1 text-xs text-muted-foreground">
         No hearts yet. Heart verses in the reader to find them here.
@@ -261,7 +261,9 @@ function HeartResults({
     <div className="space-y-2">
       {matches.length === 0 ? (
         <p className="px-1 text-xs text-muted-foreground">
-          None of your hearts match “{query.trim()}”.
+          {canLoadMore
+            ? "No matches yet. Show more hearts to keep looking."
+            : `None of your hearts match “${query.trim()}”.`}
         </p>
       ) : (
         <div ref={scrollRef} className="max-h-80 overflow-y-auto rounded-lg">

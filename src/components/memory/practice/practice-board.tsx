@@ -608,6 +608,7 @@ export function PracticeBoard({
 
   function showVerse(id: string) {
     setIsShuffling(false);
+    setJourneyPreview(null);
     if (onShow) onShow(id);
     else setCurrentId(id);
   }
