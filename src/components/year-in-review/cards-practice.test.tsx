@@ -6,37 +6,30 @@ import {
   buildYearInReview,
   type YearInReviewModel,
 } from "@/lib/year-in-review/model";
-import type { YearInReviewInput } from "@/lib/year-in-review/types";
 import { renderYearInReviewCard as renderCard } from "@/test/render-year-in-review-card";
 import { CarriedCard, LadderCard } from "./cards-practice";
 
-/** The sample year, with tries that recorded no time. */
-function untimed(): YearInReviewInput {
-  const input = buildSampleInput("full", 2026);
-  const strip = <T extends { durationMs?: number }>(tries: T[]) =>
-    tries.map((t) => ({ ...t, durationMs: undefined }));
-  return {
-    ...input,
-    memory: {
-      ...input.memory,
-      verses: input.memory.verses.map((v) => ({ ...v, tries: strip(v.tries) })),
-      passages: input.memory.passages.map((p) => ({
-        ...p,
-        tries: strip(p.tries),
-      })),
-    },
-  };
+/** The sample year with these practice totals. */
+function withPractice(
+  over: Partial<YearInReviewModel["memory"]>,
+): YearInReviewModel {
+  const model = buildYearInReview(buildSampleInput("full", 2026));
+  return { ...model, memory: { ...model.memory, ...over } };
 }
 
 describe("CarriedCard", () => {
-  it("shows the time spent when there is some", () => {
-    renderCard(CarriedCard, buildYearInReview(buildSampleInput("full", 2026)));
-    expect(screen.getByText("Time reciting")).toBeInTheDocument();
-    expect(screen.getByText("A typical practice day")).toBeInTheDocument();
+  it("shows roughly how long the reciting took", () => {
+    renderCard(CarriedCard, withPractice({ minutes: 130, practiceDays: 40 }));
+    expect(screen.getByText("Time reciting").nextSibling).toHaveTextContent(
+      "About 2 hours, 10 minutes",
+    );
+    expect(
+      screen.getByText("A typical practice day").nextSibling,
+    ).toHaveTextContent("About 3 minutes");
   });
 
   it("leaves out the time lines when there's no time to report", () => {
-    renderCard(CarriedCard, buildYearInReview(untimed()));
+    renderCard(CarriedCard, withPractice({ minutes: 0 }));
     expect(screen.getByRole("heading")).toHaveTextContent(/You recited/);
     expect(screen.queryByText("Time reciting")).not.toBeInTheDocument();
     expect(

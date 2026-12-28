@@ -317,6 +317,11 @@ describe("memory aggregates", () => {
     expect(model.practiceDays).toBe(13);
   });
 
+  it("estimates the time from the words, though no try recorded one", () => {
+    expect(model.wordsRecited).toBe(8 * 15 + 3 * 24);
+    expect(model.minutes).toBe(6);
+  });
+
   it("finds a hardest-won verse by slips", () => {
     const hw = findHardestWon(model, clock);
     expect(hw?.verse.id).toBe("hard");

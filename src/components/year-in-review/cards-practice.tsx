@@ -510,7 +510,7 @@ export function CarriedCard({ model }: CardProps) {
   const hrs = Math.floor(mem.minutes / 60);
   const mins = mem.minutes % 60;
   const perDay = mem.practiceDays
-    ? Math.round((mem.minutes / mem.practiceDays) * 10) / 10
+    ? Math.round(mem.minutes / mem.practiceDays)
     : 0;
   return (
     <Two
@@ -525,6 +525,7 @@ export function CarriedCard({ model }: CardProps) {
               <div>
                 <span>Time reciting</span>
                 <b>
+                  About{" "}
                   {hrs
                     ? `${plural(hrs, "hour")}, ${plural(mins, "minute")}`
                     : plural(mins, "minute")}
