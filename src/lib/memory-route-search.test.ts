@@ -82,12 +82,19 @@ describe("validateMemoryVerseSearch", () => {
 });
 
 describe("parseRefreshSearch", () => {
-  it.each([true, 1, "1"])("reads %j as refresh", (value) => {
+  it.each([true, 1, "1", "true"])("reads %j as refresh", (value) => {
     expect(parseRefreshSearch({ refresh: value })).toEqual({ refresh: true });
   });
 
-  it.each(["true", 0])("ignores %j", (value) => {
-    expect(parseRefreshSearch({ refresh: value })).toEqual({});
+  it.each([false, 0, "0", "false", "yes", "", undefined])(
+    "ignores %j",
+    (value) => {
+      expect(parseRefreshSearch({ refresh: value })).toEqual({});
+    },
+  );
+
+  it("ignores a missing refresh", () => {
+    expect(parseRefreshSearch({})).toEqual({});
   });
 });
 

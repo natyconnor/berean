@@ -253,6 +253,34 @@ describe("mode-last-location", () => {
         params: { packId: "pack-abc" },
         search: { refresh: true },
       });
+      expect(
+        modeNavigateTargetFromHref(`/memory/pack-abc/${page}?refresh=true`),
+      ).toEqual({
+        to: `/memory/$packId/${page}`,
+        params: { packId: "pack-abc" },
+        search: { refresh: true },
+      });
+    }
+  });
+
+  it("drops a pack session refresher that is false, missing, or invalid", () => {
+    for (const page of ["review", "practice"] as const) {
+      expect(modeNavigateTargetFromHref(`/memory/pack-abc/${page}`)).toEqual({
+        to: `/memory/$packId/${page}`,
+        params: { packId: "pack-abc" },
+        search: {},
+      });
+      for (const refresh of ["false", "0", "yes", ""]) {
+        expect(
+          modeNavigateTargetFromHref(
+            `/memory/pack-abc/${page}?refresh=${refresh}`,
+          ),
+        ).toEqual({
+          to: `/memory/$packId/${page}`,
+          params: { packId: "pack-abc" },
+          search: {},
+        });
+      }
     }
   });
 
