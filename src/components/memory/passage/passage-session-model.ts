@@ -469,14 +469,4 @@ export function latestLockedPiece(
   return undefined;
 }
 
-export function sectionIndexes(pieces: readonly PassagePiece[]): number[] {
-  const lastSolid = [...pieces]
-    .reverse()
-    .find((piece) => piece.attachment === "solid");
-  if (!lastSolid) return [];
-  return pieces
-    .filter((piece) => piece.sectionIndex === lastSolid.sectionIndex)
-    .map((piece) => piece.index);
-}
-
 export { connectPairIndexes } from "@/lib/passage-frontier";

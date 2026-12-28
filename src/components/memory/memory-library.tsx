@@ -12,7 +12,11 @@ import { MemoryListRow } from "@/components/memory/memory-surface";
 import { TODAY_LABEL } from "@/lib/memory-copy";
 import { libraryEmptyCopy, type LibraryView } from "@/lib/memory-empty-states";
 import { dueTodayBulkLabel, libraryRow } from "@/lib/memory-library-row";
-import { formatNextReviewDay, todayDoneLine } from "@/lib/memory-today";
+import {
+  formatNextReviewDay,
+  todayDoneLine,
+  todayHeadline,
+} from "@/lib/memory-today";
 import { withReturn } from "@/lib/memory-return";
 import type { MemoryStatus } from "@/lib/memory-scheduler";
 import { memoryTodaySessionHref } from "@/lib/memory-session-path";
@@ -193,6 +197,7 @@ export function MemoryLibrary({
         <DueCaughtUp
           now={now}
           timeZone={timeZone}
+          returnTo={returnTo}
           onShowAll={() => setView("all")}
         />
       ) : !hasResults && !isSwitchingView && isExhausted ? (
@@ -348,17 +353,33 @@ function DueTodayBulkAction({
   );
 }
 
-/** Due today with nothing left: celebrate what today's work was. */
+/**
+ * Due today with no verses to list. With nothing left it celebrates what
+ * today's work was; a passage or Up next verse isn't listed, so it can still
+ * be waiting in Today.
+ */
 function DueCaughtUp({
   now,
   timeZone,
+  returnTo,
   onShowAll,
 }: {
   now: number;
   timeZone: string;
+  returnTo: string;
   onShowAll: () => void;
 }) {
   const today = useTodayModel(now);
+  const left = today ? todayHeadline(today.counts) : null;
+  if (left !== null) {
+    return (
+      <div className="flex flex-col items-center rounded-xl border bg-card px-4 py-10 text-center">
+        <p className="text-sm font-semibold">There's more in Today</p>
+        <p className="mt-1 mb-4 text-sm text-muted-foreground">{left}</p>
+        <DueTodayBulkAction now={now} returnTo={returnTo} />
+      </div>
+    );
+  }
   const done = today ? todayDoneLine(today.doneToday) : null;
   const when = today
     ? formatNextReviewDay(today.nextReviewAt, now, timeZone)

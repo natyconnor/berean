@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PassageRecallCard } from "./passage-recall-card";
 
@@ -213,6 +213,63 @@ describe("PassageRecallCard step label and focus", () => {
     expect(
       screen.queryByRole("button", { name: "Saving…" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("PassageRecallCard practice time", () => {
+  const VERSE = "Preserve me, O God, for in you I take refuge.";
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["frontier", "each try at a new verse on its own", [60_000, 60_000]],
+    ["review", "a review's whole card", [60_000, 180_000]],
+  ] as const)("times a %s card: %s", async (mode, _what, expected) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const user = userEvent.setup();
+    const durations: number[] = [];
+    render(
+      <PassageRecallCard
+        mode={mode}
+        phaseLabel="First letters"
+        title="Psalm 16:1"
+        promptLine="Type what you remember"
+        versePlainText={VERSE}
+        loading={false}
+        error={null}
+        retry={() => undefined}
+        hint={{ type: "hidden", message: "No hint" }}
+        learnStage={1}
+        stageReps={0}
+        status="learning"
+        onSubmit={({ durationMs }) => {
+          durations.push(durationMs);
+          return Promise.resolve(true);
+        }}
+      />,
+    );
+
+    const tryVerse = async () => {
+      await user.click(await screen.findByRole("textbox"));
+      await user.paste(VERSE);
+      vi.setSystemTime(Date.now() + 60_000);
+      await user.click(screen.getByRole("button", { name: /Check answer/ }));
+    };
+    await tryVerse();
+    const continueButton = await screen.findByRole("button", {
+      name: /Continue/,
+    });
+    // A minute reading the result.
+    vi.setSystemTime(Date.now() + 60_000);
+    await user.click(continueButton);
+    await tryVerse();
+
+    await waitFor(() => expect(durations).toHaveLength(2));
+    expect(durations.map((ms) => Math.round(ms / 1000) * 1000)).toEqual(
+      expected,
+    );
   });
 });
 

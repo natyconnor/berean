@@ -50,7 +50,10 @@ export type PassageSessionState = {
   /** Stall-repair: the missed try's blanks over its window, and their seed. */
   repair?: { blanks: readonly WordRange[]; seed: number };
   rehearsalStart?: number;
-  /** Rope indexes of the prompt just attempted (stall-repair keeps its window). */
+  /**
+   * The pieces of the section or connect recital on offer, or of the prompt just
+   * attempted (stall-repair keeps its window).
+   */
   rehearsalRopeIndexes?: readonly number[];
   pendingMutation?: PassagePendingMutation;
 };
@@ -94,19 +97,6 @@ function allSolid(pieces: readonly PassagePiece[]): boolean {
 
 function wordCountAt(state: PassageSessionState, index: number): number {
   return state.pieceWordCounts?.[index] ?? 10;
-}
-
-function sectionAllSolid(
-  pieces: readonly PassagePiece[],
-  sectionIndex: number,
-): boolean {
-  const inSection = pieces.filter(
-    (piece) => piece.sectionIndex === sectionIndex,
-  );
-  return (
-    inSection.length > 0 &&
-    inSection.every((piece) => piece.attachment === "solid")
-  );
 }
 
 /**
@@ -358,10 +348,12 @@ function applyFrontierAttempt(
     };
   }
 
+  const section = pieces.filter(
+    (other) => other.sectionIndex === nextPiece.sectionIndex,
+  );
   if (
-    nextPiece.attachment === "solid" &&
     piece.attachment !== "solid" &&
-    sectionAllSolid(pieces, nextPiece.sectionIndex)
+    section.every((other) => other.attachment === "solid")
   ) {
     return {
       ...state,
@@ -370,6 +362,7 @@ function applyFrontierAttempt(
       phase: "section-complete",
       pendingMutation,
       interruptedPhase: undefined,
+      rehearsalRopeIndexes: section.map((other) => other.index),
     };
   }
 

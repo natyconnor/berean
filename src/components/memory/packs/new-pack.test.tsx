@@ -289,4 +289,35 @@ describe("NewPack", () => {
     expect(pickedNames()).toEqual(["John 14:27", "Philippians 4:6–7"]);
     expect(screen.getByText("Added")).toBeInTheDocument();
   });
+
+  it("offers more hearts when the ones loaded so far are all passages", async () => {
+    listHearted.mockReturnValue(
+      pageOf(
+        [
+          {
+            savedVerseId: "s1" as Id<"savedVerses">,
+            verseRefId: "v1" as Id<"verseRefs">,
+            book: "Psalms",
+            chapter: 16,
+            startVerse: 1,
+            endVerse: 11,
+            createdAt: 1,
+            inMemory: true,
+            passage: { packId: "p16" as Id<"packs">, title: "Psalm 16" },
+          },
+        ],
+        false,
+      ),
+    );
+    renderNewPack();
+    await userEvent.click(
+      screen.getByRole("button", { name: "From your hearts · 0+" }),
+    );
+
+    expect(screen.queryByText(/No hearts yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/None of your hearts/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Show more hearts" }),
+    ).toBeInTheDocument();
+  });
 });

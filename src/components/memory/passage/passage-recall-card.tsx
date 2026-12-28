@@ -158,7 +158,9 @@ export function PassageRecallCard({
   // Snapshot of "First letters · N of M today" at Check so the step label stays
   // on the step just finished while the journey bar adopts banked progress early.
   const [heldGoalLabel, setHeldGoalLabel] = useState<string | null>(null);
-  const [startedAt] = useState(() => Date.now());
+  // When the time to save with the next try began. Each try at a new verse is
+  // saved, so it restarts there; a review saves one time for its whole card.
+  const [startedAt, setStartedAt] = useState(() => Date.now());
   const answerInputRef = useRef<HTMLTextAreaElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
   const offerRef = useRef<HTMLButtonElement>(null);
@@ -235,19 +237,21 @@ export function PassageRecallCard({
     if (!canContinueRead) return;
     submit(async () => {
       const tokens = diffWords(versePlainText, versePlainText);
-      await onSubmit({
+      const saved = await onSubmit({
         tokens,
         accuracy: 100,
         quality: "exact",
         durationMs: Math.max(0, Date.now() - startedAt),
         via: "read",
       });
+      if (saved !== false) setStartedAt(Date.now());
     });
   }
 
   function continueAttempt() {
     submit(async () => {
       if ((await onContinueAfterResult?.()) === false) return;
+      if (mode === "frontier") setStartedAt(Date.now());
       setChecked(false);
       setHeldGoalLabel(null);
       setTypedAnswer("");

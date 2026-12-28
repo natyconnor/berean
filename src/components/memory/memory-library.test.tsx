@@ -162,6 +162,24 @@ describe("MemoryLibrary filters", () => {
     ).toHaveLength(1);
   });
 
+  it("points to Today when a passage is still due but no verse is", async () => {
+    today.mockReturnValue(
+      todayModel({
+        counts: { learningVerses: 0, passageSessions: 1, reviews: 1 },
+        doneToday: { learningSteps: 0, reviews: 6 },
+      }),
+    );
+    renderLibrary();
+    await userEvent.click(screen.getByRole("button", { name: "Due today" }));
+
+    expect(screen.queryByText(/all caught up/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 to learn · 1 to review")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Do all 2 · / })).toHaveAttribute(
+      "href",
+      "/memory/today?return=%2Fmemory%2Fverses",
+    );
+  });
+
   it("celebrates today's work once everything due is done, and can show all", async () => {
     today.mockReturnValue(
       todayModel({

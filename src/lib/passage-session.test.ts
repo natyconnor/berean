@@ -485,6 +485,26 @@ describe("reducePassageSession", () => {
     expect(next.pieces[2]?.attachment).toBe("unreached");
   });
 
+  it("offers the section just finished, not a later one with a verse already known", () => {
+    const next = pass(
+      session(
+        [
+          piece(0, "solid", { sectionIndex: 0, learnStage: 3 }),
+          piece(1, "attached", {
+            sectionIndex: 0,
+            learnStage: 3,
+            stageReps: requiredRepsFor(3, 10) - 1,
+          }),
+          piece(2, "solid", { sectionIndex: 1, learnStage: 3 }),
+          piece(3, "unreached", { sectionIndex: 1 }),
+        ],
+        { phase: "frontier" },
+      ),
+    );
+    expect(next.phase).toBe("section-complete");
+    expect(next.rehearsalRopeIndexes).toEqual([0, 1]);
+  });
+
   it("counts five introduces and refuses a sixth", () => {
     const unreached = Array.from({ length: 8 }, (_, index) =>
       piece(index, "unreached", { startVerse: index + 1, endVerse: index + 1 }),
