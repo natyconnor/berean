@@ -132,10 +132,14 @@ export function useLiveYearInReview(year: number): {
   const [pending, setPending] = useState(0);
   const [textError, setTextError] = useState(false);
 
-  const chapters = useMemo(() => {
-    if (!input) return [];
-    return neededChapters(input, buildYearInReview(input));
-  }, [input]);
+  const textless = useMemo(
+    () => (input ? buildYearInReview(input) : null),
+    [input],
+  );
+  const chapters = useMemo(
+    () => (input && textless ? neededChapters(input, textless) : []),
+    [input, textless],
+  );
   const chaptersKey = chapters.map((c) => `${c.book}|${c.chapter}`).join(",");
 
   useEffect(() => {
@@ -182,9 +186,14 @@ export function useLiveYearInReview(year: number): {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaptersKey, fetchChaptersBatch]);
 
-  const model = useMemo(
-    () => (input ? buildYearInReview({ ...input, texts }) : null),
-    [input, texts],
-  );
+  const model = useMemo(() => {
+    if (!input || !textless) return null;
+    // The links don't depend on verse text. The link ring starts over when it
+    // gets a new graph, so every batch of text keeps the same one.
+    return {
+      ...buildYearInReview({ ...input, texts }),
+      graph: textless.graph,
+    };
+  }, [input, textless, texts]);
   return { model, pendingChapters: pending, textError, copyright };
 }

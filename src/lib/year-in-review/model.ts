@@ -39,6 +39,7 @@ import {
   notesPerBook,
   notesPerTestament,
   noteWordCount,
+  ownNoteText,
   chapterKey,
   wordsColumns,
   type CompassMonth,
@@ -393,7 +394,7 @@ function wordExamples(
       .filter((n) => noteIds.has(n.id))
       .slice(0, 2)
       .map((n) => ({
-        text: excerptAround(n.text, word.word),
+        text: excerptAround(ownNoteText(n.text), word.word),
         meta: n.refs[0] ? firstVerseLabel(n.refs[0]) : "A note",
       })),
     highlights: phrases

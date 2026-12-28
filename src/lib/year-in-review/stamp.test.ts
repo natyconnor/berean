@@ -268,6 +268,62 @@ describe("year in review stamps", () => {
     expect(memory.verses[0]?.tries).toEqual([]);
   });
 
+  it("sends the first counted Review after the year", async () => {
+    const fake = createFakeConvexCtx();
+    const USER = "users:u" as Id<"users">;
+    const firstAfter = Date.UTC(2027, 0, 20);
+    const refId = await fake.ctx.db.insert("verseRefs", {
+      userId: USER,
+      book: "Romans",
+      chapter: 8,
+      startVerse: 28,
+      endVerse: 28,
+    });
+    const vmId = await fake.ctx.db.insert("verseMemory", {
+      userId: USER,
+      verseRefId: refId,
+      status: "mastered",
+      learnStage: 3,
+      ease: 2.3,
+      intervalDays: 60,
+      dueAt: Date.UTC(2027, 3, 1),
+      consecutiveCorrect: 4,
+      lapses: 0,
+      inMemory: true,
+      createdAt: Date.UTC(2026, 10, 1),
+      lastReviewedAt: Date.UTC(2027, 1, 1),
+    });
+    for (const row of [
+      { createdAt: Date.UTC(2026, 11, 15), mode: "review" as const },
+      { createdAt: Date.UTC(2027, 0, 5), mode: "learn" as const },
+      {
+        createdAt: Date.UTC(2027, 0, 10),
+        mode: "review" as const,
+        holdSchedule: true as const,
+      },
+      { createdAt: firstAfter, mode: "review" as const },
+      { createdAt: Date.UTC(2027, 1, 1), mode: "review" as const },
+    ]) {
+      await fake.ctx.db.insert("verseMemoryReviews", {
+        userId: USER,
+        verseRefId: refId,
+        verseMemoryId: vmId,
+        quality: "exact",
+        accuracy: 95,
+        stage: 3,
+        ...row,
+      });
+    }
+
+    const memory = await loadYearMemory(fake.ctx, USER, {
+      year: 2026,
+      viewerZone: NY,
+      range: zonedYearRange(2026, NY),
+    });
+    expect(memory.verses[0]?.firstReviewAfterYearAt).toBe(firstAfter);
+    expect(memory.verses[0]?.tries).toHaveLength(1);
+  });
+
   it("does not treat an edge try stamped into the year as before-year", async () => {
     const fake = createFakeConvexCtx();
     const USER = "users:u" as Id<"users">;

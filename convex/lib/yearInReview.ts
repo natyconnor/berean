@@ -417,6 +417,33 @@ async function verseBeforeYear(
   };
 }
 
+/**
+ * The verse's first counted Review after the year, or null. `lastTryAt` is its
+ * last try in the year, which another time zone can put past the year's end.
+ */
+async function firstReviewAfterYear(
+  ctx: QueryCtx,
+  vm: Doc<"verseMemory">,
+  bound: YearBound,
+  lastTryAt: number,
+): Promise<Doc<"verseMemoryReviews"> | null> {
+  if ((vm.lastReviewedAt ?? 0) < bound.range.end) return null;
+  return await ctx.db
+    .query("verseMemoryReviews")
+    .withIndex("by_verseMemoryId_createdAt", (q) =>
+      q
+        .eq("verseMemoryId", vm._id)
+        .gte("createdAt", Math.max(bound.range.end, lastTryAt + 1)),
+    )
+    .filter((q) =>
+      q.and(
+        q.eq(q.field("mode"), "review"),
+        q.neq(q.field("holdSchedule"), true),
+      ),
+    )
+    .first();
+}
+
 function tryStamp<
   T extends { createdAt: number; localDate?: string; timeZone?: string },
 >(row: T, legacyZone: string | undefined, viewerZone: string) {
@@ -570,6 +597,12 @@ export async function toYearInReviewVerses(
       });
     const before = await verseBeforeYear(ctx, vm, bound, legacyZone);
     if (tries.length === 0 && vm.createdAt >= bound.range.end) continue;
+    const reviewAfter = await firstReviewAfterYear(
+      ctx,
+      vm,
+      bound,
+      tries.at(-1)?.t ?? 0,
+    );
     verses.push({
       id: vm._id,
       ref,
@@ -595,6 +628,7 @@ export async function toYearInReviewVerses(
             lastTryBeforeYearTimeZone: before.lastTry.timeZone,
           }
         : {}),
+      ...(reviewAfter ? { firstReviewAfterYearAt: reviewAfter.createdAt } : {}),
       tries,
     });
   }
