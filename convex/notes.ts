@@ -231,6 +231,8 @@ export const create = mutation({
     content: v.optional(v.string()),
     body: v.optional(noteBodyValue),
     tags: v.array(v.string()),
+    /** Where the note goes. The Teach card and older open tabs link it after. */
+    verseRef: v.optional(verseRefSummaryValue),
     timeZone: v.optional(v.string()),
     ...stampArgValidators,
   },
@@ -268,6 +270,9 @@ export const create = mutation({
     });
     const created = await ctx.db.get(noteId);
     if (created) await recordNoteChange(ctx, userId, created, null, tags);
+    if (args.verseRef) {
+      await replaceNoteLocationLinks(ctx, userId, noteId, args.verseRef);
+    }
     await syncInlineVerseLinksForNote(ctx, userId, noteId, args.body);
     await syncUserTagsFromNote(ctx, userId, tags, now);
     return noteId;

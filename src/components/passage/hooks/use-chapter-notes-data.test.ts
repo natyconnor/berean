@@ -27,8 +27,6 @@ const serverDrafts = convexMock.query(api.noteDrafts.listForChapter);
 const createNote = convexMock.mutation(api.notes.create);
 const updateNote = convexMock.mutation(api.notes.update);
 const removeNote = convexMock.mutation(api.notes.remove);
-const findOrCreateRef = convexMock.mutation(api.verseRefs.findOrCreate);
-const linkNote = convexMock.mutation(api.noteVerseLinks.link);
 
 const USER = "user_1";
 
@@ -223,20 +221,8 @@ describe("useChapterNotesData", () => {
     ]);
   });
 
-  it("creates and links a new note in order", async () => {
-    const callOrder: string[] = [];
-    createNote.mockImplementation(() => {
-      callOrder.push("create");
-      return Promise.resolve("note-new" as Id<"notes">);
-    });
-    findOrCreateRef.mockImplementation(() => {
-      callOrder.push("findRef");
-      return Promise.resolve("ref-1" as Id<"verseRefs">);
-    });
-    linkNote.mockImplementation(() => {
-      callOrder.push("link");
-      return Promise.resolve("link-1" as Id<"noteVerseLinks">);
-    });
+  it("saves a new note and its verses in one mutation", async () => {
+    createNote.mockResolvedValue("note-new" as Id<"notes">);
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
     const body = { segments: [] } as unknown as NoteBody;
@@ -254,29 +240,24 @@ describe("useChapterNotesData", () => {
       );
     });
 
-    expect(createNote).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body,
-        tags: ["promise"],
-      }),
-    );
-    expect(findOrCreateRef).toHaveBeenCalledWith({
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 4,
-      endVerse: 5,
-    });
-    expect(linkNote).toHaveBeenCalledWith({
-      noteId: "note-new",
-      verseRefId: "ref-1",
-    });
-    expect(callOrder).toEqual(["create", "findRef", "link"]);
+    expect(createNote.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          body,
+          tags: ["promise"],
+          verseRef: {
+            book: "Genesis",
+            chapter: 1,
+            startVerse: 4,
+            endVerse: 5,
+          },
+        }),
+      ],
+    ]);
   });
 
   it("passes scope when creating a chapter-scoped note", async () => {
     createNote.mockResolvedValue("note-chapter" as Id<"notes">);
-    findOrCreateRef.mockResolvedValue("ref-chapter" as Id<"verseRefs">);
-    linkNote.mockResolvedValue("link-chapter" as Id<"noteVerseLinks">);
 
     const { result } = renderHook(() => useChapterNotesData("John", 3));
     const body = { segments: [] } as unknown as NoteBody;
@@ -295,7 +276,7 @@ describe("useChapterNotesData", () => {
       );
     });
 
-    expect(findOrCreateRef).toHaveBeenCalledWith({
+    expect(createNote.mock.calls[0]?.[0].verseRef).toEqual({
       book: "John",
       chapter: 3,
       startVerse: 1,

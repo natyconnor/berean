@@ -31,7 +31,6 @@ const chapterNotes = convexMock.query(api.noteVerseLinks.getNotesForChapter);
 const chapterDrafts = convexMock.query(api.noteDrafts.listForChapter);
 const createNote = convexMock.mutation(api.notes.create);
 const updateNote = convexMock.mutation(api.notes.update);
-const findOrCreateRef = convexMock.mutation(api.verseRefs.findOrCreate);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
@@ -213,10 +212,6 @@ beforeEach(() => {
   chapterDrafts.mockReturnValue([]);
   createNote.mockResolvedValue(NOTE_ID);
   updateNote.mockResolvedValue(null);
-  findOrCreateRef.mockResolvedValue("ref-1" as Id<"verseRefs">);
-  convexMock
-    .mutation(api.noteVerseLinks.link)
-    .mockResolvedValue("link-1" as Id<"noteVerseLinks">);
   convexMock
     .mutation(api.noteDrafts.upsert)
     .mockResolvedValue("draft-1" as Id<"noteDrafts">);
@@ -244,7 +239,7 @@ describe("changing a note's range keeps its verse links", () => {
     await clickDone(createNote);
 
     expect(createNote.mock.calls[0]?.[0].body?.segments).toContainEqual(LINK);
-    expect(findOrCreateRef.mock.calls).toEqual([[john(16, 17)]]);
+    expect(createNote.mock.calls[0]?.[0].verseRef).toEqual(john(16, 17));
   });
 
   it.each([
@@ -260,9 +255,13 @@ describe("changing a note's range keeps its verse links", () => {
       await clickDone(createNote);
 
       expect(createNote.mock.calls).toEqual([
-        [expect.objectContaining({ body: LINKED_BODY })],
+        [
+          expect.objectContaining({
+            body: LINKED_BODY,
+            verseRef: john(16, to),
+          }),
+        ],
       ]);
-      expect(findOrCreateRef.mock.calls).toEqual([[john(16, to)]]);
     },
   );
 

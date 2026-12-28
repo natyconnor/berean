@@ -25,6 +25,7 @@ import {
   mergeChapterDrafts,
   persistableFromServerDraft,
   subscribeLocalDrafts,
+  verseRefFromDraft,
   type PersistableDraft,
 } from "@/lib/note-draft";
 
@@ -42,8 +43,6 @@ export function useChapterNotesData(book: string, chapter: number) {
   const createNote = useMutation(api.notes.create);
   const updateNote = useMutation(api.notes.update);
   const removeNote = useMutation(api.notes.remove);
-  const findOrCreateRef = useMutation(api.verseRefs.findOrCreate);
-  const linkNote = useMutation(api.noteVerseLinks.link);
 
   const chapterNotes = chapterNotesResult;
   const localDraftsEpoch = useSyncExternalStore(
@@ -142,15 +141,13 @@ export function useChapterNotesData(book: string, chapter: number) {
       tagCount: tags.length,
     });
     try {
-      const noteId = await createNote({ body, tags, ...saveStamp() });
-      const verseRefId = await findOrCreateRef({
-        book: verseRef.book,
-        chapter: verseRef.chapter,
-        startVerse: verseRef.startVerse,
-        endVerse: verseRef.endVerse,
-        ...(verseRef.scope === "chapter" ? { scope: "chapter" as const } : {}),
+      // One save, so an interruption can't leave a note without its verse.
+      const noteId = await createNote({
+        body,
+        tags,
+        verseRef: verseRefFromDraft(verseRef),
+        ...saveStamp(),
       });
-      await linkNote({ noteId, verseRefId });
       logInteraction("notes", "created", {
         noteId,
         book: verseRef.book,
