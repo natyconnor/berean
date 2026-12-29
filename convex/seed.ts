@@ -10,7 +10,6 @@ import {
   assertSampleDataAllowed,
   buildVerseAnchorsForChapter,
   chapterKey,
-  createRng,
   pickBalancedVerseAnchor,
   pickOne,
   randomInt,
@@ -20,6 +19,7 @@ import { BIBLE_BOOKS } from "../src/lib/bible-books";
 import { bibleSectionOf, type BibleSectionId } from "../src/lib/bible-sections";
 import { ALL_STARTER_TAGS } from "../src/lib/starter-tags";
 import { normalizeTags } from "../src/lib/tag-utils";
+import { seededRandom } from "../src/lib/verse-hint";
 
 type ChapterTarget = {
   book: string;
@@ -417,7 +417,7 @@ export const seedDevChapterNotes = mutation({
     const userId = await getCurrentUserId(ctx);
     const now = Date.now();
     const seed = args.seed ?? now;
-    const rng = createRng(seed);
+    const rng = seededRandom(seed);
 
     const notes = await ctx.db
       .query("notes")

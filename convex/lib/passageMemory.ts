@@ -13,7 +13,6 @@ import {
 import type { PlanStartResult } from "../../src/lib/passage-start";
 import {
   MAX_LEARN_STAGE,
-  type MemorySchedule,
   type MemoryStatus,
 } from "../../src/lib/memory-scheduler";
 import { passageLearningDueAt } from "../../src/lib/passage-due";
@@ -183,34 +182,6 @@ export function memberToHeart(member: PackMember): HeartedMemorySpan {
     status: member.status,
     learnStage: member.learnStage,
     stageReps: member.stageReps,
-  };
-}
-
-export function memberToSchedule(member: PackMember): MemorySchedule {
-  return {
-    status: member.status,
-    learnStage: member.learnStage,
-    stageReps: member.stageReps,
-    ease: member.ease,
-    intervalDays: member.intervalDays,
-    dueAt: member.dueAt,
-    consecutiveCorrect: member.consecutiveCorrect,
-    lapses: member.lapses,
-    earlyReviewApplied: member.earlyReviewApplied ?? false,
-  };
-}
-
-export function toPassageSchedule(row: Doc<"passageMemory">): MemorySchedule {
-  return {
-    status: row.status === "mastered" ? "mastered" : "reviewing",
-    learnStage: MAX_LEARN_STAGE,
-    stageReps: row.stageReps,
-    ease: row.ease,
-    intervalDays: row.intervalDays,
-    dueAt: row.dueAt,
-    consecutiveCorrect: row.consecutiveCorrect,
-    lapses: row.lapses,
-    earlyReviewApplied: row.earlyReviewApplied ?? false,
   };
 }
 

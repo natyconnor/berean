@@ -6,7 +6,7 @@ import {
   APP_ROUTE_PATTERNS,
   PUBLIC_SITEMAP_PATHS,
   canonicalRedirectHref,
-  normalizeRouteTreePath,
+  stripTrailingSlashes,
   publicPageUrl,
   resolveAppPath,
 } from "../../shared/http-routes";
@@ -229,7 +229,7 @@ describe("route table parity", () => {
       "utf8",
     );
     const treePaths = [...source.matchAll(/path: '([^']+)'/g)].map((match) =>
-      normalizeRouteTreePath(match[1] ?? ""),
+      stripTrailingSlashes(match[1] ?? ""),
     );
 
     expect([...new Set(treePaths)].sort()).toEqual(

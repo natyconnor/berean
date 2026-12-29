@@ -5,9 +5,10 @@ import {
   getBookInfo,
 } from "./bible-books";
 import { isSingleChapterBook } from "../../shared/esv-query";
+import { bookLookupKey, toPassageId } from "../../shared/passage-path";
 import type { VerseRef, VerseRefScope } from "../../shared/verse-ref";
 
-export { formatBookChapter, isSingleChapterBook };
+export { formatBookChapter, isSingleChapterBook, toPassageId };
 export type { VerseRef, VerseRefScope };
 
 export function isChapterScopeRef(
@@ -116,10 +117,6 @@ export interface BookSuggestion {
   book: string;
 }
 
-function normalizeLookupToken(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
 /** Keys are the exact names in {@link BIBLE_BOOKS}. */
 const EXTRA_BOOK_ALIASES: Readonly<Partial<Record<string, readonly string[]>>> =
   {
@@ -143,13 +140,13 @@ function buildBookAliasEntries(): Array<{ alias: string; name: string }> {
   const entries: Array<{ alias: string; name: string }> = [];
 
   for (const book of BIBLE_BOOKS) {
-    const normalizedName = normalizeLookupToken(book.name);
-    const normalizedAbbreviation = normalizeLookupToken(book.abbreviation);
+    const normalizedName = bookLookupKey(book.name);
+    const normalizedAbbreviation = bookLookupKey(book.abbreviation);
     entries.push({ alias: normalizedName, name: book.name });
     entries.push({ alias: normalizedAbbreviation, name: book.name });
 
     for (const alias of EXTRA_BOOK_ALIASES[book.name] ?? []) {
-      entries.push({ alias: normalizeLookupToken(alias), name: book.name });
+      entries.push({ alias: bookLookupKey(alias), name: book.name });
     }
   }
 
@@ -158,18 +155,17 @@ function buildBookAliasEntries(): Array<{ alias: string; name: string }> {
 
 const BOOK_ALIAS_ENTRIES = buildBookAliasEntries();
 
-function findExactBookAlias(normalizedInput: string): string | null {
-  return (
-    BOOK_ALIAS_ENTRIES.find((entry) => entry.alias === normalizedInput)?.name ??
-    null
-  );
+/** The book a name or alias names exactly ("Psalm", "Rom"); no prefixes. */
+export function resolveExactBookName(input: string): string | null {
+  const key = bookLookupKey(input);
+  return BOOK_ALIAS_ENTRIES.find((entry) => entry.alias === key)?.name ?? null;
 }
 
 export function resolveCanonicalBookName(input: string): string | null {
-  const normalizedInput = normalizeLookupToken(input);
+  const normalizedInput = bookLookupKey(input);
   if (!normalizedInput) return null;
 
-  const exact = findExactBookAlias(normalizedInput);
+  const exact = resolveExactBookName(input);
   if (exact) return exact;
 
   const prefix = BOOK_ALIAS_ENTRIES.find((entry) =>
@@ -178,18 +174,8 @@ export function resolveCanonicalBookName(input: string): string | null {
   return prefix?.name ?? null;
 }
 
-/** The book a name or alias names exactly ("Psalm", "Rom"); no prefixes. */
-export function resolveExactBookName(input: string): string | null {
-  const normalizedInput = normalizeLookupToken(input);
-  if (!normalizedInput) return null;
-  return (
-    BOOK_ALIAS_ENTRIES.find((entry) => entry.alias === normalizedInput)?.name ??
-    null
-  );
-}
-
 export function searchBibleBooks(input: string, limit = 8): BookMatch[] {
-  const normalizedInput = normalizeLookupToken(input);
+  const normalizedInput = bookLookupKey(input);
   if (!normalizedInput) return [];
 
   const scored = new Map<string, number>();
@@ -319,7 +305,7 @@ export function parseVerseRef(
 
   if (!options.allowChapterOnly) return null;
 
-  const exactBook = findExactBookAlias(normalizeLookupToken(value));
+  const exactBook = resolveExactBookName(value);
   const exactBookInfo = exactBook ? getBookInfo(exactBook) : undefined;
   if (!exactBook || exactBookInfo?.chapters !== 1) return null;
 
@@ -359,10 +345,4 @@ export function parsePassageId(passageId: string): {
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/ Of /g, " of ");
   return { book, chapter };
-}
-
-export function toPassageId(book: string, chapter: number): string {
-  // "1 Corinthians" -> "1Corinthians", "Song of Solomon" -> "SongOfSolomon"
-  const urlBook = book.replace(/ of /g, " Of ").replace(/\s/g, "");
-  return `${urlBook}-${chapter}`;
 }
