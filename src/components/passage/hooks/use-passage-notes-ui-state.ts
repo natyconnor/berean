@@ -172,7 +172,8 @@ export interface PassageNotesUiState {
     verseNumber: number,
     isPassage: boolean,
   ) => void;
-  handleClickAway: () => void;
+  /** Close every open note group and editor, and clear the selection. */
+  closeNotesAndEditors: () => void;
   /** What Esc does: clear the selection and open notes, keeping any draft. */
   requestClearSelection: () => void;
   cancelEditor: (key: string) => void;
@@ -855,7 +856,7 @@ export function usePassageNotesUiState({
     ],
   );
 
-  const handleClickAway = useCallback(() => {
+  const closeNotesAndEditors = useCallback(() => {
     activeEditorKeyRef.current = null;
     lastActiveTargetRef.current = null;
     setCurrentFocusTarget(null);
@@ -917,8 +918,8 @@ export function usePassageNotesUiState({
   // --- Escape key ---
 
   const requestClearSelection = useCallback(() => {
-    handleClickAway();
-  }, [handleClickAway]);
+    closeNotesAndEditors();
+  }, [closeNotesAndEditors]);
 
   useEffect(() => {
     function handleEscapeKey(event: KeyboardEvent) {
@@ -933,13 +934,13 @@ export function usePassageNotesUiState({
       ) {
         return;
       }
-      handleClickAway();
+      closeNotesAndEditors();
     }
 
     document.addEventListener("keydown", handleEscapeKey);
     return () => document.removeEventListener("keydown", handleEscapeKey);
   }, [
-    handleClickAway,
+    closeNotesAndEditors,
     openPassageKeys,
     openVerseKeys,
     openEditors,
@@ -1317,7 +1318,7 @@ export function usePassageNotesUiState({
     handleSaveEdit,
     handleDelete,
     handleNoteDeleteCleanup,
-    handleClickAway,
+    closeNotesAndEditors,
     requestClearSelection,
     cancelEditor,
     openVerseNotes,

@@ -8,7 +8,7 @@ interface UsePassageViewTourParams {
   singleVerseNotes: Map<number, NoteWithRef[]>;
   openVerseKeys: Set<number>;
   openEditors: ReadonlyMap<string, EditorSlot>;
-  handleClickAway: () => void;
+  closeNotesAndEditors: () => void;
   handleAddNote: (verse: number) => void;
   openVerseNotes: (verseNumber: number) => void;
 }
@@ -28,23 +28,23 @@ export function usePassageViewTour({
   singleVerseNotes,
   openVerseKeys,
   openEditors,
-  handleClickAway,
+  closeNotesAndEditors,
   handleAddNote,
   openVerseNotes,
 }: UsePassageViewTourParams): PassageViewTourState {
   const { activeStep, activeTour } = useTutorial();
 
-  const handleClickAwayRef = useRef(handleClickAway);
+  const closeNotesAndEditorsRef = useRef(closeNotesAndEditors);
   const handleAddNoteRef = useRef(handleAddNote);
   const openVerseNotesRef = useRef(openVerseNotes);
   const openVerseKeysRef = useRef(openVerseKeys);
 
   useEffect(() => {
-    handleClickAwayRef.current = handleClickAway;
+    closeNotesAndEditorsRef.current = closeNotesAndEditors;
     handleAddNoteRef.current = handleAddNote;
     openVerseNotesRef.current = openVerseNotes;
     openVerseKeysRef.current = openVerseKeys;
-  }, [handleClickAway, handleAddNote, openVerseNotes, openVerseKeys]);
+  }, [closeNotesAndEditors, handleAddNote, openVerseNotes, openVerseKeys]);
 
   const isAddNoteStep = activeTour === "main" && activeStep?.id === "add-note";
   const isNoteEditorStep =
@@ -61,7 +61,7 @@ export function usePassageViewTour({
 
   useEffect(() => {
     if (!isAddNoteStep) return;
-    handleClickAwayRef.current();
+    closeNotesAndEditorsRef.current();
   }, [isAddNoteStep]);
 
   useEffect(() => {

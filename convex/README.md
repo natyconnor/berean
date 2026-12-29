@@ -36,8 +36,7 @@ export const rename = mutation({
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
     const name = validPackName(args.name);
-    const pack = await loadOwnedPack(ctx, args.id, userId);
-    if (!pack) throw new Error("Pack not found");
+    await requireOwnedPack(ctx, args.id, userId);
     await ctx.db.patch(args.id, { name });
     return null;
   },

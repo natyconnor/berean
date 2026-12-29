@@ -103,6 +103,7 @@ Web CI is therefore unaffected by this folder (Prettier still formats it).
 | `shell-policy.ts`              | Pure checks used by main (sign-in, origins, frames, quit)    |
 | `updater.ts`                   | Self-update from the GitHub releases, Check for Updates…     |
 | `update-flow.ts`               | Pure update state and Check for Updates… messages            |
+| `close-flush.ts`               | Waits for the page to save drafts before a close or quit     |
 | `electron-builder.yml`         | Packaging: app id, `berean://` scheme, icon, dmg/zip targets |
 | `electron-builder.release.yml` | Release builds: the above plus the update feed               |
 | `entitlements.mac.plist`       | Hardened-runtime entitlements (JIT only)                     |
@@ -248,16 +249,16 @@ built into the app as `app-update.yml`).
   background, and installs on quit.
 - When a download is ready no window opens. The page shows an arrow with a
   dot in its top bar, before Settings; its **Restart to update** quits and
-  installs (after **Discard unsaved notes?** if any window has a draft).
-  Ignored, the update installs on the next quit.
+  installs. Ignored, the update installs on the next quit.
 - It never blocks startup and never shows an error on its own. No network or
   no feed is logged (`[berean] Update failed: …`) and tried again later.
 - **Berean → Check for Updates…** reports the result in a window: up to
   date, downloading version N, ready (use the arrow), or that it could not
   check. Settings → Berean for Mac runs the same check and shows the result
   in the page.
-- Quit (Cmd+Q, menu or Dock) asks **Discard unsaved notes?** when any window
-  has an unsaved note. Closing the last window never asks and never quits.
+- Closing a window or quitting (Cmd+Q, menu or Dock) never asks about unsaved
+  notes. The shell has each page save its drafts first and waits up to 2
+  seconds (`close-flush.ts`). Closing the last window does not quit.
 - Bridge methods added after 1.0.1 (`shellVersion`, `subscribeToUpdates`,
   …) are optional in `src/lib/desktop-platform.ts`: the web app checks for
   each one, because older shells keep running the latest web app.
@@ -277,7 +278,7 @@ Needs two signed releases, so do it once the workflow has published one.
    every 4 hours.)
 4. Click the arrow, then **Restart to update**. Berean quits, comes back, and
    **Berean → About Berean** shows N+1. You are still signed in.
-5. Repeat with **Not now**, then quit Berean (Cmd+Q) and reopen it: it is on
+5. Repeat, but ignore the arrow, quit Berean (Cmd+Q) and reopen it: it is on
    the new version.
 
 Run `Berean.app/Contents/MacOS/Berean` from a terminal to see the updater's
@@ -301,9 +302,8 @@ table (see [When a release happens](#when-a-release-happens)). Anything else (`b
 host such as `berean://evil.example/…`) is ignored.
 
 - **Running:** the route opens in a **new window**, which comes to the front.
-  Existing windows are never reloaded: notes do not autosave, and a reload
-  would skip the app's "Discard unsaved notes?" prompt and lose a note in
-  progress.
+  Existing windows are never reloaded, so a link can't replace an open editor
+  or skip saving its draft.
 - **Not running:** the link launches Berean, and its first window opens at
   the route.
 - **Signed out:** the window shows the login page on that URL. Sign-in hands

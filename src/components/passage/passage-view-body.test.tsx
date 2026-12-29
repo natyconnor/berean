@@ -81,7 +81,7 @@ function interaction(): PassageNotesInteraction {
     handleSaveEdit: vi.fn().mockResolvedValue(undefined),
     handleDelete: vi.fn().mockResolvedValue(undefined),
     handleNoteDeleteCleanup: vi.fn(),
-    handleClickAway: vi.fn(),
+    closeNotesAndEditors: vi.fn(),
     requestClearSelection: vi.fn(),
     cancelEditor: vi.fn(),
     openVerseNotes: vi.fn(),

@@ -2,6 +2,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -182,16 +183,16 @@ export function NoteEditor({
       onDraftSaveSuccess: clearSaveErrorIfIdleAndOnline,
     });
 
+  const onConnectionChange = useEffectEvent(clearSaveErrorIfIdleAndOnline);
   useEffect(() => {
-    window.addEventListener("online", clearSaveErrorIfIdleAndOnline);
-    const unsubscribe = convex.subscribeToConnectionState(
-      clearSaveErrorIfIdleAndOnline,
-    );
+    const handleChange = () => onConnectionChange();
+    window.addEventListener("online", handleChange);
+    const unsubscribe = convex.subscribeToConnectionState(handleChange);
     return () => {
-      window.removeEventListener("online", clearSaveErrorIfIdleAndOnline);
+      window.removeEventListener("online", handleChange);
       unsubscribe();
     };
-  }, [convex, hasUnsavedDraft]);
+  }, [convex]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const bodyRef = useRef(body);
   const tagsRef = useRef(tags);
