@@ -405,8 +405,12 @@ describe("RefreshSession", () => {
       expect(hintText()).not.toMatch(/T__/);
     });
 
-    it("keeps the practice result when shaky metadata can't save", async () => {
-      notePracticeRecital.mockRejectedValue(new Error("offline"));
+    it.each([
+      ["can't save", () => Promise.reject(new Error("failed"))],
+      // Offline, the change waits for the connection instead of failing.
+      ["is still saving", () => new Promise<never>(() => {})],
+    ])("shows the practice result when shaky metadata %s", async (_, save) => {
+      notePracticeRecital.mockImplementation(save);
       renderRefresh("practice", reviewView({ dueAt: savedDue() }));
       await toFromMemory();
       await check(FULL);

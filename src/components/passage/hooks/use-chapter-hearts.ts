@@ -10,6 +10,7 @@ import type { MemoryStatus } from "@/lib/memory-scheduler";
 import type { PassageHeartInfo } from "@/lib/passage-heart-info";
 import { passageRailSegments } from "@/lib/passage-rail";
 import { hasExactSavedSpan } from "@/lib/saved-verse-utils";
+import { countVerseWords } from "@/lib/verse-hint";
 import type { PassageRailMark } from "../passage-heart-rail";
 import { verseSpanOfItem, type VerseItem } from "../passage-verse-items";
 import type { PassageHeartControl } from "../verse-row";
@@ -83,6 +84,16 @@ export function useChapterHearts({
 
   const now = useLiveNow();
 
+  const wordsByVerse = useMemo(() => {
+    const words = new Map<number, number>();
+    for (const item of items) {
+      for (const verse of item.kind === "single" ? [item] : item.verses) {
+        words.set(verse.verseNumber, countVerseWords(verse.text));
+      }
+    }
+    return words;
+  }, [items]);
+
   // Ring and memorizing copy for the exact (lo, hi) span, if it's hearted and
   // in Memory. Read from the same per-chapter saved-verses query (no extra
   // per-verse fetch), so the ring adds zero query round-trips.
@@ -95,6 +106,10 @@ export function useChapterHearts({
         (s) => s.startVerse === startVerse && s.endVerse === endVerse,
       )?.memory;
       if (!memory?.inMemory) return { masteryFraction: 0 };
+      let wordCount = 0;
+      for (let verse = startVerse; verse <= endVerse; verse += 1) {
+        wordCount += wordsByVerse.get(verse) ?? 0;
+      }
       return {
         masteryFraction: masteryRingFraction(
           memory.status,
@@ -102,11 +117,12 @@ export function useChapterHearts({
           memory.learnStage,
           memory.stageReps ?? 0,
           memory.ease,
+          wordCount,
         ),
         memoryCopy: verseHeartMemoryCopy(memory, now),
       };
     },
-    [now, savedSpans],
+    [now, savedSpans, wordsByVerse],
   );
 
   const { heartClicked, heartedClicked, nudge } = useHeartMemorizeNudge({

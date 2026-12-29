@@ -1,6 +1,6 @@
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useAction } from "convex/react";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { api } from "../../../convex/_generated/api";
 import { sliceEsvChapterToVerseRange } from "../../../shared/esv-api";
@@ -81,7 +81,8 @@ type SummaryOrigin = { href: string; snapshot: SessionSummarySnapshot };
  * Open a Refresh once `loadText` has its text, while the page that started it
  * stays put. When the text can't load, `error` is shown in place (R34) and
  * nothing counts. From a session summary, `summary` is saved on the summary's
- * own history entry first, so leaving the refresher goes back to it.
+ * own history entry first, so leaving the refresher goes back to it. Leaving
+ * the page while the text loads cancels the Refresh.
  */
 function useStartRefresh(
   target: RefreshTarget,
@@ -91,12 +92,20 @@ function useStartRefresh(
   const navigate = useNavigate();
   const lock = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const start = (due: boolean, summary?: SummaryOrigin) =>
     lock.submit(async () => {
       setError(null);
       try {
         await loadText();
+        if (!mounted.current) return;
         if (summary) {
           await navigate({
             href: summary.href,

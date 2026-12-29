@@ -264,6 +264,13 @@ describe("learningJourneyFraction", () => {
     expect(pct(undefined)).toBe(40);
   });
 
+  it("moves the heart ring on every rep of a long verse", () => {
+    const ring = (stage: number, reps: number) =>
+      masteryRingFraction("learning", 0, stage, reps, undefined, 30);
+    const reps = [ring(1, 3), ring(1, 4), ring(2, 0), ring(2, 4), ring(3, 0)];
+    expect(reps).toEqual([...new Set(reps)].sort((a, b) => a - b));
+  });
+
   it("masteryRingFraction learning case equals learningJourneyFraction × 0.5", () => {
     // The two helpers must stay in lockstep.
     const ring = masteryRingFraction("learning", 0, 2, 3);

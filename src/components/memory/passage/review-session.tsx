@@ -170,7 +170,7 @@ export function ReviewSession({
     if (refresher.firstLetters) {
       tries.firstLetters(save);
     } else if (refresher.kind === "practice" || practiceOnly) {
-      await tries.practice(save);
+      tries.practice(save);
       setSaved((current) =>
         withPracticeTry(current, save.accuracy, packName, reference),
       );

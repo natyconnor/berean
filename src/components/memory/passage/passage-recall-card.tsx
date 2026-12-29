@@ -426,6 +426,8 @@ export function PassageRecallCard({
                 <Textarea
                   ref={answerInputRef}
                   value={typedAnswer}
+                  // The result compares this text, so it must stay as graded.
+                  readOnly={submitPending}
                   onChange={(event) => {
                     if (staleCue === "pending") {
                       setStaleCue(stale ? "shown" : "off");

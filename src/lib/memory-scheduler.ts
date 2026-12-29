@@ -487,11 +487,12 @@ export type MemoryAvailability = Pick<MemorySchedule, "status" | "dueAt"> & {
  * `lastReviewedAt` to the attempt; a session-ending clear pushes `dueAt` at
  * least {@link MIN_LEARNING_LOCK_MS} ahead.
  */
-function isLearningSessionClosed(schedule: MemoryAvailability): boolean {
-  if (schedule.lastReviewedAt === undefined) return false;
+function isLearningSessionClosed(
+  dueAt: number,
+  lastReviewedAt: number,
+): boolean {
   return (
-    schedule.dueAt - schedule.lastReviewedAt >=
-    MIN_LEARNING_LOCK_MS - LEARNING_LOCK_CLOCK_SKEW_MS
+    dueAt - lastReviewedAt >= MIN_LEARNING_LOCK_MS - LEARNING_LOCK_CLOCK_SKEW_MS
   );
 }
 
@@ -538,13 +539,9 @@ export function isLearningLocked(
   now: number,
 ): boolean {
   if (schedule.status !== "learning") return false;
-  if (
-    schedule.lastReviewedAt !== undefined &&
-    !isLearningSessionClosed(schedule)
-  ) {
-    return false;
-  }
-  return schedule.dueAt - now > LEARNING_LOCK_GRACE_MS;
+  const { dueAt, lastReviewedAt } = schedule;
+  if (lastReviewedAt === undefined) return dueAt - now > LEARNING_LOCK_GRACE_MS;
+  return isLearningSessionClosed(dueAt, lastReviewedAt) && dueAt > now;
 }
 
 function scheduleLearning(s: MemorySchedule, r: ReviewInput): MemorySchedule {

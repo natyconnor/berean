@@ -90,7 +90,7 @@ export function RefreshSession({
     } else if (learnedPieces) {
       tries.setResultView(PRACTICE_ONLY_RESULT);
     } else if (refresher.kind === "practice") {
-      await tries.practice(save);
+      tries.practice(save);
     } else {
       await tries.saveCountedRefresher(save);
     }

@@ -16,7 +16,7 @@ vi.mock("framer-motion", async () => {
 describe("PassageRecallCard result banner", () => {
   const VERSE = "Preserve me, O God, for in you I take refuge.";
 
-  function renderTypingCard() {
+  function renderTypingCard(onSubmit = () => Promise.resolve(true)) {
     return render(
       <PassageRecallCard
         mode="frontier"
@@ -34,10 +34,31 @@ describe("PassageRecallCard result banner", () => {
         learnStage={1}
         stageReps={0}
         status="learning"
-        onSubmit={() => Promise.resolve(true)}
+        onSubmit={onSubmit}
       />,
     );
   }
+
+  it("shows the answer it graded, even when typing goes on during the save", async () => {
+    const user = userEvent.setup();
+    let save: (saved: boolean) => void = () => undefined;
+    renderTypingCard(
+      () =>
+        new Promise((resolve) => {
+          save = resolve;
+        }),
+    );
+
+    const answer = screen.getByLabelText("Your verse");
+    await user.click(answer);
+    await user.paste(VERSE);
+    await user.click(screen.getByRole("button", { name: /Check answer/ }));
+    await user.type(answer, " and more words after it");
+    save(true);
+
+    await screen.findByRole("status");
+    expect(screen.getByText("100% correct")).toBeVisible();
+  });
 
   it("celebrates a word-for-word recall with emoji and praise, and no particles under reduced motion", async () => {
     const user = userEvent.setup();

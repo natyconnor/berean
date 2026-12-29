@@ -161,7 +161,12 @@ export function LearningJourneyBar({
   const kind = motionKind(from, toFill, wordCount, reduceMotion);
   const animateKey = `${kind}:${fromPct}:${toPct}:${from?.status ?? ""}:${toFill.status ?? ""}`;
   const [beat, setBeat] = useState<Beat>("idle");
-  const [playedKey, setPlayedKey] = useState<string | null>(null);
+  // The bar stays mounted between animations, so each one starts over.
+  const [beatKey, setBeatKey] = useState(animateKey);
+  if (beatKey !== animateKey) {
+    setBeatKey(animateKey);
+    setBeat("idle");
+  }
 
   useEffect(() => {
     if (kind === "none") return;
@@ -181,22 +186,12 @@ export function LearningJourneyBar({
         at(BANNER_SETTLE_MS + STAGE_FADE_MS * 2, "done");
       }
     }
-    timers.push(
-      window.setTimeout(
-        () => setPlayedKey(animateKey),
-        kind === "slide"
-          ? BANNER_SETTLE_MS
-          : kind === "fade-up"
-            ? BANNER_SETTLE_MS + STAGE_FADE_MS * 2 + DOT_PULSE_MS
-            : BANNER_SETTLE_MS + STAGE_FADE_MS * 2,
-      ),
-    );
     return () => {
       for (const timer of timers) window.clearTimeout(timer);
     };
   }, [animateKey, kind]);
 
-  const sliding = kind === "slide" && playedKey !== animateKey;
+  const sliding = kind === "slide" && beat !== "done";
   const fading = kind === "fade-down" || kind === "fade-up";
   const fromOpacity = beat === "idle" || beat === "from" ? 1 : 0;
   const toOpacity =
