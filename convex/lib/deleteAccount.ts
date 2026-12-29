@@ -1,3 +1,5 @@
+import { getDocumentSize } from "convex/values";
+
 import type { Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 
@@ -10,8 +12,14 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
  * 2. `deleteUserDataBatch` removes what they saved, a batch at a time.
  */
 
-/** Kept low because a transaction can read 16 MiB and some notes are long. */
 export const DELETE_BATCH_SIZE = 100;
+
+/**
+ * A batch also stops once it has deleted this much. A transaction can read
+ * 16 MiB, and deleting a row reads it a second time, so this many bytes plus
+ * one more row of 1 MiB (the largest Convex stores) count as at most 10 MiB.
+ */
+const DELETE_BATCH_BYTES = 4 * 1024 * 1024;
 
 function byUserId(
   table:
@@ -152,34 +160,41 @@ export async function closeAccount(
 }
 
 /**
- * Deletes up to `DELETE_BATCH_SIZE` of a closed account's rows. True once
- * nothing is left.
+ * Deletes a closed account's rows until the batch reaches `DELETE_BATCH_SIZE`
+ * or `DELETE_BATCH_BYTES`. True once nothing is left. Rows are read one at a
+ * time, since the rows after the last one deleted would count as read too.
  */
 export async function deleteUserDataBatch(
   ctx: MutationCtx,
   userId: Id<"users">,
   sessionIds: readonly Id<"authSessions">[],
 ): Promise<boolean> {
-  let remaining = DELETE_BATCH_SIZE;
+  let rowsLeft = DELETE_BATCH_SIZE;
+  let bytesLeft = DELETE_BATCH_BYTES;
+
+  /** Counts a deleted row. True once the batch is full. */
+  function fillsBatch(row: Parameters<typeof getDocumentSize>[0]): boolean {
+    rowsLeft -= 1;
+    bytesLeft -= getDocumentSize(row);
+    return rowsLeft <= 0 || bytesLeft <= 0;
+  }
 
   for (const rowsOf of USER_ROWS) {
-    const rows = await rowsOf(ctx.db, userId).take(remaining);
-    for (const row of rows) {
+    for await (const row of rowsOf(ctx.db, userId)) {
       if ("screenshotId" in row && row.screenshotId !== undefined) {
         await ctx.storage.delete(row.screenshotId);
       }
       await ctx.db.delete(row._id);
+      if (fillsBatch(row)) return false;
     }
-    remaining -= rows.length;
-    if (remaining === 0) return false;
   }
 
   for (const sessionId of sessionIds) {
     for (const rowsOf of SESSION_ROWS) {
-      const rows = await rowsOf(ctx.db, sessionId).take(remaining);
-      for (const row of rows) await ctx.db.delete(row._id);
-      remaining -= rows.length;
-      if (remaining === 0) return false;
+      for await (const row of rowsOf(ctx.db, sessionId)) {
+        await ctx.db.delete(row._id);
+        if (fillsBatch(row)) return false;
+      }
     }
   }
 

@@ -144,6 +144,38 @@ describe("deleting an account", () => {
     }
   });
 
+  it("stops each batch well under Convex's read limit when rows are huge", async () => {
+    const fake = createFakeConvexCtx();
+    const user = await insertUser(fake);
+    // Close to 1 MiB, the largest row Convex stores.
+    const huge = "x".repeat(1_040_000);
+    for (let i = 0; i < 9; i += 1) {
+      await insertRow(fake, "notes", { userId: user, content: huge });
+      await insertRow(fake, "feedbackReports", {
+        userId: user,
+        logsText: huge,
+      });
+    }
+    await insertRow(fake, "userTags", { userId: user });
+    const rowsLeft = () =>
+      ["notes", "feedbackReports", "userTags"].flatMap(fake.rows).length;
+
+    fake.signIn(user);
+    await handlerOf(deleteMyAccount)(fake.ctx, {});
+    while (fake.scheduled.length > 0) {
+      const before = rowsLeft();
+      const [, , args] = fake.scheduled.shift() ?? [];
+      await handlerOf(deleteUserData)(fake.ctx, args as object);
+      const deleted = before - rowsLeft();
+      // Every batch but one that only finds nothing left makes progress.
+      if (before > 0) expect(deleted).toBeGreaterThan(0);
+      // Reading a row and deleting it each count its size.
+      expect(deleted * 2 * huge.length).toBeLessThan(12 * 1024 * 1024);
+    }
+
+    expect(rowsLeft()).toBe(0);
+  });
+
   it("deletes a feedback report's screenshot from storage", async () => {
     const fake = createFakeConvexCtx();
     const user = await insertUser(fake);
