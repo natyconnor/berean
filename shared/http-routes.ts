@@ -102,22 +102,14 @@ const PARSED_PATTERNS = APP_ROUTE_PATTERNS.map(parsePattern).sort((a, b) => {
   return b.segments.length - a.segments.length;
 });
 
-export function normalizeRouteTreePath(path: string): string {
-  if (path === "/") return "/";
-  const stripped = path.replace(/\/+$/, "");
-  return stripped === "" ? "/" : stripped;
+export function stripTrailingSlashes(pathname: string): string {
+  return pathname.replace(/\/+$/, "") || "/";
 }
 
 export function publicPageUrl(
   path: (typeof PUBLIC_SITEMAP_PATHS)[number],
 ): string {
   return path === "/" ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${path}`;
-}
-
-function stripTrailingSlashes(pathname: string): string {
-  if (pathname === "/") return "/";
-  const stripped = pathname.replace(/\/+$/, "");
-  return stripped === "" ? "/" : stripped;
 }
 
 /** Null when the path has an empty segment (`/a//b`), which is never a route. */

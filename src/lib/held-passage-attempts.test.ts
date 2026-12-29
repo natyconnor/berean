@@ -9,10 +9,10 @@ import {
   deleteHeldPassageIfOwned,
   holdPassageMiss,
 } from "../../convex/lib/heldPassageAttempts";
-import { toPassageSchedule } from "../../convex/lib/passageMemory";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { HELD_ATTEMPT_BACKSTOP_MS } from "./held-verse-attempt";
 import { DAY_MS, keepReviewingSchedule } from "./memory-scheduler";
+import { scheduleFromPassageView } from "./passage-view-schedule";
 
 const NOW = 1_700_000_000_000;
 const USER = "users:u" as Id<"users">;
@@ -229,7 +229,7 @@ describe("held passage misses (server)", () => {
     expect(rows("passageMemory")[0]).toMatchObject({
       ...sample,
       ease: 2.3,
-      dueAt: keepReviewingSchedule(toPassageSchedule(row), {
+      dueAt: keepReviewingSchedule(scheduleFromPassageView(row), {
         now: NOW + 60_000,
         tzOffsetMinutes: 0,
       }).dueAt,
@@ -265,7 +265,7 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
   /** The daily gap's due day, as the scheduler aligns it. */
   const tomorrow = (row: Doc<"passageMemory">) =>
     keepReviewingSchedule(
-      { ...toPassageSchedule(row), intervalDays: 1 },
+      { ...scheduleFromPassageView(row), intervalDays: 1 },
       { now: NOW, tzOffsetMinutes: 0 },
     ).dueAt;
   const scored = (accuracy: number) => ({
@@ -297,7 +297,7 @@ describe("••• Refresh From memory on a due passage (S13, R30)", () => {
       expect(rows("passageReviews")).toEqual([
         expect.objectContaining({ kind: "review", accuracy }),
       ]);
-      const kept = keepReviewingSchedule(toPassageSchedule(row), {
+      const kept = keepReviewingSchedule(scheduleFromPassageView(row), {
         now: NOW,
         tzOffsetMinutes: 0,
       });

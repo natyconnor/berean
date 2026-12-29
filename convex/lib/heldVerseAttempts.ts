@@ -34,7 +34,10 @@ export { acceptedStampFor, HELD_ATTEMPT_BACKSTOP_MS, stampArgValidators };
 
 const LEFTOVER_HELD_CAP = 50;
 
-export function scheduleFromMemory(memory: Doc<"verseMemory">): MemorySchedule {
+/** Just the schedule of a memory row, with its missing fields filled in. */
+export function scheduleFromMemory(
+  memory: Pick<Doc<"verseMemory">, keyof MemorySchedule>,
+): MemorySchedule {
   return {
     status: memory.status,
     learnStage: memory.learnStage,

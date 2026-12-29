@@ -96,47 +96,59 @@ export async function unheartByVerseRefId(
   }
   for (const { book, chapter } of chapters.values()) {
     const [remaining, items] = await Promise.all([
-      loadChapterHeartSpans(ctx, userId, book, chapter),
+      loadChapterHearts(ctx, userId, book, chapter),
       loadChapterInMemoryItems(ctx, userId, book, chapter),
     ]);
-    for (const item of spansLosingCoverage(removed, remaining, items)) {
+    for (const item of spansLosingCoverage(removed, remaining.spans, items)) {
       await stopMemorizingVerse(ctx, userId, item.verseRefId, now);
     }
   }
 }
 
-/**
- * Every heart span the user has in one chapter, passage hearts included, for
- * `spanCoveredBy` checks.
- */
-export async function loadChapterHeartSpans(
+/** The user's hearts in one chapter, passage hearts included. */
+export async function loadChapterHearts(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   book: string,
   chapter: number,
-): Promise<VerseSpan[]> {
+): Promise<{
+  /** For `spanCoveredBy` checks. */
+  spans: VerseSpan[];
+  /** Passages with a heart among them. */
+  passageIds: Id<"passageMemory">[];
+}> {
   const rows = await ctx.db
     .query("savedVerses")
     .withIndex("by_userId_book_chapter", (q) =>
       q.eq("userId", userId).eq("book", book).eq("chapter", chapter),
     )
     .collect();
-  const refs = await Promise.all(rows.map((row) => ctx.db.get(row.verseRefId)));
-
-  const spans: VerseSpan[] = [];
-  for (const ref of refs) {
-    if (!ref || ref.userId !== userId) continue;
-    spans.push({
-      book: ref.book,
-      chapter: ref.chapter,
-      startVerse: ref.startVerse,
-      endVerse: ref.endVerse,
-    });
-  }
-  return spans;
+  return {
+    spans: await heartSpans(ctx, userId, rows),
+    passageIds: rows.flatMap((row) => row.passageMemoryId ?? []),
+  };
 }
 
-/** Join saved rows to their verse refs as `VerseSpan`s for overlap checks. */
+/** The verses these hearts cover, for overlap checks. */
+async function heartSpans(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  rows: readonly Doc<"savedVerses">[],
+): Promise<VerseSpan[]> {
+  const refs = await Promise.all(rows.map((row) => ctx.db.get(row.verseRefId)));
+  return refs.flatMap((ref) =>
+    ref?.userId === userId
+      ? {
+          book: ref.book,
+          chapter: ref.chapter,
+          startVerse: ref.startVerse,
+          endVerse: ref.endVerse,
+        }
+      : [],
+  );
+}
+
+/** The verses all the user's hearts cover. */
 export async function loadUserHeartSpans(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
@@ -145,19 +157,5 @@ export async function loadUserHeartSpans(
     .query("savedVerses")
     .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
     .collect();
-
-  const spans: VerseSpan[] = [];
-  for (const row of rows) {
-    const ref = await ctx.db.get(row.verseRefId);
-    if (!ref || ref.userId !== userId) {
-      continue;
-    }
-    spans.push({
-      book: ref.book,
-      chapter: ref.chapter,
-      startVerse: ref.startVerse,
-      endVerse: ref.endVerse,
-    });
-  }
-  return spans;
+  return await heartSpans(ctx, userId, rows);
 }

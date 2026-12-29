@@ -12,6 +12,7 @@ import {
 import { requireActionIdentity } from "./lib/auth";
 import { parseEsvHtmlResponse } from "../shared/esv-html";
 import { toEsvQuery } from "../shared/esv-query";
+import { esvHtmlUrl } from "../shared/esv-request-url";
 
 function parseJsonBody(value: string): unknown {
   return JSON.parse(value) as unknown;
@@ -77,24 +78,7 @@ async function fetchPassage(
   apiKey: string,
   query: string,
 ): Promise<EsvChapterData> {
-  const params = new URLSearchParams({
-    q: query,
-    "include-headings": "true",
-    "include-subheadings": "true",
-    "include-verse-numbers": "true",
-    "include-first-verse-numbers": "true",
-    "include-footnotes": "false",
-    "include-footnote-body": "false",
-    "include-passage-references": "false",
-    "include-audio-link": "false",
-    "include-copyright": "true",
-    "include-short-copyright": "false",
-    "wrapping-div": "false",
-    "inline-styles": "false",
-  });
-
-  const url = `https://api.esv.org/v3/passage/html/?${params}`;
-  const body = await fetchEsv(apiKey, url);
+  const body = await fetchEsv(apiKey, esvHtmlUrl(query));
   return parseEsvHtmlResponse(parseJsonBody(body));
 }
 

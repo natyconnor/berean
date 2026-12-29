@@ -21,16 +21,8 @@ export type PendingSignIn<T> = {
   startedAt: number;
 };
 
-function parseUrl(rawUrl: string): URL | null {
-  try {
-    return new URL(rawUrl);
-  } catch {
-    return null;
-  }
-}
-
 export function isSameOrigin(rawUrl: string, origin: string): boolean {
-  return parseUrl(rawUrl)?.origin === origin;
+  return URL.parse(rawUrl)?.origin === origin;
 }
 
 /**
@@ -40,7 +32,7 @@ export function isSameOrigin(rawUrl: string, origin: string): boolean {
  * their own), so it matches any Convex site.
  */
 export function isConvexSignInUrl(rawUrl: string): boolean {
-  const url = parseUrl(rawUrl);
+  const url = URL.parse(rawUrl);
   return (
     url !== null &&
     url.protocol === "https:" &&
@@ -63,17 +55,13 @@ export function isSignInPending(
  */
 export function signInAttemptFromUrl(rawUrl: string): string | null {
   if (!isConvexSignInUrl(rawUrl)) return null;
-  const redirectTo = parseUrl(rawUrl)?.searchParams.get("redirectTo");
+  const redirectTo = URL.parse(rawUrl)?.searchParams.get("redirectTo");
   if (!redirectTo) return null;
-  let attempt: string | null;
-  try {
-    attempt = new URL(redirectTo, "https://berean.invalid").searchParams.get(
-      SIGN_IN_ATTEMPT_PARAM,
-    );
-  } catch {
-    return null;
-  }
-  return attempt !== null && isSignInAttemptId(attempt) ? attempt : null;
+  const attempt = URL.parse(
+    redirectTo,
+    "https://berean.invalid",
+  )?.searchParams.get(SIGN_IN_ATTEMPT_PARAM);
+  return attempt && isSignInAttemptId(attempt) ? attempt : null;
 }
 
 /**

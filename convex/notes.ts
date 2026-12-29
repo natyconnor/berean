@@ -22,6 +22,7 @@ import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
 import { compareVerseRefs } from "../shared/compare-verse-refs";
 import { formatVerseRef } from "../src/lib/verse-ref-utils";
 import { deleteDraftsForNote } from "./noteDrafts";
+import { toVerseRefSummary } from "./noteVerseLinks";
 import { stampArgValidators, stampFor } from "./lib/dayStamp";
 
 const DEFAULT_SEARCH_LIMIT = 50;
@@ -227,19 +228,7 @@ export const searchWorkspace = query({
           if (seenRefs.has(key)) return [];
           seenRefs.add(key);
           const ref = refsById.get(key);
-          return ref
-            ? [
-                {
-                  book: ref.book,
-                  chapter: ref.chapter,
-                  startVerse: ref.startVerse,
-                  endVerse: ref.endVerse,
-                  ...(ref.scope === "chapter"
-                    ? { scope: "chapter" as const }
-                    : {}),
-                },
-              ]
-            : [];
+          return ref ? [toVerseRefSummary(ref)] : [];
         })
         .sort(compareVerseRefs);
 

@@ -30,6 +30,7 @@ import {
 import { loadPassageDueRecords } from "./lib/passageDue";
 import { loadPackUpNext } from "./lib/packUpNext";
 import {
+  loadInMemoryVerse,
   loadMemorizeStartStatus,
   loadMemorizeStatusForSpans,
   memorizeSpan,
@@ -56,7 +57,6 @@ import {
   verseAttemptModeValidator,
   verseSpanValidator,
 } from "./lib/passageValues";
-import { findVerseRefId } from "./lib/verseRefs";
 import {
   dueIndexUntil,
   isDueForLearning,
@@ -74,6 +74,7 @@ import {
   leftoverHeldAttemptsResultValidator,
   recordCountedVerseAttempt,
   replaceHeldForVerse,
+  scheduleFromMemory,
   stampArgValidators,
   acceptedStampFor,
 } from "./lib/heldVerseAttempts";
@@ -267,24 +268,52 @@ export const dueForVerse = query({
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return null;
 
-    const verseRefId = await findVerseRefId(ctx, userId, {
-      book: args.book,
-      chapter: args.chapter,
-      startVerse: args.startVerse,
-      endVerse: args.endVerse,
-    });
-    if (!verseRefId) return null;
+    const verse = await loadInMemoryVerse(ctx, userId, args);
+    if (!verse || !isReviewPhase(verse.memory.status)) return null;
 
-    const memory = await findVerseMemory(ctx, userId, verseRefId);
-    if (!memory || !isInMemory(memory)) return null;
-    if (!isReviewPhase(memory.status)) return null;
-
-    const ref = await ctx.db.get(verseRefId);
+    const ref = await ctx.db.get(verse.verseRefId);
     if (!ref || ref.userId !== userId) return null;
 
-    return toDueQueueItem(memory, ref);
+    return toDueQueueItem(verse.memory, ref);
   },
 });
+
+/** What {@link dueCount} and {@link memoryStats} count as due. */
+async function loadDueTallies(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  args: {
+    now: number;
+    tzOffsetMinutes?: number;
+    dismissedPackIds?: string[];
+  },
+): Promise<{ due: number; learningDue: number }> {
+  const dueRows = await loadDueVerseMemory(
+    ctx,
+    userId,
+    DUE_STATUSES,
+    dueIndexUntil(args.now),
+    MAX_DUE_SCAN,
+  );
+  const passages = withoutDismissedPassages(
+    await loadPassageDueRecords(ctx, userId),
+    args.dismissedPackIds,
+  );
+  const upNext = await loadPackUpNext(ctx, userId);
+  return {
+    due:
+      dueRows.filter((row) => isDueForReview(row, args.now)).length +
+      countDuePassageReviews(passages, args.now),
+    learningDue:
+      upNext.members.length +
+      dueRows.filter((row) => isDueForLearning(row, args.now)).length +
+      countProjectedPassageLearning(
+        passages,
+        args.now,
+        args.tzOffsetMinutes ?? 0,
+      ),
+  };
+}
 
 /**
  * Cheap count of verses due *today* — review-phase dues, in-progress learning
@@ -315,33 +344,8 @@ export const dueCount = query({
       return 0;
     }
 
-    const dueRows = await loadDueVerseMemory(
-      ctx,
-      userId,
-      DUE_STATUSES,
-      dueIndexUntil(args.now),
-      MAX_DUE_SCAN,
-    );
-
-    const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
-    const passageRows = await loadPassageDueRecords(ctx, userId);
-    const upNext = await loadPackUpNext(ctx, userId);
-
-    let count = upNext.members.length;
-    for (const row of dueRows) {
-      if (isDueForLearning(row, args.now) || isDueForReview(row, args.now)) {
-        count += 1;
-      }
-    }
-    const countedPassages = withoutDismissedPassages(
-      passageRows,
-      args.dismissedPackIds,
-    );
-    return (
-      count +
-      countDuePassageReviews(countedPassages, args.now) +
-      countProjectedPassageLearning(countedPassages, args.now, tzOffsetMinutes)
-    );
+    const { due, learningDue } = await loadDueTallies(ctx, userId, args);
+    return due + learningDue;
   },
 });
 
@@ -655,17 +659,7 @@ async function applyVerseStartOver(
   const memory = await requireInMemory(ctx, userId, verseRefId);
   const next = startOverVersePatch(now);
   await patchVerseMemory(ctx, memory, { ...next, startedOverAt: now }, now);
-  return {
-    status: next.status,
-    learnStage: next.learnStage,
-    stageReps: next.stageReps,
-    ease: next.ease,
-    intervalDays: next.intervalDays,
-    dueAt: next.dueAt,
-    consecutiveCorrect: next.consecutiveCorrect,
-    lapses: next.lapses,
-    earlyReviewApplied: next.earlyReviewApplied,
-  };
+  return scheduleFromMemory(next);
 }
 
 /** Reset one verse to New/Read. Attempt rows stay; the verse page counts from now. */
@@ -744,6 +738,25 @@ function toInMemoryVerseItem(
   };
 }
 
+/** These memory rows as items, in Bible order. */
+async function inMemoryVerseItems(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  memories: readonly Doc<"verseMemory">[],
+  packs: Awaited<ReturnType<typeof loadPackMembershipIndex>>,
+) {
+  const items = await Promise.all(
+    memories.map(async (memory) => {
+      const ref = await ctx.db.get(memory.verseRefId);
+      if (!ref || ref.userId !== userId) return [];
+      return [
+        toInMemoryVerseItem(memory, ref, packs.packIdsFor(memory.verseRefId)),
+      ];
+    }),
+  );
+  return sortByVerseRef(items.flat());
+}
+
 /**
  * Every verse the user is memorizing, in Bible order. Session pages snapshot
  * this (a `verseMemory` patch re-runs it), so do not subscribe to it live
@@ -766,22 +779,7 @@ export const listInMemory = query({
       loadPackMembershipIndex(ctx, userId),
     ]);
 
-    const items = await Promise.all(
-      memories.map(async (memory) => {
-        const ref = await ctx.db.get(memory.verseRefId);
-        if (!ref || ref.userId !== userId) return null;
-        return toInMemoryVerseItem(
-          memory,
-          ref,
-          packIndex.packIdsFor(memory.verseRefId),
-        );
-      }),
-    );
-    return sortByVerseRef(
-      items.filter(
-        (item): item is ReturnType<typeof toInMemoryVerseItem> => item !== null,
-      ),
-    );
+    return await inMemoryVerseItems(ctx, userId, memories, packIndex);
   },
 });
 
@@ -816,18 +814,11 @@ export const learnQueue = query({
       loadPackMembershipIndex(ctx, userId),
     ]);
 
-    const learning = await Promise.all(
-      learningRows
-        .filter((row) => isDueForLearning(row, args.now))
-        .map(async (row) => {
-          const ref = await ctx.db.get(row.verseRefId);
-          if (!ref || ref.userId !== userId) return null;
-          return toInMemoryVerseItem(
-            row,
-            ref,
-            packIndex.packIdsFor(row.verseRefId),
-          );
-        }),
+    const learning = await inMemoryVerseItems(
+      ctx,
+      userId,
+      learningRows.filter((row) => isDueForLearning(row, args.now)),
+      packIndex,
     );
     const upNextItems = upNext.members.map((member) =>
       toInMemoryVerseItem(
@@ -837,15 +828,7 @@ export const learnQueue = query({
       ),
     );
 
-    return [
-      ...sortByVerseRef(
-        learning.filter(
-          (item): item is ReturnType<typeof toInMemoryVerseItem> =>
-            item !== null,
-        ),
-      ),
-      ...sortByVerseRef(upNextItems),
-    ];
+    return [...learning, ...sortByVerseRef(upNextItems)];
   },
 });
 
@@ -862,17 +845,12 @@ export const getInMemory = query({
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return null;
 
-    const verseRefId = await findVerseRefId(ctx, userId, args);
-    if (!verseRefId) return null;
+    const verse = await loadInMemoryVerse(ctx, userId, args);
+    if (!verse) return null;
 
-    const memory = await findVerseMemory(ctx, userId, verseRefId);
-    if (!memory || !isInMemory(memory)) return null;
-
-    const ref = await ctx.db.get(verseRefId);
-    if (!ref || ref.userId !== userId) return null;
-
-    const packIndex = await loadPackMembershipIndex(ctx, userId, verseRefId);
-    return toInMemoryVerseItem(memory, ref, packIndex.packIdsFor(verseRefId));
+    const packs = await loadPackMembershipIndex(ctx, userId, verse.verseRefId);
+    const [item] = await inMemoryVerseItems(ctx, userId, [verse.memory], packs);
+    return item ?? null;
   },
 });
 
@@ -1006,37 +984,7 @@ export const memoryStats = query({
     }
 
     const status = await loadMemoryStatus(ctx, userId);
-
-    const dueRows = await loadDueVerseMemory(
-      ctx,
-      userId,
-      DUE_STATUSES,
-      dueIndexUntil(args.now),
-      MAX_DUE_SCAN,
-    );
-
-    const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
-    const passageRows = await loadPassageDueRecords(ctx, userId);
-    const upNext = await loadPackUpNext(ctx, userId);
-
-    let due = 0;
-    let learningDue = upNext.members.length;
-    for (const row of dueRows) {
-      if (isDueForReview(row, args.now)) due += 1;
-      if (isDueForLearning(row, args.now)) learningDue += 1;
-    }
-    const countedPassages = withoutDismissedPassages(
-      passageRows,
-      args.dismissedPackIds,
-    );
-    due += countDuePassageReviews(countedPassages, args.now);
-    learningDue += countProjectedPassageLearning(
-      countedPassages,
-      args.now,
-      tzOffsetMinutes,
-    );
-
-    return { ...status, due, learningDue };
+    return { ...status, ...(await loadDueTallies(ctx, userId, args)) };
   },
 });
 
@@ -1088,10 +1036,9 @@ export const reviewActivity = query({
     return await loadPracticeActivity(
       ctx,
       userId,
-      args.now,
       timeZone,
-      heatmapDays,
-      trendDays,
+      heatmapDayStarts,
+      trendDayStarts,
     );
   },
 });

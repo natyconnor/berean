@@ -11,6 +11,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { esvHtmlUrl } from "../shared/esv-request-url.ts";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = join(__dirname, "..", "shared", "fixtures", "esv-html");
 
@@ -23,31 +25,8 @@ const PASSAGES = [
   { slug: "jude", query: "Jude" },
 ];
 
-function buildHtmlUrl(query) {
-  const params = new URLSearchParams({
-    q: query,
-    "include-passage-references": "false",
-    "include-verse-numbers": "true",
-    "include-first-verse-numbers": "true",
-    "include-footnotes": "false",
-    "include-footnote-body": "false",
-    "include-headings": "true",
-    "include-subheadings": "true",
-    "include-surrounding-chapters": "false",
-    "include-audio-link": "false",
-    "include-short-copyright": "false",
-    "include-copyright": "true",
-    "include-css-link": "false",
-    "inline-styles": "false",
-    "wrapping-div": "true",
-    "div-classes": "esv",
-    "paragraph-tag": "p",
-  });
-  return `https://api.esv.org/v3/passage/html/?${params}`;
-}
-
 async function fetchPassage(apiKey, query) {
-  const response = await fetch(buildHtmlUrl(query), {
+  const response = await fetch(esvHtmlUrl(query), {
     headers: { Authorization: `Token ${apiKey}` },
   });
   if (!response.ok) {

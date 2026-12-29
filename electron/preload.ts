@@ -34,24 +34,29 @@ function shellVersion(): string | undefined {
     ?.slice(prefix.length);
 }
 
+/** Tell `listener` main's current state, then each change to it. */
+function subscribeToState<T>(
+  channel: string,
+  listener: (state: T) => void,
+): () => void {
+  const onChange = (_event: IpcRendererEvent, state: T) => {
+    listener(state);
+  };
+  ipcRenderer.on(channel, onChange);
+  void ipcRenderer.invoke(channel).then((state: T) => {
+    listener(state);
+  });
+  return () => {
+    ipcRenderer.off(channel, onChange);
+  };
+}
+
 const desktopBridge: BereanDesktopBridge = {
   isDesktop: true,
   platform: desktopPlatform(),
   shellVersion: shellVersion(),
-  subscribeToUpdates: (listener) => {
-    const onChange = (_event: IpcRendererEvent, state: DesktopUpdateState) => {
-      listener(state);
-    };
-    ipcRenderer.on(UPDATE_STATE_CHANNEL, onChange);
-    void ipcRenderer
-      .invoke(UPDATE_STATE_CHANNEL)
-      .then((state: DesktopUpdateState) => {
-        listener(state);
-      });
-    return () => {
-      ipcRenderer.off(UPDATE_STATE_CHANNEL, onChange);
-    };
-  },
+  subscribeToUpdates: (listener) =>
+    subscribeToState<DesktopUpdateState>(UPDATE_STATE_CHANNEL, listener),
   checkForUpdates: () =>
     ipcRenderer.invoke(
       UPDATE_CHECK_CHANNEL,
@@ -73,20 +78,8 @@ const desktopBridge: BereanDesktopBridge = {
       ipcRenderer.off(FLUSH_DRAFTS_CHANNEL, onRequest);
     };
   },
-  subscribeToHistory: (listener) => {
-    const onChange = (_event: IpcRendererEvent, state: DesktopHistoryState) => {
-      listener(state);
-    };
-    ipcRenderer.on(HISTORY_STATE_CHANNEL, onChange);
-    void ipcRenderer
-      .invoke(HISTORY_STATE_CHANNEL)
-      .then((state: DesktopHistoryState) => {
-        listener(state);
-      });
-    return () => {
-      ipcRenderer.off(HISTORY_STATE_CHANNEL, onChange);
-    };
-  },
+  subscribeToHistory: (listener) =>
+    subscribeToState<DesktopHistoryState>(HISTORY_STATE_CHANNEL, listener),
   goBack: () => {
     ipcRenderer.send(HISTORY_NAVIGATE_CHANNEL, "back");
   },

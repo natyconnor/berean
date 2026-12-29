@@ -10,7 +10,6 @@ import {
   loadPassageForPack,
   markPassageCelebrated,
   memberToHeart,
-  memberToSchedule,
   passageReviewTries,
   patchPassageMemory,
   requireOwnedPack,
@@ -46,6 +45,7 @@ import {
   deleteHeldPassageIfOwned,
   holdPassageMiss,
 } from "./lib/heldPassageAttempts";
+import { scheduleFromMemory } from "./lib/heldVerseAttempts";
 import { SHORT_VERSE_WORDS } from "../src/lib/memory-scheduler";
 import { shakyAfterUnhintedTry } from "../src/lib/passage-shaky";
 import {
@@ -190,7 +190,7 @@ export const start = mutation({
       pieces: args.pieces,
       hearts: members.map(memberToHeart),
       scope: pack.scope,
-      memberSchedules: members.map(memberToSchedule),
+      memberSchedules: members.map(scheduleFromMemory),
       now,
       tzOffsetMinutes: args.tzOffsetMinutes,
       timeZone: args.timeZone,
