@@ -1,5 +1,5 @@
 /**
- * Canonical equality for pack / study-session scopes.
+ * Canonical equality for pack scopes.
  *
  * Array order is ignored for `books`, `tags`, and `chapterRanges`. Missing vs
  * empty `chapterRanges` are the same. A range that covers an entire book

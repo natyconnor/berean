@@ -54,8 +54,6 @@ export const APP_ROUTE_PATTERNS = [
   "/memory/hearts",
   "/settings",
   "/settings/tags",
-  "/study",
-  "/study/new",
   "/year-in-review",
   "/memory/$packId",
   "/memory/$packId/learn",
@@ -64,7 +62,6 @@ export const APP_ROUTE_PATTERNS = [
   "/memory/presets/$presetId",
   "/memory/verse/$verseRefId",
   "/passage/$passageId",
-  "/study/$sessionId",
 ] as const;
 
 export type AppPathDecision =

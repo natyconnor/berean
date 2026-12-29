@@ -17,9 +17,9 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   classifyVerseAttempt,
   verseAttemptAccuracy,
-} from "../../study/study-attempt-quality";
-import type { RecordVerseAttemptResult } from "../../study/use-record-verse-attempt";
-import { useVersePracticeAttempt } from "../../study/use-verse-practice-attempt";
+} from "@/components/memory/attempt/verse-attempt-quality";
+import type { RecordVerseAttemptResult } from "@/components/memory/attempt/use-record-verse-attempt";
+import { useVersePracticeAttempt } from "@/components/memory/attempt/use-verse-practice-attempt";
 import { useFirstMasteredToast } from "../celebrate/use-milestone-hint";
 import { verseScores } from "../passage/passage-session-model";
 import {

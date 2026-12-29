@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetApplyLeftoverHeldAttemptsForTests } from "@/hooks/use-apply-leftover-held-attempts";
@@ -57,10 +56,6 @@ vi.mock("@/lib/use-tabs", () => ({
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
-
-vi.mock("@/components/tutorial/feature-callout", () => ({
-  FeatureCallout: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
 
 beforeEach(() => {
   dueCount.mockReturnValue(3);

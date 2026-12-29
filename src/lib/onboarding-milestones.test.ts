@@ -27,12 +27,10 @@ import {
   SEARCH_MIN_NOTES_TOTAL,
   SEARCH_MIN_NOTES_WITH_TAGS,
   STARTER_TAGS_MIN_TAGGED_NOTES,
-  STUDY_MIN_NOTES,
   VERSE_LINKS_MIN_NOTES,
   shouldRevealExpandAllNotes,
   shouldRevealSearch,
   shouldRevealStarterTags,
-  shouldRevealStudy,
   shouldRevealVerseLinks,
 } from "./staged-onboarding-thresholds";
 
@@ -241,15 +239,13 @@ describe("note milestone rollup", () => {
 });
 
 describe("tutorial thresholds from the rollup", () => {
-  it("gates note-count stages at 2 / 4 / 8 / 12 notes", async () => {
+  it("gates note-count stages at 2 / 8 / 12 notes", async () => {
     const at = (n: number) => milestonesFor(countNotes(notes(n)));
 
     expect(shouldRevealVerseLinks(await at(VERSE_LINKS_MIN_NOTES - 1))).toBe(
       false,
     );
     expect(shouldRevealVerseLinks(await at(VERSE_LINKS_MIN_NOTES))).toBe(true);
-    expect(shouldRevealStudy(await at(STUDY_MIN_NOTES - 1))).toBe(false);
-    expect(shouldRevealStudy(await at(STUDY_MIN_NOTES))).toBe(true);
     expect(shouldRevealSearch(await at(SEARCH_MIN_NOTES_TOTAL - 1))).toBe(
       false,
     );

@@ -1,5 +1,5 @@
 /**
- * Pure day-bucketing helpers for the Study progress dashboard.
+ * Pure day-bucketing helpers for the Memory progress dashboard.
  *
  * These functions turn flat lists of timestamps (review `createdAt`s, verse
  * `dueAt`s) into fixed-length per-day arrays the dashboard charts consume.

@@ -20,13 +20,6 @@ export const VERSE_LINKS_MIN_NOTES = 2;
 export const STARTER_TAGS_MIN_TAGGED_NOTES = 1;
 
 /**
- * Minimum total notes before revealing Study. Study drills the notes you've
- * already captured, so it only becomes meaningful once there are a few notes to
- * review and teach. (This reveal used to be hearts-based; it now keys on notes.)
- */
-export const STUDY_MIN_NOTES = 4;
-
-/**
  * Note library thresholds for revealing Search in the toolbar. Search becomes
  * meaningful once there are enough notes (or enough tagged notes) to query.
  */
@@ -77,11 +70,6 @@ export function shouldRevealStarterTags(
     milestones.taggedNotesCount >= STARTER_TAGS_MIN_TAGGED_NOTES &&
     milestones.starterTagCount === 0
   );
-}
-
-/** Was the Study reveal reached (enough notes to drill)? */
-export function shouldRevealStudy(milestones: OnboardingMilestones): boolean {
-  return milestones.notesCount >= STUDY_MIN_NOTES;
 }
 
 /** Was Wave 4 (Search reveal) reached based on library state? */

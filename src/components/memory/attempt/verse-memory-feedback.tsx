@@ -19,7 +19,7 @@ import { FROM_MEMORY_CLOSE_MESSAGE } from "./from-memory-messages";
 import type {
   AttemptErrorCounts,
   VerseAttemptQuality,
-} from "./study-attempt-quality";
+} from "./verse-attempt-quality";
 import {
   attemptFeedbackLine,
   reviewOutcomeMessage,

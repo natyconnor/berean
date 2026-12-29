@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
 import { syncSessionNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { MAX_PACK_NAME_LENGTH } from "@/lib/memorize-status";
@@ -38,10 +38,7 @@ type PackOption =
  * verse in its range, so one that covers this verse is shown but disabled.
  * Other packs are left out.
  */
-function packOption(
-  pack: ListedPack,
-  reference: CardReference,
-): PackOption | null {
+function packOption(pack: ListedPack, reference: VerseRef): PackOption | null {
   if (pack.kind === "custom") return { kind: "add", pack };
   if (
     pack.summary.kind !== "passage" ||
@@ -64,7 +61,7 @@ export function AddToPack({
   variant = "button",
   className,
 }: {
-  reference: CardReference;
+  reference: VerseRef;
   now: number;
   /**
    * When set, New pack… opens the New pack page and its Cancel comes back
@@ -134,7 +131,7 @@ function AddToPackMenu({
   addedIds,
   onAdded,
 }: {
-  reference: CardReference;
+  reference: VerseRef;
   now: number;
   returnTo?: string;
   addedIds: ReadonlySet<string>;

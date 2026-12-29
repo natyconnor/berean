@@ -2,7 +2,7 @@ import type { MemoryStatus, PassageStatus } from "@/lib/memory-status";
 import type { ReviewSessionAttempt } from "@/lib/review-session-attempts";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { CardReference } from "../../study/study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
 
 /**
  * A passage recited as one card: its pieces, in Bible order, graded once. The
@@ -12,7 +12,7 @@ import type { CardReference } from "../../study/study-card-model";
  */
 export interface PracticeCompositeSet {
   packId: Id<"packs">;
-  members: CardReference[];
+  members: VerseRef[];
   /** Pack name, used when this card sits in a mixed global review queue. */
   packName?: string;
   passageStatus: PassageStatus;
@@ -25,7 +25,7 @@ export interface PracticeVerse {
    * hearted verse through `savedVerses.listAll`.
    */
   verseRefId?: Id<"verseRefs">;
-  reference: CardReference;
+  reference: VerseRef;
   /** Server-authoritative memory rung for this verse (0..3). */
   learnStage: number;
   /**
@@ -91,6 +91,6 @@ export interface VerseProgress {
 export interface OrderedVerse extends VerseProgress {
   id: string;
   verseRefId?: Id<"verseRefs">;
-  reference: CardReference;
+  reference: VerseRef;
   composite?: PracticeCompositeSet;
 }

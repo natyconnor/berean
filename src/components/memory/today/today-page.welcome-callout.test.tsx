@@ -21,7 +21,7 @@ const MONDAY_OCT_12_2026 = Date.UTC(2026, 9, 12, 18);
 const WELCOME_COPY =
   "Store up God's word in your heart. Work on your verses a little each day, and slowly but surely you'll learn and master them, whether it's one verse or a whole chapter.";
 
-const STUDY_HINT_TITLE = "Study is ready";
+const OTHER_HINT_TITLE = "Search is ready";
 
 const todayQuery = convexMock.query(api.memoryHome.today);
 const markHintShown = convexMock.mutation(api.onboarding.markHintShown);
@@ -109,9 +109,9 @@ const WORK_TODAY = todayModel({
 const FIRST_RUN_TODAY = todayModel({ state: "firstRun" });
 
 function HoldingHint() {
-  const state = useFeatureHint(FEATURE_HINTS.STUDY_REVEAL_AFTER_NOTES, true);
+  const state = useFeatureHint(FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY, true);
   if (!state.pending) return null;
-  return <p>{STUDY_HINT_TITLE}</p>;
+  return <p>{OTHER_HINT_TITLE}</p>;
 }
 
 function TodayHarness({
@@ -145,7 +145,7 @@ async function mountTodayWhileAnotherHintHoldsTheSlot() {
   todayQuery.mockReturnValue(FIRST_RUN_TODAY);
   const view = renderWithProviders(<TodayHarness showToday={false} holdSlot />);
   await waitFor(() => {
-    expect(screen.getByText(STUDY_HINT_TITLE)).toBeInTheDocument();
+    expect(screen.getByText(OTHER_HINT_TITLE)).toBeInTheDocument();
   });
   vi.useFakeTimers();
   view.rerender(<TodayHarness showToday holdSlot />);
@@ -153,7 +153,7 @@ async function mountTodayWhileAnotherHintHoldsTheSlot() {
     vi.advanceTimersByTime(999);
   });
   expect(screen.queryByText("Welcome to Memory")).not.toBeInTheDocument();
-  expect(screen.getByText(STUDY_HINT_TITLE)).toBeInTheDocument();
+  expect(screen.getByText(OTHER_HINT_TITLE)).toBeInTheDocument();
   return view;
 }
 
@@ -268,7 +268,7 @@ describe("Today welcome explainer", () => {
     renderWithProviders(<TodayHarness holdSlot showToday />);
 
     expect(await screen.findByText("Welcome to Memory")).toBeInTheDocument();
-    expect(screen.queryByText(STUDY_HINT_TITLE)).not.toBeInTheDocument();
+    expect(screen.queryByText(OTHER_HINT_TITLE)).not.toBeInTheDocument();
     expect(screen.getAllByRole("status")).toHaveLength(1);
   });
 
@@ -281,7 +281,7 @@ describe("Today welcome explainer", () => {
     });
 
     expect(screen.getByText("Welcome to Memory")).toBeInTheDocument();
-    expect(screen.queryByText(STUDY_HINT_TITLE)).not.toBeInTheDocument();
+    expect(screen.queryByText(OTHER_HINT_TITLE)).not.toBeInTheDocument();
   });
 
   it("does not pop the explainer in when the slot frees after a second", async () => {
@@ -298,7 +298,7 @@ describe("Today welcome explainer", () => {
     });
 
     expect(screen.queryByText("Welcome to Memory")).not.toBeInTheDocument();
-    expect(screen.queryByText(STUDY_HINT_TITLE)).not.toBeInTheDocument();
+    expect(screen.queryByText(OTHER_HINT_TITLE)).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 

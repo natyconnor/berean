@@ -30,9 +30,6 @@ import { Route as MemoryVersesRouteImport } from './routes/memory/verses'
 import { Route as PassagePassageIdRouteImport } from './routes/passage/$passageId'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsTagsRouteImport } from './routes/settings/tags'
-import { Route as StudyIndexRouteImport } from './routes/study/index'
-import { Route as StudySessionIdRouteImport } from './routes/study/$sessionId'
-import { Route as StudyNewRouteImport } from './routes/study/new'
 import { Route as MemoryPresetsIndexRouteImport } from './routes/memory/presets/index'
 import { Route as MemoryPresetsPresetIdRouteImport } from './routes/memory/presets/$presetId'
 import { Route as MemoryVerseVerseRefIdRouteImport } from './routes/memory/verse.$verseRefId'
@@ -145,21 +142,6 @@ const SettingsTagsRoute = SettingsTagsRouteImport.update({
   path: '/settings/tags',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StudyIndexRoute = StudyIndexRouteImport.update({
-  id: '/study/',
-  path: '/study/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StudySessionIdRoute = StudySessionIdRouteImport.update({
-  id: '/study/$sessionId',
-  path: '/study/$sessionId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StudyNewRoute = StudyNewRouteImport.update({
-  id: '/study/new',
-  path: '/study/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MemoryPresetsIndexRoute = MemoryPresetsIndexRouteImport.update({
   id: '/memory/presets/',
   path: '/memory/presets/',
@@ -211,11 +193,8 @@ export interface FileRoutesByFullPath {
   '/memory/verses': typeof MemoryVersesRoute
   '/passage/$passageId': typeof PassagePassageIdRoute
   '/settings/tags': typeof SettingsTagsRoute
-  '/study/$sessionId': typeof StudySessionIdRoute
-  '/study/new': typeof StudyNewRoute
   '/memory/': typeof MemoryIndexRoute
   '/settings/': typeof SettingsIndexRoute
-  '/study/': typeof StudyIndexRoute
   '/memory/presets/$presetId': typeof MemoryPresetsPresetIdRoute
   '/memory/verse/$verseRefId': typeof MemoryVerseVerseRefIdRoute
   '/memory/$packId/learn': typeof MemoryPackIdLearnRoute
@@ -243,11 +222,8 @@ export interface FileRoutesByTo {
   '/memory/verses': typeof MemoryVersesRoute
   '/passage/$passageId': typeof PassagePassageIdRoute
   '/settings/tags': typeof SettingsTagsRoute
-  '/study/$sessionId': typeof StudySessionIdRoute
-  '/study/new': typeof StudyNewRoute
   '/memory': typeof MemoryIndexRoute
   '/settings': typeof SettingsIndexRoute
-  '/study': typeof StudyIndexRoute
   '/memory/presets/$presetId': typeof MemoryPresetsPresetIdRoute
   '/memory/verse/$verseRefId': typeof MemoryVerseVerseRefIdRoute
   '/memory/$packId/learn': typeof MemoryPackIdLearnRoute
@@ -276,11 +252,8 @@ export interface FileRoutesById {
   '/memory/verses': typeof MemoryVersesRoute
   '/passage/$passageId': typeof PassagePassageIdRoute
   '/settings/tags': typeof SettingsTagsRoute
-  '/study/$sessionId': typeof StudySessionIdRoute
-  '/study/new': typeof StudyNewRoute
   '/memory/': typeof MemoryIndexRoute
   '/settings/': typeof SettingsIndexRoute
-  '/study/': typeof StudyIndexRoute
   '/memory/presets/$presetId': typeof MemoryPresetsPresetIdRoute
   '/memory/verse/$verseRefId': typeof MemoryVerseVerseRefIdRoute
   '/memory_/$packId/learn': typeof MemoryPackIdLearnRoute
@@ -310,11 +283,8 @@ export interface FileRouteTypes {
     | '/memory/verses'
     | '/passage/$passageId'
     | '/settings/tags'
-    | '/study/$sessionId'
-    | '/study/new'
     | '/memory/'
     | '/settings/'
-    | '/study/'
     | '/memory/presets/$presetId'
     | '/memory/verse/$verseRefId'
     | '/memory/$packId/learn'
@@ -342,11 +312,8 @@ export interface FileRouteTypes {
     | '/memory/verses'
     | '/passage/$passageId'
     | '/settings/tags'
-    | '/study/$sessionId'
-    | '/study/new'
     | '/memory'
     | '/settings'
-    | '/study'
     | '/memory/presets/$presetId'
     | '/memory/verse/$verseRefId'
     | '/memory/$packId/learn'
@@ -374,11 +341,8 @@ export interface FileRouteTypes {
     | '/memory/verses'
     | '/passage/$passageId'
     | '/settings/tags'
-    | '/study/$sessionId'
-    | '/study/new'
     | '/memory/'
     | '/settings/'
-    | '/study/'
     | '/memory/presets/$presetId'
     | '/memory/verse/$verseRefId'
     | '/memory_/$packId/learn'
@@ -407,11 +371,8 @@ export interface RootRouteChildren {
   MemoryVersesRoute: typeof MemoryVersesRoute
   PassagePassageIdRoute: typeof PassagePassageIdRoute
   SettingsTagsRoute: typeof SettingsTagsRoute
-  StudySessionIdRoute: typeof StudySessionIdRoute
-  StudyNewRoute: typeof StudyNewRoute
   MemoryIndexRoute: typeof MemoryIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
-  StudyIndexRoute: typeof StudyIndexRoute
   MemoryPresetsPresetIdRoute: typeof MemoryPresetsPresetIdRoute
   MemoryVerseVerseRefIdRoute: typeof MemoryVerseVerseRefIdRoute
   MemoryPackIdLearnRoute: typeof MemoryPackIdLearnRoute
@@ -569,27 +530,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsTagsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/study/': {
-      id: '/study/'
-      path: '/study'
-      fullPath: '/study/'
-      preLoaderRoute: typeof StudyIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/study/$sessionId': {
-      id: '/study/$sessionId'
-      path: '/study/$sessionId'
-      fullPath: '/study/$sessionId'
-      preLoaderRoute: typeof StudySessionIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/study/new': {
-      id: '/study/new'
-      path: '/study/new'
-      fullPath: '/study/new'
-      preLoaderRoute: typeof StudyNewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/memory/presets/': {
       id: '/memory/presets/'
       path: '/memory/presets'
@@ -655,11 +595,8 @@ const rootRouteChildren: RootRouteChildren = {
   MemoryVersesRoute: MemoryVersesRoute,
   PassagePassageIdRoute: PassagePassageIdRoute,
   SettingsTagsRoute: SettingsTagsRoute,
-  StudySessionIdRoute: StudySessionIdRoute,
-  StudyNewRoute: StudyNewRoute,
   MemoryIndexRoute: MemoryIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
-  StudyIndexRoute: StudyIndexRoute,
   MemoryPresetsPresetIdRoute: MemoryPresetsPresetIdRoute,
   MemoryVerseVerseRefIdRoute: MemoryVerseVerseRefIdRoute,
   MemoryPackIdLearnRoute: MemoryPackIdLearnRoute,

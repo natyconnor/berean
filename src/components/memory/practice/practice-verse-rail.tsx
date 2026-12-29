@@ -12,7 +12,7 @@ import type { PracticeOrder } from "@/lib/practice-order";
 import { cn } from "@/lib/utils";
 import { formatBookChapter, formatVerseRefTitle } from "@/lib/verse-ref-utils";
 
-import type { CardReference } from "../../study/study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
 import {
   LearningJourneyBar,
   type JourneyBarFill,
@@ -21,7 +21,7 @@ import { practiceChromeFor } from "./practice-stages";
 
 interface RailVerse extends SessionOrderItem {
   id: string;
-  reference: CardReference;
+  reference: VerseRef;
   learnStage: number;
   stageReps: number;
   status: MemoryStatus;

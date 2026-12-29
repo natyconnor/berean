@@ -64,6 +64,5 @@ describe("isMemorySessionPath", () => {
     expect(isMemorySessionPath("/memory/presets/psalm-23")).toBe(false);
     expect(isMemorySessionPath("/memory/pack123")).toBe(false);
     expect(isMemorySessionPath("/passage/John-1")).toBe(false);
-    expect(isMemorySessionPath("/study")).toBe(false);
   });
 });

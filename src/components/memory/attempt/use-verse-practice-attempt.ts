@@ -3,17 +3,17 @@ import { useCallback, useRef } from "react";
 import type { DiffToken } from "@/lib/diff-words";
 import type { MemorySchedule } from "@/lib/memory-scheduler";
 
-import type { CardReference } from "./study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
 import {
   useRecordVerseAttempt,
   type RecordVerseAttemptOptions,
   type RecordVerseAttemptResult,
   type VerseAttemptMode,
 } from "./use-record-verse-attempt";
-import type { Id } from "../../../convex/_generated/dataModel";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 interface RecordAttemptArgs {
-  reference: CardReference;
+  reference: VerseRef;
   verseRefId?: Id<"verseRefs">;
   tokens: ReadonlyArray<DiffToken>;
   stage: number;
@@ -26,7 +26,7 @@ interface RecordAttemptArgs {
 }
 
 interface UseVersePracticeAttemptReturn {
-  resolveVerseRefId: (reference: CardReference) => Id<"verseRefs"> | null;
+  resolveVerseRefId: (reference: VerseRef) => Id<"verseRefs"> | null;
   /**
    * Bump per-verse seq, record, and adopt only the newest successful schedule.
    * Used by multi-verse Practice.

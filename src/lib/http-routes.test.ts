@@ -48,13 +48,9 @@ describe("resolveAppPath", () => {
       type: "redirect",
       pathname: "/settings/tags",
     });
-    expect(resolveAppPath("/study/new/")).toEqual({
+    expect(resolveAppPath("/settings/tags/")).toEqual({
       type: "redirect",
-      pathname: "/study/new",
-    });
-    expect(resolveAppPath("/STUDY/NEW")).toEqual({
-      type: "redirect",
-      pathname: "/study/new",
+      pathname: "/settings/tags",
     });
   });
 
@@ -84,7 +80,7 @@ describe("resolveAppPath", () => {
       type: "redirect",
       pathname: "/memory/presets/PresetId",
     });
-    expect(resolveAppPath("/study/session_1/learn")).toEqual({
+    expect(resolveAppPath("/memory/pack_1/learn/extra")).toEqual({
       type: "not-found",
     });
     expect(resolveAppPath("/passage")).toEqual({ type: "not-found" });

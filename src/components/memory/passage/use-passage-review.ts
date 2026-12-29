@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
-import type { VerseAttemptQuality } from "@/components/study/study-attempt-quality";
+import type { VerseAttemptQuality } from "@/components/memory/attempt/verse-attempt-quality";
 import type { CompositePassageSegment } from "@/hooks/use-esv-composite-passage";
 import {
   missedVerses,

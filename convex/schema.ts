@@ -224,12 +224,12 @@ export default defineSchema({
       "verse",
     ]),
 
+  // Study is gone. The table can go too once `migrations:clearStudySessions`
+  // has emptied it on production.
   studySessions: defineTable({
     userId: v.id("users"),
     name: v.optional(v.string()),
     scope: scopeValidator,
-    // The last SessionView the user had open (overview | verse-memory | teach).
-    // Used to restore the view on reopen and to show a "Last: X" chip in the hub.
     lastView: v.optional(v.string()),
     createdAt: v.number(),
     lastOpenedAt: v.number(),

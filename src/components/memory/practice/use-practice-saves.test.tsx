@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { verseAttemptAccuracy } from "@/components/study/study-attempt-quality";
+import { verseAttemptAccuracy } from "@/components/memory/attempt/verse-attempt-quality";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { diffWords } from "@/lib/diff-words";
 import { DAY_MS } from "@/lib/memory-scheduler";

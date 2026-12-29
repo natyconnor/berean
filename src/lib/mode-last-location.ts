@@ -1,7 +1,7 @@
 /**
  * Last-visited href for each Mode Dock destination.
  *
- * The dock treats Notes, Memory, and Study as independent app states: leaving
+ * The dock treats Notes and Memory as independent app states: leaving
  * Memory to write a note should return you to the pack or review you left,
  * not always the Memory dashboard. A session opened from the reader and sent
  * back there when done is a side trip, so Memory does not remember it.
@@ -20,7 +20,7 @@ import { validateMemoryReturnSearch } from "@/lib/memory-return";
 import { isMemorySessionPath } from "@/lib/memory-session-path";
 import { validateMemoryVerseSearch } from "@/lib/memory-verse-search";
 
-export type AppMode = "notes" | "memory" | "study";
+export type AppMode = "notes" | "memory";
 
 export type ModeLastLocations = Partial<Record<AppMode, string>>;
 
@@ -31,15 +31,11 @@ const STATIC_MEMORY_PAGES = new Set(["today", "verses", "progress", "library"]);
 export const DEFAULT_MODE_HREFS: Record<AppMode, string> = {
   notes: "/passage/John-1",
   memory: "/memory",
-  study: "/study",
 };
 
 export function modeForPathname(pathname: string): AppMode | null {
   if (pathname === "/memory" || pathname.startsWith("/memory/")) {
     return "memory";
-  }
-  if (pathname === "/study" || pathname.startsWith("/study/")) {
-    return "study";
   }
   if (pathname.startsWith("/passage/")) {
     return "notes";
@@ -112,7 +108,7 @@ function parseStoredLocations(raw: unknown): ModeLastLocations {
   if (!raw || typeof raw !== "object") return {};
   const value = raw as Record<string, unknown>;
   const next: ModeLastLocations = {};
-  for (const mode of ["notes", "memory", "study"] as const) {
+  for (const mode of ["notes", "memory"] as const) {
     const href = value[mode];
     if (typeof href === "string" && isRememberedHref(mode, href)) {
       next[mode] = withoutTodayDrawer(href);
@@ -207,10 +203,7 @@ export type ModeNavigateTarget =
         | "/memory/$packId/review";
       params: { packId: string };
       search: ReturnType<typeof validateMemoryPackSessionSearch>;
-    }
-  | { to: "/study" }
-  | { to: "/study/new" }
-  | { to: "/study/$sessionId"; params: { sessionId: string } };
+    };
 
 function parsePositiveInt(value: string | null): number | undefined {
   if (!value) return undefined;
@@ -323,14 +316,6 @@ export function modeNavigateTargetFromHref(
         params: { packId: parts[1] },
         search: validateMemoryPackSessionSearch(searchRecord),
       };
-    }
-  }
-
-  if (parts[0] === "study") {
-    if (parts.length === 1) return { to: "/study" };
-    if (parts.length === 2 && parts[1] === "new") return { to: "/study/new" };
-    if (parts.length === 2 && parts[1]) {
-      return { to: "/study/$sessionId", params: { sessionId: parts[1] } };
     }
   }
 

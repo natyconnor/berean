@@ -6,15 +6,15 @@ import type { DiffToken } from "@/lib/diff-words";
 import { devLog } from "@/lib/dev-log";
 import type { MemorySchedule } from "@/lib/memory-scheduler";
 
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { verseRefKey } from "../../../shared/verse-ref-key";
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { verseRefKey } from "../../../../shared/verse-ref-key";
 import { saveStamp } from "@/lib/server-clock";
 import {
   classifyVerseAttempt,
   verseAttemptAccuracy,
-} from "./study-attempt-quality";
-import type { CardReference } from "./study-card-model";
+} from "./verse-attempt-quality";
+import type { VerseRef } from "../../../../shared/verse-ref";
 
 /** Memory session modes; stored `"deck"` attempts are legacy Study rows. */
 export type VerseAttemptMode = "learn" | "review" | "practice";
@@ -28,7 +28,7 @@ const NOTHING_TO_GRADE: RecordVerseAttemptResult = {
 };
 
 interface RecordVerseAttemptInput {
-  reference: CardReference;
+  reference: VerseRef;
   /**
    * When the session card already carries this id, record without resolving
    * through the hearted-verse list (which must not join `verseMemory`).
@@ -77,11 +77,11 @@ interface RecordVerseAttempt {
    */
   record: (input: RecordVerseAttemptInput) => Promise<RecordVerseAttemptResult>;
   /** Map a verse reference to the current user's owned `verseRefs` id, if any. */
-  resolveVerseRefId: (reference: CardReference) => Id<"verseRefs"> | null;
+  resolveVerseRefId: (reference: VerseRef) => Id<"verseRefs"> | null;
 }
 
 /**
- * Bridges the study UI to `verseMemory.recordAttempt`.
+ * Bridges Memory sessions to `verseMemory.recordAttempt`.
  *
  * Prefer `verseRefId` on the card (due-queue / library / pack member). The
  * fallback id map is `savedVerses.listRecordingIds` — saved verses + refs
@@ -108,7 +108,7 @@ export function useRecordVerseAttempt(
   }, [recordingIds]);
 
   const resolveVerseRefId = useCallback(
-    (reference: CardReference): Id<"verseRefs"> | null =>
+    (reference: VerseRef): Id<"verseRefs"> | null =>
       verseRefIdByRefKey.get(verseRefKey(reference)) ?? null,
     [verseRefIdByRefKey],
   );

@@ -130,14 +130,14 @@ describe("StagedOnboardingProvider hint queue", () => {
           label="verse-links"
         />
         <HintProbe
-          hintId={FEATURE_HINTS.STUDY_REVEAL_AFTER_FIRST_HEART}
-          label="study"
+          hintId={FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY}
+          label="search"
         />
       </TestProvider>,
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("study-pending")).toHaveTextContent("true");
+      expect(screen.getByTestId("search-pending")).toHaveTextContent("true");
     });
     expect(screen.getByTestId("verse-links-pending")).toHaveTextContent(
       "false",
@@ -187,8 +187,8 @@ describe("StagedOnboardingProvider hint queue", () => {
           label="search"
         />
         <HintProbe
-          hintId={FEATURE_HINTS.STUDY_FIRST_OPEN_EXPLAINER}
-          label="study-explainer"
+          hintId={FEATURE_HINTS.MEMORIZE_EXPLAINER}
+          label="memorize-explainer"
           useDisplayQueue={false}
         />
         <HintProbe
@@ -199,7 +199,7 @@ describe("StagedOnboardingProvider hint queue", () => {
       </TestProvider>,
     );
 
-    expect(screen.getByTestId("study-explainer-pending")).toHaveTextContent(
+    expect(screen.getByTestId("memorize-explainer-pending")).toHaveTextContent(
       "true",
     );
     expect(screen.getByTestId("memory-explainer-pending")).toHaveTextContent(
@@ -210,13 +210,13 @@ describe("StagedOnboardingProvider hint queue", () => {
   it("keeps a display-queue hint pending after markShown", async () => {
     function ShownProbe() {
       const state = useFeatureHint(
-        FEATURE_HINTS.STUDY_REVEAL_AFTER_NOTES,
+        FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY,
         true,
       );
 
       return (
-        <section aria-label="study-reveal">
-          <div data-testid="study-reveal-pending">{String(state.pending)}</div>
+        <section aria-label="search-reveal">
+          <div data-testid="search-reveal-pending">{String(state.pending)}</div>
           <button type="button" onClick={state.markShown}>
             Mark shown
           </button>
@@ -234,19 +234,19 @@ describe("StagedOnboardingProvider hint queue", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("study-reveal-pending")).toHaveTextContent(
+      expect(screen.getByTestId("search-reveal-pending")).toHaveTextContent(
         "true",
       );
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Mark shown" }));
 
-    expect(screen.getByTestId("study-reveal-pending")).toHaveTextContent(
+    expect(screen.getByTestId("search-reveal-pending")).toHaveTextContent(
       "true",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Complete" }));
-    expect(screen.getByTestId("study-reveal-pending")).toHaveTextContent(
+    expect(screen.getByTestId("search-reveal-pending")).toHaveTextContent(
       "false",
     );
   });

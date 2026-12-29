@@ -53,7 +53,7 @@ export const verseSpanValidator = v.object({
   endVerse: v.number(),
 });
 
-/** The passages and tags a study session or scope pack covers. */
+/** The passages and tags a scope pack covers. */
 export const scopeValidator = v.object({
   books: v.array(v.string()),
   chapterRanges: v.optional(

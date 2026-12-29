@@ -5,7 +5,7 @@ import { FirstMemorizedBanner } from "@/components/memory/celebrate/first-memori
 import { InternalLink } from "@/components/memory/internal-link";
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 import { AddToPack } from "@/components/memory/packs/add-to-pack";
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
 import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useLiveNow } from "@/hooks/use-live-now";
@@ -26,7 +26,7 @@ import { practiceChromeFor } from "./practice-stages";
 
 export interface SessionCompleteVerse {
   id: string;
-  reference: CardReference;
+  reference: VerseRef;
   learnStage: number;
   status: MemoryStatus;
   /** Moved from learning into review during this session. */

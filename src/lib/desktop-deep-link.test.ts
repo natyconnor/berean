@@ -47,8 +47,8 @@ describe("parseBereanOpenUrl: route links", () => {
     expect(parseBereanOpenUrl("berean://memory/today")).toEqual(
       route("/memory/today"),
     );
-    expect(parseBereanOpenUrl("berean://study/AbC123")).toEqual(
-      route("/study/AbC123"),
+    expect(parseBereanOpenUrl("berean://memory/AbC123")).toEqual(
+      route("/memory/AbC123"),
     );
   });
 

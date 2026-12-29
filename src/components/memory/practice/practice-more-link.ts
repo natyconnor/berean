@@ -1,4 +1,4 @@
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
 import { PRACTICE_MORE_LABEL } from "@/lib/memory-copy";
 import { withReturn } from "@/lib/memory-return";
 import {
@@ -21,7 +21,7 @@ export interface PracticeMoreLink {
  * the card.
  */
 export function practiceMoreLink(
-  verse: MemorySessionCandidate & { reference: CardReference },
+  verse: MemorySessionCandidate & { reference: VerseRef },
   now: number,
   returnTo: string,
 ): PracticeMoreLink | null {
