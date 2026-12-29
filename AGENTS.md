@@ -36,7 +36,7 @@ Validation is required, not optional. A **stop hook** also runs `pnpm run agent:
   - `pnpm run lint` (ESLint, including import-direction and file-size rules, then `scripts/check-backend-boundary.mjs`, which keeps browser-only code out of what Convex imports; see `docs/ARCHITECTURE.md`)
   - `pnpm run typecheck`
   - `pnpm run desktop:check` (typecheck + lint of `electron/`; skipped unless `pnpm --dir electron install` has been run — see `electron/README.md`)
-  - `pnpm run agent:test` (`vitest related` for changed and new files under `src/`, `shared/`, `convex/`)
+  - `pnpm run agent:test` (`vitest related` for files changed on the branch, committed or not, under `src/`, `shared/`, `convex/`)
   - `pnpm test` (full suite)
 
 Run the full `pnpm test` when the change is risky or broad, or the user asks for it.

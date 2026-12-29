@@ -412,7 +412,7 @@ describe("usePassageNotesUiState expand all notes", () => {
     expect(result.current.areAllNotesExpanded).toBe(false);
 
     act(() => {
-      result.current.handleClickAway();
+      result.current.closeNotesAndEditors();
     });
     expect(result.current.openVerseKeys.size).toBe(0);
     expect(result.current.openPassageKeys.size).toBe(0);

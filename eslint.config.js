@@ -30,17 +30,14 @@ const NO_UI_IMPORTS = {
  */
 const MAX_LINES = 800;
 const OVERSIZED_FILE_CAPS = {
-  "src/components/memory/practice/practice-board.tsx": 1900,
-  "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1239,
-  "convex/seed.ts": 856,
-  "convex/verseMemory.ts": 1303,
-  "src/components/memory/packs/pack-detail.tsx": 1419,
-  "shared/memory-presets.ts": 1340,
-  "src/components/notes/editor/inline-verse-editor.tsx": 1097,
-  "src/components/routes/memory-today-page.tsx": 977,
-  "src/lib/preview-passage-seed.ts": 987,
-  "src/components/settings/import-export-section.tsx": 828,
-  "src/lib/memory-scheduler.ts": 830,
+  "src/components/memory/practice/practice-board.tsx": 1851,
+  "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1212,
+  "convex/verseMemory.ts": 1136,
+  "src/components/memory/packs/pack-detail.tsx": 1264,
+  "src/components/notes/editor/inline-verse-editor.tsx": 1035,
+  "src/components/routes/memory-today-page.tsx": 925,
+  "src/lib/preview-passage-seed.ts": 918,
+  "src/lib/memory-scheduler.ts": 819,
 };
 
 function maxLinesRule(max) {

@@ -107,7 +107,7 @@ export function usePassageNotesInteraction(
     userId,
   });
 
-  const { handleClickAway: baseClickAway } = uiState;
+  const { closeNotesAndEditors: closeVerseNotesAndEditors } = uiState;
   const {
     dirty: chapterNotesDirty,
     overlayOpen: chapterOverlayOpen,
@@ -118,10 +118,10 @@ export function usePassageNotesInteraction(
     cancelEdit: cancelChapterEdit,
   } = chapterNotesPanel;
 
-  const handleClickAway = useCallback(() => {
+  const closeNotesAndEditors = useCallback(() => {
     closeChapterPanel();
-    baseClickAway();
-  }, [baseClickAway, closeChapterPanel]);
+    closeVerseNotesAndEditors();
+  }, [closeVerseNotesAndEditors, closeChapterPanel]);
 
   // Escape closes the chapter overlay when no verse note UI is open.
   useEffect(() => {
@@ -208,7 +208,7 @@ export function usePassageNotesInteraction(
 
   return {
     ...uiState,
-    handleClickAway,
+    closeNotesAndEditors,
     chapterNotesReady,
     chapterScopedNotes,
     chapterNotesPanel,

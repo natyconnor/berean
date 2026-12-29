@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs format, lint, and typecheck when the agent changed code this turn.
+# Runs `pnpm run agent:check` when this branch has code changes it hasn't checked.
 # Wired from .cursor/hooks.json on the "stop" event.
 set -euo pipefail
 
@@ -80,8 +80,8 @@ CHECKED_PATHS=(
 )
 
 has_code_changes() {
-  # `git diff HEAD` covers staged and unstaged edits to tracked files.
-  git diff --quiet HEAD -- "${CHECKED_PATHS[@]}" 2>/dev/null || return 0
+  # Covers this branch's commits, and staged and unstaged edits to tracked files.
+  git diff --quiet "$(bash scripts/branch-base.sh)" -- "${CHECKED_PATHS[@]}" 2>/dev/null || return 0
   # New files the agent created are untracked, so diff can't see them.
   [[ -n "$(git ls-files --others --exclude-standard -- "${CHECKED_PATHS[@]}" 2>/dev/null)" ]] && return 0
   return 1
