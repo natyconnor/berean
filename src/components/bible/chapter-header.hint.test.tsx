@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
 import type { ChapterMemorizeState } from "@/lib/chapter-memorize";
+import { setDesktopViewport } from "@/test/viewport-size";
 import { ChapterHeader } from "./chapter-header";
 
 const mocks = vi.hoisted(() => ({
@@ -91,15 +92,7 @@ describe("ChapterHeader Memorize hint", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
       new DOMRect(300, 200, 120, 32),
     );
-    for (const [key, value] of [
-      ["clientWidth", 1024],
-      ["clientHeight", 768],
-    ] as const) {
-      Object.defineProperty(document.documentElement, key, {
-        configurable: true,
-        value,
-      });
-    }
+    setDesktopViewport();
   });
 
   afterEach(() => {

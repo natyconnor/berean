@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FeatureHintState } from "@/components/tutorial/use-feature-hint";
+import { setDesktopViewport } from "@/test/viewport-size";
 
 import {
   HEART_NUDGE_AUTO_CLOSE_MS,
@@ -100,18 +101,7 @@ function heartedDialog() {
   return screen.queryByRole("dialog", { name: "In your hearts" });
 }
 
-beforeAll(() => {
-  // `hideWhenDetached` clips to the viewport, which jsdom sizes 0×0.
-  for (const [key, value] of [
-    ["clientWidth", 1024],
-    ["clientHeight", 768],
-  ] as const) {
-    Object.defineProperty(document.documentElement, key, {
-      configurable: true,
-      value,
-    });
-  }
-});
+beforeAll(setDesktopViewport);
 
 beforeEach(() => {
   openSheet.mockReset();

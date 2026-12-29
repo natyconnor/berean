@@ -1,8 +1,7 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { REFRESH_SAVE_ERROR } from "@/lib/memory-copy";
 import {
@@ -29,9 +28,11 @@ import {
   keyEnter,
   psalm23,
   recordPassage,
+  recite,
   recordVerse,
+  renderBoard,
   renderComposite,
-  reviewingVerse,
+  renderReview,
   secondReviewingVerse,
   span,
 } from "@/test/practice-board-kit";
@@ -41,7 +42,6 @@ import type { EsvChapterData } from "../../../../shared/esv-api";
 import { verseRefKey } from "../../../../shared/verse-ref-key";
 
 import {
-  PracticeBoard,
   type PracticeRunState,
   type PracticeSessionResult,
   type PracticeVerse,
@@ -155,9 +155,7 @@ describe("PracticeBoard composite recitation", () => {
   it("shows a failed passage save and resends the same try", async () => {
     recordPassage.mockRejectedValueOnce(new Error("offline"));
     renderComposite();
-    await userEvent.click(await screen.findByLabelText("Your recited passage"));
-    await userEvent.paste(`${PASSAGE_ONE} ${PASSAGE_TWO}`);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite(`${PASSAGE_ONE} ${PASSAGE_TWO}`, "Your recited passage");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFRESH_SAVE_ERROR,
@@ -178,14 +176,7 @@ describe("PracticeBoard composite recitation", () => {
   it("celebrates a word-for-word recitation in one banner with particles", async () => {
     renderComposite();
 
-    const answer = await screen.findByLabelText("Your recited passage");
-    await userEvent.click(answer);
-    await userEvent.paste(`${PASSAGE_ONE} ${PASSAGE_TWO}`);
-    const check = screen.getByRole("button", { name: /Check answer/ });
-    await waitFor(() => {
-      expect(check).toBeEnabled();
-    });
-    await userEvent.click(check);
+    await recite(`${PASSAGE_ONE} ${PASSAGE_TWO}`, "Your recited passage");
 
     const banner = (await screen.findByText("Perfect!")).closest(
       '[role="status"]',
@@ -202,23 +193,8 @@ describe("PracticeBoard composite recitation", () => {
       onComplete: () => void,
       rest: PracticeVerse[] = [],
     ) {
-      render(
-        <TooltipProvider delayDuration={0}>
-          <PracticeBoard
-            kind="review"
-            verses={[compositeVerse, ...rest]}
-            scopeLabel="Today"
-            onExit={() => {}}
-            onComplete={onComplete}
-          />
-        </TooltipProvider>,
-      );
-      const answer = await screen.findByLabelText("Your recited passage");
-      await userEvent.click(answer);
-      await userEvent.paste(`${PASSAGE_ONE} ${PASSAGE_TWO}`);
-      const check = screen.getByRole("button", { name: /Check answer/ });
-      await waitFor(() => expect(check).toBeEnabled());
-      await userEvent.click(check);
+      renderBoard({ verses: [compositeVerse, ...rest], onComplete });
+      await recite(`${PASSAGE_ONE} ${PASSAGE_TWO}`, "Your recited passage");
       await userEvent.click(
         await screen.findByRole("button", { name: /Continue/ }),
       );
@@ -251,38 +227,30 @@ describe("PracticeBoard composite recitation", () => {
 
   it("opens a pack recitation already reviewed this session read-only", async () => {
     const unifiedId = `unified:${PACK_ID}`;
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[
-            compositeVerse,
-            {
-              ...compositeVerse,
-              composite: undefined,
-              verseRefId: "vr_ps23_1" as Id<"verseRefs">,
-            },
-          ]}
-          scopeLabel="Psalm 23"
-          onExit={() => {}}
-          remainingDue={0}
-          initialVerseId={unifiedId}
-          runState={{
-            progress: {
-              [unifiedId]: {
-                status: "reviewing",
-                learnStage: 3,
-                stageReps: 0,
-                dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
-                intervalDays: 2.3,
-              },
-            },
-            attempts: [],
-            graded: [unifiedId],
-          }}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      verses: [
+        compositeVerse,
+        {
+          ...compositeVerse,
+          composite: undefined,
+          verseRefId: "vr_ps23_1" as Id<"verseRefs">,
+        },
+      ],
+      initialVerseId: unifiedId,
+      runState: {
+        progress: {
+          [unifiedId]: {
+            status: "reviewing",
+            learnStage: 3,
+            stageReps: 0,
+            dueAt: getSessionNow() + 2 * 24 * 60 * 60 * 1000,
+            intervalDays: 2.3,
+          },
+        },
+        attempts: [],
+        graded: [unifiedId],
+      },
+    });
 
     expect(await screen.findByText("Reviewed")).toBeInTheDocument();
     expect(screen.getByText(/^Next review /)).toBeInTheDocument();
@@ -307,6 +275,31 @@ describe("PracticeBoard composite recitation", () => {
   });
 });
 
+/** What the server answers after a Learning try, on First letters by default. */
+function learningSchedule(
+  overrides: Partial<MemorySchedule> = {},
+): MemorySchedule {
+  return {
+    status: "learning",
+    learnStage: 1,
+    stageReps: 0,
+    ease: 2.3,
+    intervalDays: 0,
+    dueAt: getSessionNow() + 1000,
+    consecutiveCorrect: 1,
+    lapses: 0,
+    earlyReviewApplied: false,
+    ...overrides,
+  };
+}
+
+/** First letters is cleared, and Fill in the blanks waits for tomorrow. */
+const DAY_DONE_SCHEDULE = learningSchedule({
+  learnStage: 2,
+  dueAt: getSessionNow() + MIN_LEARNING_LOCK_MS,
+  consecutiveCorrect: 3,
+});
+
 const learningVerse: PracticeVerse = {
   verseRefId: VERSE_REF_ID,
   reference: span(1, 1),
@@ -319,17 +312,7 @@ const learningVerse: PracticeVerse = {
 describe("PracticeBoard learning Read prime", () => {
   beforeEach(() => {
     getPassage.mockResolvedValue(psalm23);
-    recordVerse.mockResolvedValue({
-      status: "learning",
-      learnStage: 1,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow() + 1000,
-      consecutiveCorrect: 1,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
+    recordVerse.mockResolvedValue(learningSchedule());
   });
 
   it("reads 42% learned for a 19-word verse at Challenge 0 (#395)", async () => {
@@ -343,16 +326,10 @@ describe("PracticeBoard learning Read prime", () => {
         psalm23.verses[1],
       ],
     });
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[{ ...learningVerse, learnStage: 2, stageReps: 0 }]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: [{ ...learningVerse, learnStage: 2, stageReps: 0 }],
+    });
     // The card and the rail both show the bar.
     await waitFor(() => {
       const labels = screen
@@ -367,16 +344,7 @@ describe("PracticeBoard learning Read prime", () => {
 
   it("advances from Read when Enter is pressed", async () => {
     const user = userEvent.setup();
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[learningVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({ kind: "learning", verses: [learningVerse] });
 
     await waitFor(() => {
       expect(screen.getByText("Read it through, then continue")).toBeVisible();
@@ -412,16 +380,7 @@ describe("PracticeBoard learning Read prime", () => {
 
   it("shows a failed Read save, and Continue resends the same try", async () => {
     recordVerse.mockRejectedValueOnce(new Error("offline"));
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[learningVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({ kind: "learning", verses: [learningVerse] });
     const continueButton = await screen.findByRole("button", {
       name: /Continue/,
     });
@@ -457,16 +416,7 @@ describe("PracticeBoard learning step label", () => {
   });
 
   it("shows the current step (1 of N), not completed count", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[guidedVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({ kind: "learning", verses: [guidedVerse] });
 
     expect(
       await screen.findByText(/First letters · 1 of \d+ today/),
@@ -475,28 +425,9 @@ describe("PracticeBoard learning step label", () => {
   });
 
   it("advances the journey bar when a check settles, before Continue", async () => {
-    recordVerse.mockResolvedValue({
-      status: "learning",
-      learnStage: 1,
-      stageReps: 1,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow() + 1000,
-      consecutiveCorrect: 1,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
+    recordVerse.mockResolvedValue(learningSchedule({ stageReps: 1 }));
 
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[guidedVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({ kind: "learning", verses: [guidedVerse] });
 
     await screen.findByText(/First letters · 1 of \d+ today/);
     const pctBefore = Math.max(
@@ -507,10 +438,7 @@ describe("PracticeBoard learning step label", () => {
         ),
     );
 
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite(PASSAGE_ONE);
 
     expect(await screen.findByText("Perfect!")).toBeVisible();
     await waitFor(() => {
@@ -538,33 +466,14 @@ describe("PracticeBoard learning step label", () => {
   });
 
   it("ends the day after clearing First letters instead of opening blanks", async () => {
-    recordVerse.mockResolvedValue({
-      status: "learning",
-      learnStage: 2,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow() + MIN_LEARNING_LOCK_MS,
-      consecutiveCorrect: 3,
-      lapses: 0,
-      earlyReviewApplied: false,
+    recordVerse.mockResolvedValue(DAY_DONE_SCHEDULE);
+
+    renderBoard({
+      kind: "learning",
+      verses: [{ ...guidedVerse, stageReps: 2 }],
     });
 
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[{ ...guidedVerse, stageReps: 2 }]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite(PASSAGE_ONE);
 
     expect(await screen.findByText("Perfect!")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
@@ -578,40 +487,22 @@ describe("PracticeBoard learning step label", () => {
   });
 
   async function finishLastStep() {
-    recordVerse.mockResolvedValue({
-      status: "learning",
-      learnStage: 2,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow() + MIN_LEARNING_LOCK_MS,
-      consecutiveCorrect: 3,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    recordVerse.mockResolvedValue(DAY_DONE_SCHEDULE);
+    await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
   }
 
   it("ends on Done with a ghost Extra practice that returns where it started", async () => {
     const onExit = vi.fn();
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[{ ...guidedVerse, stageReps: 2 }]}
-          scopeLabel="Memory"
-          onExit={onExit}
-          backLabel="Back to Memory"
-          returnTo="/memory"
-          hasMemorized
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: [{ ...guidedVerse, stageReps: 2 }],
+      onExit,
+      backLabel: "Back to Memory",
+      returnTo: "/memory",
+      hasMemorized: true,
+    });
 
     expect(
       screen.getByRole("button", { name: "Back to Memory" }),
@@ -627,16 +518,10 @@ describe("PracticeBoard learning step label", () => {
   });
 
   it("leaves out Extra practice when nothing is memorized yet", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[{ ...guidedVerse, stageReps: 2 }]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: [{ ...guidedVerse, stageReps: 2 }],
+    });
     await finishLastStep();
 
     expect(
@@ -649,18 +534,12 @@ describe("PracticeBoard learning step label", () => {
 
   it("hands the results up instead of a summary inside a longer session", async () => {
     const onComplete = vi.fn();
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[{ ...guidedVerse, stageReps: 2 }]}
-          scopeLabel="Today"
-          onExit={() => {}}
-          progress={{ label: "Learning · 1 verse", fraction: 0.4 }}
-          onComplete={onComplete}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: [{ ...guidedVerse, stageReps: 2 }],
+      progress: { label: "Learning · 1 verse", fraction: 0.4 },
+      onComplete,
+    });
 
     expect(
       screen.getByRole("progressbar", {
@@ -693,30 +572,9 @@ describe("PracticeBoard recall submit loading", () => {
     recordVerse
       .mockRejectedValueOnce(new Error("offline"))
       .mockRejectedValueOnce(new Error("still offline"))
-      .mockResolvedValueOnce({
-        status: "learning",
-        learnStage: 1,
-        stageReps: 1,
-        ease: 2.3,
-        intervalDays: 0,
-        dueAt: getSessionNow() + 1000,
-        consecutiveCorrect: 1,
-        lapses: 0,
-        earlyReviewApplied: false,
-      });
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[guidedVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-    await userEvent.click(await screen.findByLabelText("Your verse"));
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+      .mockResolvedValueOnce(learningSchedule({ stageReps: 1 }));
+    renderBoard({ kind: "learning", verses: [guidedVerse] });
+    await recite(PASSAGE_ONE);
 
     for (const sends of [1, 2]) {
       await waitFor(() => {
@@ -745,16 +603,7 @@ describe("PracticeBoard recall submit loading", () => {
     });
     recordVerse.mockReturnValue(pendingRecord);
 
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[guidedVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({ kind: "learning", verses: [guidedVerse] });
 
     const answer = await screen.findByLabelText("Your verse");
     await userEvent.click(answer);
@@ -762,17 +611,7 @@ describe("PracticeBoard recall submit loading", () => {
     keyEnter(answer);
 
     expect(await screen.findByText("Perfect!")).toBeVisible();
-    resolveRecord({
-      status: "learning",
-      learnStage: 1,
-      stageReps: 1,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow() + 1000,
-      consecutiveCorrect: 1,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
+    resolveRecord(learningSchedule({ stageReps: 1 }));
 
     const continueButton = await screen.findByRole("button", {
       name: /Continue/,
@@ -792,22 +631,9 @@ describe("PracticeBoard recall submit loading", () => {
     });
     recordVerse.mockReturnValue(pendingRecord);
 
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[guidedVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({ kind: "learning", verses: [guidedVerse] });
 
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste("not the verse");
-
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite("not the verse");
 
     const savingButton = await screen.findByRole("button", {
       name: "Saving…",
@@ -819,17 +645,7 @@ describe("PracticeBoard recall submit loading", () => {
       screen.queryByRole("button", { name: /Try again/ }),
     ).not.toBeInTheDocument();
 
-    resolveRecord({
-      status: "learning",
-      learnStage: 1,
-      stageReps: 0,
-      ease: 2.3,
-      intervalDays: 0,
-      dueAt: getSessionNow() + 1000,
-      consecutiveCorrect: 0,
-      lapses: 0,
-      earlyReviewApplied: false,
-    });
+    resolveRecord(learningSchedule({ consecutiveCorrect: 0 }));
 
     const tryAgain = await screen.findByRole("button", { name: /Try again/ });
     await waitFor(() => {
@@ -895,21 +711,15 @@ describe("PracticeBoard in-order Scripture sequence", () => {
   });
 
   it("keeps a mixed Continue Learning queue in Bible order with chapter groups", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[
-            learningRef("Luke", 9, 23, 24),
-            learningRef("Psalms", 8, 5),
-            learningRef("Psalms", 8, 3, 4),
-            learningRef("Psalms", 8, 2),
-          ]}
-          scopeLabel="Today's learning"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: [
+        learningRef("Luke", 9, 23, 24),
+        learningRef("Psalms", 8, 5),
+        learningRef("Psalms", 8, 3, 4),
+        learningRef("Psalms", 8, 2),
+      ],
+    });
 
     expect(
       await screen.findByRole("button", {
@@ -961,20 +771,14 @@ describe("PracticeBoard in-order Scripture sequence", () => {
   });
 
   it("hides Shuffle when the queue is a single chapter set", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[
-            learningRef("Psalms", 8, 5),
-            learningRef("Psalms", 8, 3, 4),
-            learningRef("Psalms", 8, 2),
-          ]}
-          scopeLabel="Psalm 8"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: [
+        learningRef("Psalms", 8, 5),
+        learningRef("Psalms", 8, 3, 4),
+        learningRef("Psalms", 8, 2),
+      ],
+    });
 
     expect(
       await screen.findByRole("button", {
@@ -1005,37 +809,8 @@ describe("PracticeBoard spent reviews", () => {
     });
   });
 
-  function renderBoard(
-    kind: "review" | "practice",
-    extra: Partial<Parameters<typeof PracticeBoard>[0]> = {},
-  ) {
-    return render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind={kind}
-          verses={[reviewingVerse, secondReviewingVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-          remainingDue={0}
-          {...extra}
-        />
-      </TooltipProvider>,
-    );
-  }
-
-  async function recite(text: string) {
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(text);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-  }
-
-  /** The board's own verse rail row, e.g. "Psalm 23:1 (From memory step)". */
   it("doesn't say the day is done when it wasn't told what else is due", async () => {
-    renderBoard("review", {
-      verses: [reviewingVerse],
-      remainingDue: undefined,
-    });
+    renderBoard({ remainingDue: undefined });
     await recite(PASSAGE_ONE);
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
     expect(
@@ -1045,7 +820,7 @@ describe("PracticeBoard spent reviews", () => {
   });
 
   it("opens a review spent this session read-only, with where it landed", async () => {
-    renderBoard("review");
+    renderReview();
 
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
@@ -1067,7 +842,7 @@ describe("PracticeBoard spent reviews", () => {
   });
 
   it("shows the picked verse's own progress after a missed one", async () => {
-    renderBoard("review");
+    renderReview();
     /** The rail's bar; both verses start on the same schedule. */
     const railProgress = () =>
       screen
@@ -1087,7 +862,7 @@ describe("PracticeBoard spent reviews", () => {
   });
 
   it("spends an 85–99% review on Continue only, then opens it read-only", async () => {
-    renderBoard("review");
+    renderReview();
 
     await recite("The Lord is my shepherd I shall not eat");
     expect(
@@ -1110,7 +885,7 @@ describe("PracticeBoard spent reviews", () => {
   });
 
   it("lets Practice recall the same verse again, practice only once it is not due", async () => {
-    renderBoard("practice");
+    renderReview({ kind: "practice" });
 
     // Due: the first Practice try is the review.
     await recite(PASSAGE_ONE);
@@ -1130,7 +905,7 @@ describe("PracticeBoard spent reviews", () => {
 
   it("reports the card on screen when the learner moves in the run", async () => {
     const onCurrentVerseId = vi.fn<(id: string) => void>();
-    renderBoard("review", { onCurrentVerseId });
+    renderReview({ onCurrentVerseId });
 
     await waitFor(() => {
       expect(onCurrentVerseId).toHaveBeenCalledWith(FIRST_ID);
@@ -1142,7 +917,7 @@ describe("PracticeBoard spent reviews", () => {
   it("opens at the chosen verse and reports its run so it can resume", async () => {
     const onRunStateChange =
       vi.fn<(state: PracticeRunState, result: PracticeSessionResult) => void>();
-    const { unmount } = renderBoard("review", {
+    const { unmount } = renderReview({
       initialVerseId: SECOND_ID,
       onRunStateChange,
     });
@@ -1159,7 +934,7 @@ describe("PracticeBoard spent reviews", () => {
     expect(result?.attempts).toHaveLength(1);
     unmount();
 
-    renderBoard("review", { initialVerseId: SECOND_ID, runState: state });
+    renderReview({ initialVerseId: SECOND_ID, runState: state });
     expect(await screen.findByText("Reviewed")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your verse")).toBeNull();
     await userEvent.click(railButton("Psalm 23:1"));
@@ -1186,7 +961,7 @@ describe("PracticeBoard spent reviews", () => {
 
   it("finishes straight away when a run is picked back up with nothing left", async () => {
     const onComplete = vi.fn();
-    renderBoard("review", {
+    renderReview({
       runState: spentRun([FIRST_ID, SECOND_ID]),
       initialVerseId: FIRST_ID,
       onComplete,
@@ -1203,7 +978,7 @@ describe("PracticeBoard spent reviews", () => {
   });
 
   it("moves from a reviewed card to the next one with work left", async () => {
-    renderBoard("review");
+    renderReview();
 
     await recite(PASSAGE_ONE);
     await userEvent.click(
@@ -1221,7 +996,7 @@ describe("PracticeBoard spent reviews", () => {
 
   it("finishes the run from the last spent card, as dismissing its result would", async () => {
     const onComplete = vi.fn();
-    renderBoard("review", {
+    renderReview({
       runState: spentRun([FIRST_ID]),
       initialVerseId: SECOND_ID,
       onComplete,
@@ -1242,36 +1017,30 @@ describe("PracticeBoard spent reviews", () => {
   });
 
   it("moves on from a learning card that is done for today", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[
-            { ...guidedVerse, reference: span(1, 1) },
-            {
-              ...guidedVerse,
-              verseRefId: SECOND_REF_ID,
-              reference: span(2, 2),
-            },
-          ]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-          initialVerseId={FIRST_ID}
-          runState={{
-            progress: {
-              [FIRST_ID]: {
-                status: "learning",
-                learnStage: 2,
-                stageReps: 0,
-                dueAt: getSessionNow() + MIN_LEARNING_LOCK_MS,
-              },
-            },
-            attempts: [],
-            graded: [FIRST_ID],
-          }}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: [
+        { ...guidedVerse, reference: span(1, 1) },
+        {
+          ...guidedVerse,
+          verseRefId: SECOND_REF_ID,
+          reference: span(2, 2),
+        },
+      ],
+      initialVerseId: FIRST_ID,
+      runState: {
+        progress: {
+          [FIRST_ID]: {
+            status: "learning",
+            learnStage: 2,
+            stageReps: 0,
+            dueAt: getSessionNow() + MIN_LEARNING_LOCK_MS,
+          },
+        },
+        attempts: [],
+        graded: [FIRST_ID],
+      },
+    });
 
     expect(await screen.findByText("Done for today")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -1287,18 +1056,11 @@ describe("PracticeBoard session Home", () => {
   });
 
   it("shows Go to Memory when Back does not go to Memory", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[compositeVerse]}
-          scopeLabel="Psalm 23"
-          onExit={() => {}}
-          backLabel="Back to John 3"
-          exitHref="/passage/John-3"
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      verses: [compositeVerse],
+      backLabel: "Back to John 3",
+      exitHref: "/passage/John-3",
+    });
 
     expect(
       await screen.findByRole("button", { name: "Back to John 3" }),
@@ -1310,18 +1072,11 @@ describe("PracticeBoard session Home", () => {
   });
 
   it("hides Go to Memory when Back already goes to Memory", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[compositeVerse]}
-          scopeLabel="Psalm 23"
-          onExit={() => {}}
-          backLabel="Back to Memory"
-          exitHref="/memory"
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      verses: [compositeVerse],
+      backLabel: "Back to Memory",
+      exitHref: "/memory",
+    });
 
     expect(
       await screen.findByRole("button", { name: "Back to Memory" }),
@@ -1356,22 +1111,16 @@ describe("PracticeBoard session order", () => {
   }
 
   it("keeps the shown card, rail highlight, and deal landing after Shuffle", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={sessionVerses()}
-          scopeLabel="Today's learning"
-          onExit={() => {}}
-          initialVerseId={verseRefKey({
-            book: "Psalms",
-            chapter: 8,
-            startVerse: 2,
-            endVerse: 2,
-          })}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: sessionVerses(),
+      initialVerseId: verseRefKey({
+        book: "Psalms",
+        chapter: 8,
+        startVerse: 2,
+        endVerse: 2,
+      }),
+    });
 
     await waitFor(() => {
       expect(railButton("Psalm 8:2")).toBeVisible();
@@ -1411,28 +1160,22 @@ describe("PracticeBoard session order", () => {
       endVerse: 24,
     });
     const onShow = vi.fn<(id: string) => void>();
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={sessionVerses()}
-          scopeLabel="Today's learning"
-          onExit={() => {}}
-          orderedIds={[
-            shown,
-            luke,
-            verseRefKey({
-              book: "Genesis",
-              chapter: 1,
-              startVerse: 1,
-              endVerse: 1,
-            }),
-          ]}
-          shownId={shown}
-          onShow={onShow}
-        />
-      </TooltipProvider>,
-    );
+    renderBoard({
+      kind: "learning",
+      verses: sessionVerses(),
+      orderedIds: [
+        shown,
+        luke,
+        verseRefKey({
+          book: "Genesis",
+          chapter: 1,
+          startVerse: 1,
+          endVerse: 1,
+        }),
+      ],
+      shownId: shown,
+      onShow,
+    });
 
     await waitFor(() => {
       expect(railButton("Psalm 8:2")).toBeVisible();

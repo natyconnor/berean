@@ -1,9 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { verseAttemptAccuracy } from "@/components/memory/attempt/verse-attempt-quality";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { diffWords } from "@/lib/diff-words";
 import { DAY_MS, requiredRepsFor } from "@/lib/memory-scheduler";
@@ -46,7 +45,6 @@ import {
   WARMUP_PROMPT_COPY,
   WARMUP_SKIP_LABEL,
 } from "./passage-session-model";
-import { PassageSession } from "./passage-session";
 import type { PassageView } from "./passage-session-types";
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -961,17 +959,10 @@ describe("LearnSession refresher and Fix a tricky spot", () => {
           ),
         ),
       );
-      render(
-        <TooltipProvider delayDuration={0}>
-          <PassageSession
-            packId={PACK_ID}
-            view={passageView(pieces, {
-              lastSessionAt: getSessionNow() - 60_000,
-            })}
-            packName="Psalm 112"
-            onExit={() => {}}
-          />
-        </TooltipProvider>,
+      renderSession(
+        passageView(pieces, { lastSessionAt: getSessionNow() - 60_000 }),
+        undefined,
+        { packName: "Psalm 112" },
       );
 
       // Skip warm-up, type the due verse from memory, Check answer, Continue.

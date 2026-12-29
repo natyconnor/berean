@@ -1,4 +1,3 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import {
   act,
   fireEvent,
@@ -18,6 +17,7 @@ import {
 } from "@/lib/memory-copy";
 import { DAY_MS, initialSchedule } from "@/lib/memory-scheduler";
 import { convexMock } from "@/test/convex-mock";
+import { verseDetail } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../convex/_generated/api";
@@ -43,18 +43,6 @@ vi.mock("@tanstack/react-router", () => ({
   }: {
     select: (location: { state: typeof mocks.locationState }) => unknown;
   }) => select({ state: mocks.locationState }),
-  Link: ({
-    to,
-    children,
-    ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-    to: string;
-    children: ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -64,51 +52,8 @@ vi.mock("./memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: mocks.openSheet }),
 }));
 
-function detail(overrides: Partial<VerseDetailData> = {}): VerseDetailData {
-  return {
-    verseRefId: "v1" as VerseDetailData["verseRefId"],
-    book: "Romans",
-    chapter: 8,
-    startVerse: 28,
-    endVerse: 28,
-    isHearted: true,
-    heartedAt: NOW - 30 * DAY_MS,
-    inMemory: true,
-    isDue: false,
-    status: "reviewing",
-    learnStage: 3,
-    stageReps: 0,
-    ease: 2.5,
-    intervalDays: 8,
-    dueAt: NOW + 3 * DAY_MS,
-    lapses: 0,
-    consecutiveCorrect: 4,
-    lastReviewedAt: NOW - 8 * DAY_MS,
-    startedOverAt: undefined,
-    attempts: [
-      {
-        quality: "exact",
-        accuracy: 98,
-        stage: 3,
-        mode: "review",
-        createdAt: NOW - 8 * DAY_MS,
-      },
-      {
-        quality: "exact",
-        accuracy: 94,
-        stage: 3,
-        mode: "learn",
-        createdAt: NOW - 12 * DAY_MS,
-      },
-    ],
-    difficulty: {
-      attemptCount: 2,
-      averageAccuracy: 96,
-      worstAccuracy: 94,
-      hardestStage: 3,
-    },
-    ...overrides,
-  };
+function detail(overrides?: Partial<VerseDetailData>): VerseDetailData {
+  return verseDetail(NOW, overrides);
 }
 
 function renderBody(

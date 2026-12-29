@@ -6,6 +6,7 @@
 import type { FunctionReturnType } from "convex/server";
 
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
+import type { VerseDetailData } from "@/components/memory/verse-detail";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { emptyTodayModel } from "@/lib/memory-today";
@@ -211,6 +212,57 @@ export function packMember(
     stageReps: 0,
     isDue: false,
     ...extra,
+  };
+}
+
+/** Romans 8:28 as `verseMemory.verseDetail` returns it: Memorized, not due. */
+export function verseDetail(
+  now: number,
+  overrides: Partial<VerseDetailData> = {},
+): VerseDetailData {
+  return {
+    verseRefId: "v1" as VerseDetailData["verseRefId"],
+    book: "Romans",
+    chapter: 8,
+    startVerse: 28,
+    endVerse: 28,
+    isHearted: true,
+    heartedAt: now - 30 * DAY_MS,
+    inMemory: true,
+    isDue: false,
+    status: "reviewing",
+    learnStage: 3,
+    stageReps: 0,
+    ease: 2.5,
+    intervalDays: 8,
+    dueAt: now + 3 * DAY_MS,
+    lapses: 0,
+    consecutiveCorrect: 4,
+    lastReviewedAt: now - 8 * DAY_MS,
+    startedOverAt: undefined,
+    attempts: [
+      {
+        quality: "exact",
+        accuracy: 98,
+        stage: 3,
+        mode: "review",
+        createdAt: now - 8 * DAY_MS,
+      },
+      {
+        quality: "exact",
+        accuracy: 94,
+        stage: 3,
+        mode: "learn",
+        createdAt: now - 12 * DAY_MS,
+      },
+    ],
+    difficulty: {
+      attemptCount: 2,
+      averageAccuracy: 96,
+      worstAccuracy: 94,
+      hardestStage: 3,
+    },
+    ...overrides,
   };
 }
 
