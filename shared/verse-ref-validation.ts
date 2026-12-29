@@ -1,13 +1,6 @@
 import { formatBookChapter, getBookInfo } from "../src/lib/bible-books";
 import { getChapterVerseCount } from "../src/lib/bible-verse-counts";
-
-export interface VerseRefLike {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  scope?: "chapter";
-}
+import type { VerseRef } from "./verse-ref";
 
 export type VerseRefBoundsErrorCode =
   "unknown_book" | "invalid_chapter" | "invalid_range" | "verse_out_of_range";
@@ -19,7 +12,7 @@ export interface VerseRefBoundsValidation {
 }
 
 export function validateVerseRefBounds(
-  ref: VerseRefLike,
+  ref: VerseRef,
 ): VerseRefBoundsValidation {
   const bookInfo = getBookInfo(ref.book);
   if (!bookInfo) {
@@ -50,9 +43,7 @@ export function validateVerseRefBounds(
   return { valid: true, maxVerse };
 }
 
-export function getVerseRefBoundsErrorMessage(
-  ref: VerseRefLike,
-): string | null {
+export function getVerseRefBoundsErrorMessage(ref: VerseRef): string | null {
   const validation = validateVerseRefBounds(ref);
   if (validation.valid) {
     return null;

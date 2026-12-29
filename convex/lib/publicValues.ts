@@ -2,6 +2,7 @@ import { v, type Infer } from "convex/values";
 
 import {
   noteBodyValue,
+  verseRefScopeValue,
   verseRefValue as verseRefSummaryValue,
 } from "./noteContent";
 
@@ -31,7 +32,7 @@ export const noteDraftSummaryValue = v.object({
   chapter: v.number(),
   startVerse: v.number(),
   endVerse: v.number(),
-  scope: v.optional(v.literal("chapter")),
+  scope: v.optional(verseRefScopeValue),
   createdAt: v.number(),
   updatedAt: v.number(),
 });

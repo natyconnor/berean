@@ -1,3 +1,4 @@
+import { getHighlightColor, HIGHLIGHT_COLORS } from "../highlight-colors";
 import {
   splitTextByHighlights,
   type TextSegmentWithHighlight,
@@ -12,19 +13,11 @@ import {
   type YearInReviewTexts,
 } from "./types";
 
-/** Paper-friendly fills for the five highlight colors. */
-export const HIGHLIGHT_HEX: Record<string, string> = {
-  yellow: "#f5d96a",
-  green: "#a8dc9c",
-  blue: "#a8c6f0",
-  pink: "#f2b2cd",
-  orange: "#f7bf88",
-};
+export const HIGHLIGHT_ORDER = HIGHLIGHT_COLORS.map((color) => color.id);
 
-export const HIGHLIGHT_ORDER = ["yellow", "green", "blue", "pink", "orange"];
-
+/** The color's paper fill; yellow for one the app no longer has. */
 export function highlightHex(color: string): string {
-  return HIGHLIGHT_HEX[color] ?? HIGHLIGHT_HEX.yellow ?? "#f5d96a";
+  return getHighlightColor(color)?.paperHex ?? "#f5d96a";
 }
 
 /**

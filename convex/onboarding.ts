@@ -11,7 +11,7 @@ import {
   recountNoteMilestonesPage,
   summarizeHints,
 } from "./lib/onboarding";
-import { resolveTutorialStatus } from "./lib/tutorial";
+import { resolveTutorialStatus, tutorialStatusValue } from "./lib/tutorial";
 
 const milestonesValue = v.object({
   notesCount: v.number(),
@@ -30,10 +30,7 @@ const hintRecordValue = v.object({
 });
 
 const onboardingStatusValue = v.object({
-  mainTutorialCompletedAt: v.optional(v.number()),
-  advancedSearchTutorialCompletedAt: v.optional(v.number()),
-  focusModeTutorialCompletedAt: v.optional(v.number()),
-  categoryColors: v.record(v.string(), v.string()),
+  ...tutorialStatusValue.fields,
   milestones: milestonesValue,
   hints: v.array(hintRecordValue),
 });
