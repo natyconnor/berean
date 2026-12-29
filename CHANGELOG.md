@@ -30,6 +30,37 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.31.0](https://github.com/natyconnor/berean/compare/v1.30.5...v1.31.0) (2026-12-29)
+
+
+### Features
+
+* **year-in-review:** open Year in Review fullscreen edge-to-edge ([#615](https://github.com/natyconnor/berean/issues/615)) ([e53a29d](https://github.com/natyconnor/berean/commit/e53a29d67996d4e860b9ec72aa620ffc73310744))
+
+
+### Bug Fixes
+
+* **deps:** bump the production-dependencies group with 4 updates ([#641](https://github.com/natyconnor/berean/issues/641)) ([3e8f7ad](https://github.com/natyconnor/berean/commit/3e8f7ad98a811100ec585211228b9f5c2cd38544))
+* five Memory bugs ([#631](https://github.com/natyconnor/berean/issues/631)) ([4cf0431](https://github.com/natyconnor/berean/commit/4cf0431ea08d588218882681f504aad9d18aa91a))
+* five reader and search bugs ([#630](https://github.com/natyconnor/berean/issues/630)) ([1ce54ac](https://github.com/natyconnor/berean/commit/1ce54ac8b2aefde11a4d443c9888e64201f32851))
+* keep reviews and typed answers through queue jumps, reloads and midnight ([#632](https://github.com/natyconnor/berean/issues/632)) ([856a07b](https://github.com/natyconnor/berean/commit/856a07b40c6ea54719f3d671edefb525d5a916f3))
+* keep Year in Review ranking bars in their rows ([#627](https://github.com/natyconnor/berean/issues/627)) ([8ebc028](https://github.com/natyconnor/berean/commit/8ebc0289d65994ad96bfa056a5a972565cb5e3d4))
+* save a new note and its verse in one step ([#639](https://github.com/natyconnor/berean/issues/639)) ([f90797d](https://github.com/natyconnor/berean/commit/f90797d8723ef97a55b1186fa0d2c443bd73d94f))
+* small bugs in search, pasting, verse clicks, Teach and account deletion ([#628](https://github.com/natyconnor/berean/issues/628)) ([3488fdd](https://github.com/natyconnor/berean/commit/3488fddd80075054c29de915692d26e0c1a3c405))
+* small note draft, editor, reader and hint bugs ([#638](https://github.com/natyconnor/berean/issues/638)) ([e89dc7f](https://github.com/natyconnor/berean/commit/e89dc7f77f487a11942a98dc4c8449b9cacd358e))
+* small reader, navigation, tag and import bugs ([#636](https://github.com/natyconnor/berean/issues/636)) ([1143cfc](https://github.com/natyconnor/berean/commit/1143cfc59e3d2d76b3cf0f6dd9742209270b6fe7))
+* small seed, scripture text, desktop and tooling bugs ([#637](https://github.com/natyconnor/berean/issues/637)) ([2c56156](https://github.com/natyconnor/berean/commit/2c5615604355c4a2c6e1092af5fa5c8c5287d9d7))
+* small Study and Year in Review bugs ([#635](https://github.com/natyconnor/berean/issues/635)) ([d523a19](https://github.com/natyconnor/berean/commit/d523a1970fac3681f9cccef9a9b3cde4d79c387b))
+* stop drafts, tabs and new verses getting lost ([#616](https://github.com/natyconnor/berean/issues/616)) ([d745d00](https://github.com/natyconnor/berean/commit/d745d00cbbe23ab4e6b6433b87c5fbb78326f04d))
+* tag search, whole-chapter Study notes and failed desktop updates ([#634](https://github.com/natyconnor/berean/issues/634)) ([b074e57](https://github.com/natyconnor/berean/commit/b074e57655902124feaa822ce3f2f2c29bbe8e71))
+* three Year in Review bugs ([#633](https://github.com/natyconnor/berean/issues/633)) ([d752579](https://github.com/natyconnor/berean/commit/d7525793a0035bb6751ba863498ded6237276533))
+
+
+### Performance Improvements
+
+* find local midnights with far fewer date lookups ([#609](https://github.com/natyconnor/berean/issues/609)) ([befdaf7](https://github.com/natyconnor/berean/commit/befdaf77b284fa4963fe8a73f63c9242bc228bce))
+* load chapters faster ([#600](https://github.com/natyconnor/berean/issues/600)) ([1de4d30](https://github.com/natyconnor/berean/commit/1de4d308f6f37e06562521a0c0370a4e325e2152))
+
 ## [1.30.5](https://github.com/natyconnor/berean/compare/v1.30.4...v1.30.5) (2026-12-25)
 
 
