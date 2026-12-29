@@ -197,17 +197,6 @@ export default defineSchema({
     .index("by_userId_createdAt", ["userId", "createdAt"])
     .index("by_userId_book_chapter", ["userId", "book", "chapter"]),
 
-  // Study is gone. The table can go too once `migrations:clearStudySessions`
-  // has emptied it on production.
-  studySessions: defineTable({
-    userId: v.id("users"),
-    name: v.optional(v.string()),
-    scope: scopeValidator,
-    lastView: v.optional(v.string()),
-    createdAt: v.number(),
-    lastOpenedAt: v.number(),
-  }).index("by_userId_lastOpenedAt", ["userId", "lastOpenedAt"]),
-
   packs: defineTable({
     userId: v.id("users"),
     name: v.string(),
