@@ -41,7 +41,6 @@ describe("passageHeartProgress", () => {
       totalVerses: 6,
       chapterCount: 1,
       isFirstChapter: true,
-      isLastChapter: true,
       startVerse: 1,
       endVerse: 6,
       verseStates: [
@@ -69,7 +68,6 @@ describe("passageHeartProgress", () => {
       totalVerses: 48 + 34 + 29,
       chapterCount: 3,
       isFirstChapter: false,
-      isLastChapter: false,
       startVerse: 1,
       endVerse: 34,
     });
@@ -79,11 +77,9 @@ describe("passageHeartProgress", () => {
 
     expect(passageHeartProgress(pieces, "Matthew", 5)).toMatchObject({
       isFirstChapter: true,
-      isLastChapter: false,
     });
     expect(passageHeartProgress(pieces, "Matthew", 7)).toMatchObject({
       isFirstChapter: false,
-      isLastChapter: true,
     });
   });
 
@@ -123,7 +119,6 @@ describe("passageHeartProgress", () => {
     const seventh = passageHeartProgress(acrossChapters, "Matthew", 7);
     expect(seventh).toMatchObject({
       isFirstChapter: false,
-      isLastChapter: true,
       startVerse: 1,
       endVerse: 2,
     });

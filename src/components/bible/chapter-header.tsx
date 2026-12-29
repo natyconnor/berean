@@ -336,13 +336,6 @@ export function ChapterHeader({
     setNavigatorOpen(true);
   }
 
-  function handleNavigatorOpenChange(nextOpen: boolean) {
-    setNavigatorOpen(nextOpen);
-    if (!nextOpen) {
-      setNavigatorBook(null);
-    }
-  }
-
   return (
     <div
       className={cn(
@@ -398,7 +391,7 @@ export function ChapterHeader({
           ) : null}
           <PassageNavigator
             open={navigatorOpen}
-            onOpenChange={handleNavigatorOpenChange}
+            onOpenChange={setNavigatorOpen}
             initialBookName={navigatorBook}
             trigger={null}
             onSelectPassage={navigateActiveTab}

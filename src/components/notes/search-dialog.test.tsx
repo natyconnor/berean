@@ -38,7 +38,7 @@ beforeEach(() => {
   convexMock.query(api.notes.searchWorkspace).mockReturnValue([]);
   convexMock
     .mutation(api.tags.backfillCatalogFromNotes)
-    .mockResolvedValue({ notesScanned: 0, uniqueTagsSynced: 0 });
+    .mockResolvedValue(null);
 });
 
 it("opens a whole-chapter note at the chapter, not at verse 1", async () => {

@@ -459,52 +459,36 @@ describe("todayQueueGroups", () => {
     ]);
   });
 
-  it("folds a long review list into +N more", () => {
-    const many = Array.from({ length: 20 }, (_, index) => ({
-      id: `r${index}`,
-      label: `Review ${index}`,
-    }));
-    const [group] = todayQueueGroups({
-      segments: [{ kind: "review", reviewCount: many.length }],
+  /** The queue group of a day with `count` reviews and nothing else. */
+  function reviewQueue(count: number, shownId?: string) {
+    return todayQueueGroups({
+      segments: [{ kind: "review", reviewCount: count }],
       learning: [],
-      reviews: many,
+      reviews: Array.from({ length: count }, (_, index) => ({
+        id: `r${index}`,
+        label: `Review ${index}`,
+      })),
       done: new Set(),
       current: 0,
-    });
+      shownId,
+    })[0];
+  }
+
+  it("folds a long review list into +N more", () => {
+    const group = reviewQueue(20);
     expect(group?.items).toHaveLength(TODAY_QUEUE_REVIEW_LIMIT);
     expect(group?.moreCount).toBe(20 - TODAY_QUEUE_REVIEW_LIMIT);
     expect(group?.total).toBe(20);
   });
 
   it("lists one past the limit instead of saying +1 more", () => {
-    const reviewsJustOver = Array.from(
-      { length: TODAY_QUEUE_REVIEW_LIMIT + 1 },
-      (_, index) => ({ id: `r${index}`, label: `Review ${index}` }),
-    );
-    const [group] = todayQueueGroups({
-      segments: [{ kind: "review", reviewCount: reviewsJustOver.length }],
-      learning: [],
-      reviews: reviewsJustOver,
-      done: new Set(),
-      current: 0,
-    });
+    const group = reviewQueue(TODAY_QUEUE_REVIEW_LIMIT + 1);
     expect(group?.items).toHaveLength(TODAY_QUEUE_REVIEW_LIMIT + 1);
     expect(group?.moreCount).toBe(0);
   });
 
   it("keeps the shown review in the list when it would fall under +N more", () => {
-    const many = Array.from({ length: 20 }, (_, index) => ({
-      id: `r${index}`,
-      label: `Review ${index}`,
-    }));
-    const [group] = todayQueueGroups({
-      segments: [{ kind: "review", reviewCount: many.length }],
-      learning: [],
-      reviews: many,
-      done: new Set(),
-      current: 0,
-      shownId: "r18",
-    });
+    const group = reviewQueue(20, "r18");
     expect(group?.items.map((item) => item.id)).toContain("r18");
     expect(group?.items.at(-1)?.id).toBe("r18");
     expect(group?.items).toHaveLength(TODAY_QUEUE_REVIEW_LIMIT);

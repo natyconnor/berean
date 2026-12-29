@@ -10,7 +10,6 @@ import {
   PASSAGE_PASS_ACCURACY,
   progressPassagePiece,
   remainingIntroduces,
-  rehearsalStartIndex,
   ropePieceIndexes,
 } from "./passage-frontier";
 import type { PassagePiece } from "./passage-pieces";
@@ -49,7 +48,6 @@ export type PassageSessionState = {
   interruptedPhase?: PassageSessionPhase;
   /** Stall-repair: the missed try's blanks over its window, and their seed. */
   repair?: { blanks: readonly WordRange[]; seed: number };
-  rehearsalStart?: number;
   /**
    * The pieces of the section or connect recital on offer, or of the prompt just
    * attempted (stall-repair keeps its window).
@@ -65,7 +63,7 @@ export type PassageSessionEvent =
       accuracy: number;
       now?: number;
       tokens?: readonly DiffToken[];
-      /** The pieces recited, when the screen chose its own window. */
+      /** The pieces recited in a warm-up, section or Connect try. */
       pieceIndexes?: readonly number[];
     }
   | { type: "continue"; now?: number };
@@ -130,50 +128,6 @@ function phaseAfterWarmup(
     remainingIntroduces: remaining,
     now,
   });
-}
-
-function ropeWindow(state: PassageSessionState): {
-  start: number;
-  end: number;
-  ropeIndexes: number[];
-} {
-  const rope = ropePieceIndexes(state.pieces);
-  if (rope.length === 0) {
-    return { start: 0, end: 0, ropeIndexes: [] };
-  }
-
-  const useStoredPair =
-    state.rehearsalRopeIndexes &&
-    state.rehearsalRopeIndexes.length > 0 &&
-    state.phase === "connect";
-  if (useStoredPair && state.rehearsalRopeIndexes) {
-    const ropeIndexes = state.rehearsalRopeIndexes.filter((index) => {
-      const piece = state.pieces[index];
-      return (
-        piece &&
-        (piece.attachment === "attached" || piece.attachment === "solid")
-      );
-    });
-    if (ropeIndexes.length > 0) {
-      const start = ropeIndexes[0] ?? 0;
-      const end = (ropeIndexes[ropeIndexes.length - 1] ?? 0) + 1;
-      return { start, end, ropeIndexes };
-    }
-  }
-
-  const last = rope[rope.length - 1] ?? 0;
-  const start = rehearsalStartIndex(state.pieces, state.pieceWordCounts);
-  const ropeIndexes: number[] = [];
-  for (let index = start; index <= last; index += 1) {
-    const piece = state.pieces[index];
-    if (
-      piece &&
-      (piece.attachment === "attached" || piece.attachment === "solid")
-    ) {
-      ropeIndexes.push(index);
-    }
-  }
-  return { start, end: last + 1, ropeIndexes };
 }
 
 function replacePiece(
@@ -379,7 +333,6 @@ function applyFrontierAttempt(
         phase: "connect",
         pendingMutation,
         interruptedPhase: undefined,
-        rehearsalStart: pair[0],
         rehearsalRopeIndexes: pair,
       };
     }
@@ -406,18 +359,13 @@ function applyRopeAttempt(
   accuracy: number,
   now: number,
   tokens: readonly DiffToken[] | undefined,
-  recited: readonly number[] | undefined,
+  recited: readonly number[] = [],
 ): PassageSessionState {
-  const window = ropeWindow(state);
   const nextPhase = phaseAfterWarmup(
     state.pieces,
     remainingIn(state, now),
     now,
   );
-  if (window.ropeIndexes.length === 0) {
-    return { ...clearSignals(state, now), phase: nextPhase };
-  }
-
   const pendingMutation: PassagePendingMutation = {
     name: "recordAttempt",
     kind: "rope",
@@ -425,20 +373,9 @@ function applyRopeAttempt(
   };
   const blanks =
     accuracy < PASSAGE_PASS_ACCURACY && tokens ? repairBlankRanges(tokens) : [];
-  const ropeIndexes =
-    recited && recited.length > 0 ? [...recited] : window.ropeIndexes;
 
   if (blanks.length === 0) {
-    return {
-      ...state,
-      now,
-      phase: nextPhase,
-      pendingMutation,
-      repair: undefined,
-      interruptedPhase: undefined,
-      rehearsalStart: window.start,
-      rehearsalRopeIndexes: window.ropeIndexes,
-    };
+    return { ...clearSignals(state, now), phase: nextPhase, pendingMutation };
   }
 
   return {
@@ -447,8 +384,7 @@ function applyRopeAttempt(
     phase: "stall-repair",
     pendingMutation,
     repair: { blanks, seed: now },
-    rehearsalStart: ropeIndexes[0],
-    rehearsalRopeIndexes: ropeIndexes,
+    rehearsalRopeIndexes: recited,
     interruptedPhase: nextPhase,
   };
 }
@@ -511,21 +447,6 @@ export function reducePassageSession(
     return applyFrontierAttempt(state, accuracy, now);
   }
 
-  if (state.phase === "section-complete" || state.phase === "connect") {
-    if (accuracy >= PASSAGE_PASS_ACCURACY) {
-      return {
-        ...clearSignals(state, now),
-        phase: phaseAfterWarmup(state.pieces, remainingIn(state, now), now),
-        pendingMutation: {
-          name: "recordAttempt",
-          kind: "rope",
-          accuracy,
-        },
-      };
-    }
-    return applyRopeAttempt(state, accuracy, now, tokens, pieceIndexes);
-  }
-
   if (
     state.phase === "offer-introduce" ||
     state.phase === "frontier-locked" ||
@@ -534,24 +455,13 @@ export function reducePassageSession(
     return { ...clearSignals(state, now), phase: state.phase };
   }
 
-  if (state.phase === "rope" || state.phase === "passage-complete") {
-    if (
-      ropePieceIndexes(state.pieces).length === 0 &&
-      state.phase !== "passage-complete"
-    ) {
-      return { ...clearSignals(state, now), phase: state.phase };
-    }
-    const kind = state.phase === "passage-complete" ? "review" : "rope";
-    if (kind === "review") {
-      const pendingMutation: PassagePendingMutation = {
-        name: "recordAttempt",
-        kind: "review",
-        accuracy,
-      };
-      return { ...state, now, pendingMutation };
-    }
-    return applyRopeAttempt(state, accuracy, now, tokens, pieceIndexes);
+  if (state.phase === "passage-complete") {
+    return {
+      ...state,
+      now,
+      pendingMutation: { name: "recordAttempt", kind: "review", accuracy },
+    };
   }
 
-  return { ...state, now, pendingMutation: undefined };
+  return applyRopeAttempt(state, accuracy, now, tokens, pieceIndexes);
 }

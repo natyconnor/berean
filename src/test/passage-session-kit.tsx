@@ -12,11 +12,10 @@ import { DAY_MS } from "@/lib/memory-scheduler";
 import type { PassagePiece } from "@/lib/passage-pieces";
 import { clearPassageStepInProgress } from "@/lib/passage-step-resume";
 import { convexMock } from "@/test/convex-mock";
-import { passageView as passageRow } from "@/test/fixtures";
+import { esvChapter, passageView as passageRow, piece } from "@/test/fixtures";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import type { EsvChapterData } from "../../shared/esv-api";
 
 /*
  * What the passage session suites share: Psalm 23:1–2 as a passage, the Convex
@@ -67,33 +66,9 @@ export const TWO_BLANK = "__ _____ __ ___ ____ __ _____ ________.";
 export const FULL = `${PASSAGE_ONE} ${PASSAGE_TWO}`;
 export const WEAK_TWO = `${PASSAGE_ONE} He makes`;
 
-export const psalm23: EsvChapterData = {
-  canonical: "Psalm 23",
-  copyright: "test",
-  verses: [
-    { number: 1, text: PASSAGE_ONE },
-    { number: 2, text: PASSAGE_TWO },
-  ],
-};
+export const psalm23 = esvChapter("Psalm 23", [PASSAGE_ONE, PASSAGE_TWO]);
 
-export function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "Psalms",
-    chapter: 23,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: extra?.sectionIndex ?? 0,
-    attachment,
-    learnStage: extra?.learnStage ?? 0,
-    stageReps: extra?.stageReps ?? 0,
-    ...extra,
-  };
-}
+export { piece };
 
 export function passageView(
   pieces: PassagePiece[],

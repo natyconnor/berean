@@ -61,7 +61,6 @@ export function YearInReviewPlayer({
   // for it), so keep asking for it until the person moves on their own.
   // Until then the deck shows its first card.
   const [currentId, setCurrentId] = useState<string | undefined>(initialCard);
-  const [visit, setVisit] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const leavingRef = useRef(false);
   const leaveTimer = useRef(0);
@@ -84,7 +83,6 @@ export function YearInReviewPlayer({
     const commit = () => {
       tipRef.current?.hide();
       setCurrentId(next.id);
-      setVisit((v) => v + 1);
       onCardChange?.(next.id);
     };
     if (!holdExit) {
@@ -158,7 +156,7 @@ export function YearInReviewPlayer({
         <YearInReviewCloseButton onClose={onClose} />
         <div className="host" aria-live="polite" onClick={onHostClick}>
           <div
-            key={`${current.id}-${visit}`}
+            key={current.id}
             className={`card t-${current.theme}${leaving ? " leaving" : ""}`}
             data-card={current.id}
           >

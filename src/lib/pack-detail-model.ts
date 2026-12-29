@@ -159,7 +159,6 @@ export type PackDetailSession = MemorySessionKind | "today";
 export type PackDetailMainAction =
   | {
       kind: "session";
-      emphasis: "primary" | "secondary";
       label: string;
       session: PackDetailSession;
       tooltip?: string;
@@ -177,7 +176,6 @@ export interface PackDetailActions {
 
 const PRACTICE_ACTION: PackDetailMainAction = {
   kind: "session",
-  emphasis: "secondary",
   label: PRACTICE_ANYTIME_LABEL,
   session: "practice",
   tooltip: EXTRA_PRACTICE_TOOLTIP,
@@ -214,7 +212,6 @@ export function passageDetailActions(
     return {
       main: {
         kind: "session",
-        emphasis: "primary",
         label: `${nothingReached ? "Start" : "Continue"} · about ${minutes} min`,
         session: "learn",
       },
@@ -227,7 +224,6 @@ export function passageDetailActions(
     return {
       main: {
         kind: "session",
-        emphasis: "primary",
         label: `Review ${goal.title}`,
         session: "review",
       },
@@ -274,7 +270,6 @@ export function packDetailActions(
     return {
       main: {
         kind: "session",
-        emphasis: "primary",
         label: `Continue · ${verseCountLabel(count)} today`,
         session: packTodaySession(goal),
       },

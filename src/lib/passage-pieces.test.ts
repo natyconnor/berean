@@ -1,39 +1,23 @@
 import { describe, expect, it } from "vitest";
 
+import { ELEVEN_WORDS, esvVerse, sequentialVerses } from "@/test/fixtures";
 import type { EsvVerse } from "../../shared/esv-api";
 import { passageHeartSpans } from "./hearted-verse-coverage";
 import { buildPassagePieces, type PassagePieceBase } from "./passage-pieces";
 import { assertPiecesMatchScope } from "./passage-start";
 
-function verse(
-  number: number,
-  text: string,
-  extra?: Pick<EsvVerse, "heading" | "subheading">,
-): EsvVerse {
-  return { number, text, ...extra };
-}
-
-const ELEVEN = "one two three four five six seven eight nine ten eleven.";
-
-function sequentialChapter(
-  endVerse: number,
-  textFor: (n: number) => EsvVerse,
-): EsvVerse[] {
-  return Array.from({ length: endVerse }, (_, i) => textFor(i + 1));
-}
-
 describe("buildPassagePieces", () => {
   it("packs learning sections by verse count, not ESV headings", () => {
     const verses: EsvVerse[] = [
-      verse(1, "Now there was a man"),
-      verse(2, "of the Pharisees."),
-      verse(3, ELEVEN),
-      verse(4, "Jesus answered him,"),
-      verse(
+      esvVerse(1, "Now there was a man"),
+      esvVerse(2, "of the Pharisees."),
+      esvVerse(3, ELEVEN_WORDS),
+      esvVerse(4, "Jesus answered him,"),
+      esvVerse(
         5,
         "Truly, truly, I say to you, unless one is born again he cannot see.",
       ),
-      verse(6, "After this heading the unit is new.", {
+      esvVerse(6, "After this heading the unit is new.", {
         heading: "He Must Increase",
       }),
     ];
@@ -51,8 +35,8 @@ describe("buildPassagePieces", () => {
     const chapterText = (book: string, chapter: number, count: number) => ({
       book,
       chapter,
-      verses: sequentialChapter(count, (n) =>
-        verse(n, n % 3 === 0 ? ELEVEN : `Verse ${n} runs on`),
+      verses: sequentialVerses(count, (n) =>
+        esvVerse(n, n % 3 === 0 ? ELEVEN_WORDS : `Verse ${n} runs on`),
       ),
     });
     const coveredVerses = (pieces: PassagePieceBase[]) =>
@@ -169,10 +153,10 @@ describe("buildPassagePieces", () => {
           `${piece.chapter}:${piece.startVerse}-${piece.endVerse} s${piece.sectionIndex}${piece.sectionLabel ? ` ${piece.sectionLabel}` : ""}`,
       );
     const mixed = (n: number) =>
-      verse(
+      esvVerse(
         n,
         n % 4 === 0
-          ? ELEVEN
+          ? ELEVEN_WORDS
           : n % 5 === 0
             ? "Short line."
             : `And verse ${n} keeps going,`,
@@ -182,7 +166,7 @@ describe("buildPassagePieces", () => {
     expect(
       summarize(
         buildPassagePieces([
-          { book: "Psalms", chapter: 1, verses: sequentialChapter(6, mixed) },
+          { book: "Psalms", chapter: 1, verses: sequentialVerses(6, mixed) },
         ]),
       ),
     ).toMatchInlineSnapshot(`
@@ -194,7 +178,7 @@ describe("buildPassagePieces", () => {
     expect(
       summarize(
         buildPassagePieces([
-          { book: "John", chapter: 3, verses: sequentialChapter(36, mixed) },
+          { book: "John", chapter: 3, verses: sequentialVerses(36, mixed) },
         ]),
       ),
     ).toMatchInlineSnapshot(`
@@ -215,9 +199,9 @@ describe("buildPassagePieces", () => {
     expect(
       summarize(
         buildPassagePieces([
-          { book: "Matthew", chapter: 6, verses: sequentialChapter(34, mixed) },
-          { book: "Matthew", chapter: 7, verses: sequentialChapter(29, mixed) },
-          { book: "Psalms", chapter: 117, verses: sequentialChapter(2, mixed) },
+          { book: "Matthew", chapter: 6, verses: sequentialVerses(34, mixed) },
+          { book: "Matthew", chapter: 7, verses: sequentialVerses(29, mixed) },
+          { book: "Psalms", chapter: 117, verses: sequentialVerses(2, mixed) },
         ]),
       ),
     ).toMatchInlineSnapshot(`
@@ -248,8 +232,8 @@ describe("buildPassagePieces", () => {
 
   it("does not start a learning section on a subheading", () => {
     const verses: EsvVerse[] = [
-      verse(1, "She speaks without ending"),
-      verse(2, "He answers after the speaker label.", { subheading: "He" }),
+      esvVerse(1, "She speaks without ending"),
+      esvVerse(2, "He answers after the speaker label.", { subheading: "He" }),
     ];
     const pieces = buildPassagePieces([
       { book: "Song of Solomon", chapter: 1, verses },

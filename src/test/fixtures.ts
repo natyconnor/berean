@@ -9,10 +9,11 @@ import type { PassageView } from "@/components/memory/passage/passage-session-ty
 import { getSessionNow } from "@/hooks/use-live-now";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { emptyTodayModel } from "@/lib/memory-today";
+import type { PassagePiece } from "@/lib/passage-pieces";
 
 import type { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import type { EsvChapterData } from "../../shared/esv-api";
+import type { EsvChapterData, EsvVerse } from "../../shared/esv-api";
 
 type InMemoryVerse = FunctionReturnType<
   typeof api.verseMemory.listInMemory
@@ -33,6 +34,7 @@ type OnboardingStatus = NonNullable<
 >;
 type PackMember = FunctionReturnType<typeof api.packs.resolveMembers>[number];
 type Pack = NonNullable<FunctionReturnType<typeof api.packs.get>>;
+type ListedPack = FunctionReturnType<typeof api.packs.listMine>["page"][number];
 type MemoryStats = FunctionReturnType<typeof api.verseMemory.memoryStats>;
 type TodayModel = FunctionReturnType<typeof api.memoryHome.today>;
 type PassageGoal = Extract<TodayModel["goals"][number], { kind: "passage" }>;
@@ -48,6 +50,30 @@ export function packRow(id: string, extra: Partial<Pack> = {}): Pack {
     passageRange: undefined,
     createdAt: 0,
     lastOpenedAt: 0,
+    ...extra,
+  };
+}
+
+/** A pack of two verses as `packs.listMine` lists it. */
+export function listedPack(
+  id: string,
+  name: string,
+  extra: Partial<ListedPack> = {},
+): ListedPack {
+  return {
+    _id: id as Id<"packs">,
+    name,
+    kind: "custom",
+    scope: undefined,
+    passageRange: undefined,
+    lastOpenedAt: 1,
+    summary: {
+      kind: "pack",
+      verseCount: 2,
+      learned: 0,
+      mastered: 0,
+      today: 0,
+    },
     ...extra,
   };
 }
@@ -155,11 +181,9 @@ export function onboardingStatus(): OnboardingStatus {
       notesCount: 0,
       taggedNotesCount: 0,
       distinctTagCount: 0,
-      heartsCount: 0,
       hasInlineVerseLink: false,
       hasExplicitVerseLink: false,
       starterTagCount: 0,
-      customTagCount: 0,
     },
     hints: [],
   };
@@ -267,6 +291,26 @@ export function packGoal(now: number, extra: Partial<PackGoal> = {}): PackGoal {
   };
 }
 
+/** One verse of Psalm 23 as a passage piece. */
+export function piece(
+  index: number,
+  attachment: PassagePiece["attachment"],
+  extra?: Partial<PassagePiece>,
+): PassagePiece {
+  return {
+    index,
+    book: "Psalms",
+    chapter: 23,
+    startVerse: index + 1,
+    endVerse: index + 1,
+    sectionIndex: extra?.sectionIndex ?? 0,
+    attachment,
+    learnStage: extra?.learnStage ?? 0,
+    stageReps: extra?.stageReps ?? 0,
+    ...extra,
+  };
+}
+
 /** A passage being learned, as `passageMemory.getForPack` returns it. */
 export function passageView(
   pieces: PassageView["pieces"],
@@ -306,4 +350,25 @@ export function esvChapter(
     copyright: "ESV",
     verses: verseTexts.map((text, index) => ({ number: index + 1, text })),
   };
+}
+
+/** One verse of ESV text. */
+export function esvVerse(
+  number: number,
+  text: string,
+  extra?: Pick<EsvVerse, "heading" | "subheading">,
+): EsvVerse {
+  return { number, text, ...extra };
+}
+
+/** Eleven words in one sentence, long enough to be a learning step alone. */
+export const ELEVEN_WORDS =
+  "one two three four five six seven eight nine ten eleven.";
+
+/** Verses 1 to `endVerse`, each made by `verseFor`. */
+export function sequentialVerses(
+  endVerse: number,
+  verseFor: (number: number) => EsvVerse,
+): EsvVerse[] {
+  return Array.from({ length: endVerse }, (_, index) => verseFor(index + 1));
 }

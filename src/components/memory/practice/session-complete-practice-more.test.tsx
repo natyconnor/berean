@@ -1,9 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { DAY_MS } from "@/lib/memory-scheduler";
+import { renderWithProviders } from "@/test/render-with-providers";
 
 import { SessionComplete, type SessionCompleteVerse } from "./session-complete";
 import { TodaySessionSummary } from "./today-session-summary";
@@ -62,16 +61,12 @@ function memorized(
   };
 }
 
-function renderCard(ui: ReactNode) {
-  return render(<TooltipProvider>{ui}</TooltipProvider>);
-}
-
 const PRACTICE_JOHN =
   "/memory/practice?book=John&chapter=3&startVerse=16&endVerse=16&return=%2Fmemory%2Fverses";
 
 describe("Practice more on the end card", () => {
   it("puts an outline Practice more between Extra practice and Done on a one-verse card (M1)", () => {
-    renderCard(
+    renderWithProviders(
       <SessionComplete
         verses={[locked("john", JOHN_3_16)]}
         exitLabel="Done"
@@ -98,7 +93,7 @@ describe("Practice more on the end card", () => {
   });
 
   it("offers nothing when the one verse is now Memorized (M7)", () => {
-    renderCard(
+    renderWithProviders(
       <SessionComplete
         verses={[memorized("john", JOHN_3_16)]}
         exitLabel="Done"
@@ -112,7 +107,7 @@ describe("Practice more on the end card", () => {
   });
 
   it("gives each locked Learning row its own icon on a multi-verse card, with no footer button", () => {
-    renderCard(
+    renderWithProviders(
       <SessionComplete
         verses={[
           locked("john", JOHN_3_16),
@@ -147,7 +142,7 @@ describe("Practice more on the end card", () => {
   });
 
   it("follows the same rule on the Today summary", () => {
-    const { unmount } = renderCard(
+    const { unmount } = renderWithProviders(
       <TodaySessionSummary
         title="Today"
         passages={[]}
@@ -162,7 +157,7 @@ describe("Practice more on the end card", () => {
     ).toHaveTextContent("Practice more");
     unmount();
 
-    renderCard(
+    renderWithProviders(
       <TodaySessionSummary
         title="Today"
         passages={["Psalm 23"]}

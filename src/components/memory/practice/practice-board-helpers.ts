@@ -82,12 +82,3 @@ export function recordModeFor(
   if (kind === "review") return "review";
   return "practice";
 }
-
-/** Skip the library-wide id map only when every verse card can record without it. */
-export function sessionVersesCanSkipLibraryIds(
-  verses: readonly { composite?: unknown; verseRefId?: unknown }[],
-): boolean {
-  return verses.every(
-    (verse) => verse.composite !== undefined || verse.verseRefId !== undefined,
-  );
-}

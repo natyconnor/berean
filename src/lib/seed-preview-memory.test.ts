@@ -2,10 +2,9 @@ import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { seedPreviewMemory } from "../../convex/seedPreviewMemory";
 import { SAMPLE_DATA_FLAG } from "../../convex/lib/seed/devSeedSupport";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import {
   DORMANT_SLICE_1_SEED_TOKEN,
   NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
@@ -20,8 +19,6 @@ import { drainYearStatsJobs } from "@/test/year-stats-job";
 const USER = "users:u" as Id<"users">;
 const NOW = Date.parse("2026-07-12T16:00:00.000Z");
 
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
 const seedHandler = handlerOf(seedPreviewMemory);
 
 function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {

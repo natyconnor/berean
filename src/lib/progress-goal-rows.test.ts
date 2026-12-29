@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type {
-  PackGoalCard,
-  PassageGoalCard,
-  VerseGoalCard,
-} from "./memory-goals";
+import { packGoal, passageGoal } from "@/test/fixtures";
+import type { VerseGoalCard } from "./memory-goals";
 import {
   estimateReviewDaysToMastery,
   formatMasteryDuration,
@@ -15,55 +12,6 @@ import { goalProgressRow } from "./progress-goal-rows";
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 const TZ = "UTC";
 const AFTER_LEARNING = `${formatMasteryDuration(estimateReviewDaysToMastery(), { short: true })} after learning`;
-
-function passage(overrides: Partial<PassageGoalCard> = {}): PassageGoalCard {
-  return {
-    kind: "passage",
-    packId: "psalm16",
-    title: "Psalm 16",
-    verseCount: 11,
-    learnedVerses: 4,
-    pieceStates: [
-      { verses: 4, state: "learned", today: false },
-      { verses: 7, state: "upNext", today: false },
-    ],
-    status: "building",
-    hasWorkToday: true,
-    todayStep: null,
-    masteryFraction: 0,
-    nextDueAt: NOW,
-    createdAt: NOW - 10 * DAY_MS,
-    lastActivityAt: NOW - 60_000,
-    lastPracticedAt: NOW - 60_000,
-    ...overrides,
-  };
-}
-
-function pack(overrides: Partial<PackGoalCard> = {}): PackGoalCard {
-  return {
-    kind: "pack",
-    packId: "merced",
-    title: "Merced Team",
-    verseCount: 9,
-    learned: 5,
-    learning: 2,
-    upNext: 2,
-    mastered: 0,
-    masteryFraction: 0.22,
-    reviewsDue: [
-      { verseRefId: "a", label: "Luke 9:23–24" },
-      { verseRefId: "b", label: "Matthew 6:33" },
-    ],
-    learningToday: 0,
-    hasWorkToday: true,
-    nextDueAt: NOW,
-    createdAt: NOW - 30 * DAY_MS,
-    lastActivityAt: NOW - DAY_MS,
-    lastPracticedAt: NOW - DAY_MS,
-    memberLabels: [],
-    ...overrides,
-  };
-}
 
 function verse(overrides: Partial<VerseGoalCard> = {}): VerseGoalCard {
   return {
@@ -89,7 +37,7 @@ function verse(overrides: Partial<VerseGoalCard> = {}): VerseGoalCard {
 
 describe("goalProgressRow", () => {
   it("shows a building passage's learned track and a separate mastery fact", () => {
-    const row = goalProgressRow(passage(), NOW, TZ);
+    const row = goalProgressRow(passageGoal(NOW), NOW, TZ);
     expect(row.kindLabel).toBe("Passage");
     expect(row.learnedLabel).toMatch(
       /^4 of 11 learned · on track for Oct \d+$/,
@@ -102,7 +50,10 @@ describe("goalProgressRow", () => {
 
   it("drops on-track wording after two idle days", () => {
     const row = goalProgressRow(
-      passage({ lastPracticedAt: NOW - 3 * DAY_MS, hasWorkToday: false }),
+      passageGoal(NOW, {
+        lastPracticedAt: NOW - 3 * DAY_MS,
+        hasWorkToday: false,
+      }),
       NOW,
       TZ,
     );
@@ -111,7 +62,11 @@ describe("goalProgressRow", () => {
 
   it("gives a not-yet-started passage its learn time", () => {
     const row = goalProgressRow(
-      passage({ learnedVerses: 0, verseCount: 6, lastPracticedAt: null }),
+      passageGoal(NOW, {
+        learnedVerses: 0,
+        verseCount: 6,
+        lastPracticedAt: null,
+      }),
       NOW,
       TZ,
     );
@@ -121,7 +76,7 @@ describe("goalProgressRow", () => {
   it("shows mastery for memorized passages", () => {
     expect(
       goalProgressRow(
-        passage({
+        passageGoal(NOW, {
           status: "reviewing",
           learnedVerses: 11,
           masteryFraction: 0.4,
@@ -140,14 +95,14 @@ describe("goalProgressRow", () => {
   });
 
   it("counts pack reviews due today and both tracks", () => {
-    expect(goalProgressRow(pack(), NOW, TZ)).toMatchObject({
+    expect(goalProgressRow(packGoal(NOW), NOW, TZ)).toMatchObject({
       kindLabel: "Pack",
       masteryLabel: "0 of 9 mastered · 22% of the way",
       nextLabel: "2 reviews today",
       nextIsToday: true,
     });
     expect(
-      goalProgressRow(pack({ learned: 0, reviewsDue: [] }), NOW, TZ)
+      goalProgressRow(packGoal(NOW, { learned: 0, reviewsDue: [] }), NOW, TZ)
         .masteryLabel,
     ).toBe(AFTER_LEARNING);
   });

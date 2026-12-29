@@ -1,13 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { convexMock, LOADING } from "@/test/convex-mock";
+import { convexMock } from "@/test/convex-mock";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useRecordVerseAttempt } from "./use-record-verse-attempt";
 
-const listRecordingIds = convexMock.query(api.savedVerses.listRecordingIds);
 const recordAttempt = convexMock.mutation(api.verseMemory.recordAttempt);
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -18,12 +17,6 @@ vi.mock("@/lib/viewer-timezone", () => ({
 }));
 
 const VERSE_REF_ID = "vr_john_3_16" as Id<"verseRefs">;
-const reference = {
-  book: "John",
-  chapter: 3,
-  startVerse: 16,
-  endVerse: 16,
-};
 const exactTokens = [{ text: "For", status: "match" as const }];
 const schedule = {
   status: "learning" as const,
@@ -42,15 +35,11 @@ describe("useRecordVerseAttempt", () => {
     recordAttempt.mockResolvedValue(schedule);
   });
 
-  it("records with the card verseRefId without waiting on the hearted list", async () => {
-    listRecordingIds.mockReturnValue(LOADING);
-
+  it("records the try under the card's verseRefId", async () => {
     const { result } = renderHook(() => useRecordVerseAttempt());
-    expect(result.current.heartedVersesReady).toBe(false);
 
     await act(async () => {
-      await result.current.record({
-        reference,
+      await result.current({
         verseRefId: VERSE_REF_ID,
         tokens: exactTokens,
         stage: 0,
@@ -68,83 +57,12 @@ describe("useRecordVerseAttempt", () => {
     );
   });
 
-  it("falls back to listRecordingIds when the card has no verseRefId", async () => {
-    listRecordingIds.mockReturnValue([
-      {
-        _id: "saved_1" as Id<"savedVerses">,
-        verseRefId: VERSE_REF_ID,
-        ...reference,
-        createdAt: 0,
-      },
-    ]);
-
+  it("records nothing without a verseRefId", async () => {
     const { result } = renderHook(() => useRecordVerseAttempt());
-    expect(listRecordingIds).toHaveBeenCalledWith({});
-
-    await act(async () => {
-      await result.current.record({
-        reference,
-        tokens: exactTokens,
-        stage: 0,
-        mode: "practice",
-      });
-    });
-
-    expect(recordAttempt).toHaveBeenCalledWith(
-      expect.objectContaining({
-        verseRefId: VERSE_REF_ID,
-        mode: "practice",
-      }),
-    );
-  });
-
-  it("does not subscribe to the mastery-ring listAll query", () => {
-    listRecordingIds.mockReturnValue([]);
-    renderHook(() => useRecordVerseAttempt());
-    expect(convexMock.lastQueryArgs(api.savedVerses.listAll)).toBeUndefined();
-  });
-
-  it("skips the hearted-id list when session cards already have verseRefId", async () => {
-    listRecordingIds.mockReturnValue(LOADING);
-
-    const { result } = renderHook(() =>
-      useRecordVerseAttempt({ skipLibraryIds: true }),
-    );
-
-    expect(convexMock.lastQueryArgs(api.savedVerses.listRecordingIds)).toBe(
-      "skip",
-    );
-    expect(result.current.heartedVersesReady).toBe(true);
-
-    await act(async () => {
-      await result.current.record({
-        reference,
-        verseRefId: VERSE_REF_ID,
-        tokens: exactTokens,
-        stage: 0,
-        mode: "practice",
-      });
-    });
-
-    expect(recordAttempt).toHaveBeenCalledWith(
-      expect.objectContaining({
-        verseRefId: VERSE_REF_ID,
-        mode: "practice",
-      }),
-    );
-  });
-
-  it("does not record a skipLibraryIds attempt that has no verseRefId", async () => {
-    listRecordingIds.mockReturnValue(LOADING);
-
-    const { result } = renderHook(() =>
-      useRecordVerseAttempt({ skipLibraryIds: true }),
-    );
 
     let recorded: unknown;
     await act(async () => {
-      recorded = await result.current.record({
-        reference,
+      recorded = await result.current({
         tokens: exactTokens,
         stage: 0,
         mode: "practice",
@@ -156,14 +74,12 @@ describe("useRecordVerseAttempt", () => {
   });
 
   it("returns ok false when the mutation fails, not a silent null", async () => {
-    listRecordingIds.mockReturnValue([]);
     recordAttempt.mockRejectedValue(new Error("network"));
 
     const { result } = renderHook(() => useRecordVerseAttempt());
     let recorded: unknown;
     await act(async () => {
-      recorded = await result.current.record({
-        reference,
+      recorded = await result.current({
         verseRefId: VERSE_REF_ID,
         tokens: exactTokens,
         stage: 3,
@@ -175,13 +91,11 @@ describe("useRecordVerseAttempt", () => {
   });
 
   it("forwards hint, hold, refresherUsed, replaceHeldId, and a reused now", async () => {
-    listRecordingIds.mockReturnValue([]);
     const heldId = "held_1" as Id<"heldVerseAttempts">;
 
     const { result } = renderHook(() => useRecordVerseAttempt());
     await act(async () => {
-      await result.current.record({
-        reference,
+      await result.current({
         verseRefId: VERSE_REF_ID,
         tokens: exactTokens,
         stage: 3,

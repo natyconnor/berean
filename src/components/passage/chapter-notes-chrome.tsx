@@ -158,10 +158,6 @@ export function ChapterNotesChrome({
                         initialContent={newDraftSnapshot?.body}
                         initialBody={newDraftSnapshot?.noteBody}
                         initialTags={newDraftSnapshot?.tags}
-                        currentChapter={{
-                          book: chapterRef.book,
-                          chapter: chapterRef.chapter,
-                        }}
                         autosaveKey={newDraftClientKey}
                         autoFocus={newDraftAutoFocus}
                         dirtyAsNewDraft
@@ -191,10 +187,6 @@ export function ChapterNotesChrome({
                           initialContent={draftSnapshot?.body ?? note.content}
                           initialBody={draftSnapshot?.noteBody ?? note.body}
                           initialTags={draftSnapshot?.tags ?? note.tags}
-                          currentChapter={{
-                            book: chapterRef.book,
-                            chapter: chapterRef.chapter,
-                          }}
                           autosaveKey={editDraftClientKey(note.noteId)}
                           draftNoteId={note.noteId}
                           savedNote={savedBaseline(note)}

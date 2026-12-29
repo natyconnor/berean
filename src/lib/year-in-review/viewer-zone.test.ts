@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { loadYearMemory } from "../../../convex/lib/yearInReview";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import {
+  memorizedVerse,
+  ROMANS_8_28,
+  yearInReviewInput,
+} from "@/test/year-in-review-input";
 import { buildYearInReview } from "./model";
 import type {
   YearInReviewInput,
@@ -23,27 +28,8 @@ const NEW_YEAR_TOKYO = Date.parse("2025-12-31T23:00:00.000Z");
 /** Dec 31, 11:30 p.m. in Los Angeles; already Jan 1 in Tokyo. */
 const NEW_YEARS_EVE_LA = Date.parse("2027-01-01T07:30:00.000Z");
 
-const ROMANS_8_28 = {
-  book: "Romans",
-  chapter: 8,
-  startVerse: 28,
-  endVerse: 28,
-};
-
-function input(over: Partial<YearInReviewInput>): YearInReviewInput {
-  return {
-    year: 2026,
-    timeZone: LA,
-    now: Date.UTC(2027, 0, 5),
-    notes: [],
-    links: [],
-    highlights: [],
-    hearts: [],
-    memory: { verses: [], passages: [] },
-    texts: new Map(),
-    ...over,
-  };
-}
+const input = (over: Partial<YearInReviewInput>) =>
+  yearInReviewInput({ timeZone: LA, now: Date.UTC(2027, 0, 5), ...over });
 
 const tokyoNote = (over: Partial<YearInReviewNote> = {}): YearInReviewNote => ({
   id: "n1",
@@ -66,19 +52,8 @@ const review = (over: Partial<YearInReviewTry> = {}): YearInReviewTry => ({
   ...over,
 });
 
-const verse = (
-  over: Partial<YearInReviewVerseMemory> = {},
-): YearInReviewVerseMemory => ({
-  id: "v1",
-  ref: ROMANS_8_28,
-  status: "reviewing",
-  learnStage: 3,
-  intervalDays: 7,
-  lapses: 0,
-  createdAt: Date.UTC(2026, 0, 2),
-  tries: [review()],
-  ...over,
-});
+const verse = (over: Partial<YearInReviewVerseMemory> = {}) =>
+  memorizedVerse({ tries: [review()], ...over });
 
 describe("a note stamped January 1 in Tokyo, viewed from Los Angeles", () => {
   it("counts in January and reads Jan 1", () => {

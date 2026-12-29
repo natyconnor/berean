@@ -6,7 +6,13 @@ import { getSessionNow } from "@/hooks/use-live-now";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { DONE_FOR_NOW_LABEL } from "@/components/memory/passage/passage-session-model";
 import { convexMock } from "@/test/convex-mock";
-import { esvChapter, packMember, packRow, passageView } from "@/test/fixtures";
+import {
+  esvChapter,
+  packMember,
+  packRow,
+  passageView,
+  piece,
+} from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../convex/_generated/api";
@@ -27,7 +33,6 @@ vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
-  useCanGoBack: () => false,
   useRouter: () => ({ history: { back: vi.fn() } }),
   useLocation: ({ select }: { select: (location: object) => unknown }) =>
     select({ href: "/memory", state: {} }),
@@ -73,7 +78,6 @@ function renderLearn(members: ReturnType<typeof member>[]) {
 describe("MemoryPackLearnPage", () => {
   beforeEach(() => {
     localStorage.clear();
-    convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
     convexMock.action(api.esv.getPassage).mockResolvedValue(psalm23);
     convexMock
       .action(api.esv.getChaptersBatch)
@@ -137,29 +141,8 @@ describe("MemoryPackLearnPage", () => {
     getForPack.mockReturnValue(
       passageView(
         [
-          {
-            index: 0,
-            book: "Jude",
-            chapter: 1,
-            startVerse: 1,
-            endVerse: 1,
-            sectionIndex: 0,
-            attachment: "attached",
-            learnStage: 2,
-            stageReps: 0,
-            dueAt: now + DAY_MS,
-          },
-          {
-            index: 1,
-            book: "Jude",
-            chapter: 1,
-            startVerse: 2,
-            endVerse: 2,
-            sectionIndex: 0,
-            attachment: "unreached",
-            learnStage: 0,
-            stageReps: 0,
-          },
+          piece(0, "attached", { learnStage: 2, dueAt: now + DAY_MS }),
+          piece(1, "unreached"),
         ],
         {
           addsOnDay: 1,

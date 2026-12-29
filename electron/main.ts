@@ -103,13 +103,9 @@ function resolveAppOrigin(): string {
   const override = process.env.BEREAN_DESKTOP_URL;
   if (!override) return CANONICAL_ORIGIN;
 
-  try {
-    const url = new URL(override);
-    if (url.protocol === "https:" || url.protocol === "http:") {
-      return url.origin;
-    }
-  } catch {
-    // Fall through to the warning below.
+  const url = URL.parse(override);
+  if (url?.protocol === "https:" || url?.protocol === "http:") {
+    return url.origin;
   }
 
   console.warn(
@@ -132,13 +128,8 @@ function isOfflinePageUrl(rawUrl: string | undefined): boolean {
  * not an http(s) URL is dropped, returning false.
  */
 function openInBrowser(rawUrl: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  const url = URL.parse(rawUrl);
+  if (url?.protocol !== "https:" && url?.protocol !== "http:") return false;
 
   // Origin only: sign-in URLs carry state that does not belong in a log.
   console.info(`[berean] Opening ${url.origin} in the default browser`);

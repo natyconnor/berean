@@ -6,7 +6,6 @@ import {
 } from "@/components/ui/tooltip";
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 import {
-  heatmapGridWidthPx,
   toWeeks,
   visibleWeeksFromEnd,
   weeksThatFit,
@@ -64,7 +63,6 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
   }, [weeks.length]);
 
   const visibleWeeks = visibleWeeksFromEnd(weeks, fitCount);
-  const gridWidthPx = heatmapGridWidthPx(visibleWeeks.length);
 
   // Recomputed on the visible slice so the leftmost on-screen week still gets
   // a month label after older columns are clipped.
@@ -117,7 +115,7 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
               ref={scrollerRef}
               className="flex min-h-0 min-w-0 flex-1 justify-end overflow-hidden"
             >
-              <div className="shrink-0" style={{ width: gridWidthPx }}>
+              <div className="shrink-0">
                 <div className="mb-1 flex gap-1" aria-hidden>
                   {monthByWeek.map((m, i) => (
                     <span

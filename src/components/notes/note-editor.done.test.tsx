@@ -3,10 +3,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NoteEditor } from "@/components/notes/note-editor";
-import {
-  createPlainTextNoteBody,
-  type NoteBody,
-} from "@/lib/note-inline-content";
+import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
 import {
   NOTE_DRAFT_IDLE_MS,
@@ -14,18 +11,18 @@ import {
   newDraftClientKey,
 } from "@/lib/note-draft";
 import { convexMock } from "@/test/convex-mock";
-import { signedInUser, tutorialStatus } from "@/test/fixtures";
+import {
+  type DraftId,
+  removeDraft,
+  renderEditor,
+  savedNoteProps,
+  upsertDraft,
+  verseRef,
+} from "@/test/note-editor-kit";
 import { renderWithProviders } from "@/test/render-with-providers";
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
-
-type DraftId = Id<"noteDrafts">;
-
-const upsertDraft = convexMock.mutation(api.noteDrafts.upsert);
-const removeDraft = convexMock.mutation(api.noteDrafts.remove);
 
 function reconnect() {
   setNavigatorOnline(true);
@@ -45,56 +42,19 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
 }));
 
-vi.mock("@/components/notes/editor/inline-verse-editor", () => ({
-  InlineVerseEditor: ({ onChange }: { onChange: (body: NoteBody) => void }) => (
-    <textarea
-      aria-label="Note"
-      onChange={(event) =>
-        onChange({
-          version: 1,
-          segments: [{ type: "text", text: event.target.value }],
-        })
-      }
-    />
-  ),
-}));
-
-const verseRef = {
-  book: "John",
-  chapter: 1,
-  startVerse: 1,
-  endVerse: 1,
-};
-
-function renderEditor(props: Partial<ComponentProps<typeof NoteEditor>> = {}) {
-  const onSave = props.onSave ?? vi.fn();
-  const onCancel = props.onCancel ?? vi.fn();
-  const view = renderWithProviders(
-    <NoteEditor
-      verseRef={verseRef}
-      onSave={onSave}
-      onCancel={onCancel}
-      autosaveKey={newDraftClientKey("John", 1, "new:1:1")}
-      {...props}
-    />,
-  );
-  return { ...view, onSave, onCancel };
-}
+vi.mock(
+  "@/components/notes/editor/inline-verse-editor",
+  () => import("@/test/inline-verse-editor-mock"),
+);
 
 beforeEach(() => {
-  convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
-  convexMock.query(api.tags.listCatalog).mockReturnValue([]);
-  convexMock
-    .query(api.userSettings.getTutorialStatus)
-    .mockReturnValue(tutorialStatus());
-  upsertDraft.mockResolvedValue("draft_1" as DraftId);
-  removeDraft.mockResolvedValue(null);
   setNavigatorOnline(true);
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  window.localStorage.clear();
 });
 
 function setupUser() {
@@ -110,10 +70,6 @@ async function waitOutIdleSave() {
 }
 
 describe("NoteEditor Done footer", () => {
-  afterEach(() => {
-    window.localStorage.clear();
-  });
-
   it("labels the idle button Done", () => {
     renderEditor();
     const done = screen.getByRole("button", { name: "Done" });
@@ -167,6 +123,23 @@ function deferredSave() {
   return { onSave, resolve, reject };
 }
 
+/** Draft saves that wait until the test answers the latest one. */
+function deferredUpsert() {
+  let resolveLatest: ((id: DraftId) => void) | undefined;
+  let rejectLatest: ((reason: Error) => void) | undefined;
+  upsertDraft.mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        resolveLatest = resolve;
+        rejectLatest = reject;
+      }),
+  );
+  return {
+    succeed: () => resolveLatest?.("draft_1" as DraftId),
+    fail: () => rejectLatest?.(new Error("offline")),
+  };
+}
+
 function renderClosableEditor(onSave: () => Promise<void>) {
   function Host() {
     const [open, setOpen] = useState(true);
@@ -187,11 +160,6 @@ function renderClosableEditor(onSave: () => Promise<void>) {
 }
 
 describe("NoteEditor Done while saving", () => {
-  afterEach(() => {
-    window.localStorage.clear();
-    setNavigatorOnline(true);
-  });
-
   it("disables Done as Saving… while the save is in flight, then closes on success", async () => {
     const { onSave, resolve } = deferredSave();
     const user = setupUser();
@@ -290,13 +258,7 @@ describe("NoteEditor Done while saving", () => {
       convexMock.setConnected(false);
     },
   ) {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
+    const draftSave = deferredUpsert();
     goOffline();
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = setupUser();
@@ -313,7 +275,7 @@ describe("NoteEditor Done while saving", () => {
     expect(onSave).not.toHaveBeenCalled();
 
     reconnect();
-    resolveUpsert?.("draft_1" as DraftId);
+    draftSave.succeed();
 
     await waitFor(() => {
       expect(screen.queryByRole("status")).toBeNull();
@@ -329,38 +291,8 @@ describe("NoteEditor Done while saving", () => {
   it.each([
     ["new draft, socket offline", {}, false],
     ["new draft, browser offline", {}, true],
-    [
-      "edit draft, socket offline",
-      {
-        initialBody: createPlainTextNoteBody("saved"),
-        initialContent: "saved",
-        dirtyAsNewDraft: false,
-        savedNote: {
-          body: createPlainTextNoteBody("saved"),
-          content: "saved",
-          tags: [],
-          verseRef,
-        },
-        autosaveKey: "edit/note_1",
-      },
-      false,
-    ],
-    [
-      "edit draft, browser offline",
-      {
-        initialBody: createPlainTextNoteBody("saved"),
-        initialContent: "saved",
-        dirtyAsNewDraft: false,
-        savedNote: {
-          body: createPlainTextNoteBody("saved"),
-          content: "saved",
-          tags: [],
-          verseRef,
-        },
-        autosaveKey: "edit/note_1",
-      },
-      true,
-    ],
+    ["edit draft, socket offline", savedNoteProps, false],
+    ["edit draft, browser offline", savedNoteProps, true],
   ])(
     "clears Couldn't save after reconnect when draft save succeeds (%s)",
     async (_label, editorOverrides, browserOffline) => {
@@ -372,13 +304,7 @@ describe("NoteEditor Done while saving", () => {
   );
 
   it("does not clear Couldn't save when the draft save fails after reconnect", async () => {
-    let rejectUpsert: ((reason?: unknown) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((_resolve, reject) => {
-          rejectUpsert = reject;
-        }),
-    );
+    const draftSave = deferredUpsert();
     convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = setupUser();
@@ -392,7 +318,7 @@ describe("NoteEditor Done while saving", () => {
     );
 
     reconnect();
-    rejectUpsert?.(new Error("offline"));
+    draftSave.fail();
 
     await act(async () => {
       await Promise.resolve();
@@ -405,13 +331,7 @@ describe("NoteEditor Done while saving", () => {
   });
 
   it("Done after reconnect finishes once and closes", async () => {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
+    const draftSave = deferredUpsert();
     convexMock.setConnected(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = setupUser();
@@ -423,7 +343,7 @@ describe("NoteEditor Done while saving", () => {
       NOTE_DRAFT_SAVE_ERROR,
     );
 
-    resolveUpsert?.("draft_1" as DraftId);
+    draftSave.succeed();
     await waitFor(() => expect(onSave).not.toHaveBeenCalled());
 
     convexMock.setConnected(true);
@@ -489,13 +409,7 @@ describe("NoteEditor Done while saving", () => {
   });
 
   it("a second browser-offline Done does not finish on reconnect", async () => {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
+    const draftSave = deferredUpsert();
     setNavigatorOnline(false);
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = setupUser();
@@ -514,7 +428,7 @@ describe("NoteEditor Done while saving", () => {
 
     setNavigatorOnline(true);
     convexMock.setConnected(true);
-    resolveUpsert?.("draft_1" as DraftId);
+    draftSave.succeed();
     await waitFor(() => expect(upsertDraft).toHaveBeenCalled());
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Note")).toHaveValue("hello");
@@ -524,10 +438,6 @@ describe("NoteEditor Done while saving", () => {
 });
 
 describe("NoteEditor Cancel and X confirm", () => {
-  afterEach(() => {
-    window.localStorage.clear();
-  });
-
   it("asks Delete this draft? on Cancel, and Keep editing leaves the text", async () => {
     const user = setupUser();
     const { onCancel } = renderEditor();
@@ -575,18 +485,7 @@ describe("NoteEditor Cancel and X confirm", () => {
 
   it("asks Discard your changes? when cancelling an edit", async () => {
     const user = setupUser();
-    const { onCancel } = renderEditor({
-      initialBody: createPlainTextNoteBody("saved"),
-      initialContent: "saved",
-      dirtyAsNewDraft: false,
-      savedNote: {
-        body: createPlainTextNoteBody("saved"),
-        content: "saved",
-        tags: [],
-        verseRef,
-      },
-      autosaveKey: "edit/note_1",
-    });
+    const { onCancel } = renderEditor(savedNoteProps);
     await user.type(screen.getByLabelText("Note"), " changed");
     await user.click(screen.getByText("Cancel"));
 
@@ -605,16 +504,9 @@ describe("NoteEditor Cancel and X confirm", () => {
   it("asks to discard a restored edit draft that differs from the saved note", async () => {
     const user = setupUser();
     const { onCancel } = renderEditor({
+      ...savedNoteProps,
       initialBody: createPlainTextNoteBody("saved EDAR"),
       initialContent: "saved EDAR",
-      dirtyAsNewDraft: false,
-      savedNote: {
-        body: createPlainTextNoteBody("saved"),
-        content: "saved",
-        tags: [],
-        verseRef,
-      },
-      autosaveKey: "edit/note_1",
     });
     await user.click(screen.getByText("Cancel"));
     expect(

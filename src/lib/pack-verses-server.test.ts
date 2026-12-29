@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { memorizeSpan } from "../../convex/lib/memorize";
 import { loadPackVerseRows } from "../../convex/lib/packs";
 import {
@@ -19,14 +18,13 @@ import {
 import {
   createFakeConvexCtx,
   type FakeConvexCtx,
+  handlerOf,
 } from "@/test/fake-convex-ctx";
 
 const USER = "users:u1" as Id<"users">;
 const OTHER_USER = "users:u2" as Id<"users">;
 const NOW = 1_700_000_000_000;
 
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
 const createHandler = handlerOf(createAndMemorize);
 const addHandler = handlerOf(addVerse);
 const removeHandler = handlerOf(removeVerse);
@@ -100,7 +98,6 @@ describe("packs.addVerse", () => {
     expect(await memoryOf(1)).toMatchObject({
       status: "new",
       inMemory: true,
-      isHearted: true,
     });
     expect(fake.rows("savedVerses")).toHaveLength(3);
     expect(fake.rows("userMemoryStats")[0]).toMatchObject({ new: 3, total: 3 });

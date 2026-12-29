@@ -121,7 +121,8 @@ function providerErrorText(value: unknown): string | undefined {
   return undefined;
 }
 
-function createTestRouter(initialPath: string, onProviderError: () => void) {
+/** Renders the app's root route at `initialPath`, with a probe for each page. */
+function renderAt(initialPath: string) {
   const rootRoute = createRootRoute({
     component: RootRouteComponent,
     beforeLoad: ({ location }) => {
@@ -134,14 +135,11 @@ function createTestRouter(initialPath: string, onProviderError: () => void) {
         redirect({ href, replace: true, throw: true });
       }
     },
-    errorComponent: ({ error }) => {
-      if (providerErrorText(error)) onProviderError();
-      return (
-        <div data-testid="route-error">
-          {error instanceof Error ? error.message : String(error)}
-        </div>
-      );
-    },
+    errorComponent: ({ error }) => (
+      <div data-testid="route-error">
+        {error instanceof Error ? error.message : String(error)}
+      </div>
+    ),
   });
 
   const routeTree = rootRoute.addChildren([
@@ -167,10 +165,16 @@ function createTestRouter(initialPath: string, onProviderError: () => void) {
     }),
   ]);
 
-  return createRouter({
+  const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [initialPath] }),
   });
+  render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  );
+  return router;
 }
 
 describe("Settings to legal page navigation", () => {
@@ -197,55 +201,32 @@ describe("Settings to legal page navigation", () => {
     vi.restoreAllMocks();
   });
 
-  function expectNoProviderErrors(seenBoundaryErrors: string[]) {
+  function expectNoProviderErrors() {
     expect(screen.queryByTestId("route-error")).not.toBeInTheDocument();
-    expect(seenBoundaryErrors).toEqual([]);
     expect(loggedProviderErrors).toEqual([]);
   }
 
-  it.each([
-    { link: "Privacy Policy", heading: "Privacy Policy" },
-    { link: "Terms of Service", heading: "Terms of Service" },
-    { link: "License", heading: "License" },
-  ] as const)(
-    "does not throw provider errors when opening $link from Settings",
-    async ({ link, heading }) => {
-      const seenBoundaryErrors: string[] = [];
-      const router = createTestRouter("/settings", () => {
-        seenBoundaryErrors.push("provider");
-      });
+  it.each(["Privacy Policy", "Terms of Service", "License"])(
+    "does not throw provider errors when opening %s from Settings",
+    async (page) => {
+      renderAt("/settings");
       const user = userEvent.setup();
-
-      render(
-        <StrictMode>
-          <RouterProvider router={router} />
-        </StrictMode>,
-      );
 
       expect(
         await screen.findByRole("heading", { name: "Settings" }),
       ).toBeInTheDocument();
 
-      await user.click(screen.getByRole("link", { name: link }));
+      await user.click(screen.getByRole("link", { name: page }));
 
       expect(
-        await screen.findByRole("heading", { name: heading }),
+        await screen.findByRole("heading", { name: page }),
       ).toBeInTheDocument();
-      expectNoProviderErrors(seenBoundaryErrors);
+      expectNoProviderErrors();
     },
   );
 
   it("does not throw provider errors on browser Forward from Settings to a legal page", async () => {
-    const seenBoundaryErrors: string[] = [];
-    const router = createTestRouter("/settings", () => {
-      seenBoundaryErrors.push("provider");
-    });
-
-    render(
-      <StrictMode>
-        <RouterProvider router={router} />
-      </StrictMode>,
-    );
+    const router = renderAt("/settings");
 
     expect(
       await screen.findByRole("heading", { name: "Settings" }),
@@ -257,7 +238,7 @@ describe("Settings to legal page navigation", () => {
     expect(
       await screen.findByRole("heading", { name: "Privacy Policy" }),
     ).toBeInTheDocument();
-    expectNoProviderErrors(seenBoundaryErrors);
+    expectNoProviderErrors();
 
     act(() => {
       router.history.back();
@@ -265,7 +246,7 @@ describe("Settings to legal page navigation", () => {
     expect(
       await screen.findByRole("heading", { name: "Settings" }),
     ).toBeInTheDocument();
-    expectNoProviderErrors(seenBoundaryErrors);
+    expectNoProviderErrors();
 
     act(() => {
       router.history.forward();
@@ -274,20 +255,11 @@ describe("Settings to legal page navigation", () => {
     expect(
       await screen.findByRole("heading", { name: "Privacy Policy" }),
     ).toBeInTheDocument();
-    expectNoProviderErrors(seenBoundaryErrors);
+    expectNoProviderErrors();
   });
 
   it("does not throw provider errors when moving from Terms to Privacy", async () => {
-    const seenBoundaryErrors: string[] = [];
-    const router = createTestRouter("/terms", () => {
-      seenBoundaryErrors.push("provider");
-    });
-
-    render(
-      <StrictMode>
-        <RouterProvider router={router} />
-      </StrictMode>,
-    );
+    const router = renderAt("/terms");
 
     expect(
       await screen.findByRole("heading", { name: "Terms of Service" }),
@@ -300,41 +272,23 @@ describe("Settings to legal page navigation", () => {
     expect(
       await screen.findByRole("heading", { name: "Privacy Policy" }),
     ).toBeInTheDocument();
-    expectNoProviderErrors(seenBoundaryErrors);
+    expectNoProviderErrors();
   });
 
   it("serves /license signed out without the login page", async () => {
     useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
-    const seenBoundaryErrors: string[] = [];
-    const router = createTestRouter("/license", () => {
-      seenBoundaryErrors.push("provider");
-    });
-
-    render(
-      <StrictMode>
-        <RouterProvider router={router} />
-      </StrictMode>,
-    );
+    renderAt("/license");
 
     expect(
       await screen.findByRole("heading", { name: "License" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Sign in")).not.toBeInTheDocument();
     expect(screen.queryByTestId("app-splash-overlay")).not.toBeInTheDocument();
-    expectNoProviderErrors(seenBoundaryErrors);
+    expectNoProviderErrors();
   });
 
   it("loads Settings after a legal page without the splash overlay", async () => {
-    const seenBoundaryErrors: string[] = [];
-    const router = createTestRouter("/privacy", () => {
-      seenBoundaryErrors.push("provider");
-    });
-
-    render(
-      <StrictMode>
-        <RouterProvider router={router} />
-      </StrictMode>,
-    );
+    const router = renderAt("/privacy");
 
     expect(
       await screen.findByRole("heading", { name: "Privacy Policy" }),
@@ -349,6 +303,6 @@ describe("Settings to legal page navigation", () => {
       await screen.findByRole("heading", { name: "Settings" }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("app-splash-overlay")).not.toBeInTheDocument();
-    expectNoProviderErrors(seenBoundaryErrors);
+    expectNoProviderErrors();
   });
 });

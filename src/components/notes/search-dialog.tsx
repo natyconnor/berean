@@ -196,44 +196,28 @@ export function SearchDialog() {
                 Match
               </span>
               <div className="flex gap-1">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Badge
-                      variant={matchMode === "any" ? "default" : "outline"}
-                      className="text-xs cursor-pointer"
-                      onClick={() => {
-                        logInteraction("quick-search", "match-mode-changed", {
-                          matchMode: "any",
-                        });
-                        setMatchMode("any");
-                      }}
-                    >
-                      Any
-                    </Badge>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Match notes containing any selected tag
-                  </TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Badge
-                      variant={matchMode === "all" ? "default" : "outline"}
-                      className="text-xs cursor-pointer"
-                      onClick={() => {
-                        logInteraction("quick-search", "match-mode-changed", {
-                          matchMode: "all",
-                        });
-                        setMatchMode("all");
-                      }}
-                    >
-                      All
-                    </Badge>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Match notes containing every selected tag
-                  </TooltipContent>
-                </Tooltip>
+                {(["any", "all"] as const).map((mode) => (
+                  <Tooltip key={mode}>
+                    <TooltipTrigger asChild>
+                      <Badge
+                        variant={matchMode === mode ? "default" : "outline"}
+                        className="text-xs cursor-pointer"
+                        onClick={() => {
+                          logInteraction("quick-search", "match-mode-changed", {
+                            matchMode: mode,
+                          });
+                          setMatchMode(mode);
+                        }}
+                      >
+                        {mode === "any" ? "Any" : "All"}
+                      </Badge>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      Match notes containing {mode === "any" ? "any" : "every"}{" "}
+                      selected tag
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
               </div>
             </div>
             <TagFilterControl

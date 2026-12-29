@@ -3,17 +3,14 @@ import { useCallback, useRef } from "react";
 import type { DiffToken } from "@/lib/diff-words";
 import type { MemorySchedule } from "@/lib/memory-scheduler";
 
-import type { VerseRef } from "../../../../shared/verse-ref";
 import {
   useRecordVerseAttempt,
-  type RecordVerseAttemptOptions,
   type RecordVerseAttemptResult,
   type VerseAttemptMode,
 } from "./use-record-verse-attempt";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
 interface RecordAttemptArgs {
-  reference: VerseRef;
   verseRefId?: Id<"verseRefs">;
   tokens: ReadonlyArray<DiffToken>;
   stage: number;
@@ -26,7 +23,6 @@ interface RecordAttemptArgs {
 }
 
 interface UseVersePracticeAttemptReturn {
-  resolveVerseRefId: (reference: VerseRef) => Id<"verseRefs"> | null;
   /**
    * Bump per-verse seq, record, and adopt only the newest successful schedule.
    * Used by multi-verse Practice.
@@ -44,9 +40,8 @@ interface UseVersePracticeAttemptReturn {
  */
 export function useVersePracticeAttempt(
   mode: VerseAttemptMode,
-  options?: RecordVerseAttemptOptions,
 ): UseVersePracticeAttemptReturn {
-  const { record, resolveVerseRefId } = useRecordVerseAttempt(options);
+  const record = useRecordVerseAttempt();
   const attemptSeqByVerseId = useRef<Map<string, number>>(new Map());
   const appliedSeqByVerseId = useRef<Map<string, number>>(new Map());
 
@@ -59,7 +54,6 @@ export function useVersePracticeAttempt(
       const seq = (attemptSeqByVerseId.current.get(verseKey) ?? 0) + 1;
       attemptSeqByVerseId.current.set(verseKey, seq);
       const result = await record({
-        reference: args.reference,
         verseRefId: args.verseRefId,
         tokens: args.tokens,
         stage: args.stage,
@@ -81,5 +75,5 @@ export function useVersePracticeAttempt(
     [mode, record],
   );
 
-  return { resolveVerseRefId, recordWithSeqAdopt };
+  return { recordWithSeqAdopt };
 }

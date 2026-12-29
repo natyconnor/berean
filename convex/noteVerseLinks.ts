@@ -29,7 +29,7 @@ function toNoteSummary(note: Doc<"notes">): NoteSummary {
   };
 }
 
-function toVerseRefSummary(ref: Doc<"verseRefs">): VerseRefSummary {
+export function toVerseRefSummary(ref: Doc<"verseRefs">): VerseRefSummary {
   return {
     book: ref.book,
     chapter: ref.chapter,

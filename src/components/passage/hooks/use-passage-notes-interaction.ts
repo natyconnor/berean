@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   applyNoteLocationOverrides,
@@ -14,41 +13,12 @@ import {
 } from "./use-chapter-notes-panel";
 import {
   usePassageNotesUiState,
-  type EditorSlot,
-  type FocusTarget,
-  type NewDraftAtAnchor,
-  type NewDraftSnapshot,
-  type EditComposerAtAnchor,
-  type SavedEditOverride,
+  type PassageNotesUiState,
 } from "./use-passage-notes-ui-state";
-import type { ExpandedPassageRange, VerseSpan } from "./passage-note-groups";
 
-const CHAPTER_NOTES_DIRTY_KEY = "chapter-notes";
 const EMPTY_CHAPTER_DRAFTS: PersistableDraft[] = [];
 
-export interface PassageNotesInteraction {
-  selectedVerses: Set<number>;
-  passageDraftVerses: Set<number>;
-  expandedPassageRanges: ExpandedPassageRange[];
-  hasDirtyEditors: boolean;
-  notifyEditorDirty: (key: string, isDirty: boolean) => void;
-  hoveredSingleBubble: number | null;
-  hoveredPassageBubble: number | null;
-  openVerseKeys: Set<number>;
-  openPassageKeys: Set<number>;
-  areAllNotesExpanded: boolean;
-  expandAllNotes: () => void;
-  openNotesInSpan: (fromVerse: number, toVerse: number) => void;
-  openEditors: ReadonlyMap<string, EditorSlot>;
-  currentFocusTarget: FocusTarget | null;
-  editingNoteIds: Set<Id<"notes">>;
-  newDraftsByAnchor: Map<number, NewDraftAtAnchor[]>;
-  editComposersByAnchor: Map<number, EditComposerAtAnchor[]>;
-  savedEditOverrides: Map<Id<"notes">, SavedEditOverride>;
-  retargetingEditorKey: string | null;
-  inPlaceRetargetActive: boolean;
-  isPassageSelection: boolean;
-
+export interface PassageNotesInteraction extends PassageNotesUiState {
   chapterNotesReady: boolean;
   chapterScopedNotes: NoteWithRef[];
   chapterNotesPanel: ChapterNotesPanelState;
@@ -56,63 +26,6 @@ export interface PassageNotesInteraction {
   singleVerseNotes: Map<number, NoteWithRef[]>;
   passageNotesByAnchor: Map<number, NoteWithRef[]>;
   verseToPassageAnchor: Map<number, number>;
-
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  isDragging: boolean;
-  isInSelection: (verseNumber: number) => boolean;
-
-  handleVerseMouseDown: (verseNumber: number) => void;
-  handleMouseEnter: (verseNumber: number) => void;
-  handleMouseUp: () => void;
-  handleSingleBubbleMouseEnter: (verseNumber: number) => void;
-  handleSingleBubbleMouseLeave: () => void;
-  handlePassageBubbleMouseEnter: (verseNumber: number) => void;
-  handlePassageBubbleMouseLeave: () => void;
-  handleAddNote: (verseNumber: number) => void;
-  handleSaveNew: (
-    verseRef: VerseRef,
-    body: NoteBody,
-    tags: string[],
-  ) => Promise<void>;
-  retargetNewDraft: (
-    editorKey: string,
-    nextRef: VerseRef,
-    snapshot: NewDraftSnapshot,
-  ) => void;
-  retargetEditNote: (
-    noteId: Id<"notes">,
-    nextRef: VerseRef,
-    snapshot: NewDraftSnapshot,
-  ) => void;
-  handleSaveEdit: (
-    noteId: Id<"notes">,
-    body: NoteBody,
-    tags: string[],
-  ) => Promise<void>;
-  handleDelete: (noteId: Id<"notes">) => Promise<void>;
-  handleNoteDeleteCleanup: (
-    noteId: Id<"notes">,
-    verseNumber: number,
-    isPassage: boolean,
-  ) => void;
-  handleClickAway: () => void;
-  requestClearSelection: () => void;
-  cancelEditor: (key: string) => void;
-  openVerseNotes: (verseNumber: number) => void;
-  closeVerseNotes: (verseNumber: number) => void;
-  openPassageNotes: (verseNumber: number) => void;
-  closePassageNotes: (verseNumber: number) => void;
-  closeNotesInSpan: (span: VerseSpan) => void;
-  startEditingNote: (
-    noteId: Id<"notes">,
-    verseRef: VerseRef,
-    verseNumber: number,
-    isPassage: boolean,
-  ) => void;
-  startCreatingPassageNote: (verseRef: VerseRef) => void;
-  handleEditorFocus: (key: string) => void;
-  normalizeForFocusMode: () => void;
-  collapseAllNotes: () => void;
 }
 
 export function usePassageNotesInteraction(
@@ -194,7 +107,7 @@ export function usePassageNotesInteraction(
     userId,
   });
 
-  const { notifyEditorDirty, handleClickAway: baseClickAway } = uiState;
+  const { handleClickAway: baseClickAway } = uiState;
   const {
     dirty: chapterNotesDirty,
     overlayOpen: chapterOverlayOpen,
@@ -204,11 +117,6 @@ export function usePassageNotesInteraction(
     cancelDraft: cancelChapterDraft,
     cancelEdit: cancelChapterEdit,
   } = chapterNotesPanel;
-
-  // Fold chapter-note editor dirtiness into the shared dirty set.
-  useEffect(() => {
-    notifyEditorDirty(CHAPTER_NOTES_DIRTY_KEY, chapterNotesDirty);
-  }, [chapterNotesDirty, notifyEditorDirty]);
 
   const handleClickAway = useCallback(() => {
     closeChapterPanel();
@@ -285,9 +193,6 @@ export function usePassageNotesInteraction(
         cancelChapterDraft();
         return;
       }
-      if (chapterEditingId) {
-        cancelChapterEdit();
-      }
       closeChapterPanel();
     }
 
@@ -295,19 +200,14 @@ export function usePassageNotesInteraction(
     return () => document.removeEventListener("click", handleOutsideClick);
   }, [
     cancelChapterDraft,
-    cancelChapterEdit,
     chapterDrafting,
-    chapterEditingId,
     chapterNotesDirty,
     chapterOverlayOpen,
     closeChapterPanel,
   ]);
 
-  const hasDirtyEditors = uiState.hasDirtyEditors || chapterNotesDirty;
-
   return {
     ...uiState,
-    hasDirtyEditors,
     handleClickAway,
     chapterNotesReady,
     chapterScopedNotes,

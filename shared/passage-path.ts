@@ -2,17 +2,18 @@ import { BIBLE_BOOKS, type BookInfo } from "../src/lib/bible-books";
 import { getChapterVerseCount } from "../src/lib/bible-verse-counts";
 
 /**
- * Passage URLs are `/passage/{Book}-{chapter}`, matching `toPassageId` in
- * `src/lib/verse-ref-utils.ts` (`Song of Solomon` → `SongOfSolomon-1`).
+ * Passage URLs are `/passage/{Book}-{chapter}`.
  * Book matching ignores case, spaces, and "of" so `songofsolomon` still
  * resolves. The returned id uses the canonical book spelling.
  */
 
-function bookLookupKey(value: string): string {
+/** Match book names by letters and digits only, in any case. */
+export function bookLookupKey(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function toPassageId(book: string, chapter: number): string {
+/** `Song of Solomon` 1 → `SongOfSolomon-1`. */
+export function toPassageId(book: string, chapter: number): string {
   const urlBook = book.replace(/ of /g, " Of ").replace(/\s/g, "");
   return `${urlBook}-${chapter}`;
 }

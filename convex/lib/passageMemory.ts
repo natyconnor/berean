@@ -13,7 +13,6 @@ import {
 import type { PlanStartResult } from "../../src/lib/passage-start";
 import {
   MAX_LEARN_STAGE,
-  type MemorySchedule,
   type MemoryStatus,
 } from "../../src/lib/memory-scheduler";
 import { passageLearningDueAt } from "../../src/lib/passage-due";
@@ -186,34 +185,6 @@ export function memberToHeart(member: PackMember): HeartedMemorySpan {
   };
 }
 
-export function memberToSchedule(member: PackMember): MemorySchedule {
-  return {
-    status: member.status,
-    learnStage: member.learnStage,
-    stageReps: member.stageReps,
-    ease: member.ease,
-    intervalDays: member.intervalDays,
-    dueAt: member.dueAt,
-    consecutiveCorrect: member.consecutiveCorrect,
-    lapses: member.lapses,
-    earlyReviewApplied: member.earlyReviewApplied ?? false,
-  };
-}
-
-export function toPassageSchedule(row: Doc<"passageMemory">): MemorySchedule {
-  return {
-    status: row.status === "mastered" ? "mastered" : "reviewing",
-    learnStage: MAX_LEARN_STAGE,
-    stageReps: row.stageReps,
-    ease: row.ease,
-    intervalDays: row.intervalDays,
-    dueAt: row.dueAt,
-    consecutiveCorrect: row.consecutiveCorrect,
-    lapses: row.lapses,
-    earlyReviewApplied: row.earlyReviewApplied ?? false,
-  };
-}
-
 export async function insertPassageMemory(
   ctx: MutationCtx,
   args: {
@@ -236,15 +207,12 @@ export async function insertPassageMemory(
     lapses: args.plan.schedule.lapses,
     stageReps: args.plan.schedule.stageReps,
     earlyReviewApplied: args.plan.schedule.earlyReviewApplied,
-    migratedAt: args.now,
-    unheartedCount: 0,
-    keptHeartCount: 0,
     createdAt: args.now,
     updatedAt: args.now,
   });
   const row = await ctx.db.get(id);
   if (!row) throw new Error("Failed to create passage memory");
-  await upsertPassageMemoryDue(ctx, row, args.now);
+  await upsertPassageMemoryDue(ctx, row);
   return row;
 }
 
@@ -258,7 +226,7 @@ export async function patchPassageMemory(
   await ctx.db.patch(id, patch);
   const row = await ctx.db.get(id);
   if (!row) throw new Error("Failed to update passage memory");
-  await upsertPassageMemoryDue(ctx, row, patch.updatedAt ?? row.updatedAt);
+  await upsertPassageMemoryDue(ctx, row);
   return row;
 }
 
@@ -410,10 +378,6 @@ export function toPassageView(
     stageReps: row.stageReps,
     earlyReviewApplied: row.earlyReviewApplied,
     lastSessionAt: row.lastSessionAt,
-    migratedAt: row.migratedAt,
-    unheartedCount: row.unheartedCount,
-    keptHeartCount: row.keptHeartCount,
-    migrationBannerDismissed: row.migrationBannerDismissed,
     celebratedAt: row.celebratedAt,
     needsCelebration: needsCelebration(row),
     startedOverAt: row.startedOverAt,

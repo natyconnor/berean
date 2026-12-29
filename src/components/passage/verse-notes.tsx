@@ -3,18 +3,14 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Pencil, Plus, ChevronUp, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { NoteEditor } from "@/components/notes/note-editor";
-import { editDraftClientKey } from "@/lib/note-draft";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
-import type { NoteBody } from "@/lib/note-inline-content";
-import type { VerseRef } from "@/lib/verse-ref-utils";
-import type { NewDraftSnapshot } from "./hooks/passage-note-editors";
 import type { SavedEditOverride } from "./hooks/use-passage-notes-ui-state";
 import {
   NoteCardActions,
@@ -31,33 +27,17 @@ import {
   NOTE_SHAKE_KEYFRAMES,
 } from "./note-animation-config";
 import { useOptimisticNoteRemoval } from "./hooks/use-optimistic-note-removal";
+import {
+  SavedNoteEditor,
+  type SavedNoteEditorCallbacks,
+} from "./view/saved-note-editor";
 
-export type VerseNote = NoteWithRef;
-
-interface CurrentChapter {
-  book: string;
-  chapter: number;
-}
-
-interface VerseNotesProps {
-  notes: VerseNote[];
+interface VerseNotesProps extends Partial<SavedNoteEditorCallbacks> {
+  notes: NoteWithRef[];
   isOpen: boolean;
   isPill?: boolean;
   currentChapter?: CurrentChapter;
   editingNoteIds?: Set<Id<"notes">>;
-  onSaveEdit?: (
-    noteId: Id<"notes">,
-    body: NoteBody,
-    tags: string[],
-  ) => void | Promise<void>;
-  onCancelEdit?: (noteId: Id<"notes">) => void;
-  onEditorDirtyChange?: (noteId: Id<"notes">, isDirty: boolean) => void;
-  onEditorFocus?: (noteId: Id<"notes">) => void;
-  onRetargetVerse?: (
-    noteId: Id<"notes">,
-    nextRef: VerseRef,
-    snapshot: NewDraftSnapshot,
-  ) => void;
   savedEditOverrides?: Map<Id<"notes">, SavedEditOverride>;
   onOpen: () => void;
   onClose: () => void;
@@ -255,63 +235,14 @@ export const VerseNotes = memo(function VerseNotes({
               >
                 {supportsInlineEditing && editingNoteIds?.has(note.noteId) ? (
                   <div data-note-surface>
-                    <NoteEditor
-                      verseRef={
-                        savedEditOverrides?.get(note.noteId)?.verseRef ??
-                        note.verseRef
-                      }
-                      initialContent={
-                        savedEditOverrides?.get(note.noteId)?.snapshot?.body ??
-                        note.content
-                      }
-                      initialBody={
-                        savedEditOverrides?.get(note.noteId)?.snapshot
-                          ?.noteBody ??
-                        (savedEditOverrides?.get(note.noteId)?.snapshot
-                          ? undefined
-                          : note.body)
-                      }
-                      initialTags={
-                        savedEditOverrides?.get(note.noteId)?.snapshot?.tags ??
-                        note.tags
-                      }
-                      currentChapter={currentChapter}
-                      dirtyAsNewDraft={false}
-                      rangeDirty={
-                        savedEditOverrides?.get(note.noteId)?.rangeDirty ??
-                        false
-                      }
-                      autosaveKey={editDraftClientKey(note.noteId)}
-                      draftNoteId={note.noteId}
-                      savedNote={
-                        savedEditOverrides?.get(note.noteId)?.savedBaseline ?? {
-                          content: note.content,
-                          body: note.body,
-                          tags: note.tags,
-                          verseRef: note.verseRef,
-                        }
-                      }
-                      onSave={(body, tags) =>
-                        onSaveEdit(note.noteId, body, tags)
-                      }
-                      onCancel={() => onCancelEdit(note.noteId)}
-                      onDirtyChange={
-                        onEditorDirtyChange
-                          ? (isDirty) =>
-                              onEditorDirtyChange(note.noteId, isDirty)
-                          : undefined
-                      }
-                      onFocusWithin={
-                        onEditorFocus
-                          ? () => onEditorFocus(note.noteId)
-                          : undefined
-                      }
-                      onRetargetVerse={
-                        onRetargetVerse
-                          ? (nextRef, snapshot) =>
-                              onRetargetVerse(note.noteId, nextRef, snapshot)
-                          : undefined
-                      }
+                    <SavedNoteEditor
+                      note={note}
+                      override={savedEditOverrides?.get(note.noteId)}
+                      onSaveEdit={onSaveEdit}
+                      onCancelEdit={onCancelEdit}
+                      onEditorDirtyChange={onEditorDirtyChange}
+                      onEditorFocus={onEditorFocus}
+                      onRetargetVerse={onRetargetVerse}
                     />
                   </div>
                 ) : (
@@ -340,8 +271,8 @@ function CollapsedBubble({
   onMouseEnter,
   onMouseLeave,
 }: {
-  note: VerseNote;
-  currentChapter?: { book: string; chapter: number };
+  note: NoteWithRef;
+  currentChapter?: CurrentChapter;
   onClick: () => void;
   onEdit: () => void;
   onMouseEnter?: () => void;
@@ -457,8 +388,8 @@ function ExpandedBubble({
   onEdit,
   onDelete,
 }: {
-  note: VerseNote;
-  currentChapter?: { book: string; chapter: number };
+  note: NoteWithRef;
+  currentChapter?: CurrentChapter;
   hasEditDraft?: boolean;
   onEdit: () => void;
   onDelete: () => void;

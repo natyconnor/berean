@@ -108,9 +108,7 @@ export default defineSchema({
     ),
     createdAt: v.number(),
     updatedAt: v.number(),
-  })
-    .index("by_userId", ["userId"])
-    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
+  }).index("by_userId", ["userId"]),
 
   userFeatureHints: defineTable({
     userId: v.id("users"),
@@ -141,14 +139,6 @@ export default defineSchema({
       "chapter",
       "startVerse",
       "endVerse",
-    ])
-    .index("by_userId_book_chapter_verses_scope", [
-      "userId",
-      "book",
-      "chapter",
-      "startVerse",
-      "endVerse",
-      "scope",
     ]),
 
   noteVerseLinks: defineTable({
@@ -158,8 +148,6 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_noteId", ["noteId"])
-    .index("by_verseRefId", ["verseRefId"])
-    .index("by_noteId_verseRefId", ["noteId", "verseRefId"])
     .index("by_userId_noteId", ["userId", "noteId"])
     .index("by_userId_verseRefId", ["userId", "verseRefId"])
     .index("by_userId_noteId_verseRefId", ["userId", "noteId", "verseRefId"]),
@@ -171,22 +159,13 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_noteId", ["noteId"])
-    .index("by_verseRefId", ["verseRefId"])
-    .index("by_noteId_verseRefId", ["noteId", "verseRefId"])
-    .index("by_userId_noteId", ["userId", "noteId"])
-    .index("by_userId_verseRefId", ["userId", "verseRefId"])
-    .index("by_userId_noteId_verseRefId", ["userId", "noteId", "verseRefId"]),
+    .index("by_userId_noteId", ["userId", "noteId"]),
 
   verseLinks: defineTable({
     userId: v.optional(v.id("users")),
     verseRefId1: v.id("verseRefs"),
     verseRefId2: v.id("verseRefs"),
-  })
-    .index("by_userId", ["userId"])
-    .index("by_verseRefId1", ["verseRefId1"])
-    .index("by_verseRefId2", ["verseRefId2"])
-    .index("by_userId_verseRefId1", ["userId", "verseRefId1"])
-    .index("by_userId_verseRefId2", ["userId", "verseRefId2"]),
+  }).index("by_userId", ["userId"]),
 
   savedVerses: defineTable({
     userId: v.id("users"),
@@ -216,24 +195,7 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
-    .index("by_userId_book_chapter", ["userId", "book", "chapter"])
-    .index("by_userId_book_chapter_verse", [
-      "userId",
-      "book",
-      "chapter",
-      "verse",
-    ]),
-
-  // Study is gone. The table can go too once `migrations:clearStudySessions`
-  // has emptied it on production.
-  studySessions: defineTable({
-    userId: v.id("users"),
-    name: v.optional(v.string()),
-    scope: scopeValidator,
-    lastView: v.optional(v.string()),
-    createdAt: v.number(),
-    lastOpenedAt: v.number(),
-  }).index("by_userId_lastOpenedAt", ["userId", "lastOpenedAt"]),
+    .index("by_userId_book_chapter", ["userId", "book", "chapter"]),
 
   packs: defineTable({
     userId: v.id("users"),
@@ -329,7 +291,7 @@ export default defineSchema({
     lapses: v.number(),
     // True after one successful early (pre-due) reschedule this interval; optional for backfill
     earlyReviewApplied: v.optional(v.boolean()),
-    // Optional while backfilled; true means the verse is currently in savedVerses.
+    // No longer written or read; kept for the rows that still have it.
     isHearted: v.optional(v.boolean()),
     // Source of truth for "the user chose to memorize this". Optional until
     // the inMemory backfill has run for the user.
@@ -372,7 +334,6 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
-    .index("by_userId_localDate", ["userId", "localDate"])
     .index("by_userId_verseRefId_createdAt", [
       "userId",
       "verseRefId",
@@ -401,8 +362,7 @@ export default defineSchema({
     localDate: v.optional(v.string()),
   })
     .index("by_userId", ["userId"])
-    .index("by_userId_verseRefId", ["userId", "verseRefId"])
-    .index("by_verseMemoryId", ["verseMemoryId"]),
+    .index("by_userId_verseRefId", ["userId", "verseRefId"]),
 
   /**
    * A due Memorized passage's held first-try miss, like `heldVerseAttempts`.
@@ -447,6 +407,7 @@ export default defineSchema({
     stageReps: v.number(),
     earlyReviewApplied: v.optional(v.boolean()),
     lastSessionAt: v.optional(v.number()),
+    // These four are no longer written or read; kept for the rows that have them.
     migratedAt: v.optional(v.number()),
     unheartedCount: v.optional(v.number()),
     keptHeartCount: v.optional(v.number()),
@@ -465,8 +426,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_packId", ["packId"])
-    .index("by_userId", ["userId"])
-    .index("by_userId_status_dueAt", ["userId", "status", "dueAt"]),
+    .index("by_userId", ["userId"]),
 
   passageReviews: defineTable({
     userId: v.id("users"),
@@ -484,7 +444,6 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
-    .index("by_userId_localDate", ["userId", "localDate"])
     .index("by_packId", ["packId"]),
 
   /**
@@ -497,20 +456,19 @@ export default defineSchema({
     passageMemoryId: v.id("passageMemory"),
     status: passageStatusValidator,
     dueAt: v.number(),
-    learningDueAt: v.number(),
     addsOnDay: v.number(),
     addDayKey: v.optional(v.number()),
     hasUnreached: v.boolean(),
     hasIntroduced: v.boolean(),
     minIntroducedDueAt: v.optional(v.number()),
-    solidCount: v.number(),
-    attachedCount: v.number(),
-    pieceCount: v.number(),
+    // These four are no longer written or read; kept for the rows that have them.
+    learningDueAt: v.optional(v.number()),
+    solidCount: v.optional(v.number()),
+    attachedCount: v.optional(v.number()),
+    pieceCount: v.optional(v.number()),
   })
     .index("by_userId", ["userId"])
-    .index("by_passageMemoryId", ["passageMemoryId"])
-    .index("by_packId", ["packId"])
-    .index("by_userId_status_dueAt", ["userId", "status", "dueAt"]),
+    .index("by_passageMemoryId", ["passageMemoryId"]),
 
   /** True once Memory home or the optional migration wrote every skinny row. */
   userPassageDueState: defineTable({

@@ -122,7 +122,6 @@ function psalm16Passage(): PassageHeartInfo {
     totalVerses: 11,
     chapterCount: 1,
     isFirstChapter: true,
-    isLastChapter: true,
     startVerse: 1,
     endVerse: 11,
     verseStates: Array.from({ length: 11 }, (_, i) => ({

@@ -59,7 +59,7 @@ interface LearningJourneyBarProps {
 
 type BarPhase = "mastery" | "learning";
 type MotionKind = "none" | "slide" | "fade-down" | "fade-up";
-type Beat = "idle" | "from" | "out" | "in" | "pulse" | "done";
+type Beat = "idle" | "out" | "in" | "pulse" | "done";
 
 function isGraduated(status?: MemoryStatus): boolean {
   return status === "reviewing" || status === "mastered";
@@ -193,7 +193,7 @@ export function LearningJourneyBar({
 
   const sliding = kind === "slide" && beat !== "done";
   const fading = kind === "fade-down" || kind === "fade-up";
-  const fromOpacity = beat === "idle" || beat === "from" ? 1 : 0;
+  const fromOpacity = beat === "idle" ? 1 : 0;
   const toOpacity =
     beat === "in" || beat === "pulse" || beat === "done" ? 1 : 0;
   const pulsing = kind === "fade-up" && beat === "pulse";

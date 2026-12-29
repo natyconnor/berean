@@ -5,7 +5,7 @@ import {
   useIsPresent,
   useReducedMotion,
 } from "framer-motion";
-import { passageHoverSpanForNotes } from "@/components/notes/model/note-model";
+import { spanOfNotes } from "@/components/notes/model/note-model";
 import {
   FOCUS_MODE_SPOTLIGHT_VERSE_END,
   FOCUS_MODE_SPOTLIGHT_VERSE_START,
@@ -37,10 +37,8 @@ import { useRowDrafts, type RowDrafts } from "./passage-row-drafts";
 import { verseSpanOfItem, type VerseItem } from "./passage-verse-items";
 import { SectionHeading } from "./section-heading";
 import { PassageGroupWithNotes } from "./view/passage-group-with-notes";
-import {
-  VerseRowWithNotes,
-  type CurrentChapter,
-} from "./view/verse-row-with-notes";
+import { VerseRowWithNotes } from "./view/verse-row-with-notes";
+import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 
 const EMPTY_FOCUS_MAP = new Map<string, number | null>();
 
@@ -107,6 +105,45 @@ function WithRowDrafts({
   return children(isPresent ? latest : shown);
 }
 
+/** The section heading and subheading printed above a row. */
+function ItemHeadings({
+  item,
+  showSectionHeaders,
+  railPastHeadings,
+}: {
+  item: VerseItem;
+  showSectionHeaders: boolean;
+  railPastHeadings: HeartsState["railPastHeadings"];
+}) {
+  const { startVerse } = verseSpanOfItem(item);
+  return (
+    <PassageRailPastHeadings
+      stroke={railPastHeadings(
+        startVerse,
+        Boolean(item.heading || item.subheading),
+      )}
+    >
+      {item.heading ? (
+        <AnimatePresence initial={false}>
+          {showSectionHeaders ? (
+            <SectionHeading
+              key={`heading-${startVerse}`}
+              title={item.heading}
+            />
+          ) : null}
+        </AnimatePresence>
+      ) : null}
+      {item.subheading ? (
+        <SectionHeading
+          key={`subheading-${startVerse}`}
+          title={item.subheading}
+          variant="sub"
+        />
+      ) : null}
+    </PassageRailPastHeadings>
+  );
+}
+
 /**
  * The chapter's verse rows and open passage blocks, top to bottom.
  *
@@ -155,7 +192,7 @@ export const PassageVerseList = memo(function PassageVerseList({
 
   const hoveredPassageNoteRange = useMemo(() => {
     if (hoveredPassageBubble === null) return null;
-    return passageHoverSpanForNotes(
+    return spanOfNotes(
       passageNotesByAnchor.get(hoveredPassageBubble) ?? [],
       savedEditOverrides,
     );
@@ -263,30 +300,11 @@ export const PassageVerseList = memo(function PassageVerseList({
                 reduceMotion,
               )}
             >
-              <PassageRailPastHeadings
-                stroke={railPastHeadings(
-                  item.verses[0]?.verseNumber,
-                  Boolean(item.heading || item.subheading),
-                )}
-              >
-                {item.heading ? (
-                  <AnimatePresence initial={false}>
-                    {showSectionHeaders ? (
-                      <SectionHeading
-                        key={`heading-group-${item.anchorVerse}`}
-                        title={item.heading}
-                      />
-                    ) : null}
-                  </AnimatePresence>
-                ) : null}
-                {item.subheading ? (
-                  <SectionHeading
-                    key={`subheading-group-${item.anchorVerse}`}
-                    title={item.subheading}
-                    variant="sub"
-                  />
-                ) : null}
-              </PassageRailPastHeadings>
+              <ItemHeadings
+                item={item}
+                showSectionHeaders={showSectionHeaders}
+                railPastHeadings={railPastHeadings}
+              />
               <WithRowDrafts item={item}>
                 {(rowDrafts) => (
                   <PassageGroupWithNotes
@@ -305,16 +323,11 @@ export const PassageVerseList = memo(function PassageVerseList({
                     }
                     passageRailByVerse={railMarks}
                     highlightsByVerse={highlightsByVerse}
-                    onCreateHighlight={actions.handleCreateHighlight}
-                    onDeleteHighlight={actions.handleDeleteHighlight}
-                    onRecolorHighlight={actions.handleRecolorHighlight}
                     closedPassageGroups={item.closedPassageGroups}
                     openVerseKeys={openVerseKeys}
                     editingNoteIds={editingNoteIds}
                     draftsForAnchor={rowDrafts.newDrafts}
                     editComposersForAnchor={rowDrafts.editComposers}
-                    onRetargetNewDraft={actions.retargetNewDraft}
-                    onRetargetEditNote={actions.retargetEditNote}
                     retargetingEditorKey={retargetingEditorKey}
                     inPlaceRetargetActive={inPlaceRetargetActive}
                     savedEditOverrides={rowDrafts.savedEditOverrides}
@@ -324,27 +337,8 @@ export const PassageVerseList = memo(function PassageVerseList({
                         `passage-group-${item.anchorVerse}`,
                       ) ?? null
                     }
+                    actions={actions}
                     onOpenPassageNotes={onSwitchPassage}
-                    onOpenVerseNotes={actions.openVerseNotes}
-                    onCloseVerseNotes={actions.closeVerseNotes}
-                    onAddNote={actions.handleAddNote}
-                    onEditNote={actions.startEditingNote}
-                    onDelete={actions.handleDelete}
-                    onSaveEdit={actions.handleSaveEdit}
-                    onSaveNew={actions.handleSaveNew}
-                    onCancelEditor={actions.cancelEditor}
-                    onEditorDirtyChange={actions.notifyEditorDirty}
-                    onEditorFocus={actions.handleEditorFocus}
-                    onStartCreatingPassageNote={
-                      actions.startCreatingPassageNote
-                    }
-                    onNoteDeleteCleanup={actions.handleNoteDeleteCleanup}
-                    onPassageBubbleMouseEnter={
-                      actions.handlePassageBubbleMouseEnter
-                    }
-                    onPassageBubbleMouseLeave={
-                      actions.handlePassageBubbleMouseLeave
-                    }
                     onCollapse={onCloseNotesInSpan}
                   />
                 )}
@@ -384,30 +378,11 @@ export const PassageVerseList = memo(function PassageVerseList({
               reduceMotion,
             )}
           >
-            <PassageRailPastHeadings
-              stroke={railPastHeadings(
-                verseNumber,
-                Boolean(item.heading || item.subheading),
-              )}
-            >
-              {item.heading ? (
-                <AnimatePresence initial={false}>
-                  {showSectionHeaders ? (
-                    <SectionHeading
-                      key={`heading-${verseNumber}`}
-                      title={item.heading}
-                    />
-                  ) : null}
-                </AnimatePresence>
-              ) : null}
-              {item.subheading ? (
-                <SectionHeading
-                  key={`subheading-${verseNumber}`}
-                  title={item.subheading}
-                  variant="sub"
-                />
-              ) : null}
-            </PassageRailPastHeadings>
+            <ItemHeadings
+              item={item}
+              showSectionHeaders={showSectionHeaders}
+              railPastHeadings={railPastHeadings}
+            />
             <WithRowDrafts item={item}>
               {(rowDrafts) => (
                 <VerseRowWithNotes

@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import type { Id } from "../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import {
   loadYearHighlights,
   loadYearLinks,
   loadYearMemory,
 } from "../../../convex/lib/yearInReview";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import {
+  memorizedVerse,
+  ROMANS_8_28,
+  yearInReviewInput,
+} from "@/test/year-in-review-input";
 import { makeClock } from "./context";
 import { buildMemoryModel } from "./memory-stats";
 import { buildYearInReview } from "./model";
@@ -16,11 +21,7 @@ import {
   stampedParts,
   widenCreatedAtRange,
 } from "./stamp";
-import type {
-  YearInReviewInput,
-  YearInReviewTry,
-  YearInReviewVerseMemory,
-} from "./types";
+import type { YearInReviewInput, YearInReviewTry } from "./types";
 import { zonedYearRange } from "./year-range";
 
 const LA = "America/Los_Angeles";
@@ -41,32 +42,56 @@ const tryAt = (over: Partial<YearInReviewTry> = {}): YearInReviewTry => ({
   ...over,
 });
 
-function verse(tries: YearInReviewTry[]): YearInReviewVerseMemory {
-  return {
-    id: "v1",
-    ref: { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 },
+const verse = (tries: YearInReviewTry[]) => memorizedVerse({ tries });
+
+const input = (over: Partial<YearInReviewInput> = {}) =>
+  yearInReviewInput({ timeZone: NY, now: Date.UTC(2027, 0, 2), ...over });
+
+const USER = "users:u" as Id<"users">;
+
+/** A fake database where `USER` has Romans 8:28 in review. */
+async function seedVerse(extra: Partial<Doc<"verseMemory">> = {}) {
+  const fake = createFakeConvexCtx();
+  const verseRefId = await fake.ctx.db.insert("verseRefs", {
+    userId: USER,
+    ...ROMANS_8_28,
+  });
+  const verseMemoryId = await fake.ctx.db.insert("verseMemory", {
+    userId: USER,
+    verseRefId,
     status: "reviewing",
     learnStage: 3,
+    ease: 2.3,
     intervalDays: 7,
+    dueAt: Date.UTC(2026, 0, 8),
+    consecutiveCorrect: 4,
     lapses: 0,
-    createdAt: Date.UTC(2026, 0, 1),
-    tries,
-  };
-}
-
-function input(over: Partial<YearInReviewInput> = {}): YearInReviewInput {
-  return {
-    year: 2026,
-    timeZone: NY,
-    now: Date.UTC(2027, 0, 2),
-    notes: [],
-    links: [],
-    highlights: [],
-    hearts: [],
-    memory: { verses: [], passages: [] },
-    texts: new Map(),
-    ...over,
-  };
+    inMemory: true,
+    createdAt: Date.UTC(2025, 0, 1),
+    ...extra,
+  });
+  const addTry = (
+    row: Pick<Doc<"verseMemoryReviews">, "createdAt"> &
+      Partial<Doc<"verseMemoryReviews">>,
+  ) =>
+    fake.ctx.db.insert("verseMemoryReviews", {
+      userId: USER,
+      verseRefId,
+      verseMemoryId,
+      quality: "exact",
+      accuracy: 95,
+      stage: 3,
+      mode: "review",
+      ...row,
+    });
+  /** The 2026 review's Memory data, viewed from New York. */
+  const load2026 = () =>
+    loadYearMemory(fake.ctx, USER, {
+      year: 2026,
+      viewerZone: NY,
+      range: zonedYearRange(2026, NY),
+    });
+  return { fake, addTry, load2026 };
 }
 
 describe("calendarDaysBetween", () => {
@@ -145,38 +170,10 @@ describe("year in review stamps", () => {
   });
 
   it("dates an unstamped try with the legacy zone across a viewer-zone change", async () => {
-    const fake = createFakeConvexCtx();
-    const USER = "users:u" as Id<"users">;
-    const refId = await fake.ctx.db.insert("verseRefs", {
-      userId: USER,
-      book: "Romans",
-      chapter: 8,
-      startVerse: 28,
-      endVerse: 28,
-    });
-    const vmId = await fake.ctx.db.insert("verseMemory", {
-      userId: USER,
-      verseRefId: refId,
-      status: "reviewing",
-      learnStage: 3,
-      ease: 2.3,
-      intervalDays: 7,
-      dueAt: Date.UTC(2026, 0, 8),
-      consecutiveCorrect: 4,
-      lapses: 0,
-      inMemory: true,
+    const { fake, addTry, load2026 } = await seedVerse({
       createdAt: Date.UTC(2026, 0, 1),
     });
-    await fake.ctx.db.insert("verseMemoryReviews", {
-      userId: USER,
-      verseRefId: refId,
-      verseMemoryId: vmId,
-      quality: "exact",
-      accuracy: 95,
-      stage: 3,
-      mode: "review",
-      createdAt: NYE_PST,
-    });
+    await addTry({ createdAt: NYE_PST });
     await fake.ctx.db.insert("userTimeState", {
       userId: USER,
       lastTimeZone: NY,
@@ -185,11 +182,7 @@ describe("year in review stamps", () => {
       updatedAt: NYE_PST,
     });
 
-    const memory = await loadYearMemory(fake.ctx, USER, {
-      year: 2026,
-      viewerZone: NY,
-      range: zonedYearRange(2026, NY),
-    });
+    const memory = await load2026();
     expect(memory.verses[0]?.tries).toEqual([
       expect.objectContaining({
         t: NYE_PST,
@@ -200,31 +193,10 @@ describe("year in review stamps", () => {
   });
 
   it("keeps first-review and last-try from before the year without scanning the whole log", async () => {
-    const fake = createFakeConvexCtx();
-    const USER = "users:u" as Id<"users">;
     const firstReviewAt = Date.UTC(2025, 5, 1);
     const edgeAt = Date.parse("2026-01-01T04:00:00.000Z");
     const holdAt = Date.parse("2026-01-01T04:30:00.000Z");
-    const refId = await fake.ctx.db.insert("verseRefs", {
-      userId: USER,
-      book: "Romans",
-      chapter: 8,
-      startVerse: 28,
-      endVerse: 28,
-    });
-    const vmId = await fake.ctx.db.insert("verseMemory", {
-      userId: USER,
-      verseRefId: refId,
-      status: "reviewing",
-      learnStage: 3,
-      ease: 2.3,
-      intervalDays: 7,
-      dueAt: Date.UTC(2026, 0, 8),
-      consecutiveCorrect: 4,
-      lapses: 0,
-      inMemory: true,
-      createdAt: Date.UTC(2025, 0, 1),
-    });
+    const { fake, addTry, load2026 } = await seedVerse();
     for (const row of [
       { createdAt: firstReviewAt, mode: "review" as const },
       { createdAt: Date.UTC(2025, 8, 1), mode: "learn" as const },
@@ -235,15 +207,7 @@ describe("year in review stamps", () => {
         holdSchedule: true as const,
       },
     ]) {
-      await fake.ctx.db.insert("verseMemoryReviews", {
-        userId: USER,
-        verseRefId: refId,
-        verseMemoryId: vmId,
-        quality: "exact",
-        accuracy: 95,
-        stage: 3,
-        ...row,
-      });
+      await addTry(row);
     }
     await fake.ctx.db.insert("userTimeState", {
       userId: USER,
@@ -253,11 +217,7 @@ describe("year in review stamps", () => {
       updatedAt: edgeAt,
     });
 
-    const memory = await loadYearMemory(fake.ctx, USER, {
-      year: 2026,
-      viewerZone: NY,
-      range: zonedYearRange(2026, NY),
-    });
+    const memory = await load2026();
     expect(memory.verses[0]?.firstReviewBeforeYearAt).toBe(firstReviewAt);
     expect(memory.verses[0]?.firstReviewBeforeYearLocalDate).toBe("2025-05-31");
     expect(memory.verses[0]?.firstReviewBeforeYearTimeZone).toBe(LA);
@@ -268,27 +228,11 @@ describe("year in review stamps", () => {
   });
 
   it("sends the first counted Review after the year", async () => {
-    const fake = createFakeConvexCtx();
-    const USER = "users:u" as Id<"users">;
     const firstAfter = Date.UTC(2027, 0, 20);
-    const refId = await fake.ctx.db.insert("verseRefs", {
-      userId: USER,
-      book: "Romans",
-      chapter: 8,
-      startVerse: 28,
-      endVerse: 28,
-    });
-    const vmId = await fake.ctx.db.insert("verseMemory", {
-      userId: USER,
-      verseRefId: refId,
+    const { addTry, load2026 } = await seedVerse({
       status: "mastered",
-      learnStage: 3,
-      ease: 2.3,
       intervalDays: 60,
       dueAt: Date.UTC(2027, 3, 1),
-      consecutiveCorrect: 4,
-      lapses: 0,
-      inMemory: true,
       createdAt: Date.UTC(2026, 10, 1),
       lastReviewedAt: Date.UTC(2027, 1, 1),
     });
@@ -303,22 +247,10 @@ describe("year in review stamps", () => {
       { createdAt: firstAfter, mode: "review" as const },
       { createdAt: Date.UTC(2027, 1, 1), mode: "review" as const },
     ]) {
-      await fake.ctx.db.insert("verseMemoryReviews", {
-        userId: USER,
-        verseRefId: refId,
-        verseMemoryId: vmId,
-        quality: "exact",
-        accuracy: 95,
-        stage: 3,
-        ...row,
-      });
+      await addTry(row);
     }
 
-    const memory = await loadYearMemory(fake.ctx, USER, {
-      year: 2026,
-      viewerZone: NY,
-      range: zonedYearRange(2026, NY),
-    });
+    const memory = await load2026();
     expect(memory.verses[0]?.firstReviewAfterYearAt).toBe(firstAfter);
     // The January 5 Learn try came before it.
     expect(memory.verses[0]?.learningAfterYear).toBe(true);
@@ -326,52 +258,11 @@ describe("year in review stamps", () => {
   });
 
   it("does not treat an edge try stamped into the year as before-year", async () => {
-    const fake = createFakeConvexCtx();
-    const USER = "users:u" as Id<"users">;
     const firstReviewAt = Date.UTC(2025, 5, 1);
     const edgeAt = Date.parse("2026-01-01T04:00:00.000Z");
-    const refId = await fake.ctx.db.insert("verseRefs", {
-      userId: USER,
-      book: "Romans",
-      chapter: 8,
-      startVerse: 28,
-      endVerse: 28,
-    });
-    const vmId = await fake.ctx.db.insert("verseMemory", {
-      userId: USER,
-      verseRefId: refId,
-      status: "reviewing",
-      learnStage: 3,
-      ease: 2.3,
-      intervalDays: 7,
-      dueAt: Date.UTC(2026, 0, 8),
-      consecutiveCorrect: 4,
-      lapses: 0,
-      inMemory: true,
-      createdAt: Date.UTC(2025, 0, 1),
-    });
-    await fake.ctx.db.insert("verseMemoryReviews", {
-      userId: USER,
-      verseRefId: refId,
-      verseMemoryId: vmId,
-      quality: "exact",
-      accuracy: 95,
-      stage: 3,
-      mode: "review",
-      createdAt: firstReviewAt,
-    });
-    await fake.ctx.db.insert("verseMemoryReviews", {
-      userId: USER,
-      verseRefId: refId,
-      verseMemoryId: vmId,
-      quality: "exact",
-      accuracy: 95,
-      stage: 3,
-      mode: "review",
-      createdAt: edgeAt,
-      localDate: "2026-01-01",
-      timeZone: NY,
-    });
+    const { fake, addTry, load2026 } = await seedVerse();
+    await addTry({ createdAt: firstReviewAt });
+    await addTry({ createdAt: edgeAt, localDate: "2026-01-01", timeZone: NY });
     await fake.ctx.db.insert("userTimeState", {
       userId: USER,
       lastTimeZone: NY,
@@ -379,11 +270,7 @@ describe("year in review stamps", () => {
       updatedAt: edgeAt,
     });
 
-    const memory = await loadYearMemory(fake.ctx, USER, {
-      year: 2026,
-      viewerZone: NY,
-      range: zonedYearRange(2026, NY),
-    });
+    const memory = await load2026();
     expect(memory.verses[0]?.firstReviewBeforeYearAt).toBe(firstReviewAt);
     expect(memory.verses[0]?.lastTryBeforeYearAt).toBe(firstReviewAt);
     expect(memory.verses[0]?.tries).toEqual([
@@ -417,7 +304,6 @@ describe("year in review stamps", () => {
       a: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
       b: { book: "John", chapter: 3, startVerse: 16, endVerse: 16 },
       createdAt: NYE_PST,
-      source: "link" as const,
       localDate: "2026-12-31",
       timeZone: LA,
     };
@@ -496,7 +382,6 @@ describe("year in review stamps", () => {
         createdAt: NYE_PST,
         localDate: "2026-12-31",
         timeZone: LA,
-        source: "link",
       }),
     ]);
     expect(hearts).toEqual([

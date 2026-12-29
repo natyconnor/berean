@@ -248,7 +248,6 @@ function sampleLinks(
       a: ref(a, ac, av),
       b: ref(b, bc, bv),
       createdAt: at(Math.min(today, d)),
-      source: i % 3 === 0 ? "inline" : "link",
     }),
   );
   if (small) return links;
@@ -282,7 +281,6 @@ function sampleLinks(
       a: ref(a, ca, 1 + Math.floor(rand() * 12)),
       b: ref(b, cb, 1 + Math.floor(rand() * 12)),
       createdAt: at(Math.floor(rand() * today)),
-      source: "link",
     });
   }
   return links;
@@ -441,8 +439,6 @@ function sampleMemory(
         status,
         learnStage: 3,
         intervalDays: Math.max(lastGap, gap),
-        lapses: 0,
-        createdAt: ts(start),
         tries,
       };
     },
@@ -468,8 +464,6 @@ function sampleMemory(
       status: "learning",
       learnStage: stage,
       intervalDays: 0,
-      lapses: 0,
-      createdAt: ts(d),
       tries,
     });
   }
@@ -501,8 +495,6 @@ function sampleMemory(
         startVerse: s,
         endVerse: e,
       })),
-      intervalDays: 21,
-      createdAt: ts(day - 14),
       memorizedAt: ts(day),
       tries,
     };

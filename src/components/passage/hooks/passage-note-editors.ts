@@ -95,21 +95,6 @@ export function verseRefsMatch(a: VerseRef, b: VerseRef): boolean {
   );
 }
 
-/** No-op (null) when a new slot already points at this span. */
-export function allocateNewEditorKey(
-  ref: VerseRef,
-  editors: ReadonlyMap<string, EditorSlot>,
-): string | null {
-  for (const slot of editors.values()) {
-    if (slot.kind === "new" && verseRefsMatch(slot.verseRef, ref)) return null;
-  }
-  const base = `new:${ref.startVerse}:${ref.endVerse}`;
-  if (!editors.has(base)) return base;
-  let suffix = 2;
-  while (editors.has(`${base}:${suffix}`)) suffix += 1;
-  return `${base}:${suffix}`;
-}
-
 export function findNewDraftKey(
   editors: ReadonlyMap<string, EditorSlot>,
   verseRef: VerseRef,
@@ -164,15 +149,21 @@ export function newEditorKeyFor(
   verseRef: VerseRef,
   draftClientKey: string | undefined,
 ): string | null {
-  if (findNewDraftKey(editors, verseRef) !== null) return null;
-  if (draftClientKey !== undefined) {
-    for (const slot of editors.values()) {
-      if (slot.kind === "new" && slot.draftClientKey === draftClientKey) {
-        return null;
-      }
+  for (const slot of editors.values()) {
+    if (slot.kind !== "new") continue;
+    if (
+      verseRefsMatch(slot.verseRef, verseRef) ||
+      verseRefsMatch(slot.verseRef, ref) ||
+      (draftClientKey !== undefined && slot.draftClientKey === draftClientKey)
+    ) {
+      return null;
     }
   }
-  return allocateNewEditorKey(ref, editors);
+  const base = `new:${ref.startVerse}:${ref.endVerse}`;
+  if (!editors.has(base)) return base;
+  let suffix = 2;
+  while (editors.has(`${base}:${suffix}`)) suffix += 1;
+  return `${base}:${suffix}`;
 }
 
 function inChapter(slot: EditorSlot, book: string, chapter: number): boolean {

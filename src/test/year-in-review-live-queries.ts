@@ -117,7 +117,6 @@ export function webLinks(year: number): YearInReviewLink[] {
     a,
     b: verses[i + 1],
     createdAt,
-    source: "link" as const,
     localDate: dateKey(year, 6, 15),
     timeZone: UTC,
   }));

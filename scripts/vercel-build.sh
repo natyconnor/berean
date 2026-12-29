@@ -69,5 +69,3 @@ kickoff migrations:backfillPracticeDays
 kickoff migrations:backfillYearStats
 # Hide listed years that no longer meet the 3-of-12 minimum. Runs once.
 kickoff migrations:recheckListedYearsForReviewMinimum
-# Study was removed. Drop this once production has run it.
-kickoff migrations:clearStudySessions

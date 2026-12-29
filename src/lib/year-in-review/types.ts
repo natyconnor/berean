@@ -31,7 +31,6 @@ export type YearInReviewLink = {
   b: YearInReviewRef;
   createdAt: number;
   /** `verseLinks` row, or an `@` link inside a note. */
-  source: "link" | "inline";
   /** Read-time placement: legacy zone, not a stored stamp. */
   localDate?: string;
   timeZone?: string;
@@ -80,9 +79,6 @@ export type YearInReviewVerseMemory = {
   status: YearInReviewMemoryStatus;
   learnStage: number;
   intervalDays: number;
-  lapses: number;
-  createdAt: number;
-  startedOverAt?: number;
   /** First counted Review try before the year (after Start over), if any. */
   firstReviewBeforeYearAt?: number;
   firstReviewBeforeYearLocalDate?: string;
@@ -118,8 +114,6 @@ export type YearInReviewPassage = {
     startVerse: number;
     endVerse: number;
   }[];
-  intervalDays: number;
-  createdAt: number;
   /** When it was memorized (the try that completed it), if known. */
   memorizedAt?: number;
   memorizedLocalDate?: string;

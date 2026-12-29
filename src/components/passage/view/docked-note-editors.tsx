@@ -26,7 +26,6 @@ interface DockedNoteEditorsProps {
   editComposers: EditComposerAtAnchor[];
   /** The editor whose verse range is changing: it moves instead of fading. */
   retargetingEditorKey: string | null;
-  currentChapter?: { book: string; chapter: number };
   actions: VerseRowActions;
 }
 
@@ -35,7 +34,6 @@ export function DockedNoteEditors({
   drafts,
   editComposers,
   retargetingEditorKey,
-  currentChapter,
   actions,
 }: DockedNoteEditorsProps) {
   const { retargetNewDraft, retargetEditNote } = actions;
@@ -93,7 +91,6 @@ export function DockedNoteEditors({
             variant={editorVariant(composer.verseRef)}
             dirtyAsNewDraft={false}
             rangeDirty
-            currentChapter={currentChapter}
             autosaveKey={editDraftClientKey(composer.noteId)}
             draftNoteId={composer.noteId}
             savedNote={composer.savedBaseline}

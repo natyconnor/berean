@@ -130,7 +130,6 @@ import {
   scheduleFieldsFrom,
   scheduleSnapshotFrom,
   sessionLabelFor,
-  sessionVersesCanSkipLibraryIds,
 } from "./practice-board-helpers";
 import type {
   OrderedVerse,
@@ -349,7 +348,6 @@ export function PracticeBoard({
     kind,
     scopeLabel,
     verses: baseVerses,
-    skipLibraryIds: sessionVersesCanSkipLibraryIds(verses),
     runState,
     now,
   });

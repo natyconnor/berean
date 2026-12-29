@@ -31,12 +31,6 @@ export function toWeeks(data: readonly DayCount[]): (DayCount | null)[][] {
   return weeks;
 }
 
-/** Pixel width of `weekCount` fixed-size week columns including gaps. */
-export function heatmapGridWidthPx(weekCount: number): number {
-  if (weekCount <= 0) return 0;
-  return weekCount * HEATMAP_CELL_PX + (weekCount - 1) * HEATMAP_GAP_PX;
-}
-
 /**
  * How many fixed-size week columns fit in `widthPx`. Returns 0 when the
  * container has not been measured yet so callers can keep a fallback.

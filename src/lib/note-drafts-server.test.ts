@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { createPlainTextNoteBody } from "../../convex/lib/noteContent";
 import { create, remove } from "../../convex/notes";
 import {
@@ -9,16 +8,10 @@ import {
   listForChapter,
 } from "../../convex/noteDrafts";
 import { getOnboardingStatus } from "../../convex/onboarding";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 
 const USER_ID = "users:u1" as Id<"users">;
 const OTHER_USER = "users:u2" as Id<"users">;
-
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-
-function handlerOf(fn: unknown): Handler {
-  return (fn as { _handler: Handler })._handler;
-}
 
 function asId(value: unknown): string {
   if (typeof value !== "string") throw new Error("expected id");

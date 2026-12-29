@@ -82,6 +82,34 @@ function input(extra: Partial<TodayInput> = {}): TodayInput {
   };
 }
 
+/** A passage waiting for its first verse. */
+const PSALM_16: TodayInput["passages"][number] = {
+  packId: "psalm16",
+  title: "Psalm 16",
+  status: "building",
+  pieces: [{ ...solidPiece(0), attachment: "unreached" }],
+  addsOnDay: 0,
+  intervalDays: 0,
+  stageReps: 0,
+  ease: 2.3,
+  dueAt: NOW,
+  createdAt: NOW,
+};
+
+/** A memorized passage due for review. */
+const PSALM_1: TodayInput["passages"][number] = {
+  packId: "psalm1",
+  title: "Psalm 1",
+  status: "reviewing",
+  pieces: [solidPiece(0)],
+  addsOnDay: 0,
+  intervalDays: 4,
+  stageReps: 0,
+  ease: 2.3,
+  dueAt: NOW - HOUR_MS,
+  createdAt: NOW - 20 * DAY_MS,
+};
+
 describe("buildTodayModel: state", () => {
   it("is first run with nothing in Memory", () => {
     expect(buildTodayModel(input())).toEqual(emptyTodayModel());
@@ -113,20 +141,7 @@ describe("buildTodayModel: state", () => {
   it("is caught up for a memorized passage that is not due", () => {
     const model = buildTodayModel(
       input({
-        passages: [
-          {
-            packId: "psalm1",
-            title: "Psalm 1",
-            status: "reviewing",
-            pieces: [solidPiece(0)],
-            addsOnDay: 0,
-            intervalDays: 4,
-            stageReps: 0,
-            ease: 2.3,
-            dueAt: NOW + 2 * DAY_MS,
-            createdAt: NOW - 20 * DAY_MS,
-          },
-        ],
+        passages: [{ ...PSALM_1, dueAt: NOW + 2 * DAY_MS }],
       }),
     );
 
@@ -143,20 +158,7 @@ describe("buildTodayModel: state", () => {
   it("drops a dismissed building passage from today's work", () => {
     const model = buildTodayModel(
       input({
-        passages: [
-          {
-            packId: "psalm16",
-            title: "Psalm 16",
-            status: "building",
-            pieces: [{ ...solidPiece(0), attachment: "unreached" }],
-            addsOnDay: 0,
-            intervalDays: 0,
-            stageReps: 0,
-            ease: 2.3,
-            dueAt: NOW,
-            createdAt: NOW,
-          },
-        ],
+        passages: [PSALM_16],
       }),
     );
     expect(model.state).toBe("work");
@@ -241,32 +243,7 @@ describe("buildTodayModel: counts", () => {
         ],
         upNextByPackId: new Map([["pack", ["upNext"]]]),
         upNextVerseRefIds: ["upNext"],
-        passages: [
-          {
-            packId: "psalm16",
-            title: "Psalm 16",
-            status: "building",
-            pieces: [{ ...solidPiece(0), attachment: "unreached" }],
-            addsOnDay: 0,
-            intervalDays: 0,
-            stageReps: 0,
-            ease: 2.3,
-            dueAt: NOW,
-            createdAt: NOW,
-          },
-          {
-            packId: "psalm1",
-            title: "Psalm 1",
-            status: "reviewing",
-            pieces: [solidPiece(0)],
-            addsOnDay: 0,
-            intervalDays: 4,
-            stageReps: 0,
-            ease: 2.3,
-            dueAt: NOW - HOUR_MS,
-            createdAt: NOW - 20 * DAY_MS,
-          },
-        ],
+        passages: [PSALM_16, PSALM_1],
       }),
     );
 
@@ -467,32 +444,7 @@ describe("formatNextReviewDay", () => {
 });
 
 describe("due counts after That's enough for today", () => {
-  const passages: TodayInput["passages"] = [
-    {
-      packId: "psalm16",
-      title: "Psalm 16",
-      status: "building",
-      pieces: [{ ...solidPiece(0), attachment: "unreached" }],
-      addsOnDay: 0,
-      intervalDays: 0,
-      stageReps: 0,
-      ease: 2.3,
-      dueAt: NOW,
-      createdAt: NOW,
-    },
-    {
-      packId: "psalm1",
-      title: "Psalm 1",
-      status: "reviewing",
-      pieces: [solidPiece(0)],
-      addsOnDay: 0,
-      intervalDays: 4,
-      stageReps: 0,
-      ease: 2.3,
-      dueAt: NOW - HOUR_MS,
-      createdAt: NOW - 20 * DAY_MS,
-    },
-  ];
+  const passages: TodayInput["passages"] = [PSALM_16, PSALM_1];
   const model = buildTodayModel(
     input({
       verses: [
@@ -509,7 +461,7 @@ describe("due counts after That's enough for today", () => {
   // The passage rows `dueCount` and `memoryStats` load (`passageMemoryDue`).
   const dueRows = passages.map((passage) => ({
     packId: passage.packId,
-    ...projectPassageDue(passage, NOW),
+    ...projectPassageDue(passage),
   }));
 
   /** Passage part of `dueCount` (`memoryStats.due + learningDue`). */

@@ -614,13 +614,6 @@ function TodaySession({
       runs: { ...current.runs, [index]: result },
     }));
   };
-  const recordRun = (index: number, result: PracticeSessionResult) => {
-    setTally((current) => ({
-      ...current,
-      runs: { ...current.runs, [index]: result },
-    }));
-    finishSegment(index);
-  };
   /** Opens a segment; a verse run picked back up starts at its next card. */
   const openSegment = (index: number, verseId?: string) => {
     const segment = segments[index];
@@ -892,7 +885,7 @@ function TodaySession({
       onCurrentVerseId={setShownVerseId}
       runState={runStates[index]}
       onRunStateChange={(state, result) => saveRun(index, state, result)}
-      onComplete={(result) => recordRun(index, result)}
+      onComplete={() => finishSegment(index)}
       emptyState={<SessionLoading />}
     />
   );

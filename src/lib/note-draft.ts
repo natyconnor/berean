@@ -1,4 +1,9 @@
-import { getStorage } from "@/lib/browser-storage";
+import {
+  getStorage,
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
 import {
   noteBodyHasSubstantiveContent,
   noteBodyToPlainText,
@@ -156,16 +161,6 @@ export function verseRefFromDraft(draft: {
   };
 }
 
-export function verseRefsEqual(a: VerseRef, b: VerseRef): boolean {
-  return (
-    a.book === b.book &&
-    a.chapter === b.chapter &&
-    a.startVerse === b.startVerse &&
-    a.endVerse === b.endVerse &&
-    (a.scope ?? undefined) === (b.scope ?? undefined)
-  );
-}
-
 /**
  * In-memory identity of a draft's span ("John:3:16:16:verse"), used to match
  * drafts against open editors. Never persisted.
@@ -201,7 +196,7 @@ export function editDraftHasChanges(
   ) {
     return true;
   }
-  return !verseRefsEqual(current.verseRef, saved.verseRef);
+  return spanKeyForRef(current.verseRef) !== spanKeyForRef(saved.verseRef);
 }
 
 /** F5 / F20: leaving without real text deletes the draft. */
@@ -239,16 +234,12 @@ function storagePrefixForUser(userId: string): string {
   return `${STORAGE_PREFIX}${userId}:`;
 }
 
-function storage(): Storage | null {
-  return getStorage("local");
-}
-
 export function listLocalDraftsForChapter(
   userId: string,
   book: string,
   chapter: number,
 ): LocalNoteDraft[] {
-  const store = storage();
+  const store = getStorage("local");
   if (!store) return [];
   const prefix = storagePrefixForUser(userId);
   const drafts: LocalNoteDraft[] = [];
@@ -270,9 +261,7 @@ export function readLocalDraft(
   userId: string,
   clientKey: string,
 ): LocalNoteDraft | null {
-  const store = storage();
-  if (!store) return null;
-  const raw = store.getItem(localDraftStorageKey(userId, clientKey));
+  const raw = readStorageItem("local", localDraftStorageKey(userId, clientKey));
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<LocalNoteDraft>;
@@ -300,53 +289,40 @@ export function readLocalDraft(
 }
 
 export function writeLocalDraft(userId: string, draft: LocalNoteDraft): void {
-  const store = storage();
-  if (!store) return;
-  try {
-    store.removeItem(localDraftDeletedStorageKey(userId, draft.clientKey));
-    store.setItem(
-      localDraftStorageKey(userId, draft.clientKey),
-      JSON.stringify(draft),
-    );
-  } catch {
-    // quota / private mode
-  }
+  removeStorageItem(
+    "local",
+    localDraftDeletedStorageKey(userId, draft.clientKey),
+  );
+  writeStorageItem(
+    "local",
+    localDraftStorageKey(userId, draft.clientKey),
+    JSON.stringify(draft),
+  );
   notifyLocalDrafts();
 }
 
 export function clearLocalDraft(userId: string, clientKey: string): void {
-  const store = storage();
-  if (!store) return;
   const key = localDraftStorageKey(userId, clientKey);
-  try {
-    if (store.getItem(key) === null) return;
-    store.removeItem(key);
-  } catch {
-    return;
-  }
+  if (readStorageItem("local", key) === null) return;
+  removeStorageItem("local", key);
   notifyLocalDrafts();
 }
 
 /** Hide this draft until the server row is gone or is newer than this delete. */
 export function markLocalDraftDeleted(userId: string, clientKey: string): void {
-  const store = storage();
-  if (!store) return;
-  try {
-    store.removeItem(localDraftStorageKey(userId, clientKey));
-    store.setItem(
-      localDraftDeletedStorageKey(userId, clientKey),
-      JSON.stringify({ clientKey, deletedAt: checkedNow() }),
-    );
-  } catch {
-    // quota / private mode
-  }
+  removeStorageItem("local", localDraftStorageKey(userId, clientKey));
+  writeStorageItem(
+    "local",
+    localDraftDeletedStorageKey(userId, clientKey),
+    JSON.stringify({ clientKey, deletedAt: checkedNow() }),
+  );
   notifyLocalDrafts();
 }
 
 export function listLocalDeletedAtByClientKey(
   userId: string,
 ): Map<string, number> {
-  const store = storage();
+  const store = getStorage("local");
   if (!store) return new Map();
   const prefix = `${DELETED_PREFIX}${userId}:`;
   const deleted = new Map<string, number>();

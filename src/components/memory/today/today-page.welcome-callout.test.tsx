@@ -33,24 +33,10 @@ vi.mock("framer-motion", () => ({
   motion: {
     div: ({
       children,
-      initial,
-      animate,
-      exit,
-      transition,
       ...props
-    }: HTMLAttributes<HTMLDivElement> & {
-      children?: ReactNode;
-      initial?: unknown;
-      animate?: unknown;
-      exit?: unknown;
-      transition?: unknown;
-    }) => {
-      void initial;
-      void animate;
-      void exit;
-      void transition;
-      return <div {...props}>{children}</div>;
-    },
+    }: HTMLAttributes<HTMLDivElement> & { children?: ReactNode }) => (
+      <div {...props}>{children}</div>
+    ),
   },
 }));
 
@@ -89,11 +75,9 @@ const milestones: OnboardingMilestones = {
   notesCount: 0,
   taggedNotesCount: 0,
   distinctTagCount: 0,
-  heartsCount: 0,
   hasInlineVerseLink: false,
   hasExplicitVerseLink: false,
   starterTagCount: 0,
-  customTagCount: 0,
 };
 
 const WORK_TODAY = todayModel({

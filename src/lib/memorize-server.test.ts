@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { memorize, startOver } from "../../convex/verseMemory";
 import { createAndMemorize } from "../../convex/packs";
 import {
@@ -22,7 +21,7 @@ import {
   stopMemorizingVerse,
 } from "../../convex/lib/verseMemory";
 import { findOrCreateVerseRefId } from "../../convex/lib/verseRefs";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import { initialSchedule } from "./memory-scheduler";
 import type { PassagePiece } from "./passage-pieces";
 
@@ -146,7 +145,7 @@ describe("memorizeSpan", () => {
     expect(fake.rows("savedVerses")).toHaveLength(1);
     expect(
       await findVerseMemory(fake.ctx, USER, added.verseRefId),
-    ).toMatchObject({ inMemory: true, isHearted: true, status: "learning" });
+    ).toMatchObject({ inMemory: true, status: "learning" });
     expect(stats(fake)).toMatchObject({ new: 0, learning: 1, total: 1 });
   });
 
@@ -173,7 +172,7 @@ describe("memorizeSpan", () => {
     expect(fake.rows("savedVerses")).toHaveLength(1);
     expect(
       await findVerseMemory(fake.ctx, USER, added.verseRefId),
-    ).toMatchObject({ inMemory: true, isHearted: false });
+    ).toMatchObject({ inMemory: true });
   });
 
   it("reports already and counts nothing for a verse already in Memory", async () => {
@@ -247,7 +246,6 @@ describe("unheartByVerseRefId", () => {
 
     expect(await findVerseMemory(fake.ctx, USER, narrowRefId)).toMatchObject({
       inMemory: true,
-      isHearted: false,
     });
     expect(stats(fake)).toMatchObject({ learning: 1, total: 1 });
   });
@@ -261,7 +259,6 @@ describe("unheartByVerseRefId", () => {
 
     expect(await findVerseMemory(fake.ctx, USER, narrowRefId)).toMatchObject({
       inMemory: false,
-      isHearted: false,
     });
     expect(stats(fake)).toMatchObject({ learning: 0, total: 0 });
   });
@@ -492,8 +489,6 @@ describe("non-practice saves use server arrival time", () => {
   const SERVER = NOW;
   const DEVICE_NOW = NOW + 86_400_000;
 
-  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
   const memorizeHandler = handlerOf(memorize);
   const startOverHandler = handlerOf(startOver);
   const createPackHandler = handlerOf(createAndMemorize);

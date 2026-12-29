@@ -75,6 +75,25 @@ function panelOptions(
   };
 }
 
+/** A loaded chapter with the unfinished draft `waiting`; `rerender` syncs it. */
+function renderWithWaitingDraft(waiting: PersistableDraft) {
+  const onSaveNew = vi.fn().mockResolvedValue(undefined);
+  const hook = renderHook(
+    (props: { drafts: PersistableDraft[]; notes: NoteWithRef[] }) =>
+      useChapterNotesPanel(
+        panelOptions({
+          chapterDrafts: props.drafts,
+          notes: props.notes,
+          onSaveNew,
+        }),
+      ),
+    {
+      initialProps: { drafts: [waiting], notes: [] as NoteWithRef[] },
+    },
+  );
+  return { ...hook, onSaveNew };
+}
+
 describe("useChapterNotesPanel", () => {
   afterEach(() => {
     clearLocalDraft(USER, CHAPTER_KEY);
@@ -298,25 +317,7 @@ describe("useChapterNotesPanel", () => {
 
   it("closes the editor on remote Done when this device did not type", () => {
     const waiting = chapterDraft({ text: "shared" });
-    const onSaveNew = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(
-      (props: { drafts: PersistableDraft[]; notes: NoteWithRef[] }) =>
-        useChapterNotesPanel(
-          panelOptions({
-            chapterDrafts: props.drafts,
-            notes: props.notes,
-            onSaveNew,
-            chapterDraftsReady: true,
-            chapterNotesReady: true,
-          }),
-        ),
-      {
-        initialProps: {
-          drafts: [waiting],
-          notes: [] as NoteWithRef[],
-        },
-      },
-    );
+    const { result, rerender, onSaveNew } = renderWithWaitingDraft(waiting);
 
     expect(result.current.drafting).toBe(true);
 
@@ -337,25 +338,7 @@ describe("useChapterNotesPanel", () => {
       noteId: "n-done-live" as Id<"notes">,
       content: "shared",
     });
-    const onSaveNew = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(
-      (props: { drafts: PersistableDraft[]; notes: NoteWithRef[] }) =>
-        useChapterNotesPanel(
-          panelOptions({
-            chapterDrafts: props.drafts,
-            notes: props.notes,
-            onSaveNew,
-            chapterDraftsReady: true,
-            chapterNotesReady: true,
-          }),
-        ),
-      {
-        initialProps: {
-          drafts: [waiting],
-          notes: [] as NoteWithRef[],
-        },
-      },
-    );
+    const { result, rerender, onSaveNew } = renderWithWaitingDraft(waiting);
 
     expect(result.current.drafting).toBe(true);
 
@@ -387,25 +370,7 @@ describe("useChapterNotesPanel", () => {
       updatedAt: 20,
       synced: false,
     });
-    const onSaveNew = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(
-      (props: { drafts: PersistableDraft[]; notes: NoteWithRef[] }) =>
-        useChapterNotesPanel(
-          panelOptions({
-            chapterDrafts: props.drafts,
-            notes: props.notes,
-            onSaveNew,
-            chapterDraftsReady: true,
-            chapterNotesReady: true,
-          }),
-        ),
-      {
-        initialProps: {
-          drafts: [waiting],
-          notes: [] as NoteWithRef[],
-        },
-      },
-    );
+    const { result, rerender, onSaveNew } = renderWithWaitingDraft(waiting);
 
     expect(result.current.drafting).toBe(true);
 
@@ -433,25 +398,7 @@ describe("useChapterNotesPanel", () => {
       updatedAt: 20,
       synced: false,
     });
-    const onSaveNew = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(
-      (props: { drafts: PersistableDraft[]; notes: NoteWithRef[] }) =>
-        useChapterNotesPanel(
-          panelOptions({
-            chapterDrafts: props.drafts,
-            notes: props.notes,
-            onSaveNew,
-            chapterDraftsReady: true,
-            chapterNotesReady: true,
-          }),
-        ),
-      {
-        initialProps: {
-          drafts: [waiting],
-          notes: [] as NoteWithRef[],
-        },
-      },
-    );
+    const { result, rerender, onSaveNew } = renderWithWaitingDraft(waiting);
 
     expect(result.current.drafting).toBe(true);
 
@@ -478,25 +425,7 @@ describe("useChapterNotesPanel", () => {
       updatedAt: 20,
       synced: true,
     });
-    const onSaveNew = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(
-      (props: { drafts: PersistableDraft[]; notes: NoteWithRef[] }) =>
-        useChapterNotesPanel(
-          panelOptions({
-            chapterDrafts: props.drafts,
-            notes: props.notes,
-            onSaveNew,
-            chapterDraftsReady: true,
-            chapterNotesReady: true,
-          }),
-        ),
-      {
-        initialProps: {
-          drafts: [waiting],
-          notes: [] as NoteWithRef[],
-        },
-      },
-    );
+    const { result, rerender, onSaveNew } = renderWithWaitingDraft(waiting);
 
     expect(result.current.drafting).toBe(true);
 

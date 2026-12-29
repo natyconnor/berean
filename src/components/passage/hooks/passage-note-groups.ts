@@ -1,4 +1,7 @@
-import type { NoteWithRef } from "@/components/notes/model/note-model";
+import {
+  spanOfNotes,
+  type NoteWithRef,
+} from "@/components/notes/model/note-model";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { EditorSlot } from "./passage-note-editors";
 
@@ -27,17 +30,6 @@ export interface PassageNoteGroup {
   notes: NoteWithRef[];
 }
 
-/** First to last verse covered by a passage group's notes. */
-function passageGroupSpan(notes: NoteWithRef[]): VerseSpan {
-  let startVerse = Infinity;
-  let endVerse = -Infinity;
-  for (const note of notes) {
-    startVerse = Math.min(startVerse, note.verseRef.startVerse);
-    endVerse = Math.max(endVerse, note.verseRef.endVerse);
-  }
-  return { startVerse, endVerse };
-}
-
 export function spanHasVerse(span: VerseSpan, verse: number): boolean {
   return verse >= span.startVerse && verse <= span.endVerse;
 }
@@ -63,7 +55,8 @@ export function expandedPassageBlocks(
     const notes = (passageNotesByAnchor.get(anchor) ?? []).filter(
       (note) => !editingNoteIds.has(note.noteId),
     );
-    if (notes.length > 0) spans.push(passageGroupSpan(notes));
+    const span = spanOfNotes(notes);
+    if (span) spans.push(span);
   }
   for (const { verseRef } of editors) {
     if (verseRef.startVerse !== verseRef.endVerse) spans.push(verseRef);
@@ -120,10 +113,10 @@ function anchorsWithoutOverlap(
   const picked: number[] = [];
   let lastVerse = -Infinity;
   for (const [anchor, notes] of [...groups].sort(([a], [b]) => a - b)) {
-    const { startVerse, endVerse } = passageGroupSpan(notes);
-    if (startVerse <= lastVerse) continue;
+    const span = spanOfNotes(notes);
+    if (!span || span.startVerse <= lastVerse) continue;
     picked.push(anchor);
-    lastVerse = endVerse;
+    lastVerse = span.endVerse;
   }
   return picked;
 }
@@ -148,9 +141,9 @@ export function noteGroupsToExpand(
   }
   const anchors = anchorsWithoutOverlap(
     [...passageNotesByAnchor].filter(([, notes]) => {
-      if (notes.length === 0) return false;
-      const group = passageGroupSpan(notes);
+      const group = spanOfNotes(notes);
       return (
+        group !== null &&
         (!span || spansOverlap(group, span)) &&
         !versesWithNotes.some((verse) => spanHasVerse(group, verse))
       );
@@ -188,8 +181,8 @@ export function noteGroupsInRange(
           notes.some((note) => spansOverlap(note.verseRef, range)),
         ),
       );
-  const opened = anchors.map((anchor) =>
-    passageGroupSpan(passageNotesByAnchor.get(anchor) ?? []),
+  const opened = anchors.flatMap(
+    (anchor) => spanOfNotes(passageNotesByAnchor.get(anchor) ?? []) ?? [],
   );
   return {
     verses: verses.filter(

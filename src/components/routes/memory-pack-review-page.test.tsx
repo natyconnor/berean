@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { convexMock, LOADING } from "@/test/convex-mock";
-import { esvChapter, packMember, packRow, passageView } from "@/test/fixtures";
+import {
+  esvChapter,
+  packMember,
+  packRow,
+  passageView,
+  piece,
+} from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../convex/_generated/api";
@@ -32,8 +38,6 @@ const notePracticeRecital = convexMock.mutation(
 
 vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
   useLeftoverHeldAttemptsReady: () => leftovers.ready,
-  useApplyLeftoverHeldAttempts: () => {},
-  resetApplyLeftoverHeldAttemptsForTests: () => {},
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -41,22 +45,9 @@ vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock,
-  useCanGoBack: () => false,
   useRouter: () => ({ history: { back: router.back } }),
   useLocation: ({ select }: { select: (location: object) => unknown }) =>
     select({ href: "/memory/pack_1/review", state: router.state }),
-  Link: ({
-    to,
-    children,
-    ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-    to: string;
-    children: ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
 vi.mock("@/routes/memory_.$packId.review", () => ({
@@ -107,7 +98,6 @@ function renderReview({
   convexMock
     .query(api.packs.resolveMembers)
     .mockReturnValue([member(1, 3), member(4, 6)]);
-  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
   convexMock.query(api.passageMemory.getForPack).mockReturnValue(passage);
   convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
   convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);
@@ -376,28 +366,8 @@ describe("MemoryPackReviewPage", () => {
 function reviewingPassage() {
   return passageView(
     [
-      {
-        index: 0,
-        book: "Psalms",
-        chapter: 23,
-        startVerse: 1,
-        endVerse: 3,
-        sectionIndex: 0,
-        attachment: "solid",
-        learnStage: 3,
-        stageReps: 0,
-      },
-      {
-        index: 1,
-        book: "Psalms",
-        chapter: 23,
-        startVerse: 4,
-        endVerse: 6,
-        sectionIndex: 0,
-        attachment: "solid",
-        learnStage: 3,
-        stageReps: 0,
-      },
+      piece(0, "solid", { endVerse: 3, learnStage: 3 }),
+      piece(1, "solid", { startVerse: 4, endVerse: 6, learnStage: 3 }),
     ],
     {
       status: "reviewing",

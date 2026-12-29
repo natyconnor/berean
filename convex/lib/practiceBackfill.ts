@@ -1,10 +1,7 @@
 import type { FunctionReference } from "convex/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import {
-  reviewActivityFromPracticeDays,
-  zonedDayStarts,
-} from "../../src/lib/dashboard-buckets";
+import { reviewActivityFromPracticeDays } from "../../src/lib/dashboard-buckets";
 import { zonedDateKey } from "../../src/lib/day-time";
 import { countPracticeDay, loadUserTimeStateForWrite } from "./dayStamp";
 import { passageLog, verseLog } from "./reviewActivityDays";
@@ -208,31 +205,23 @@ export async function runPracticeBackfillStep(
 export async function loadPracticeActivity(
   ctx: QueryCtx,
   userId: Id<"users">,
-  now: number,
   timeZone: string,
-  heatmapDays: number,
-  trendDays: number,
+  heatmapDayStarts: number[],
+  trendDayStarts: number[],
 ) {
-  const heatmapDayStarts = zonedDayStarts(now, heatmapDays, timeZone);
-  const trendDayStarts = zonedDayStarts(now, trendDays, timeZone);
   const keys = [...heatmapDayStarts, ...trendDayStarts].map((dayStart) =>
     zonedDateKey(dayStart, timeZone),
   );
   keys.sort();
-  const first = keys[0];
-  const last = keys[keys.length - 1];
-  const rows =
-    first === undefined || last === undefined
-      ? []
-      : await ctx.db
-          .query("userPracticeDays")
-          .withIndex("by_userId_localDate", (q) =>
-            q
-              .eq("userId", userId)
-              .gte("localDate", first)
-              .lte("localDate", last),
-          )
-          .collect();
+  const rows = await ctx.db
+    .query("userPracticeDays")
+    .withIndex("by_userId_localDate", (q) =>
+      q
+        .eq("userId", userId)
+        .gte("localDate", keys[0])
+        .lte("localDate", keys[keys.length - 1]),
+    )
+    .collect();
   return reviewActivityFromPracticeDays(
     rows,
     heatmapDayStarts,

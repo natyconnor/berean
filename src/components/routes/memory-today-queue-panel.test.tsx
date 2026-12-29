@@ -7,6 +7,7 @@ import { convexMock, LOADING } from "@/test/convex-mock";
 import {
   duePassage,
   dueVerse,
+  esvChapter,
   inMemoryVerse,
   memoryStats,
   passageView,
@@ -18,7 +19,6 @@ import { DAY_MS } from "@/lib/memory-scheduler";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { verseRefKey } from "../../../shared/verse-ref-key";
-import type { EsvChapterData } from "../../../shared/esv-api";
 import { MemoryTodayPage } from "./memory-today-page";
 
 const NOW = Date.UTC(2026, 9, 12, 18);
@@ -82,14 +82,6 @@ vi.mock("@/components/memory/passage/passage-session", () => ({
   ),
 }));
 
-function chapter(
-  canonical: string,
-  number: number,
-  text: string,
-): EsvChapterData {
-  return { canonical, copyright: "test", verses: [{ number, text }] };
-}
-
 const LEARNING = { status: "learning", learnStage: 1, dueAt: NOW } as const;
 const DUE = { dueAt: NOW - 1000 };
 
@@ -138,7 +130,6 @@ function setToday() {
     .query(api.passageMemory.getForPack)
     .mockReturnValue(passageView([]));
   convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);
-  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
 }
 
 describe("Memory Today queue panel", () => {
@@ -150,17 +141,7 @@ describe("Memory Today queue panel", () => {
       .action(api.esv.getPassage)
       .mockImplementation(({ query }) =>
         Promise.resolve(
-          query === "Genesis 1"
-            ? chapter("Genesis 1", 1, "In the beginning, God created.")
-            : query === "Psalm 8"
-              ? chapter("Psalm 8", 2, "Out of the mouth of babies.")
-              : query === "Luke 9"
-                ? chapter("Luke 9", 23, "If anyone would come after me.")
-                : query === "Isaiah 40"
-                  ? chapter("Isaiah 40", 31, "They who wait for the Lord.")
-                  : query === "Matthew 6"
-                    ? chapter("Matthew 6", 33, "Seek first the kingdom.")
-                    : chapter("John 11", 35, "Jesus wept."),
+          esvChapter(query, Array<string>(40).fill("Jesus wept.")),
         ),
       );
     setToday();

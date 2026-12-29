@@ -13,11 +13,11 @@ import {
   shakyAfterUnhintedTry,
   type PassageVerseScore,
 } from "../../src/lib/passage-shaky";
+import { scheduleFromPassageView } from "../../src/lib/passage-view-schedule";
 import type { PassageView } from "./passageValues";
 import {
   insertPassageReview,
   patchPassageMemory,
-  toPassageSchedule,
   toPassageView,
   withNormalizedPieces,
 } from "./passageMemory";
@@ -103,7 +103,7 @@ export async function commitPassageReview(
     });
   }
 
-  const schedule = toPassageSchedule(row);
+  const schedule = scheduleFromPassageView(row);
   const { next: scheduled } = planVerseAttemptSchedule(schedule, {
     quality: args.quality,
     accuracy: args.accuracy,

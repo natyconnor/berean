@@ -134,10 +134,6 @@ export const passageViewValidator = v.object({
   stageReps: v.number(),
   earlyReviewApplied: v.optional(v.boolean()),
   lastSessionAt: v.optional(v.number()),
-  migratedAt: v.optional(v.number()),
-  unheartedCount: v.optional(v.number()),
-  keptHeartCount: v.optional(v.number()),
-  migrationBannerDismissed: v.optional(v.boolean()),
   celebratedAt: v.optional(v.number()),
   needsCelebration: v.boolean(),
   startedOverAt: v.optional(v.number()),
@@ -165,7 +161,6 @@ export const passageHeartInfoValidator = v.object({
   totalVerses: v.number(),
   chapterCount: v.number(),
   isFirstChapter: v.boolean(),
-  isLastChapter: v.boolean(),
   startVerse: v.number(),
   endVerse: v.number(),
   verseStates: v.array(

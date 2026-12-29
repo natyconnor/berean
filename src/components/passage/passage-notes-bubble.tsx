@@ -8,17 +8,15 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 import {
   formatVerseRange,
   formatVerseRef,
   unionVerseRefs,
   verseRefsHaveMixedRanges,
-  type VerseRef,
 } from "@/lib/verse-ref-utils";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
-import type { NoteBody } from "@/lib/note-inline-content";
-import type { NewDraftSnapshot } from "./hooks/passage-note-editors";
 import type { SavedEditOverride } from "./hooks/use-passage-notes-ui-state";
 import {
   HoverEditButton,
@@ -26,8 +24,6 @@ import {
   NoteContent,
   NoteTagList,
 } from "@/components/notes/view/note-card-primitives";
-import { NoteEditor } from "@/components/notes/note-editor";
-import { editDraftClientKey } from "@/lib/note-draft";
 import { NoteBubbleShell, type BubbleState } from "./view/note-bubble-shell";
 import {
   LAYOUT_CORRECTION_TRANSITION,
@@ -36,35 +32,19 @@ import {
   NOTE_SHAKE_KEYFRAMES,
 } from "./note-animation-config";
 import { useOptimisticNoteRemoval } from "./hooks/use-optimistic-note-removal";
+import {
+  SavedNoteEditor,
+  type SavedNoteEditorCallbacks,
+} from "./view/saved-note-editor";
 
-type PassageNote = NoteWithRef;
-
-interface CurrentChapter {
-  book: string;
-  chapter: number;
-}
-
-interface PassageNotesBubbleProps {
-  notes: PassageNote[];
+interface PassageNotesBubbleProps extends Partial<SavedNoteEditorCallbacks> {
+  notes: NoteWithRef[];
   isOpen: boolean;
   isGlowing: boolean;
   isPill?: boolean;
   compact?: boolean;
   currentChapter?: CurrentChapter;
   editingNoteIds?: Set<Id<"notes">>;
-  onSaveEdit?: (
-    noteId: Id<"notes">,
-    body: NoteBody,
-    tags: string[],
-  ) => void | Promise<void>;
-  onCancelEdit?: (noteId: Id<"notes">) => void;
-  onEditorDirtyChange?: (noteId: Id<"notes">, isDirty: boolean) => void;
-  onEditorFocus?: (noteId: Id<"notes">) => void;
-  onRetargetVerse?: (
-    noteId: Id<"notes">,
-    nextRef: VerseRef,
-    snapshot: NewDraftSnapshot,
-  ) => void;
   savedEditOverrides?: Map<Id<"notes">, SavedEditOverride>;
   onOpen: () => void;
   onClose: () => void;
@@ -242,64 +222,15 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
               >
                 {supportsInlineEditing && editingNoteIds?.has(note.noteId) ? (
                   <div data-note-surface>
-                    <NoteEditor
-                      verseRef={
-                        savedEditOverrides?.get(note.noteId)?.verseRef ??
-                        note.verseRef
-                      }
-                      initialContent={
-                        savedEditOverrides?.get(note.noteId)?.snapshot?.body ??
-                        note.content
-                      }
-                      initialBody={
-                        savedEditOverrides?.get(note.noteId)?.snapshot
-                          ?.noteBody ??
-                        (savedEditOverrides?.get(note.noteId)?.snapshot
-                          ? undefined
-                          : note.body)
-                      }
-                      initialTags={
-                        savedEditOverrides?.get(note.noteId)?.snapshot?.tags ??
-                        note.tags
-                      }
+                    <SavedNoteEditor
+                      note={note}
+                      override={savedEditOverrides?.get(note.noteId)}
                       variant="passage"
-                      currentChapter={currentChapter}
-                      dirtyAsNewDraft={false}
-                      rangeDirty={
-                        savedEditOverrides?.get(note.noteId)?.rangeDirty ??
-                        false
-                      }
-                      autosaveKey={editDraftClientKey(note.noteId)}
-                      draftNoteId={note.noteId}
-                      savedNote={
-                        savedEditOverrides?.get(note.noteId)?.savedBaseline ?? {
-                          content: note.content,
-                          body: note.body,
-                          tags: note.tags,
-                          verseRef: note.verseRef,
-                        }
-                      }
-                      onSave={(body, tags) =>
-                        onSaveEdit(note.noteId, body, tags)
-                      }
-                      onCancel={() => onCancelEdit(note.noteId)}
-                      onDirtyChange={
-                        onEditorDirtyChange
-                          ? (isDirty) =>
-                              onEditorDirtyChange(note.noteId, isDirty)
-                          : undefined
-                      }
-                      onFocusWithin={
-                        onEditorFocus
-                          ? () => onEditorFocus(note.noteId)
-                          : undefined
-                      }
-                      onRetargetVerse={
-                        onRetargetVerse
-                          ? (nextRef, snapshot) =>
-                              onRetargetVerse(note.noteId, nextRef, snapshot)
-                          : undefined
-                      }
+                      onSaveEdit={onSaveEdit}
+                      onCancelEdit={onCancelEdit}
+                      onEditorDirtyChange={onEditorDirtyChange}
+                      onEditorFocus={onEditorFocus}
+                      onRetargetVerse={onRetargetVerse}
                     />
                   </div>
                 ) : (
@@ -333,7 +264,7 @@ function CollapsedPassageBubble({
   onMouseEnter,
   onMouseLeave,
 }: {
-  notes: PassageNote[];
+  notes: NoteWithRef[];
   verseRefLabel: string;
   previewLength: number;
   currentChapter?: CurrentChapter;
@@ -471,9 +402,9 @@ function ExpandedPassageNote({
   onEdit,
   onDelete,
 }: {
-  note: PassageNote;
+  note: NoteWithRef;
   showRangeLabel: boolean;
-  currentChapter?: { book: string; chapter: number };
+  currentChapter?: CurrentChapter;
   hasEditDraft?: boolean;
   onEdit: () => void;
   onDelete: () => void;

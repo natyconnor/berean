@@ -90,7 +90,7 @@ describe("SearchWorkspace", () => {
   it("groups matching notes by reference and jumps to the referenced passage", () => {
     const john316 = { book: "John", chapter: 3, startVerse: 16, endVerse: 17 };
     listCatalog.mockReturnValue([
-      { tag: "love", label: "love", source: "custom", lastUsedAt: 1 },
+      { tag: "love", label: "love", source: "custom" },
     ]);
     searchWorkspace.mockReturnValue([
       {

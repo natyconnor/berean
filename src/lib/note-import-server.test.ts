@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { importNotesBatch } from "../../convex/noteTransfer";
 import {
   createFakeConvexCtx,
   type FakeConvexCtx,
+  handlerOf,
 } from "@/test/fake-convex-ctx";
 
 const USER = "users:u1" as Id<"users">;
@@ -18,14 +18,7 @@ interface ImportedNote {
   tags: string[];
 }
 
-const importHandler = (
-  importNotesBatch as unknown as {
-    _handler: (
-      ctx: MutationCtx,
-      args: { notes: ImportedNote[] },
-    ) => Promise<{ importedCount: number; duplicateCount: number }>;
-  }
-)._handler;
+const importHandler = handlerOf(importNotesBatch);
 
 const john = (
   verse: number,

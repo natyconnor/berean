@@ -1,3 +1,4 @@
+import { displayBookName, formatBookChapter } from "../src/lib/bible-books";
 import { getChapterVerseCount } from "../src/lib/bible-verse-counts";
 import type { MemorizeTarget } from "../src/lib/memorize-target";
 import {
@@ -272,13 +273,11 @@ function chapter(
   book: string,
   chapterNumber: number,
   group: ChapterPresetGroup,
-  title?: string,
 ): ChapterPreset {
-  const display = book === "Psalms" ? "Psalm" : book;
   return {
     kind: "chapter",
     id,
-    title: title ?? `${display} ${chapterNumber}`,
+    title: formatBookChapter(book, chapterNumber),
     book,
     startChapter: chapterNumber,
     endChapter: chapterNumber,
@@ -296,15 +295,10 @@ function passage(
   group: ChapterPresetGroup,
 ): ChapterPreset {
   return {
-    kind: "chapter",
-    id,
+    ...chapter(id, book, chapterNumber, group),
     title,
-    book,
-    startChapter: chapterNumber,
-    endChapter: chapterNumber,
     startVerse,
     endVerse,
-    group,
   };
 }
 
@@ -386,10 +380,6 @@ export function getMemoryPreset(id: string): MemoryPreset | undefined {
   return MEMORY_PRESETS.find((preset) => preset.id === id);
 }
 
-export function displayPresetBook(book: string): string {
-  return book === "Psalms" ? "Psalm" : book;
-}
-
 export function formatPresetPassage(passage: PresetPassage): string {
   return formatVerseRef(passage);
 }
@@ -415,11 +405,10 @@ export function chapterPresetRange(preset: ChapterPreset): PassageRange | null {
 export function formatChapterRange(preset: ChapterPreset): string {
   const range = chapterPresetRange(preset);
   if (range) return formatPassageRange(range);
-  const book = displayPresetBook(preset.book);
   if (preset.startChapter === preset.endChapter) {
-    return `${book} ${preset.startChapter}`;
+    return formatBookChapter(preset.book, preset.startChapter);
   }
-  return `${book} ${preset.startChapter}\u2013${preset.endChapter}`;
+  return `${displayBookName(preset.book)} ${preset.startChapter}\u2013${preset.endChapter}`;
 }
 
 /** What the Memorize sheet opens for a passage preset. */
