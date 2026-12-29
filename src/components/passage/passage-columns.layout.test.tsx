@@ -1,20 +1,16 @@
 /**
  * @vitest-environment node
  */
-import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
-import tailwindcss from "@tailwindcss/vite";
-import { chromium, type Browser } from "playwright-core";
-import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   NoteContent,
   NoteTagList,
 } from "@/components/notes/view/note-card-primitives";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { StagedOnboardingContext } from "@/components/tutorial/staged-onboarding-context";
-import { findChromeExecutable } from "@/test/find-chrome";
+import { setUpLayoutBrowser } from "@/test/layout-browser";
 import { PassageViewHeader } from "./passage-view-header";
 import { PASSAGE_COLUMNS_CLASS } from "./passage-columns";
 
@@ -35,10 +31,7 @@ vi.mock("@/lib/tag-color-styles", () => ({
  * real Tailwind CSS in headless Chrome and measures the passage / notes split.
  */
 
-const CHROME_SKIP_NOTE =
-  "Chrome not found. Set CHROME_PATH to run the passage column layout test.";
-
-const chromeExecutablePath = findChromeExecutable();
+const layout = setUpLayoutBrowser();
 
 const VIEWPORTS = [1600, 1440, 1280, 1100, 1024, 960, 900, 861, 768] as const;
 
@@ -293,49 +286,19 @@ interface TagMeasure {
   chipOverflow: number;
 }
 
-let server: ViteDevServer | undefined;
-let browser: Browser | undefined;
-let origin = "";
 let grids: Array<ColumnMeasure & { width: number; copy: string }> = [];
 let headers: Array<HeaderMeasure & { mode: string; width: number }> = [];
 let urls: UrlMeasure[] = [];
 let tags: TagMeasure[] = [];
 
 beforeAll(async () => {
-  if (!chromeExecutablePath) return;
+  if (!layout.chromeFound) return;
 
-  server = await createServer({
-    configFile: false,
-    root: process.cwd(),
-    logLevel: "error",
-    server: { host: "127.0.0.1", port: 0, strictPort: false },
-    plugins: [tailwindcss()],
-    resolve: {
-      alias: {
-        "@": path.resolve(process.cwd(), "src"),
-      },
-    },
-  });
-  await server.listen();
-  const address = server.httpServer?.address();
-  if (!address || typeof address === "string") {
-    throw new Error("Vite did not bind a TCP port for the layout test");
-  }
-  origin = `http://127.0.0.1:${address.port}`;
-
-  browser = await chromium.launch({
-    executablePath: chromeExecutablePath,
-    headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
-  });
-
-  const page = await browser.newPage({
+  const page = await layout.openPage({
     viewport: { width: 1700, height: 800 },
+    stylesheets: ["src/index.css"],
+    body: layoutMarkup(),
   });
-  await page.setContent(
-    `<!doctype html><html><head><link rel="stylesheet" href="${origin}/src/index.css"></head><body style="margin:0">${layoutMarkup()}</body></html>`,
-    { waitUntil: "load" },
-  );
   await page.waitForFunction(() => {
     const grid = document.querySelector("[data-kind='grid'] .grid");
     return !!grid && getComputedStyle(grid).display === "grid";
@@ -447,11 +410,6 @@ beforeAll(async () => {
   await page.close();
 }, 60_000);
 
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-}, 20_000);
-
 function overlaps(a: ControlBox, b: ControlBox): boolean {
   return (
     a.right > b.left + 1 &&
@@ -461,10 +419,8 @@ function overlaps(a: ControlBox, b: ControlBox): boolean {
   );
 }
 
-describe("passage column layout", () => {
-  it("keeps wide notes and shrinks them before the passage track gets tight", (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-
+describe.skipIf(!layout.chromeFound)("passage column layout", () => {
+  it("keeps wide notes and shrinks them before the passage track gets tight", () => {
     for (const width of VIEWPORTS) {
       const long = grids.find(
         (row) => row.width === width && row.copy === "long",
@@ -526,9 +482,7 @@ describe("passage column layout", () => {
     expect(at(768).notes, JSON.stringify(at(768))).toBeLessThan(at(861).notes);
   });
 
-  it("keeps header controls inside the frame and apart with Expand, Focus, or neither", (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-
+  it("keeps header controls inside the frame and apart with Expand, Focus, or neither", () => {
     for (const mode of HEADER_MODES) {
       for (const width of VIEWPORTS) {
         const header = headers.find(
@@ -590,9 +544,7 @@ describe("passage column layout", () => {
     }
   });
 
-  it("keeps the notes header controls in place as Expand or Focus turns on", (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-
+  it("keeps the notes header controls in place as Expand or Focus turns on", () => {
     const notesControlsAt = (mode: HeaderMode, width: number) => {
       const header = headers.find(
         (row) => row.mode === mode && row.width === width,
@@ -620,9 +572,7 @@ describe("passage column layout", () => {
     }
   });
 
-  it("wraps a long unbroken URL inside an expanded note card", (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-
+  it("wraps a long unbroken URL inside an expanded note card", () => {
     for (const width of URL_VIEWPORTS) {
       const row = urls.find((candidate) => candidate.width === width);
       if (!row) throw new Error(`missing url row ${width}`);
@@ -633,9 +583,7 @@ describe("passage column layout", () => {
     }
   });
 
-  it("keeps a long unbroken tag inside collapsed and expanded note cards", (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-
+  it("keeps a long unbroken tag inside collapsed and expanded note cards", () => {
     for (const mode of CARD_MODES) {
       for (const width of URL_VIEWPORTS) {
         const row = tags.find(

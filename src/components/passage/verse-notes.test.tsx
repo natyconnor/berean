@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { convexMock } from "@/test/convex-mock";
@@ -37,6 +38,21 @@ const baseNote: NoteWithRef = {
   createdAt: 1,
 };
 
+function renderVerseNotes(props: Partial<ComponentProps<typeof VerseNotes>>) {
+  return renderWithProviders(
+    <VerseNotes
+      notes={[baseNote]}
+      isOpen
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+      onEdit={vi.fn()}
+      onDelete={vi.fn().mockResolvedValue(undefined)}
+      onAddNote={vi.fn()}
+      {...props}
+    />,
+  );
+}
+
 beforeEach(() => {
   convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
   convexMock.query(api.tags.listCatalog).mockReturnValue([]);
@@ -47,17 +63,7 @@ describe("VerseNotes", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
 
-    renderWithProviders(
-      <VerseNotes
-        notes={[baseNote]}
-        isOpen={false}
-        onOpen={onOpen}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
+    renderVerseNotes({ isOpen: false, onOpen });
 
     await user.tab();
     await user.keyboard("{Enter}");
@@ -69,26 +75,20 @@ describe("VerseNotes", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
 
-    renderWithProviders(
-      <VerseNotes
-        notes={[
-          baseNote,
-          {
-            ...baseNote,
-            noteId: "note-2" as Id<"notes">,
-            content: "Another note",
-            tags: ["tag-b"],
-            createdAt: 2,
-          },
-        ]}
-        isOpen={false}
-        onOpen={onOpen}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
+    renderVerseNotes({
+      notes: [
+        baseNote,
+        {
+          ...baseNote,
+          noteId: "note-2" as Id<"notes">,
+          content: "Another note",
+          tags: ["tag-b"],
+          createdAt: 2,
+        },
+      ],
+      isOpen: false,
+      onOpen,
+    });
 
     await user.tab();
     await user.keyboard(" ");
@@ -103,29 +103,15 @@ describe("VerseNotes", () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();
 
-    renderWithProviders(
-      <VerseNotes
-        notes={[baseNote]}
-        isOpen
-        editingNoteIds={new Set([baseNote.noteId])}
-        onSaveEdit={vi.fn()}
-        onCancelEdit={vi.fn()}
-        onRetargetVerse={onRetargetVerse}
-        savedEditOverrides={
-          new Map([
-            [
-              baseNote.noteId,
-              { verseRef: baseNote.verseRef, rangeDirty: false },
-            ],
-          ])
-        }
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
+    renderVerseNotes({
+      editingNoteIds: new Set([baseNote.noteId]),
+      onSaveEdit: vi.fn(),
+      onCancelEdit: vi.fn(),
+      onRetargetVerse,
+      savedEditOverrides: new Map([
+        [baseNote.noteId, { verseRef: baseNote.verseRef, rangeDirty: false }],
+      ]),
+    });
 
     const chip = document.querySelector("[data-verse-range-chip]");
     expect(chip).not.toBeNull();
@@ -143,18 +129,7 @@ describe("VerseNotes", () => {
   });
 
   it("labels the Edit pencil as Edit draft when that note has an edit draft", () => {
-    renderWithProviders(
-      <VerseNotes
-        notes={[baseNote]}
-        isOpen
-        editDraftNoteIds={new Set([baseNote.noteId])}
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
+    renderVerseNotes({ editDraftNoteIds: new Set([baseNote.noteId]) });
 
     expect(
       screen.getByRole("button", { name: "Edit draft" }),

@@ -8,7 +8,6 @@ import {
 import {
   NOTE_DRAFT_ACK_MS,
   NOTE_DRAFT_IDLE_MS,
-  clearLocalDraft,
   newDraftClientKey,
   readLocalDraft,
   markDraftForDiscard,
@@ -43,399 +42,6 @@ const verseRef = {
   endVerse: 1,
 };
 
-describe("useNoteDraftAutosave", () => {
-  beforeEach(() => {
-    convexMock.query(api.users.getMe).mockReturnValue(signedInUser(USER));
-    upsertDraft.mockResolvedValue("draft_1" as DraftId);
-    removeDraft.mockResolvedValue(null);
-    clearLocalDraft(USER, clientKey);
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    resetServerClockForTests();
-    clearLocalDraft(USER, clientKey);
-    localStorage.removeItem(`berean:note-draft-deleted:${USER}:${clientKey}`);
-  });
-
-  it("does not save an empty new editor or a saved note until something changes", async () => {
-    renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody(""),
-        tags: ["grace"],
-        verseRef,
-      }),
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).not.toHaveBeenCalled();
-
-    const saved = {
-      body: createPlainTextNoteBody("saved"),
-      content: "saved",
-      tags: ["grace"],
-      verseRef,
-    };
-    renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey: "edit/note_1",
-        noteId: "note_1" as never,
-        body: createPlainTextNoteBody("saved"),
-        tags: ["grace"],
-        verseRef,
-        savedNote: saved,
-      }),
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).not.toHaveBeenCalled();
-  });
-
-  it("deletes the draft after the text is cleared", async () => {
-    const { rerender } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: ["grace"],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("typed");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalled();
-
-    rerender("");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
-    expect(readLocalDraft(USER, clientKey)).toBeNull();
-  });
-
-  it("does not rewrite the local copy when a late upsert ack follows Delete", async () => {
-    let resolveUpsert: ((id: DraftId) => void) | undefined;
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveUpsert = resolve;
-        }),
-    );
-
-    const { result, rerender, unmount } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("Offline delete base X");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledOnce();
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
-
-    act(() => {
-      result.current.discardOnUnmount();
-    });
-    unmount();
-    expect(readLocalDraft(USER, clientKey)).toBeNull();
-
-    await act(async () => {
-      resolveUpsert?.("draft_1" as DraftId);
-      await Promise.resolve();
-    });
-    expect(readLocalDraft(USER, clientKey)).toBeNull();
-    expect(removeDraft).toHaveBeenCalled();
-  });
-
-  it("deletes the draft when it is marked for discard before unmount", async () => {
-    const { rerender, unmount } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("typed");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    markDraftForDiscard(clientKey, USER);
-    unmount();
-    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
-    expect(readLocalDraft(USER, clientKey)).toBeNull();
-  });
-
-  it("syncs an unsynced local copy when the editor remounts without typing", async () => {
-    writeLocalDraft(USER, {
-      clientKey,
-      body: createPlainTextNoteBody("typed then left"),
-      tags: [],
-      verseRef,
-      updatedAt: 1,
-      synced: false,
-    });
-    renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody("typed then left"),
-        tags: [],
-        verseRef,
-      }),
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    expect(upsertDraft).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: createPlainTextNoteBody("typed then left"),
-      }),
-    );
-  });
-
-  it("does not upsert when a draft is opened, left idle and closed", async () => {
-    const { unmount } = renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody("BASETEXT"),
-        tags: [],
-        verseRef,
-      }),
-    );
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8000);
-      window.dispatchEvent(new Event("pagehide"));
-    });
-    unmount();
-    expect(upsertDraft).not.toHaveBeenCalled();
-    expect(readLocalDraft(USER, clientKey)).toBeNull();
-  });
-
-  it("does not send back newer text from another device when it opens", async () => {
-    writeLocalDraft(USER, {
-      clientKey,
-      body: createPlainTextNoteBody("older copy here"),
-      tags: [],
-      verseRef,
-      updatedAt: 1,
-      synced: true,
-    });
-    const { rerender, unmount } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "newer text from the server" },
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).not.toHaveBeenCalled();
-
-    rerender("newer text from the server, edited");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-
-  it("does not upsert when an idle second tab with a synced copy closes", async () => {
-    writeLocalDraft(USER, {
-      clientKey,
-      body: createPlainTextNoteBody("TABBASE"),
-      tags: [],
-      verseRef,
-      updatedAt: Date.now() + 10_000,
-      synced: true,
-    });
-    const { unmount } = renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody("TABBASE"),
-        tags: [],
-        verseRef,
-      }),
-    );
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    unmount();
-    expect(upsertDraft).not.toHaveBeenCalled();
-  });
-
-  it("after reconnect, a second offline burst reaches the server before the local copy is marked synced", async () => {
-    const resolvers: Array<(id: DraftId) => void> = [];
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvers.push(resolve);
-        }),
-    );
-
-    const { result, rerender } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-
-    rerender("Base text F15BASE");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      resolvers.shift()?.("draft_1" as DraftId);
-      await Promise.resolve();
-    });
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
-
-    act(() => convexMock.setConnected(false));
-
-    rerender("Base text F15BASE OFF1");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(2);
-    expect(result.current.saveFailed).toBe(true);
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
-
-    rerender("Base text F15BASE OFF1 OFF2");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft).toHaveBeenCalledTimes(2);
-
-    act(() => convexMock.setConnected(true));
-
-    await act(async () => {
-      resolvers.shift()?.("draft_1" as DraftId);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(upsertDraft).toHaveBeenCalledTimes(3);
-    expect(upsertDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        body: createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
-      }),
-    );
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
-    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
-      createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
-    );
-
-    await act(async () => {
-      resolvers.shift()?.("draft_1" as DraftId);
-      await Promise.resolve();
-    });
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
-    expect(readLocalDraft(USER, clientKey)?.body).toEqual(
-      createPlainTextNoteBody("Base text F15BASE OFF1 OFF2"),
-    );
-    expect(result.current.saveFailed).toBe(false);
-  });
-
-  it("persists a range change when the editor remounts without typing", async () => {
-    const { rerender, unmount } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("Range draft text");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(true);
-    unmount();
-
-    renderHook(() =>
-      useNoteDraftAutosave({
-        enabled: true,
-        clientKey,
-        body: createPlainTextNoteBody("Range draft text"),
-        tags: [],
-        verseRef: { ...verseRef, endVerse: 3 },
-      }),
-    );
-    expect(readLocalDraft(USER, clientKey)?.verseRef.endVerse).toBe(3);
-    expect(readLocalDraft(USER, clientKey)?.synced).toBe(false);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    expect(upsertDraft.mock.calls.at(-1)?.[0]).toMatchObject({
-      verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
-    });
-  });
-
-  it("stamps upserts and local copies with the checked clock", async () => {
-    setServerClockGap(-86_400_000);
-    const { rerender } = renderHook(
-      (body: string) =>
-        useNoteDraftAutosave({
-          enabled: true,
-          clientKey,
-          body: createPlainTextNoteBody(body),
-          tags: [],
-          verseRef,
-        }),
-      { initialProps: "" },
-    );
-    rerender("checked stamp");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTE_DRAFT_IDLE_MS);
-    });
-    const sentAt = upsertDraft.mock.calls[0]?.[0].clientUpdatedAt;
-    expect(sentAt).toBe(checkedNow());
-    expect(sentAt).not.toBe(Date.now());
-    expect(readLocalDraft(USER, clientKey)?.updatedAt).toBe(
-      checkedNow() - NOTE_DRAFT_IDLE_MS,
-    );
-  });
-});
-
 type AutosaveArgs = Parameters<typeof useNoteDraftAutosave>[0];
 type Edit = Partial<Omit<AutosaveArgs, "body">> & { text?: string };
 
@@ -444,78 +50,283 @@ const NOTE_ID = "note_1" as Id<"notes">;
 
 const bodyOf = createPlainTextNoteBody;
 
-describe("useNoteDraftAutosave guarantees", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    convexMock.query(api.users.getMe).mockReturnValue(signedInUser(USER));
-    upsertDraft.mockResolvedValue("draft_1" as DraftId);
-    removeDraft.mockResolvedValue(null);
-    vi.useFakeTimers();
+beforeEach(() => {
+  localStorage.clear();
+  convexMock.query(api.users.getMe).mockReturnValue(signedInUser(USER));
+  upsertDraft.mockResolvedValue("draft_1" as DraftId);
+  removeDraft.mockResolvedValue(null);
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  resetServerClockForTests();
+  localStorage.clear();
+});
+
+/** An open editor. `edit` changes only what it names, as the reader would. */
+function openEditor(initial: Edit = {}) {
+  const toArgs = ({ text = "", ...rest }: Edit): AutosaveArgs => ({
+    enabled: true,
+    clientKey,
+    tags: [],
+    verseRef,
+    body: bodyOf(text),
+    ...rest,
+  });
+  let current = initial;
+  const { result, rerender, unmount } = renderHook(
+    (edit: Edit) => useNoteDraftAutosave(toArgs(edit)),
+    { initialProps: initial },
+  );
+  return {
+    result,
+    edit(change: Edit) {
+      current = { ...current, ...change };
+      rerender(current);
+    },
+    close: unmount,
+  };
+}
+
+const wait = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+const settle = () => wait(0);
+
+/** Upserts stay unanswered until the test answers them, oldest first. */
+function holdSaves() {
+  const pending: Array<{
+    resolve: (id: DraftId) => void;
+    reject: (error: Error) => void;
+  }> = [];
+  upsertDraft.mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        pending.push({ resolve, reject });
+      }),
+  );
+  return {
+    succeed: async () => {
+      pending.shift()?.resolve("draft_1" as DraftId);
+      await settle();
+    },
+    fail: async () => {
+      pending.shift()?.reject(new Error("network"));
+      await settle();
+    },
+  };
+}
+
+const savedBodies = () => upsertDraft.mock.calls.map(([sent]) => sent.body);
+const localDraft = (key = clientKey) => readLocalDraft(USER, key);
+
+describe("useNoteDraftAutosave", () => {
+  it("does not save an empty new editor or a saved note until something changes", async () => {
+    openEditor({ tags: ["grace"] });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).not.toHaveBeenCalled();
+
+    const saved = {
+      body: bodyOf("saved"),
+      content: "saved",
+      tags: ["grace"],
+      verseRef,
+    };
+    openEditor({
+      clientKey: "edit/note_1",
+      noteId: NOTE_ID,
+      text: "saved",
+      tags: ["grace"],
+      savedNote: saved,
+    });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).not.toHaveBeenCalled();
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    localStorage.clear();
+  it("deletes the draft after the text is cleared", async () => {
+    const editor = openEditor({ tags: ["grace"] });
+    editor.edit({ text: "typed" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).toHaveBeenCalled();
+
+    editor.edit({ text: "" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
+    expect(localDraft()).toBeNull();
   });
 
-  /** An open editor. `edit` changes only what it names, as the reader would. */
-  function openEditor(initial: Edit = {}) {
-    const toArgs = ({ text = "", ...rest }: Edit): AutosaveArgs => ({
-      enabled: true,
+  it("does not rewrite the local copy when a late upsert ack follows Delete", async () => {
+    const saves = holdSaves();
+
+    const editor = openEditor();
+    editor.edit({ text: "Offline delete base X" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).toHaveBeenCalledOnce();
+    expect(localDraft()?.synced).toBe(false);
+
+    act(() => {
+      editor.result.current.discardOnUnmount();
+    });
+    editor.close();
+    expect(localDraft()).toBeNull();
+
+    await saves.succeed();
+    expect(localDraft()).toBeNull();
+    expect(removeDraft).toHaveBeenCalled();
+  });
+
+  it("deletes the draft when it is marked for discard before unmount", async () => {
+    const editor = openEditor();
+    editor.edit({ text: "typed" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    markDraftForDiscard(clientKey, USER);
+    editor.close();
+    expect(removeDraft).toHaveBeenCalledWith({ clientKey });
+    expect(localDraft()).toBeNull();
+  });
+
+  it("syncs an unsynced local copy when the editor remounts without typing", async () => {
+    writeLocalDraft(USER, {
       clientKey,
+      body: bodyOf("typed then left"),
       tags: [],
       verseRef,
-      body: bodyOf(text),
-      ...rest,
+      updatedAt: 1,
+      synced: false,
     });
-    let current = initial;
-    const { result, rerender, unmount } = renderHook(
-      (edit: Edit) => useNoteDraftAutosave(toArgs(edit)),
-      { initialProps: initial },
+    openEditor({ text: "typed then left" });
+    await settle();
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
+    expect(upsertDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: bodyOf("typed then left"),
+      }),
     );
-    return {
-      result,
-      edit(change: Edit) {
-        current = { ...current, ...change };
-        rerender(current);
-      },
-      close: unmount,
-    };
-  }
+  });
 
-  const wait = (ms: number) =>
-    act(async () => {
-      await vi.advanceTimersByTimeAsync(ms);
+  it("does not upsert when a draft is opened, left idle and closed", async () => {
+    const editor = openEditor({ text: "BASETEXT" });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+      window.dispatchEvent(new Event("pagehide"));
     });
-  const settle = () => wait(0);
+    editor.close();
+    expect(upsertDraft).not.toHaveBeenCalled();
+    expect(localDraft()).toBeNull();
+  });
 
-  /** Upserts stay unanswered until the test answers them, oldest first. */
-  function holdSaves() {
-    const pending: Array<{
-      resolve: (id: DraftId) => void;
-      reject: (error: Error) => void;
-    }> = [];
-    upsertDraft.mockImplementation(
-      () =>
-        new Promise((resolve, reject) => {
-          pending.push({ resolve, reject });
-        }),
+  it("does not send back newer text from another device when it opens", async () => {
+    writeLocalDraft(USER, {
+      clientKey,
+      body: bodyOf("older copy here"),
+      tags: [],
+      verseRef,
+      updatedAt: 1,
+      synced: true,
+    });
+    const editor = openEditor({ text: "newer text from the server" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).not.toHaveBeenCalled();
+
+    editor.edit({ text: "newer text from the server, edited" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
+    editor.close();
+  });
+
+  it("does not upsert when an idle second tab with a synced copy closes", async () => {
+    writeLocalDraft(USER, {
+      clientKey,
+      body: bodyOf("TABBASE"),
+      tags: [],
+      verseRef,
+      updatedAt: Date.now() + 10_000,
+      synced: true,
+    });
+    const editor = openEditor({ text: "TABBASE" });
+
+    await wait(NOTE_DRAFT_IDLE_MS);
+    editor.close();
+    expect(upsertDraft).not.toHaveBeenCalled();
+  });
+
+  it("after reconnect, a second offline burst reaches the server before the local copy is marked synced", async () => {
+    const saves = holdSaves();
+
+    const editor = openEditor();
+
+    editor.edit({ text: "Base text F15BASE" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).toHaveBeenCalledTimes(1);
+    await saves.succeed();
+    expect(localDraft()?.synced).toBe(true);
+
+    act(() => convexMock.setConnected(false));
+
+    editor.edit({ text: "Base text F15BASE OFF1" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).toHaveBeenCalledTimes(2);
+    expect(editor.result.current.saveFailed).toBe(true);
+    expect(localDraft()?.synced).toBe(false);
+
+    editor.edit({ text: "Base text F15BASE OFF1 OFF2" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft).toHaveBeenCalledTimes(2);
+
+    act(() => convexMock.setConnected(true));
+
+    await saves.succeed();
+
+    expect(upsertDraft).toHaveBeenCalledTimes(3);
+    expect(upsertDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        body: bodyOf("Base text F15BASE OFF1 OFF2"),
+      }),
     );
-    return {
-      succeed: async () => {
-        pending.shift()?.resolve("draft_1" as DraftId);
-        await settle();
-      },
-      fail: async () => {
-        pending.shift()?.reject(new Error("network"));
-        await settle();
-      },
-    };
-  }
+    expect(localDraft()?.synced).toBe(false);
+    expect(localDraft()?.body).toEqual(bodyOf("Base text F15BASE OFF1 OFF2"));
 
-  const savedBodies = () => upsertDraft.mock.calls.map(([sent]) => sent.body);
-  const localDraft = (key = clientKey) => readLocalDraft(USER, key);
+    await saves.succeed();
+    expect(localDraft()?.synced).toBe(true);
+    expect(localDraft()?.body).toEqual(bodyOf("Base text F15BASE OFF1 OFF2"));
+    expect(editor.result.current.saveFailed).toBe(false);
+  });
 
+  it("persists a range change when the editor remounts without typing", async () => {
+    const editor = openEditor();
+    editor.edit({ text: "Range draft text" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(localDraft()?.synced).toBe(true);
+    editor.close();
+
+    openEditor({
+      text: "Range draft text",
+      verseRef: { ...verseRef, endVerse: 3 },
+    });
+    expect(localDraft()?.verseRef.endVerse).toBe(3);
+    expect(localDraft()?.synced).toBe(false);
+    await wait(NOTE_DRAFT_IDLE_MS);
+    expect(upsertDraft.mock.calls.at(-1)?.[0]).toMatchObject({
+      verseRef: { book: "John", chapter: 1, startVerse: 1, endVerse: 3 },
+    });
+  });
+
+  it("stamps upserts and local copies with the checked clock", async () => {
+    setServerClockGap(-86_400_000);
+    const editor = openEditor();
+    editor.edit({ text: "checked stamp" });
+    await wait(NOTE_DRAFT_IDLE_MS);
+    const sentAt = upsertDraft.mock.calls[0]?.[0].clientUpdatedAt;
+    expect(sentAt).toBe(checkedNow());
+    expect(sentAt).not.toBe(Date.now());
+    expect(localDraft()?.updatedAt).toBe(checkedNow() - NOTE_DRAFT_IDLE_MS);
+  });
+});
+
+describe("useNoteDraftAutosave guarantees", () => {
   describe("waiting for a pause in typing", () => {
     it("starts the wait again on every change", async () => {
       const editor = openEditor();

@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import { convexMock } from "@/test/convex-mock";
@@ -59,17 +60,20 @@ const overlappingNotes: NoteWithRef[] = [
   }),
 ];
 
-function renderBubble(isOpen: boolean) {
+function renderBubble(
+  props: Partial<ComponentProps<typeof PassageNotesBubble>> = {},
+) {
   return renderWithProviders(
     <PassageNotesBubble
       notes={overlappingNotes}
-      isOpen={isOpen}
+      isOpen
       isGlowing={false}
       onOpen={vi.fn()}
       onClose={vi.fn()}
       onEdit={vi.fn()}
       onDelete={vi.fn().mockResolvedValue(undefined)}
       onAddNote={vi.fn()}
+      {...props}
     />,
   );
 }
@@ -81,7 +85,7 @@ beforeEach(() => {
 
 describe("PassageNotesBubble overlapping ranges", () => {
   it("labels a collapsed group with the union range", () => {
-    renderBubble(false);
+    renderBubble({ isOpen: false });
 
     expect(screen.getByText("2 Samuel 23:9-12")).toBeInTheDocument();
     expect(screen.queryByText("2 Samuel 23:9-11")).not.toBeInTheDocument();
@@ -89,7 +93,7 @@ describe("PassageNotesBubble overlapping ranges", () => {
   });
 
   it("labels an expanded group with the union, and each note with its own range", () => {
-    renderBubble(true);
+    renderBubble();
 
     expect(screen.getByText("2 Samuel 23:9-12")).toBeInTheDocument();
     expect(screen.getByText("9-11")).toBeInTheDocument();
@@ -97,26 +101,17 @@ describe("PassageNotesBubble overlapping ranges", () => {
   });
 
   it("does not label each card when every note shares the same range", () => {
-    renderWithProviders(
-      <PassageNotesBubble
-        notes={[
-          overlappingNotes[0],
-          passageNote({
-            noteId: "note-9-11-b" as Id<"notes">,
-            content: "A second note on the same span.",
-            verseRef: overlappingNotes[0].verseRef,
-            createdAt: 2,
-          }),
-        ]}
-        isOpen={true}
-        isGlowing={false}
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
+    renderBubble({
+      notes: [
+        overlappingNotes[0],
+        passageNote({
+          noteId: "note-9-11-b" as Id<"notes">,
+          content: "A second note on the same span.",
+          verseRef: overlappingNotes[0].verseRef,
+          createdAt: 2,
+        }),
+      ],
+    });
 
     expect(screen.getByText("2 Samuel 23:9-11")).toBeInTheDocument();
     expect(screen.queryByText("9-11")).not.toBeInTheDocument();
@@ -127,27 +122,15 @@ describe("PassageNotesBubble overlapping ranges", () => {
     const onRetargetVerse = vi.fn();
     const note = overlappingNotes[0];
 
-    renderWithProviders(
-      <PassageNotesBubble
-        notes={overlappingNotes}
-        isOpen
-        isGlowing={false}
-        editingNoteIds={new Set([note.noteId])}
-        onSaveEdit={vi.fn()}
-        onCancelEdit={vi.fn()}
-        onRetargetVerse={onRetargetVerse}
-        savedEditOverrides={
-          new Map([
-            [note.noteId, { verseRef: note.verseRef, rangeDirty: false }],
-          ])
-        }
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
+    renderBubble({
+      editingNoteIds: new Set([note.noteId]),
+      onSaveEdit: vi.fn(),
+      onCancelEdit: vi.fn(),
+      onRetargetVerse,
+      savedEditOverrides: new Map([
+        [note.noteId, { verseRef: note.verseRef, rangeDirty: false }],
+      ]),
+    });
 
     const chip = document.querySelector("[data-verse-range-chip]");
     expect(chip).not.toBeNull();
@@ -167,19 +150,7 @@ describe("PassageNotesBubble overlapping ranges", () => {
   });
 
   it("labels the Edit pencil as Edit draft when that note has an edit draft", () => {
-    renderWithProviders(
-      <PassageNotesBubble
-        notes={overlappingNotes}
-        isOpen
-        isGlowing={false}
-        editDraftNoteIds={new Set([overlappingNotes[0].noteId])}
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />,
-    );
+    renderBubble({ editDraftNoteIds: new Set([overlappingNotes[0].noteId]) });
 
     expect(
       screen.getByRole("button", { name: "Edit draft" }),

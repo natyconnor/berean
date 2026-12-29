@@ -29,6 +29,67 @@ const updateNote = convexMock.mutation(api.notes.update);
 const removeNote = convexMock.mutation(api.notes.remove);
 
 const USER = "user_1";
+const body = { segments: [] } as unknown as NoteBody;
+
+function refTo(
+  book: string,
+  chapter: number,
+  startVerse: number,
+  endVerse = startVerse,
+) {
+  return { book, chapter, startVerse, endVerse };
+}
+
+function savedNote(
+  id: string,
+  content: string,
+  createdAt: number,
+  tags: string[] = [],
+) {
+  return {
+    _id: id as Id<"notes">,
+    content,
+    tags,
+    createdAt,
+    updatedAt: createdAt,
+  };
+}
+
+interface DraftArgs {
+  clientKey: string;
+  noteId?: Id<"notes">;
+  text: string;
+  verseRef: ReturnType<typeof refTo>;
+}
+
+function serverDraft({ clientKey, noteId, text, verseRef }: DraftArgs) {
+  return {
+    _id: "draft_1" as Id<"noteDrafts">,
+    createdAt: 0,
+    clientKey,
+    noteId,
+    content: text,
+    body: createPlainTextNoteBody(text),
+    tags: [],
+    ...verseRef,
+    updatedAt: 5,
+  };
+}
+
+/** Saves a draft on this device, as if the server hadn't confirmed it yet. */
+function storeDraft({
+  text,
+  synced = false,
+  ...draft
+}: DraftArgs & { synced?: boolean }) {
+  writeLocalDraft(USER, {
+    ...draft,
+    body: createPlainTextNoteBody(text),
+    tags: [],
+    updatedAt: 1,
+    synced,
+  });
+}
 
 describe("useChapterNotesData", () => {
   beforeEach(() => {
@@ -41,38 +102,12 @@ describe("useChapterNotesData", () => {
   it("builds single-verse and passage note maps from chapter query data", () => {
     chapterNotes.mockReturnValue([
       {
-        verseRef: {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
-        notes: [
-          {
-            _id: "note-1" as Id<"notes">,
-            content: "Single verse note",
-            tags: ["creation"],
-            createdAt: 10,
-            updatedAt: 10,
-          },
-        ],
+        verseRef: refTo("Genesis", 1, 1),
+        notes: [savedNote("note-1", "Single verse note", 10, ["creation"])],
       },
       {
-        verseRef: {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 2,
-          endVerse: 3,
-        },
-        notes: [
-          {
-            _id: "note-2" as Id<"notes">,
-            content: "Passage note",
-            tags: ["context"],
-            createdAt: 20,
-            updatedAt: 20,
-          },
-        ],
+        verseRef: refTo("Genesis", 1, 2, 3),
+        notes: [savedNote("note-2", "Passage note", 20, ["context"])],
       },
     ]);
 
@@ -87,12 +122,7 @@ describe("useChapterNotesData", () => {
         noteId: "note-1",
         content: "Single verse note",
         tags: ["creation"],
-        verseRef: {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
+        verseRef: refTo("Genesis", 1, 1),
         createdAt: 10,
       },
     ]);
@@ -101,12 +131,7 @@ describe("useChapterNotesData", () => {
         noteId: "note-2",
         content: "Passage note",
         tags: ["context"],
-        verseRef: {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 2,
-          endVerse: 3,
-        },
+        verseRef: refTo("Genesis", 1, 2, 3),
         createdAt: 20,
       },
     ]);
@@ -118,33 +143,17 @@ describe("useChapterNotesData", () => {
   it("maps a retargeted single-to-span note as a full passage hover range", () => {
     chapterNotes.mockReturnValue([
       {
-        verseRef: {
-          book: "John",
-          chapter: 1,
-          startVerse: 12,
-          endVerse: 13,
-        },
-        notes: [
-          {
-            _id: "note-was-single" as Id<"notes">,
-            content: "Children of God",
-            tags: [],
-            createdAt: 10,
-            updatedAt: 20,
-          },
-        ],
+        verseRef: refTo("John", 1, 12, 13),
+        notes: [savedNote("note-was-single", "Children of God", 10)],
       },
     ]);
 
     const { result } = renderHook(() => useChapterNotesData("John", 1));
 
     expect(result.current.singleVerseNotes.get(12)).toBeUndefined();
-    expect(result.current.passageNotesByAnchor.get(12)?.[0]?.verseRef).toEqual({
-      book: "John",
-      chapter: 1,
-      startVerse: 12,
-      endVerse: 13,
-    });
+    expect(result.current.passageNotesByAnchor.get(12)?.[0]?.verseRef).toEqual(
+      refTo("John", 1, 12, 13),
+    );
     expect(result.current.verseToPassageAnchor.get(12)).toBe(12);
     expect(result.current.verseToPassageAnchor.get(13)).toBe(12);
   });
@@ -152,39 +161,12 @@ describe("useChapterNotesData", () => {
   it("separates chapter-scoped notes from verse 1 notes", () => {
     chapterNotes.mockReturnValue([
       {
-        verseRef: {
-          book: "John",
-          chapter: 3,
-          startVerse: 1,
-          endVerse: 1,
-          scope: "chapter",
-        },
-        notes: [
-          {
-            _id: "chapter-note" as Id<"notes">,
-            content: "Whole chapter",
-            tags: ["overview"],
-            createdAt: 30,
-            updatedAt: 30,
-          },
-        ],
+        verseRef: { ...refTo("John", 3, 1), scope: "chapter" },
+        notes: [savedNote("chapter-note", "Whole chapter", 30, ["overview"])],
       },
       {
-        verseRef: {
-          book: "John",
-          chapter: 3,
-          startVerse: 1,
-          endVerse: 1,
-        },
-        notes: [
-          {
-            _id: "verse-1-note" as Id<"notes">,
-            content: "Verse one only",
-            tags: [],
-            createdAt: 40,
-            updatedAt: 40,
-          },
-        ],
+        verseRef: refTo("John", 3, 1),
+        notes: [savedNote("verse-1-note", "Verse one only", 40)],
       },
     ]);
 
@@ -195,13 +177,7 @@ describe("useChapterNotesData", () => {
         noteId: "chapter-note",
         content: "Whole chapter",
         tags: ["overview"],
-        verseRef: {
-          book: "John",
-          chapter: 3,
-          startVerse: 1,
-          endVerse: 1,
-          scope: "chapter",
-        },
+        verseRef: { ...refTo("John", 3, 1), scope: "chapter" },
         createdAt: 30,
       },
     ]);
@@ -210,12 +186,7 @@ describe("useChapterNotesData", () => {
         noteId: "verse-1-note",
         content: "Verse one only",
         tags: [],
-        verseRef: {
-          book: "John",
-          chapter: 3,
-          startVerse: 1,
-          endVerse: 1,
-        },
+        verseRef: refTo("John", 3, 1),
         createdAt: 40,
       },
     ]);
@@ -225,19 +196,11 @@ describe("useChapterNotesData", () => {
     createNote.mockResolvedValue("note-new" as Id<"notes">);
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
-    const body = { segments: [] } as unknown as NoteBody;
 
     await act(async () => {
-      await result.current.saveNewNote(
-        {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 4,
-          endVerse: 5,
-        },
-        body,
-        ["promise"],
-      );
+      await result.current.saveNewNote(refTo("Genesis", 1, 4, 5), body, [
+        "promise",
+      ]);
     });
 
     expect(createNote.mock.calls).toEqual([
@@ -245,12 +208,7 @@ describe("useChapterNotesData", () => {
         expect.objectContaining({
           body,
           tags: ["promise"],
-          verseRef: {
-            book: "Genesis",
-            chapter: 1,
-            startVerse: 4,
-            endVerse: 5,
-          },
+          verseRef: refTo("Genesis", 1, 4, 5),
         }),
       ],
     ]);
@@ -260,27 +218,17 @@ describe("useChapterNotesData", () => {
     createNote.mockResolvedValue("note-chapter" as Id<"notes">);
 
     const { result } = renderHook(() => useChapterNotesData("John", 3));
-    const body = { segments: [] } as unknown as NoteBody;
 
     await act(async () => {
       await result.current.saveNewNote(
-        {
-          book: "John",
-          chapter: 3,
-          startVerse: 1,
-          endVerse: 1,
-          scope: "chapter",
-        },
+        { ...refTo("John", 3, 1), scope: "chapter" },
         body,
         ["overview"],
       );
     });
 
     expect(createNote.mock.calls[0]?.[0].verseRef).toEqual({
-      book: "John",
-      chapter: 3,
-      startVerse: 1,
-      endVerse: 1,
+      ...refTo("John", 3, 1),
       scope: "chapter",
     });
   });
@@ -290,7 +238,6 @@ describe("useChapterNotesData", () => {
     removeNote.mockResolvedValue(null);
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
-    const body = { segments: [] } as unknown as NoteBody;
     const noteId = "note-7" as Id<"notes">;
 
     await act(async () => {
@@ -310,14 +257,8 @@ describe("useChapterNotesData", () => {
     updateNote.mockResolvedValue(null);
 
     const { result } = renderHook(() => useChapterNotesData("John", 1));
-    const body = { segments: [] } as unknown as NoteBody;
     const noteId = "note-16" as Id<"notes">;
-    const verseRef = {
-      book: "John",
-      chapter: 1,
-      startVerse: 16,
-      endVerse: 17,
-    };
+    const verseRef = refTo("John", 1, 16, 17);
 
     await act(async () => {
       await result.current.saveEditedNote(noteId, body, ["updated"], verseRef);
@@ -335,18 +276,11 @@ describe("useChapterNotesData", () => {
     removeNote.mockResolvedValue(null);
     const noteId = "note-7" as Id<"notes">;
     const key = editDraftClientKey(noteId);
-    writeLocalDraft(USER, {
+    storeDraft({
       clientKey: key,
       noteId,
-      body: createPlainTextNoteBody("edit leftover"),
-      tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
-      updatedAt: 1,
+      text: "edit leftover",
+      verseRef: refTo("Genesis", 1, 1),
       synced: true,
     });
 
@@ -363,34 +297,18 @@ describe("useChapterNotesData", () => {
     const noteId = "gone" as Id<"notes">;
     const key = editDraftClientKey(noteId);
     serverDrafts.mockReturnValue([
-      {
-        _id: "draft_1" as Id<"noteDrafts">,
-        createdAt: 0,
+      serverDraft({
         clientKey: key,
         noteId,
-        content: "stale",
-        body: createPlainTextNoteBody("stale"),
-        tags: [],
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-        updatedAt: 5,
-      },
+        text: "stale",
+        verseRef: refTo("Genesis", 1, 1),
+      }),
     ]);
-    writeLocalDraft(USER, {
+    storeDraft({
       clientKey: key,
       noteId,
-      body: createPlainTextNoteBody("stale"),
-      tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
-      updatedAt: 5,
-      synced: false,
+      text: "stale",
+      verseRef: refTo("Genesis", 1, 1),
     });
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));
@@ -405,18 +323,10 @@ describe("useChapterNotesData", () => {
 
     const key = newDraftClientKey("John", 1, "new:12:12");
     act(() => {
-      writeLocalDraft(USER, {
+      storeDraft({
         clientKey: key,
-        body: createPlainTextNoteBody("Offline only draft v12"),
-        tags: [],
-        verseRef: {
-          book: "John",
-          chapter: 1,
-          startVerse: 12,
-          endVerse: 12,
-        },
-        updatedAt: 1,
-        synced: false,
+        text: "Offline only draft v12",
+        verseRef: refTo("John", 1, 12),
       });
     });
 
@@ -431,18 +341,10 @@ describe("useChapterNotesData", () => {
   it("includes an unsynced local draft while the server list is still loading", () => {
     serverDrafts.mockReturnValue(LOADING);
     const key = newDraftClientKey("John", 1, "new:12:12");
-    writeLocalDraft(USER, {
+    storeDraft({
       clientKey: key,
-      body: createPlainTextNoteBody("Offline only draft v12"),
-      tags: [],
-      verseRef: {
-        book: "John",
-        chapter: 1,
-        startVerse: 12,
-        endVerse: 12,
-      },
-      updatedAt: 1,
-      synced: false,
+      text: "Offline only draft v12",
+      verseRef: refTo("John", 1, 12),
     });
 
     const { result } = renderHook(() => useChapterNotesData("John", 1));
@@ -455,39 +357,18 @@ describe("useChapterNotesData", () => {
   it("includes an unsynced edit draft for the Edit-pencil ring", () => {
     chapterNotes.mockReturnValue([
       {
-        verseRef: {
-          book: "John",
-          chapter: 1,
-          startVerse: 6,
-          endVerse: 6,
-        },
-        notes: [
-          {
-            _id: "note-6" as Id<"notes">,
-            content: "Saved six",
-            tags: [],
-            createdAt: 1,
-            updatedAt: 1,
-          },
-        ],
+        verseRef: refTo("John", 1, 6),
+        notes: [savedNote("note-6", "Saved six", 1)],
       },
     ]);
     const { result } = renderHook(() => useChapterNotesData("John", 1));
     const key = editDraftClientKey("note-6");
     act(() => {
-      writeLocalDraft(USER, {
+      storeDraft({
         clientKey: key,
-        noteId: "note-6",
-        body: createPlainTextNoteBody("Saved six OFFLINE-EDIT"),
-        tags: [],
-        verseRef: {
-          book: "John",
-          chapter: 1,
-          startVerse: 6,
-          endVerse: 6,
-        },
-        updatedAt: 2,
-        synced: false,
+        noteId: "note-6" as Id<"notes">,
+        text: "Saved six OFFLINE-EDIT",
+        verseRef: refTo("John", 1, 6),
       });
     });
 
@@ -499,19 +380,11 @@ describe("useChapterNotesData", () => {
   it("drops a server draft from the merged list after a local delete", () => {
     const key = newDraftClientKey("John", 1, "new:12:12");
     serverDrafts.mockReturnValue([
-      {
-        _id: "draft_1" as Id<"noteDrafts">,
-        createdAt: 0,
+      serverDraft({
         clientKey: key,
-        content: "Offline only draft v12",
-        body: createPlainTextNoteBody("Offline only draft v12"),
-        tags: [],
-        book: "John",
-        chapter: 1,
-        startVerse: 12,
-        endVerse: 12,
-        updatedAt: 5,
-      },
+        text: "Offline only draft v12",
+        verseRef: refTo("John", 1, 12),
+      }),
     ]);
     const { result } = renderHook(() => useChapterNotesData("John", 1));
     expect(result.current.chapterDrafts).toEqual([
@@ -527,19 +400,11 @@ describe("useChapterNotesData", () => {
 
   it("includes a server draft this device has never stored", () => {
     serverDrafts.mockReturnValue([
-      {
-        _id: "draft_1" as Id<"noteDrafts">,
-        createdAt: 0,
+      serverDraft({
         clientKey: "new/Genesis/1/phone",
-        content: "typed on my phone",
-        body: createPlainTextNoteBody("typed on my phone"),
-        tags: [],
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-        updatedAt: 88,
-      },
+        text: "typed on my phone",
+        verseRef: refTo("Genesis", 1, 1),
+      }),
     ]);
 
     const { result } = renderHook(() => useChapterNotesData("Genesis", 1));

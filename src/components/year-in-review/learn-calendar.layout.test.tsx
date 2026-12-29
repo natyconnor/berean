@@ -1,11 +1,8 @@
 /**
  * @vitest-environment node
  */
-import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { chromium, type Browser } from "playwright-core";
-import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { StrengthCard } from "@/components/year-in-review/cards-memory";
 import { StageContext } from "@/components/year-in-review/stage-api";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
@@ -14,7 +11,7 @@ import {
   learnSquareMetrics,
 } from "@/lib/year-in-review/learn-grid";
 import { buildYearInReview } from "@/lib/year-in-review/model";
-import { findChromeExecutable } from "@/test/find-chrome";
+import { setUpLayoutBrowser } from "@/test/layout-browser";
 import { STILL_STAGE } from "@/test/still-stage";
 
 /**
@@ -22,10 +19,7 @@ import { STILL_STAGE } from "@/test/still-stage";
  * in headless Chrome and checks it never overflows its vis column.
  */
 
-const CHROME_SKIP_NOTE =
-  "Chrome not found. Set CHROME_PATH to run the year in review layout test.";
-
-const chromeExecutablePath = findChromeExecutable();
+const layout = setUpLayoutBrowser();
 
 function markup(memorizedDays: number, masteredDays: number) {
   const model = {
@@ -49,50 +43,18 @@ function markup(memorizedDays: number, masteredDays: number) {
   );
 }
 
-let server: ViteDevServer | undefined;
-let browser: Browser | undefined;
-let origin = "";
-
-beforeAll(async () => {
-  if (!chromeExecutablePath) return;
-  server = await createServer({
-    configFile: false,
-    root: process.cwd(),
-    logLevel: "error",
-    server: { host: "127.0.0.1", port: 0, strictPort: false },
-    resolve: { alias: { "@": path.resolve(process.cwd(), "src") } },
-  });
-  await server.listen();
-  const address = server.httpServer?.address();
-  if (!address || typeof address === "string") {
-    throw new Error("Vite did not bind a TCP port for the layout test");
-  }
-  origin = `http://127.0.0.1:${address.port}`;
-  browser = await chromium.launch({
-    executablePath: chromeExecutablePath,
-    headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
-  });
-}, 60_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-});
-
 /** Lays out the card on a 390px phone. */
 async function layoutCard(memorizedDays: number, masteredDays: number) {
-  if (!browser) throw new Error("no browser");
   const grid = buildLearnGrid(memorizedDays, masteredDays);
-  const css = (name: string) =>
-    `<link rel="stylesheet" href="${origin}/src/components/year-in-review/${name}">`;
-  const page = await browser.newPage({
+  const page = await layout.openPage({
     viewport: { width: 390, height: 900 },
+    stylesheets: [
+      "src/components/year-in-review/year-in-review.css",
+      "src/components/year-in-review/year-in-review-cards.css",
+    ],
+    body: markup(memorizedDays, masteredDays),
+    bodyStyle: "margin:0;background:#111",
   });
-  await page.setContent(
-    `<!doctype html><html><head>${css("year-in-review.css")}${css("year-in-review-cards.css")}</head><body style="margin:0;background:#111">${markup(memorizedDays, masteredDays)}</body></html>`,
-    { waitUntil: "load" },
-  );
   await page.waitForFunction(() => document.querySelector(".learn-cal"));
   const box = await page.evaluate(() => {
     const cal = document.querySelector(".learn-cal");
@@ -126,7 +88,7 @@ async function layoutCard(memorizedDays: number, masteredDays: number) {
   return report;
 }
 
-describe.skipIf(!chromeExecutablePath)("time-to-learn calendar layout", () => {
+describe.skipIf(!layout.chromeFound)("time-to-learn calendar layout", () => {
   it.each([
     { cols: 14, memorizedDays: 2, masteredDays: 86 },
     { cols: 28, memorizedDays: 40, masteredDays: 300 },
@@ -139,5 +101,3 @@ describe.skipIf(!chromeExecutablePath)("time-to-learn calendar layout", () => {
     },
   );
 });
-
-if (!chromeExecutablePath) console.info(CHROME_SKIP_NOTE);

@@ -62,33 +62,85 @@ function defaultOptions() {
   };
 }
 
+type Options = Parameters<typeof usePassageNotesUiState>[0];
+
+function renderUiState(overrides: Partial<Options> = {}) {
+  return renderHook(() =>
+    usePassageNotesUiState({ ...defaultOptions(), ...overrides }),
+  );
+}
+
+/** A loaded chapter with one unfinished note, `draft`; `rerender` syncs it. */
+function renderSyncedChapter(draft: PersistableDraft) {
+  const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
+  const hook = renderHook(
+    (props: {
+      chapterDrafts: PersistableDraft[];
+      singleVerseNotes: Map<number, NoteWithRef[]>;
+    }) =>
+      usePassageNotesUiState({
+        ...defaultOptions(),
+        ...props,
+        onSaveNewNote,
+        chapterDraftsReady: true,
+        chapterNotesReady: true,
+      }),
+    {
+      initialProps: {
+        chapterDrafts: [draft],
+        singleVerseNotes: new Map<number, NoteWithRef[]>(),
+      },
+    },
+  );
+  return { ...hook, onSaveNewNote };
+}
+
+function genesisRef(startVerse: number, endVerse = startVerse) {
+  return { book: "Genesis", chapter: 1, startVerse, endVerse };
+}
+
+function johnRef(startVerse: number, endVerse = startVerse) {
+  return { book: "John", chapter: 1, startVerse, endVerse };
+}
+
+function noteOn(
+  noteId: string,
+  verseRef: NoteWithRef["verseRef"],
+  content = "",
+): NoteWithRef {
+  return {
+    noteId: noteId as Id<"notes">,
+    content,
+    tags: [],
+    verseRef,
+    createdAt: 0,
+  };
+}
+
 function persistableDraft(args: {
   book?: string;
   chapter?: number;
-  editorKey: string;
   startVerse: number;
-  endVerse: number;
+  endVerse?: number;
+  /** Set when it still names the verses the draft started on. */
+  editorKey?: string;
   text: string;
   noteId?: Id<"notes"> | string;
   updatedAt?: number;
 }): PersistableDraft {
   const book = args.book ?? "Genesis";
   const chapter = args.chapter ?? 1;
-  const verseRef = {
-    book,
-    chapter,
-    startVerse: args.startVerse,
-    endVerse: args.endVerse,
-  };
+  const { startVerse, endVerse = startVerse } = args;
+  const editorKey = args.editorKey ?? `new:${startVerse}:${endVerse}`;
   return {
     clientKey: args.noteId
       ? editDraftClientKey(String(args.noteId))
-      : newDraftClientKey(book, chapter, args.editorKey),
+      : newDraftClientKey(book, chapter, editorKey),
     ...(args.noteId ? { noteId: String(args.noteId) } : {}),
     body: createPlainTextNoteBody(args.text),
     content: args.text,
     tags: [],
-    verseRef,
+    verseRef: { book, chapter, startVerse, endVerse },
     updatedAt: args.updatedAt ?? 10,
   };
 }
@@ -96,48 +148,30 @@ function persistableDraft(args: {
 const JOHN_SAVED_NOTE_ID = "note-6" as Id<"notes">;
 
 function johnSavedOnSix(): NoteWithRef {
-  return {
-    noteId: JOHN_SAVED_NOTE_ID,
-    content: "saved on 6",
-    tags: [],
-    verseRef: {
-      book: "John",
-      chapter: 1,
-      startVerse: 6,
-      endVerse: 6,
-    },
-    createdAt: 1,
-  };
+  return noteOn(JOHN_SAVED_NOTE_ID, johnRef(6), "saved on 6");
 }
 
 function johnUnfinishedDrafts(): PersistableDraft[] {
   return [
     persistableDraft({
       book: "John",
-      editorKey: "new:12:12",
       startVerse: 12,
-      endVerse: 12,
       text: "verse draft",
     }),
     persistableDraft({
       book: "John",
-      editorKey: "new:8:10",
       startVerse: 8,
       endVerse: 10,
       text: "range draft",
     }),
     persistableDraft({
       book: "John",
-      editorKey: "new:6:6",
       startVerse: 6,
-      endVerse: 6,
       text: "second note",
     }),
     persistableDraft({
       book: "John",
-      editorKey: `edit/${JOHN_SAVED_NOTE_ID}`,
       startVerse: 6,
-      endVerse: 6,
       text: "edit stays closed",
       noteId: JOHN_SAVED_NOTE_ID,
     }),
@@ -164,12 +198,7 @@ function expectJohnNewDraftsOpen(result: { current: PassageNotesUiState }) {
   const range = result.current.openEditors.get("new:8:10");
   expect(range?.kind).toBe("new");
   if (range?.kind === "new") {
-    expect(range.verseRef).toEqual({
-      book: "John",
-      chapter: 1,
-      startVerse: 8,
-      endVerse: 10,
-    });
+    expect(range.verseRef).toEqual(johnRef(8, 10));
     expect(range.snapshot?.body).toBe("range draft");
   }
   expect(result.current.newDraftsByAnchor.get(8)).toHaveLength(1);
@@ -220,10 +249,6 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
     noteSurface.remove();
     exemptToolbar.remove();
   });
-
-  function renderUiState() {
-    return renderHook(() => usePassageNotesUiState(defaultOptions()));
-  }
 
   function openVerseNotes(result: { current: PassageNotesUiState }) {
     act(() => {
@@ -316,39 +341,14 @@ describe("usePassageNotesUiState outside-click dismissal", () => {
 });
 
 describe("usePassageNotesUiState expand all notes", () => {
-  const passageNote: NoteWithRef = {
-    noteId: "n1" as Id<"notes">,
-    content: "",
-    tags: [],
-    verseRef: {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 1,
-      endVerse: 2,
-    },
-    createdAt: 0,
-  };
-  const verseNote: NoteWithRef = {
-    noteId: "v5" as Id<"notes">,
-    content: "",
-    tags: [],
-    verseRef: {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 5,
-      endVerse: 5,
-    },
-    createdAt: 0,
-  };
+  const passageNote = noteOn("n1", genesisRef(1, 2));
+  const verseNote = noteOn("v5", genesisRef(5));
 
   it("collapseAllNotes closes open groups and clears the selection", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        passageNotesByAnchor: new Map([[1, [passageNote]]]),
-        singleVerseNotes: new Map([[5, [verseNote]]]),
-      }),
-    );
+    const { result } = renderUiState({
+      passageNotesByAnchor: new Map([[1, [passageNote]]]),
+      singleVerseNotes: new Map([[5, [verseNote]]]),
+    });
 
     act(() => {
       result.current.openPassageNotes(1);
@@ -369,16 +369,8 @@ describe("usePassageNotesUiState expand all notes", () => {
 
   // Passage 1–2 has no verse notes inside it; passage 3–6 holds verse 5's.
   function renderChapterWithNotes(isFocusMode = false) {
-    const widePassage: NoteWithRef = {
-      ...passageNote,
-      noteId: "p3" as Id<"notes">,
-      verseRef: { ...passageNote.verseRef, startVerse: 3, endVerse: 6 },
-    };
-    const verse9: NoteWithRef = {
-      ...verseNote,
-      noteId: "v9" as Id<"notes">,
-      verseRef: { ...verseNote.verseRef, startVerse: 9, endVerse: 9 },
-    };
+    const widePassage = noteOn("p3", genesisRef(3, 6));
+    const verse9 = noteOn("v9", genesisRef(9));
     const passageNotesByAnchor = new Map([
       [1, [passageNote]],
       [3, [widePassage]],
@@ -387,14 +379,11 @@ describe("usePassageNotesUiState expand all notes", () => {
       [5, [verseNote]],
       [9, [verse9]],
     ]);
-    return renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        isFocusMode,
-        passageNotesByAnchor,
-        singleVerseNotes,
-      }),
-    );
+    return renderUiState({
+      isFocusMode,
+      passageNotesByAnchor,
+      singleVerseNotes,
+    });
   }
 
   it("expandAllNotes opens every group as if each were clicked", () => {
@@ -430,9 +419,7 @@ describe("usePassageNotesUiState expand all notes", () => {
   });
 
   it("has nothing to expand in a chapter with no notes", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
     expect(result.current.areAllNotesExpanded).toBe(false);
   });
 
@@ -459,11 +446,7 @@ describe("usePassageNotesUiState expand all notes", () => {
   });
 
   it("opens the note groups in a requested range once notes are ready", () => {
-    const outside: NoteWithRef = {
-      ...verseNote,
-      noteId: "v9" as Id<"notes">,
-      verseRef: { ...verseNote.verseRef, startVerse: 9, endVerse: 9 },
-    };
+    const outside = noteOn("v9", genesisRef(9));
     const { result, rerender } = renderHook(
       ({ ready }: { ready: boolean }) =>
         usePassageNotesUiState({
@@ -519,14 +502,11 @@ describe("usePassageNotesUiState expand all notes", () => {
       ...passageNote,
       verseRef: { ...passageNote.verseRef, startVerse: 3, endVerse: 7 },
     };
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        openNotesInRange: { startVerse: 5, endVerse: 5 },
-        passageNotesByAnchor: new Map([[3, [widePassage]]]),
-        singleVerseNotes: new Map([[5, [verseNote]]]),
-      }),
-    );
+    const { result } = renderUiState({
+      openNotesInRange: { startVerse: 5, endVerse: 5 },
+      passageNotesByAnchor: new Map([[3, [widePassage]]]),
+      singleVerseNotes: new Map([[5, [verseNote]]]),
+    });
 
     expect(result.current.openVerseKeys.has(5)).toBe(true);
     expect(result.current.openPassageKeys.has(3)).toBe(false);
@@ -556,18 +536,11 @@ describe("usePassageNotesUiState expand all notes", () => {
       clientKey: key,
       body: createPlainTextNoteBody("typed"),
       tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
+      verseRef: genesisRef(1),
       updatedAt: 1,
       synced: false,
     });
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
 
     act(() => {
       result.current.handleAddNote(1);
@@ -594,18 +567,11 @@ describe("usePassageNotesUiState Escape", () => {
       clientKey: key,
       body: createPlainTextNoteBody("typed"),
       tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
+      verseRef: genesisRef(1),
       updatedAt: 1,
       synced: false,
     });
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
 
     act(() => {
       result.current.handleAddNote(1);
@@ -627,9 +593,7 @@ describe("usePassageNotesUiState Escape", () => {
   });
 
   it("leaves the editor open when Escape is for an open dialog", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
     act(() => {
       result.current.handleAddNote(1);
     });
@@ -649,31 +613,17 @@ describe("usePassageNotesUiState Escape", () => {
 });
 
 describe("usePassageNotesUiState single-verse click behavior", () => {
-  const passageNote: NoteWithRef = {
-    noteId: "p1" as Id<"notes">,
-    content: "",
-    tags: [],
-    verseRef: {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 1,
-      endVerse: 3,
-    },
-    createdAt: 0,
-  };
+  const passageNote = noteOn("p1", genesisRef(1, 3));
 
   it("does not auto-open passage notes when clicking a passage anchor verse", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        passageNotesByAnchor: new Map([[1, [passageNote]]]),
-        verseToPassageAnchor: new Map([
-          [1, 1],
-          [2, 1],
-          [3, 1],
-        ]),
-      }),
-    );
+    const { result } = renderUiState({
+      passageNotesByAnchor: new Map([[1, [passageNote]]]),
+      verseToPassageAnchor: new Map([
+        [1, 1],
+        [2, 1],
+        [3, 1],
+      ]),
+    });
 
     act(() => {
       result.current.handleMouseUp();
@@ -687,15 +637,8 @@ describe("usePassageNotesUiState single-verse click behavior", () => {
 describe("usePassageNotesUiState multiple editors", () => {
   it("keeps a note's editor open when Edit is clicked on it again", () => {
     const noteId = "n1" as Id<"notes">;
-    const verseRef = {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 3,
-      endVerse: 3,
-    };
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const verseRef = genesisRef(3);
+    const { result } = renderUiState();
 
     act(() => {
       result.current.startEditingNote(noteId, verseRef, 3, false);
@@ -709,23 +652,10 @@ describe("usePassageNotesUiState multiple editors", () => {
 });
 
 describe("usePassageNotesUiState editor cancellation", () => {
-  const singleVerseNote: NoteWithRef = {
-    noteId: "n1" as Id<"notes">,
-    content: "",
-    tags: [],
-    verseRef: {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 1,
-      endVerse: 1,
-    },
-    createdAt: 0,
-  };
+  const singleVerseNote = noteOn("n1", genesisRef(1));
 
   it("clears verse selection when cancelling a new draft on an empty verse", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
 
     act(() => {
       result.current.handleAddNote(1);
@@ -744,12 +674,9 @@ describe("usePassageNotesUiState editor cancellation", () => {
   });
 
   it("preserves verse selection when cancelling a draft over open existing notes", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        singleVerseNotes: new Map([[1, [singleVerseNote]]]),
-      }),
-    );
+    const { result } = renderUiState({
+      singleVerseNotes: new Map([[1, [singleVerseNote]]]),
+    });
 
     act(() => {
       result.current.openVerseNotes(1);
@@ -770,9 +697,7 @@ describe("usePassageNotesUiState editor cancellation", () => {
   });
 
   it("closes a dirty editor when cancelEditor is called", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
 
     act(() => {
       result.current.handleAddNote(1);
@@ -789,24 +714,10 @@ describe("usePassageNotesUiState editor cancellation", () => {
   });
 
   it("does not make a draft when Cancel is pressed on an unchanged saved note", () => {
-    const saved: NoteWithRef = {
-      noteId: "n1" as Id<"notes">,
-      content: "saved",
-      tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
-      createdAt: 0,
-    };
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        singleVerseNotes: new Map([[1, [saved]]]),
-      }),
-    );
+    const saved = noteOn("n1", genesisRef(1), "saved");
+    const { result } = renderUiState({
+      singleVerseNotes: new Map([[1, [saved]]]),
+    });
 
     act(() => {
       result.current.startEditingNote(saved.noteId, saved.verseRef, 1, false);
@@ -820,36 +731,22 @@ describe("usePassageNotesUiState editor cancellation", () => {
   });
 
   it("marks a restored edit draft dirty against the saved note", () => {
-    const saved: NoteWithRef = {
-      noteId: "n1" as Id<"notes">,
-      content: "saved",
-      tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
-      createdAt: 0,
-    };
+    const saved = noteOn("n1", genesisRef(1), "saved");
     const key = editDraftClientKey(saved.noteId);
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        singleVerseNotes: new Map([[1, [saved]]]),
-        chapterDrafts: [
-          {
-            clientKey: key,
-            noteId: saved.noteId,
-            body: createPlainTextNoteBody("saved EDAR"),
-            content: "saved EDAR",
-            tags: [],
-            verseRef: saved.verseRef,
-            updatedAt: 5,
-          },
-        ],
-      }),
-    );
+    const { result } = renderUiState({
+      singleVerseNotes: new Map([[1, [saved]]]),
+      chapterDrafts: [
+        {
+          clientKey: key,
+          noteId: saved.noteId,
+          body: createPlainTextNoteBody("saved EDAR"),
+          content: "saved EDAR",
+          tags: [],
+          verseRef: saved.verseRef,
+          updatedAt: 5,
+        },
+      ],
+    });
 
     act(() => {
       result.current.startEditingNote(saved.noteId, saved.verseRef, 1, false);
@@ -860,12 +757,9 @@ describe("usePassageNotesUiState editor cancellation", () => {
   });
 
   it("clears lingering selection state when the last verse note is deleted", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        singleVerseNotes: new Map([[1, [singleVerseNote]]]),
-      }),
-    );
+    const { result } = renderUiState({
+      singleVerseNotes: new Map([[1, [singleVerseNote]]]),
+    });
 
     act(() => {
       result.current.openVerseNotes(1);
@@ -886,55 +780,17 @@ describe("usePassageNotesUiState editor cancellation", () => {
 });
 
 describe("usePassageNotesUiState focus mode save behavior", () => {
-  const singleVerseNote: NoteWithRef = {
-    noteId: "single-1" as Id<"notes">,
-    content: "",
-    tags: [],
-    verseRef: {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 1,
-      endVerse: 1,
-    },
-    createdAt: 0,
-  };
+  const singleVerseNote = noteOn("single-1", genesisRef(1));
 
-  const passageNote: NoteWithRef = {
-    noteId: "passage-3" as Id<"notes">,
-    content: "",
-    tags: [],
-    verseRef: {
-      book: "Genesis",
-      chapter: 1,
-      startVerse: 3,
-      endVerse: 5,
-    },
-    createdAt: 0,
-  };
+  const passageNote = noteOn("passage-3", genesisRef(3, 5));
 
   it("keeps only the most recently opened verse when focus mode is enabled", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        singleVerseNotes: new Map([
-          [1, [singleVerseNote]],
-          [
-            2,
-            [
-              {
-                ...singleVerseNote,
-                noteId: "single-2" as Id<"notes">,
-                verseRef: {
-                  ...singleVerseNote.verseRef,
-                  startVerse: 2,
-                  endVerse: 2,
-                },
-              },
-            ],
-          ],
-        ]),
-      }),
-    );
+    const { result } = renderUiState({
+      singleVerseNotes: new Map([
+        [1, [singleVerseNote]],
+        [2, [noteOn("single-2", genesisRef(2))]],
+      ]),
+    });
 
     act(() => {
       result.current.openVerseNotes(1);
@@ -951,28 +807,12 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("keeps only the most recently opened passage when focus mode is enabled", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        passageNotesByAnchor: new Map([
-          [3, [passageNote]],
-          [
-            7,
-            [
-              {
-                ...passageNote,
-                noteId: "passage-7" as Id<"notes">,
-                verseRef: {
-                  ...passageNote.verseRef,
-                  startVerse: 7,
-                  endVerse: 8,
-                },
-              },
-            ],
-          ],
-        ]),
-      }),
-    );
+    const { result } = renderUiState({
+      passageNotesByAnchor: new Map([
+        [3, [passageNote]],
+        [7, [noteOn("passage-7", genesisRef(7, 8))]],
+      ]),
+    });
 
     act(() => {
       result.current.openPassageNotes(3);
@@ -989,28 +829,12 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("prefers the focused editor over a newer non-editor target", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        singleVerseNotes: new Map([
-          [1, [singleVerseNote]],
-          [
-            2,
-            [
-              {
-                ...singleVerseNote,
-                noteId: "single-2" as Id<"notes">,
-                verseRef: {
-                  ...singleVerseNote.verseRef,
-                  startVerse: 2,
-                  endVerse: 2,
-                },
-              },
-            ],
-          ],
-        ]),
-      }),
-    );
+    const { result } = renderUiState({
+      singleVerseNotes: new Map([
+        [1, [singleVerseNote]],
+        [2, [noteOn("single-2", genesisRef(2))]],
+      ]),
+    });
 
     act(() => {
       result.current.handleAddNote(1);
@@ -1035,9 +859,7 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
     mockSelectionStart = 4;
     mockSelectionEnd = 6;
 
-    const { result, rerender } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result, rerender } = renderUiState();
 
     act(() => {
       result.current.openVerseNotes(2);
@@ -1055,9 +877,7 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("preserves dirty non-focused editors during normalization", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
 
     act(() => {
       result.current.handleAddNote(1);
@@ -1083,9 +903,7 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("retains the focused dirty editor during normalization", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
 
     act(() => {
       result.current.handleAddNote(3);
@@ -1106,28 +924,16 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("advances to the next verse draft after saving a single-verse note", async () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        isFocusMode: true,
-      }),
-    );
+    const { result } = renderUiState({
+      isFocusMode: true,
+    });
 
     act(() => {
       result.current.handleAddNote(1);
     });
 
     await act(async () => {
-      await result.current.handleSaveNew(
-        {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
-        EMPTY_NOTE_BODY,
-        [],
-      );
+      await result.current.handleSaveNew(genesisRef(1), EMPTY_NOTE_BODY, []);
     });
 
     expect(result.current.openEditors.size).toBe(1);
@@ -1138,43 +944,19 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("opens the next verse with its draft after Done in Focus", async () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        isFocusMode: true,
-        chapterDrafts: [
-          {
-            clientKey: newDraftClientKey("Genesis", 1, "new:2:2"),
-            body: createPlainTextNoteBody("already typing"),
-            content: "already typing",
-            tags: [],
-            verseRef: {
-              book: "Genesis",
-              chapter: 1,
-              startVerse: 2,
-              endVerse: 2,
-            },
-            updatedAt: 5,
-          },
-        ],
-      }),
-    );
+    const { result } = renderUiState({
+      isFocusMode: true,
+      chapterDrafts: [
+        persistableDraft({ startVerse: 2, text: "already typing" }),
+      ],
+    });
 
     act(() => {
       result.current.handleAddNote(1);
     });
 
     await act(async () => {
-      await result.current.handleSaveNew(
-        {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
-        EMPTY_NOTE_BODY,
-        [],
-      );
+      await result.current.handleSaveNew(genesisRef(1), EMPTY_NOTE_BODY, []);
     });
 
     const next = result.current.openEditors.get("new:2:2");
@@ -1183,42 +965,19 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("opens the next verse notes when the auto-advanced verse already has notes", async () => {
-    const nextVerseNote: NoteWithRef = {
-      noteId: "n2" as Id<"notes">,
-      content: "",
-      tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 2,
-        endVerse: 2,
-      },
-      createdAt: 0,
-    };
+    const nextVerseNote = noteOn("n2", genesisRef(2));
 
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        isFocusMode: true,
-        singleVerseNotes: new Map([[2, [nextVerseNote]]]),
-      }),
-    );
+    const { result } = renderUiState({
+      isFocusMode: true,
+      singleVerseNotes: new Map([[2, [nextVerseNote]]]),
+    });
 
     act(() => {
       result.current.handleAddNote(1);
     });
 
     await act(async () => {
-      await result.current.handleSaveNew(
-        {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
-        EMPTY_NOTE_BODY,
-        [],
-      );
+      await result.current.handleSaveNew(genesisRef(1), EMPTY_NOTE_BODY, []);
     });
 
     expect(result.current.openEditors.size).toBe(1);
@@ -1229,28 +988,16 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("stops at the end of the chapter when saving the final verse", async () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        isFocusMode: true,
-      }),
-    );
+    const { result } = renderUiState({
+      isFocusMode: true,
+    });
 
     act(() => {
       result.current.handleAddNote(31);
     });
 
     await act(async () => {
-      await result.current.handleSaveNew(
-        {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 31,
-          endVerse: 31,
-        },
-        EMPTY_NOTE_BODY,
-        [],
-      );
+      await result.current.handleSaveNew(genesisRef(31), EMPTY_NOTE_BODY, []);
     });
 
     expect(result.current.openEditors.size).toBe(0);
@@ -1259,33 +1006,16 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("keeps passage-note saves unchanged in focus mode", async () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        isFocusMode: true,
-      }),
-    );
+    const { result } = renderUiState({
+      isFocusMode: true,
+    });
 
     act(() => {
-      result.current.startCreatingPassageNote({
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 3,
-        endVerse: 5,
-      });
+      result.current.startCreatingPassageNote(genesisRef(3, 5));
     });
 
     await act(async () => {
-      await result.current.handleSaveNew(
-        {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 3,
-          endVerse: 5,
-        },
-        EMPTY_NOTE_BODY,
-        [],
-      );
+      await result.current.handleSaveNew(genesisRef(3, 5), EMPTY_NOTE_BODY, []);
     });
 
     expect(result.current.openEditors.size).toBe(0);
@@ -1294,25 +1024,14 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 
   it("keeps non-focus single-verse saves unchanged", async () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState(defaultOptions()),
-    );
+    const { result } = renderUiState();
 
     act(() => {
       result.current.handleAddNote(1);
     });
 
     await act(async () => {
-      await result.current.handleSaveNew(
-        {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
-        EMPTY_NOTE_BODY,
-        [],
-      );
+      await result.current.handleSaveNew(genesisRef(1), EMPTY_NOTE_BODY, []);
     });
 
     expect(result.current.openEditors.size).toBe(0);
@@ -1321,19 +1040,12 @@ describe("usePassageNotesUiState focus mode save behavior", () => {
   });
 });
 
-function johnRef(startVerse: number, endVerse: number) {
-  return { book: "John", chapter: 1, startVerse, endVerse };
-}
-
 describe("usePassageNotesUiState retargetNewDraft", () => {
   function renderJohn() {
-    return renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-      }),
-    );
+    return renderUiState({
+      book: "John",
+      chapter: 1,
+    });
   }
 
   it("keeps the create-time key, dirty bit, and snapshot across 16 → 16–17 → 15–17", () => {
@@ -1389,7 +1101,7 @@ describe("usePassageNotesUiState retargetNewDraft", () => {
       result.current.handleAddNote(16);
     });
     act(() => {
-      result.current.retargetNewDraft("new:16:16", johnRef(16, 16), {
+      result.current.retargetNewDraft("new:16:16", johnRef(16), {
         body: "ignored",
         tags: [],
       });
@@ -1403,7 +1115,7 @@ describe("usePassageNotesUiState retargetNewDraft", () => {
     act(() => {
       result.current.startEditingNote(
         "note-16" as Id<"notes">,
-        johnRef(16, 16),
+        johnRef(16),
         16,
         false,
       );
@@ -1453,7 +1165,7 @@ describe("usePassageNotesUiState retargetNewDraft", () => {
     expect(result.current.openEditors.size).toBe(1);
 
     act(() => {
-      result.current.retargetNewDraft("new:16:16", johnRef(17, 17), {
+      result.current.retargetNewDraft("new:16:16", johnRef(17), {
         body: "kept",
         tags: [],
       });
@@ -1465,24 +1177,21 @@ describe("usePassageNotesUiState retargetNewDraft", () => {
     expect(result.current.openEditors.size).toBe(2);
     const moved = result.current.openEditors.get("new:16:16");
     expect(moved?.kind).toBe("new");
-    if (moved?.kind === "new") expect(moved.verseRef).toEqual(johnRef(17, 17));
+    if (moved?.kind === "new") expect(moved.verseRef).toEqual(johnRef(17));
     const reopened = result.current.openEditors.get("new:16:16:2");
     expect(reopened?.kind).toBe("new");
     if (reopened?.kind === "new") {
-      expect(reopened.verseRef).toEqual(johnRef(16, 16));
+      expect(reopened.verseRef).toEqual(johnRef(16));
     }
   });
 
   it("saves and cancels a retargeted draft by its original key at the new span", async () => {
     const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        onSaveNewNote,
-      }),
-    );
+    const { result } = renderUiState({
+      book: "John",
+      chapter: 1,
+      onSaveNewNote,
+    });
 
     act(() => {
       result.current.handleAddNote(16);
@@ -1529,19 +1238,16 @@ describe("usePassageNotesUiState retargetEditNote", () => {
   const savedNoteId = "note-16" as Id<"notes">;
 
   function renderJohn() {
-    return renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-      }),
-    );
+    return renderUiState({
+      book: "John",
+      chapter: 1,
+    });
   }
 
   it("updates a saved note's live verseRef and arms grouping", () => {
     const { result } = renderJohn();
     act(() => {
-      result.current.startEditingNote(savedNoteId, johnRef(16, 16), 16, false);
+      result.current.startEditingNote(savedNoteId, johnRef(16), 16, false);
     });
 
     act(() => {
@@ -1555,7 +1261,7 @@ describe("usePassageNotesUiState retargetEditNote", () => {
     expect(slot?.kind).toBe("edit");
     if (slot?.kind !== "edit") return;
     expect(slot.verseRef).toEqual(johnRef(16, 17));
-    expect(slot.originalVerseRef).toEqual(johnRef(16, 16));
+    expect(slot.originalVerseRef).toEqual(johnRef(16));
     expect(slot.snapshot).toEqual({ body: "Saved body", tags: ["hope"] });
     expect(result.current.savedEditOverrides.get(savedNoteId)?.rangeDirty).toBe(
       true,
@@ -1572,7 +1278,7 @@ describe("usePassageNotesUiState retargetEditNote", () => {
       noteId: savedNoteId,
       content: "Saved body",
       tags: ["hope"],
-      verseRef: johnRef(16, 16),
+      verseRef: johnRef(16),
       createdAt: 1,
     };
     const resolved = applyNoteLocationOverrides(
@@ -1591,17 +1297,14 @@ describe("usePassageNotesUiState retargetEditNote", () => {
 
   it("passes the retargeted verseRef on save and skips it when unchanged", async () => {
     const onSaveEditNote = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        onSaveEditNote,
-      }),
-    );
+    const { result } = renderUiState({
+      book: "John",
+      chapter: 1,
+      onSaveEditNote,
+    });
 
     act(() => {
-      result.current.startEditingNote(savedNoteId, johnRef(16, 16), 16, false);
+      result.current.startEditingNote(savedNoteId, johnRef(16), 16, false);
     });
     await act(async () => {
       await result.current.handleSaveEdit(savedNoteId, EMPTY_NOTE_BODY, [
@@ -1616,7 +1319,7 @@ describe("usePassageNotesUiState retargetEditNote", () => {
     );
 
     act(() => {
-      result.current.startEditingNote(savedNoteId, johnRef(16, 16), 16, false);
+      result.current.startEditingNote(savedNoteId, johnRef(16), 16, false);
     });
     act(() => {
       result.current.retargetEditNote(savedNoteId, johnRef(15, 16), {
@@ -1639,32 +1342,17 @@ describe("usePassageNotesUiState retargetEditNote", () => {
 });
 
 describe("usePassageNotesUiState draft overlap with saved passages", () => {
-  const saved715: NoteWithRef = {
-    noteId: "john-7-15" as Id<"notes">,
-    content: "Saved 7–15",
-    tags: [],
-    verseRef: johnRef(7, 15),
-    createdAt: 1,
-  };
-  const saved1215: NoteWithRef = {
-    noteId: "john-12-15" as Id<"notes">,
-    content: "Saved 12–15",
-    tags: [],
-    verseRef: johnRef(12, 15),
-    createdAt: 1,
-  };
+  const saved715 = noteOn("john-7-15", johnRef(7, 15), "Saved 7–15");
+  const saved1215 = noteOn("john-12-15", johnRef(12, 15), "Saved 12–15");
 
   function renderJohnWithPassages(
     passageNotesByAnchor: Map<number, NoteWithRef[]>,
   ) {
-    return renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        passageNotesByAnchor,
-      }),
-    );
+    return renderUiState({
+      book: "John",
+      chapter: 1,
+      passageNotesByAnchor,
+    });
   }
 
   it("collapses an expanded saved passage when a draft grows into it", () => {
@@ -1742,21 +1430,13 @@ describe("persisted draft reload", () => {
         body: { version: 1, segments: [{ type: "text", text: "keep me" }] },
         content: "keep me",
         tags: ["grace"],
-        verseRef: {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
+        verseRef: genesisRef(1),
         updatedAt: 10,
       },
     ];
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        chapterDrafts: drafts,
-      }),
-    );
+    const { result } = renderUiState({
+      chapterDrafts: drafts,
+    });
 
     expect(result.current.openEditors.get("new:1:1")?.kind).toBe("new");
 
@@ -1795,12 +1475,7 @@ describe("persisted draft reload", () => {
         body: { version: 1, segments: [{ type: "text", text: "remote" }] },
         content: "remote",
         tags: [],
-        verseRef: {
-          book: "Genesis",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
+        verseRef: genesisRef(1),
         updatedAt: 99,
       },
     ]);
@@ -1815,34 +1490,26 @@ describe("persisted draft reload", () => {
       noteId,
       content: "saved",
       tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
+      verseRef: genesisRef(1),
       createdAt: 1,
     };
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        singleVerseNotes: new Map([[1, [saved]]]),
-        chapterDrafts: [
-          {
-            clientKey: `edit/${noteId}`,
-            noteId,
-            body: {
-              version: 1,
-              segments: [{ type: "text", text: "draft edit" }],
-            },
-            content: "draft edit",
-            tags: [],
-            verseRef: saved.verseRef,
-            updatedAt: 5,
+    const { result } = renderUiState({
+      singleVerseNotes: new Map([[1, [saved]]]),
+      chapterDrafts: [
+        {
+          clientKey: `edit/${noteId}`,
+          noteId,
+          body: {
+            version: 1,
+            segments: [{ type: "text", text: "draft edit" }],
           },
-        ],
-      }),
-    );
+          content: "draft edit",
+          tags: [],
+          verseRef: saved.verseRef,
+          updatedAt: 5,
+        },
+      ],
+    });
 
     expect(result.current.openEditors.size).toBe(0);
 
@@ -1857,27 +1524,23 @@ describe("persisted draft reload", () => {
   });
 
   it.each([
-    { draftRef: johnRef(9, 9), openVerses: [9], openPassages: [] },
+    { draftRef: johnRef(9), openVerses: [9], openPassages: [] },
     { draftRef: johnRef(8, 10), openVerses: [], openPassages: [8] },
   ])(
     "opens only the verses an edit draft moved to",
     ({ draftRef, openVerses, openPassages }) => {
       const saved = johnSavedOnSix();
-      const { result } = renderHook(() =>
-        usePassageNotesUiState({
-          ...defaultOptions(),
-          book: "John",
-          singleVerseNotes: new Map([[6, [saved]]]),
-          chapterDrafts: [
-            persistableDraft({
-              ...draftRef,
-              editorKey: "",
-              noteId: saved.noteId,
-              text: "moved",
-            }),
-          ],
-        }),
-      );
+      const { result } = renderUiState({
+        book: "John",
+        singleVerseNotes: new Map([[6, [saved]]]),
+        chapterDrafts: [
+          persistableDraft({
+            ...draftRef,
+            noteId: saved.noteId,
+            text: "moved",
+          }),
+        ],
+      });
 
       act(() => {
         result.current.startEditingNote(saved.noteId, saved.verseRef, 6, false);
@@ -1897,12 +1560,7 @@ describe("persisted draft reload", () => {
       noteId,
       content: "saved",
       tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-      },
+      verseRef: genesisRef(1),
       createdAt: 1,
     };
     writeLocalDraft(USER, {
@@ -1941,12 +1599,7 @@ describe("persisted draft reload", () => {
       body: createPlainTextNoteBody("Offline only draft v12"),
       content: "Offline only draft v12",
       tags: [],
-      verseRef: {
-        book: "Genesis",
-        chapter: 1,
-        startVerse: 12,
-        endVerse: 12,
-      },
+      verseRef: genesisRef(12),
       updatedAt: 5,
     };
     const { result, rerender } = renderHook(
@@ -1975,32 +1628,24 @@ describe("persisted draft reload", () => {
   });
 
   it("opens a grown range on that span even when the client key still names the original verse", () => {
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        chapterDrafts: [
-          persistableDraft({
-            book: "John",
-            editorKey: "new:8:8",
-            startVerse: 8,
-            endVerse: 10,
-            text: "grew to 10",
-          }),
-        ],
-      }),
-    );
+    const { result } = renderUiState({
+      book: "John",
+      chapter: 1,
+      chapterDrafts: [
+        persistableDraft({
+          book: "John",
+          editorKey: "new:8:8",
+          startVerse: 8,
+          endVerse: 10,
+          text: "grew to 10",
+        }),
+      ],
+    });
 
     const opened = result.current.openEditors.get("new:8:10");
     expect(opened?.kind).toBe("new");
     if (opened?.kind !== "new") return;
-    expect(opened.verseRef).toEqual({
-      book: "John",
-      chapter: 1,
-      startVerse: 8,
-      endVerse: 10,
-    });
+    expect(opened.verseRef).toEqual(johnRef(8, 10));
     expect(opened.draftClientKey).toBe(newDraftClientKey("John", 1, "new:8:8"));
     expect(result.current.expandedPassageRanges).toEqual([
       { anchorVerse: 8, startVerse: 8, endVerse: 10 },
@@ -2091,14 +1736,11 @@ describe("persisted draft reload", () => {
   it("opens remaining drafts when the server list arrives as part of chapter open", () => {
     const verse = persistableDraft({
       book: "John",
-      editorKey: "new:12:12",
       startVerse: 12,
-      endVerse: 12,
       text: "offline verse",
     });
     const range = persistableDraft({
       book: "John",
-      editorKey: "new:8:10",
       startVerse: 8,
       endVerse: 10,
       text: "range after reconnect",
@@ -2131,14 +1773,11 @@ describe("persisted draft reload", () => {
   it("does not auto-open a draft that appears after the chapter has settled (F25)", () => {
     const verse = persistableDraft({
       book: "John",
-      editorKey: "new:12:12",
       startVerse: 12,
-      endVerse: 12,
       text: "already open",
     });
     const later = persistableDraft({
       book: "John",
-      editorKey: "new:8:10",
       startVerse: 8,
       endVerse: 10,
       text: "started on the other device",
@@ -2163,46 +1802,18 @@ describe("persisted draft reload", () => {
 
   it("closes an auto-opened editor when the other device clicks Done and this one did not type (F22)", () => {
     const draft = persistableDraft({
-      editorKey: "new:21:21",
       startVerse: 21,
-      endVerse: 21,
       text: "shared",
     });
     clearLocalDraft(USER, draft.clientKey);
-    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(
-      (props: {
-        chapterDrafts: PersistableDraft[];
-        singleVerseNotes: Map<number, NoteWithRef[]>;
-      }) =>
-        usePassageNotesUiState({
-          ...defaultOptions(),
-          onSaveNewNote,
-          chapterDrafts: props.chapterDrafts,
-          singleVerseNotes: props.singleVerseNotes,
-          chapterDraftsReady: true,
-          chapterNotesReady: true,
-        }),
-      {
-        initialProps: {
-          chapterDrafts: [draft],
-          singleVerseNotes: new Map<number, NoteWithRef[]>(),
-        },
-      },
-    );
+    const { result, rerender, onSaveNewNote } = renderSyncedChapter(draft);
 
     const opened = result.current.openEditors.get("new:21:21");
     expect(opened?.kind).toBe("new");
     if (opened?.kind !== "new") return;
     expect(opened.autoFocus).toBe(false);
 
-    const saved: NoteWithRef = {
-      noteId: "note-done" as Id<"notes">,
-      content: "shared",
-      tags: [],
-      verseRef: draft.verseRef,
-      createdAt: 2,
-    };
+    const saved = noteOn("note-done", draft.verseRef, "shared");
     rerender({
       chapterDrafts: [],
       singleVerseNotes: new Map([[21, [saved]]]),
@@ -2216,9 +1827,7 @@ describe("persisted draft reload", () => {
 
   it("closes an auto-opened editor on remote Done after a range-only change (F22)", () => {
     const draft = persistableDraft({
-      editorKey: "new:6:6",
       startVerse: 6,
-      endVerse: 6,
       text: "shared",
     });
     const rangedRef = { ...draft.verseRef, endVerse: 7 };
@@ -2231,27 +1840,7 @@ describe("persisted draft reload", () => {
       updatedAt: 20,
       synced: false,
     });
-    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(
-      (props: {
-        chapterDrafts: PersistableDraft[];
-        singleVerseNotes: Map<number, NoteWithRef[]>;
-      }) =>
-        usePassageNotesUiState({
-          ...defaultOptions(),
-          onSaveNewNote,
-          chapterDrafts: props.chapterDrafts,
-          singleVerseNotes: props.singleVerseNotes,
-          chapterDraftsReady: true,
-          chapterNotesReady: true,
-        }),
-      {
-        initialProps: {
-          chapterDrafts: [draft],
-          singleVerseNotes: new Map<number, NoteWithRef[]>(),
-        },
-      },
-    );
+    const { result, rerender, onSaveNewNote } = renderSyncedChapter(draft);
 
     const opened = result.current.openEditors.get("new:6:6");
     expect(opened?.kind).toBe("new");
@@ -2267,13 +1856,7 @@ describe("persisted draft reload", () => {
     expect(result.current.selectedVerses).toEqual(new Set([6, 7]));
     expect(result.current.isPassageSelection).toBe(true);
 
-    const saved: NoteWithRef = {
-      noteId: "note-done-6" as Id<"notes">,
-      content: "shared",
-      tags: [],
-      verseRef: draft.verseRef,
-      createdAt: 2,
-    };
+    const saved = noteOn("note-done-6", draft.verseRef, "shared");
     rerender({
       chapterDrafts: [{ ...draft, verseRef: rangedRef, onlyOnDevice: true }],
       singleVerseNotes: new Map([[6, [saved]]]),
@@ -2297,7 +1880,6 @@ describe("persisted draft reload", () => {
     (_case, flags) => {
       const range = {
         ...persistableDraft({
-          editorKey: "new:8:10",
           startVerse: 8,
           endVerse: 10,
           text: "range draft",
@@ -2320,13 +1902,11 @@ describe("persisted draft reload", () => {
           [
             9,
             [
-              {
-                noteId: "note-9" as Id<"notes">,
-                content: "verse 9",
-                tags: [],
-                verseRef: { ...range.verseRef, startVerse: 9, endVerse: 9 },
-                createdAt: 2,
-              },
+              noteOn(
+                "note-9",
+                { ...range.verseRef, startVerse: 9, endVerse: 9 },
+                "verse 9",
+              ),
             ],
           ],
         ]),
@@ -2354,9 +1934,7 @@ describe("persisted draft reload", () => {
     act(() => result.current.handleAddNote(12));
 
     const waiting = persistableDraft({
-      editorKey: "new:12:12",
       startVerse: 12,
-      endVerse: 12,
       text: "from the phone",
     });
     rerender({ chapterDrafts: [waiting], ready: true });
@@ -2369,12 +1947,9 @@ describe("persisted draft reload", () => {
 
   it("keeps an auto-opened editor as a draft when this device typed (F23)", () => {
     const draft = persistableDraft({
-      editorKey: "new:22:22",
       startVerse: 22,
-      endVerse: 22,
       text: "shared",
     });
-    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
     writeLocalDraft(USER, {
       clientKey: draft.clientKey,
       body: createPlainTextNoteBody("typed on B"),
@@ -2383,36 +1958,11 @@ describe("persisted draft reload", () => {
       updatedAt: 20,
       synced: false,
     });
-    const { result, rerender } = renderHook(
-      (props: {
-        chapterDrafts: PersistableDraft[];
-        singleVerseNotes: Map<number, NoteWithRef[]>;
-      }) =>
-        usePassageNotesUiState({
-          ...defaultOptions(),
-          onSaveNewNote,
-          chapterDrafts: props.chapterDrafts,
-          singleVerseNotes: props.singleVerseNotes,
-          chapterDraftsReady: true,
-          chapterNotesReady: true,
-        }),
-      {
-        initialProps: {
-          chapterDrafts: [draft],
-          singleVerseNotes: new Map<number, NoteWithRef[]>(),
-        },
-      },
-    );
+    const { result, rerender, onSaveNewNote } = renderSyncedChapter(draft);
 
     expect(result.current.openEditors.get("new:22:22")?.kind).toBe("new");
 
-    const saved: NoteWithRef = {
-      noteId: "note-done-22" as Id<"notes">,
-      content: "shared",
-      tags: [],
-      verseRef: draft.verseRef,
-      createdAt: 2,
-    };
+    const saved = noteOn("note-done-22", draft.verseRef, "shared");
     rerender({
       chapterDrafts: [],
       singleVerseNotes: new Map([[22, [saved]]]),
@@ -2427,19 +1977,14 @@ describe("persisted draft reload", () => {
 
   it("keeps an auto-opened editor when this device typed and the copy already synced (F23)", () => {
     const draft = persistableDraft({
-      editorKey: "new:23:23",
       startVerse: 23,
-      endVerse: 23,
       text: "shared",
     });
     const typed = persistableDraft({
-      editorKey: "new:23:23",
       startVerse: 23,
-      endVerse: 23,
       text: "Btyped",
       updatedAt: 20,
     });
-    const onSaveNewNote = vi.fn().mockResolvedValue(undefined);
     writeLocalDraft(USER, {
       clientKey: draft.clientKey,
       body: createPlainTextNoteBody("Btyped"),
@@ -2448,36 +1993,11 @@ describe("persisted draft reload", () => {
       updatedAt: 20,
       synced: true,
     });
-    const { result, rerender } = renderHook(
-      (props: {
-        chapterDrafts: PersistableDraft[];
-        singleVerseNotes: Map<number, NoteWithRef[]>;
-      }) =>
-        usePassageNotesUiState({
-          ...defaultOptions(),
-          onSaveNewNote,
-          chapterDrafts: props.chapterDrafts,
-          singleVerseNotes: props.singleVerseNotes,
-          chapterDraftsReady: true,
-          chapterNotesReady: true,
-        }),
-      {
-        initialProps: {
-          chapterDrafts: [draft],
-          singleVerseNotes: new Map<number, NoteWithRef[]>(),
-        },
-      },
-    );
+    const { result, rerender, onSaveNewNote } = renderSyncedChapter(draft);
 
     expect(result.current.openEditors.get("new:23:23")?.kind).toBe("new");
 
-    const saved: NoteWithRef = {
-      noteId: "note-done-23" as Id<"notes">,
-      content: "shared",
-      tags: [],
-      verseRef: draft.verseRef,
-      createdAt: 2,
-    };
+    const saved = noteOn("note-done-23", draft.verseRef, "shared");
     rerender({
       chapterDrafts: [typed],
       singleVerseNotes: new Map([[23, [saved]]]),
@@ -2496,19 +2016,15 @@ describe("persisted draft reload", () => {
   it("does not restore a range draft when tapping a covered interior verse", () => {
     const range = persistableDraft({
       book: "John",
-      editorKey: "new:8:10",
       startVerse: 8,
       endVerse: 10,
       text: "range stays",
     });
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        chapterDrafts: [range],
-      }),
-    );
+    const { result } = renderUiState({
+      book: "John",
+      chapter: 1,
+      chapterDrafts: [range],
+    });
 
     act(() => {
       result.current.cancelEditor("new:8:10");
@@ -2521,12 +2037,7 @@ describe("persisted draft reload", () => {
     expect(slot?.kind).toBe("new");
     if (slot?.kind !== "new") return;
     expect(slot.snapshot).toBeUndefined();
-    expect(slot.verseRef).toEqual({
-      book: "John",
-      chapter: 1,
-      startVerse: 9,
-      endVerse: 9,
-    });
+    expect(slot.verseRef).toEqual(johnRef(9));
     expect(result.current.openEditors.has("new:8:10")).toBe(false);
   });
 
@@ -2535,19 +2046,15 @@ describe("persisted draft reload", () => {
       book: "John",
       editorKey: "chapter",
       startVerse: 1,
-      endVerse: 1,
       text: "chapter thought",
     });
     chapter.verseRef = { ...chapter.verseRef, scope: "chapter" };
-    const { result } = renderHook(() =>
-      usePassageNotesUiState({
-        ...defaultOptions(),
-        book: "John",
-        chapter: 1,
-        chapterDrafts: [chapter],
-        chapterDraftsReady: true,
-      }),
-    );
+    const { result } = renderUiState({
+      book: "John",
+      chapter: 1,
+      chapterDrafts: [chapter],
+      chapterDraftsReady: true,
+    });
 
     expect(result.current.openEditors.size).toBe(0);
 
