@@ -15,7 +15,6 @@ import {
   isFromMemoryLearning,
 } from "@/components/memory/attempt/from-memory-messages";
 import type { VerseAttemptQuality } from "@/components/memory/attempt/verse-attempt-quality";
-import type { JourneyBarFill } from "./learning-journey-bar";
 import { currentStageStep } from "./practice-stages";
 import type {
   VerseRefresherKind,
@@ -185,22 +184,6 @@ export function practiceCardReducer(
         staleCue: "off",
       };
   }
-}
-
-export function journeyFillFrom(schedule: {
-  learnStage: number;
-  stageReps?: number;
-  status?: MemoryStatus;
-  intervalDays?: number;
-  ease?: number;
-}): JourneyBarFill {
-  return {
-    learnStage: schedule.learnStage,
-    stageReps: schedule.stageReps,
-    status: schedule.status,
-    intervalDays: schedule.intervalDays,
-    ease: schedule.ease,
-  };
 }
 
 export interface PracticeCardViewInput {

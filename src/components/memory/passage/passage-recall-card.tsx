@@ -598,7 +598,8 @@ function StallCue({
   );
 }
 
-function HintTokenText({
+/** A hint's words, with the masked ones in a quieter monospace. */
+export function HintTokenText({
   tokens,
   label,
 }: {

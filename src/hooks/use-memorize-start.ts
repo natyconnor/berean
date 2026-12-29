@@ -46,7 +46,8 @@ export type MemorizeStartOptions = {
   name?: string;
 };
 
-const INVALID_TARGET_MESSAGES: Record<
+/** Why a target can't be memorized, in words for the reader. */
+export const INVALID_TARGET_MESSAGES: Record<
   Extract<ResolvedMemorize, { mode: "invalid" }>["reason"],
   string
 > = {

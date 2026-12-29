@@ -405,14 +405,11 @@ describe("LearnSession refresher and Fix a tricky spot", () => {
 
       // A reload runs no unmount cleanup: the marker stays, from an older
       // page load.
-      const marker = JSON.parse(
-        sessionStorage.getItem(PASSAGE_STEP_IN_PROGRESS_KEY) ?? "null",
-      ) as { packId: string };
-      first.unmount();
-      sessionStorage.setItem(
-        PASSAGE_STEP_IN_PROGRESS_KEY,
-        JSON.stringify({ ...marker, origin: performance.timeOrigin - 1 }),
+      expect(sessionStorage.getItem(PASSAGE_STEP_IN_PROGRESS_KEY)).toContain(
+        PACK_ID,
       );
+      first.unmount();
+      resumeMidStep();
       renderSession(warmup(["solid", "solid"]));
 
       expect(header("First letters")).toBeInTheDocument();
@@ -520,15 +517,11 @@ describe("LearnSession refresher and Fix a tricky spot", () => {
 
       // A reload runs no unmount cleanup: the marker stays, from an older
       // page load.
-      const marker = JSON.parse(
-        sessionStorage.getItem(PASSAGE_STEP_IN_PROGRESS_KEY) ?? "null",
-      ) as { packId: string } | null;
-      expect(marker).not.toBeNull();
-      first.unmount();
-      sessionStorage.setItem(
-        PASSAGE_STEP_IN_PROGRESS_KEY,
-        JSON.stringify({ ...marker, origin: performance.timeOrigin - 1 }),
+      expect(sessionStorage.getItem(PASSAGE_STEP_IN_PROGRESS_KEY)).toContain(
+        PACK_ID,
       );
+      first.unmount();
+      resumeMidStep();
       renderSession(longWarmup());
 
       expect(header("Read")).toBeInTheDocument();

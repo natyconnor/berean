@@ -75,7 +75,11 @@ function eventNow(
   return event.now ?? state.now;
 }
 
-function remainingIn(state: PassageSessionState, now: number): number {
+/** How many verses can still be started today. */
+export function remainingIn(
+  state: PassageSessionState,
+  now: number = state.now,
+): number {
   return remainingIntroduces({
     addsOnDay: state.addsOnDay,
     addDayKey: state.addDayKey,

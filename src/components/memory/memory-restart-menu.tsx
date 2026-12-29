@@ -56,6 +56,7 @@ import {
   STARTED_OVER_LABEL,
   startOverTitle,
 } from "@/lib/memory-copy";
+import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 import {
   isDueForReview,
   isReviewPhase,
@@ -240,54 +241,50 @@ export function StartOverConfirm({
 }
 
 /**
- * Verse page ••• menu: Refresh on a Memorized verse, Start over when there is
- * real progress, then Stop memorizing. Confirm is a popover on the same
- * button. No Undo.
+ * The ••• menu on a verse or pack page: Refresh and Start over when they
+ * apply, then what ends it. Start over confirms in a popover on the same
+ * button, the last item in a dialog. No Undo.
  */
-export function VerseMemoryMenu({
-  verseRefId,
-  reference,
-  verse,
-  status,
-  dueAt,
-  learnStage,
-  stageReps,
-  lastReviewedAt,
-  returnTo,
-  onStopped,
+export function MoreActionsMenu({
+  triggerRef,
+  refresh,
+  startOver,
+  removal,
 }: {
-  verseRefId: Id<"verseRefs">;
-  reference: string;
-  verse: {
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  refresh: {
+    available: boolean;
+    pending: boolean;
+    error: string | null;
+    start: () => void;
   };
-  status: MemoryStatus;
-  dueAt: number;
-  learnStage: number;
-  stageReps?: number;
-  lastReviewedAt?: number;
-  /** Where the refresher's Continue comes back to. */
-  returnTo: string;
-  onStopped: () => void;
+  startOver: {
+    available: boolean;
+    title: string;
+    body: string;
+    run: () => Promise<void>;
+  };
+  removal: {
+    icon: ReactNode;
+    label: string;
+    title: string;
+    description: string;
+    /** Said once it's done, or when it fails. */
+    done: string;
+    failed: string;
+    run: () => Promise<unknown>;
+    onRemoved: () => void;
+  };
 }) {
-  const startOver = useMutation(api.verseMemory.startOver);
-  const stopMemorizing = useMutation(api.verseMemory.stopMemorizing);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [stopOpen, setStopOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingConfirm = useRef(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const pendingTriggerFocus = useRef(false);
   const startLock = useSubmitLock();
-  const stopLock = useSubmitLock();
-  const refresh = useStartVerseRefresh(verse, returnTo);
-  const now = useLiveNow();
-  useRefreshReturnFocus(verse, triggerRef);
+  const removeLock = useSubmitLock();
 
   useLayoutEffect(() => {
     if (!pendingTriggerFocus.current) return;
@@ -295,21 +292,14 @@ export function VerseMemoryMenu({
     triggerRef.current?.focus();
   });
 
-  const showStartOver =
-    !started && canStartOver({ status, learnStage, stageReps, lastReviewedAt });
-  const showRefresh = !started && isReviewPhase(status);
-
-  const handleStartOverSelect = () => {
-    setError(null);
-    pendingConfirm.current = true;
-    setMenuOpen(false);
-  };
+  const showStartOver = !started && startOver.available;
+  const showRefresh = !started && refresh.available;
 
   const handleConfirm = () =>
     startLock.submit(async () => {
       setError(null);
       try {
-        await startOver({ verseRefId, now: Date.now() });
+        await startOver.run();
         setConfirmOpen(false);
         setStarted(true);
         pendingTriggerFocus.current = true;
@@ -318,33 +308,31 @@ export function VerseMemoryMenu({
       }
     });
 
-  const handleStop = () =>
-    stopLock.submit(async () => {
+  const handleRemove = () =>
+    removeLock.submit(async () => {
       try {
-        await stopMemorizing({ verseRefId, now: Date.now() });
-        setStopOpen(false);
-        toast.success(`Stopped memorizing ${reference}.`);
-        onStopped();
+        await removal.run();
+        setRemoveOpen(false);
+        toast.success(removal.done);
+        removal.onRemoved();
       } catch {
-        toast.error("Couldn't stop memorizing. Please try again.");
+        toast.error(removal.failed);
       }
     });
-
-  const setConfirmOpenSafe = (open: boolean) => {
-    if (startLock.pending) return;
-    setConfirmOpen(open);
-    if (!open) setError(null);
-  };
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {started ? <StartedOverStatus /> : null}
       <StartOverConfirm
         open={confirmOpen}
-        onOpenChange={setConfirmOpenSafe}
+        onOpenChange={(open) => {
+          if (startLock.pending) return;
+          setConfirmOpen(open);
+          if (!open) setError(null);
+        }}
         pending={startLock.pending}
-        title={startOverTitle(reference)}
-        body={START_OVER_CONFIRM_BODY}
+        title={startOver.title}
+        body={startOver.body}
         error={error}
         triggerLabel={MORE_ACTIONS_LABEL}
         triggerRef={triggerRef}
@@ -380,52 +368,52 @@ export function VerseMemoryMenu({
             {showRefresh ? (
               <RefreshMenuItem
                 disabled={startLock.pending}
-                onSelect={() =>
-                  refresh.start(isDueForReview({ status, dueAt }, now))
-                }
+                onSelect={refresh.start}
               />
             ) : null}
             {showStartOver ? (
               <StartOverMenuItem
                 disabled={startLock.pending}
-                onSelect={handleStartOverSelect}
+                onSelect={() => {
+                  setError(null);
+                  pendingConfirm.current = true;
+                  setMenuOpen(false);
+                }}
               />
             ) : null}
             {showRefresh || showStartOver ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem
               variant="destructive"
               disabled={startLock.pending}
-              onSelect={() => setStopOpen(true)}
+              onSelect={() => setRemoveOpen(true)}
             >
-              <CircleStop aria-hidden />
-              Stop memorizing
+              {removal.icon}
+              {removal.label}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </StartOverConfirm>
-      <Dialog open={stopOpen} onOpenChange={setStopOpen}>
+      <Dialog open={removeOpen} onOpenChange={setRemoveOpen}>
         <DialogContent showCloseButton={false} className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Stop memorizing {reference}?</DialogTitle>
-            <DialogDescription>
-              Your progress is saved if you start again.
-            </DialogDescription>
+            <DialogTitle>{removal.title}</DialogTitle>
+            <DialogDescription>{removal.description}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setStopOpen(false)}
+              onClick={() => setRemoveOpen(false)}
             >
               Keep
             </Button>
             <Button
               type="button"
               variant="destructive"
-              loading={stopLock.pending}
-              onClick={handleStop}
+              loading={removeLock.pending}
+              onClick={handleRemove}
             >
-              Stop memorizing
+              {removal.label}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -435,5 +423,76 @@ export function VerseMemoryMenu({
         className="basis-full text-right"
       />
     </div>
+  );
+}
+
+/**
+ * Verse page ••• menu: Refresh on a Memorized verse, Start over when there is
+ * real progress, then Stop memorizing.
+ */
+export function VerseMemoryMenu({
+  verseRefId,
+  reference,
+  verse,
+  status,
+  dueAt,
+  learnStage,
+  stageReps,
+  lastReviewedAt,
+  returnTo,
+  onStopped,
+}: {
+  verseRefId: Id<"verseRefs">;
+  reference: string;
+  verse: VerseSpan;
+  status: MemoryStatus;
+  dueAt: number;
+  learnStage: number;
+  stageReps?: number;
+  lastReviewedAt?: number;
+  /** Where the refresher's Continue comes back to. */
+  returnTo: string;
+  onStopped: () => void;
+}) {
+  const startOver = useMutation(api.verseMemory.startOver);
+  const stopMemorizing = useMutation(api.verseMemory.stopMemorizing);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const refresh = useStartVerseRefresh(verse, returnTo);
+  const now = useLiveNow();
+  useRefreshReturnFocus(verse, triggerRef);
+
+  return (
+    <MoreActionsMenu
+      triggerRef={triggerRef}
+      refresh={{
+        available: isReviewPhase(status),
+        pending: refresh.pending,
+        error: refresh.error,
+        start: () => void refresh.start(isDueForReview({ status, dueAt }, now)),
+      }}
+      startOver={{
+        available: canStartOver({
+          status,
+          learnStage,
+          stageReps,
+          lastReviewedAt,
+        }),
+        title: startOverTitle(reference),
+        body: START_OVER_CONFIRM_BODY,
+        run: async () => {
+          await startOver({ verseRefId, now: Date.now() });
+        },
+      }}
+      removal={{
+        icon: <CircleStop aria-hidden />,
+        label: "Stop memorizing",
+        title: `Stop memorizing ${reference}?`,
+        description: "Your progress is saved if you start again.",
+        done: `Stopped memorizing ${reference}.`,
+        failed: "Couldn't stop memorizing. Please try again.",
+        run: () => stopMemorizing({ verseRefId, now: Date.now() }),
+        onRemoved: onStopped,
+      }}
+    />
   );
 }

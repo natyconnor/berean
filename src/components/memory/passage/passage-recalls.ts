@@ -11,14 +11,10 @@ import {
   pieceStatus,
   PRACTICE_ROPE_PROMPT_COPY,
   stopBeforeCue,
-  verseCountIn,
   WARMUP_PROMPT_COPY,
   windowTitle,
 } from "@/components/memory/passage/passage-session-model";
-import {
-  firstLettersHintText,
-  passageVersesIn,
-} from "@/components/memory/passage/use-passage-review";
+import { firstLettersHintText } from "@/components/memory/passage/use-passage-review";
 import type { VerseRefresherPhase } from "@/components/memory/practice/use-verse-refresher";
 import type { CompositePassageSegment } from "@/hooks/use-esv-composite-passage";
 import { NOW_TRY_WITHOUT_HINTS } from "@/lib/memory-copy";
@@ -27,6 +23,7 @@ import {
   dueFrontierIndex,
 } from "@/lib/passage-frontier";
 import type { PassagePiece } from "@/lib/passage-pieces";
+import { sectionVerseCount } from "@/lib/passage-sections";
 import type { PassageSessionState } from "@/lib/passage-session";
 import type { PassageVerseKey } from "@/lib/passage-shaky";
 import { repairHint, seededRandom } from "@/lib/verse-hint";
@@ -84,26 +81,15 @@ const FROM_MEMORY_VERSE_HINT =
   "No hint text. Type the verse from memory, then check your answer.";
 const TYPE_THIS_PART_PROMPT = "Type this part from memory";
 
-function everyWordHint(
+/** First letters on `verses`: every word, or the half `random` picks. */
+function firstLettersHint(
   segments: readonly CompositePassageSegment[],
   verses: readonly PassageVerseKey[],
+  random?: () => number,
 ): PassageRecallHint {
   return {
     type: "text",
-    text: firstLettersHintText(segments, verses),
-    label: "Hint",
-  };
-}
-
-/** Step 1: a random half of first letters on `targets`, verse by verse. */
-function halfHint(
-  segments: readonly CompositePassageSegment[],
-  targets: readonly PassageVerseKey[],
-  seed: number,
-): PassageRecallHint {
-  return {
-    type: "text",
-    text: firstLettersHintText(segments, targets, seededRandom(seed)),
+    text: firstLettersHintText(segments, verses, random),
     label: "Hint",
   };
 }
@@ -124,9 +110,9 @@ function wholePassageHint(
     case "off":
       return { type: "hidden", message: FROM_MEMORY_PASSAGE_HINT };
     case "step1":
-      return halfHint(segments, targets, refresher.seed);
+      return firstLettersHint(segments, targets, seededRandom(refresher.seed));
     case "every-word":
-      return everyWordHint(segments, refresher.everyWordVerses);
+      return firstLettersHint(segments, refresher.everyWordVerses);
     case "step2":
       return { type: "hidden", message: NOW_TRY_WITHOUT_HINTS };
   }
@@ -161,7 +147,7 @@ export function wholePassageRecall({
     mode: "review",
     title: whole ? packName : windowTitle(packName, pieces, indexes),
     subtitle: whole
-      ? `${verseCountIn(pieces)} verses · whole passage`
+      ? `${sectionVerseCount(pieces)} verses · whole passage`
       : undefined,
     promptLine: whole
       ? "Recite the whole passage from memory"
@@ -379,12 +365,7 @@ export function learnRefresherRecall(
 ): PassageRecall {
   return {
     ...base,
-    hint:
-      refresher.phase === "step1"
-        ? halfHint(segments, passageVersesIn(segments), refresher.seed)
-        : refresher.phase === "every-word"
-          ? everyWordHint(segments, refresher.everyWordVerses)
-          : { type: "hidden", message: NOW_TRY_WITHOUT_HINTS },
+    hint: wholePassageHint(segments, [], refresher),
   };
 }
 

@@ -1,5 +1,4 @@
 import { verseAttemptAccuracy } from "@/components/memory/attempt/verse-attempt-quality";
-import type { VerseRef } from "../../../../shared/verse-ref";
 import { countDiffWords, type DiffToken } from "@/lib/diff-words";
 import type { PassageVerseKey, PassageVerseScore } from "@/lib/passage-shaky";
 import { displayBookName } from "@/lib/bible-books";
@@ -13,10 +12,8 @@ import {
 import {
   dueFrontierIndex,
   rehearsalStartIndex,
-  remainingIntroduces,
   ropePieceIndexes,
   sectionStartIndex,
-  localDayIndex,
   isPassagePieceLocked,
   PASSAGE_MAX_ADDS_PER_DAY,
 } from "@/lib/passage-frontier";
@@ -258,15 +255,6 @@ export function ropeWindowPieceIndexes(
   return rope.filter((index) => index >= start);
 }
 
-export function pieceReference(piece: PassagePiece): VerseRef {
-  return {
-    book: piece.book,
-    chapter: piece.chapter,
-    startVerse: piece.startVerse,
-    endVerse: piece.endVerse,
-  };
-}
-
 export function joinPieceTexts(
   pieces: readonly PassagePiece[],
   indexes: readonly number[],
@@ -321,13 +309,6 @@ export function verseScores(
             accuracy: verseAttemptAccuracy(byVerse[index] ?? []),
           },
         ],
-  );
-}
-
-export function verseCountIn(pieces: readonly PassagePiece[]): number {
-  return pieces.reduce(
-    (sum, piece) => sum + (piece.endVerse - piece.startVerse + 1),
-    0,
   );
 }
 
@@ -438,14 +419,6 @@ export function pieceStatus(piece: PassagePiece): "learning" | "reviewing" {
 
 export function tzOffsetMinutesAt(now: number): number {
   return new Date(now).getTimezoneOffset();
-}
-
-export function remainingAddsIn(state: PassageSessionState): number {
-  return remainingIntroduces({
-    addsOnDay: state.addsOnDay,
-    addDayKey: state.addDayKey,
-    todayKey: localDayIndex(state.now, state.tzOffsetMinutes),
-  });
 }
 
 export function hasStartedPassage(pieces: readonly PassagePiece[]): boolean {

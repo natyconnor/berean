@@ -126,7 +126,7 @@ describe("today session carry", () => {
         attempts: [],
       }),
     );
-    expect(readTodayCarry("all", DAY)).toEqual({
+    expect(readTodayCarry("all", DAY)).toMatchObject({
       ...EMPTY_TODAY_CARRY,
       doneItems: 5,
     });

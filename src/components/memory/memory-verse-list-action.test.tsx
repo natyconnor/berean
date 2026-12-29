@@ -1,11 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "@/lib/memory-scheduler";
 
+import { libraryRowAction } from "@/lib/memory-library-row";
+import type { MemoryStatus } from "@/lib/memory-scheduler";
 import { MemoryVerseListAction } from "./memory-verse-list-action";
 import type { PracticeVerse } from "./practice/practice-board";
 
@@ -30,9 +31,13 @@ function verse(
   };
 }
 
-function renderAction(
-  props: Pick<ComponentProps<typeof MemoryVerseListAction>, "status" | "verse">,
-) {
+function renderAction({
+  status,
+  verse,
+}: {
+  status: MemoryStatus;
+  verse: PracticeVerse;
+}) {
   const handlers = {
     onLearn: vi.fn(),
     onReview: vi.fn(),
@@ -40,7 +45,14 @@ function renderAction(
   };
   const view = render(
     <TooltipProvider delayDuration={0}>
-      <MemoryVerseListAction {...props} now={NOW} {...handlers} />
+      <MemoryVerseListAction
+        action={libraryRowAction(
+          { ...verse, status, dueAt: verse.dueAt ?? NOW },
+          NOW,
+        )}
+        verse={verse}
+        {...handlers}
+      />
     </TooltipProvider>,
   );
   return { ...view, ...handlers };

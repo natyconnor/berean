@@ -21,12 +21,11 @@ import {
   type HintStage,
 } from "@/lib/verse-hint";
 import { convexMock, LOADING } from "@/test/convex-mock";
-import { passageView } from "@/test/fixtures";
+import { esvChapter, passageView } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { EsvChapterData } from "../../../../shared/esv-api";
 import { verseRefKey } from "../../../../shared/verse-ref-key";
 
 import {
@@ -88,14 +87,6 @@ const NOW = getSessionNow();
 
 function span(chapter: number, verse: number) {
   return { book: "Psalms", chapter, startVerse: verse, endVerse: verse };
-}
-
-function chapter(number: number, verses: string[]): EsvChapterData {
-  return {
-    canonical: `Psalm ${number}`,
-    copyright: "test",
-    verses: verses.map((text, index) => ({ number: index + 1, text })),
-  };
 }
 
 const PASSAGE_SCHEDULE = {
@@ -219,15 +210,15 @@ beforeEach(() => {
   convexMock
     .action(api.esv.getChaptersBatch)
     .mockResolvedValue([
-      { chapter: 23, data: chapter(23, [VERSE_ONE, VERSE_TWO]) },
+      { chapter: 23, data: esvChapter("Psalm 23", [VERSE_ONE, VERSE_TWO]) },
     ]);
   convexMock
     .action(api.esv.getPassage)
     .mockImplementation(({ query }) =>
       Promise.resolve(
         query.includes("24")
-          ? chapter(24, [BEFORE_TEXT])
-          : chapter(25, [AFTER_TEXT]),
+          ? esvChapter("Psalm 24", [BEFORE_TEXT])
+          : esvChapter("Psalm 25", [AFTER_TEXT]),
       ),
     );
   recordVerse.mockResolvedValue(verseSaved);
@@ -301,13 +292,18 @@ async function clickContinue() {
   );
 }
 
-/** Need a refresher? → First letters, passed → From memory. */
-async function toFromMemory() {
-  await userEvent.click(await offer());
+/** First letters with nothing missed, then on to From memory. */
+async function passFirstLetters() {
   expect(await screen.findByText(refresherHeader(1))).toBeInTheDocument();
   await checkPassage(answer(0, 0));
   await clickContinue();
   expect(await screen.findByText(refresherHeader(2))).toBeInTheDocument();
+}
+
+/** Need a refresher? → First letters, passed → From memory. */
+async function toFromMemory() {
+  await userEvent.click(await offer());
+  await passFirstLetters();
   expect(screen.getByText(NOW_TRY_WITHOUT_HINTS)).toBeInTheDocument();
 }
 
@@ -571,18 +567,14 @@ describe("Today passage card: refresher", () => {
 
   it("hints every verse before a try when no verse is shaky (AC9)", async () => {
     renderRun("alone");
-    await userEvent.click(
-      await screen.findByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
+    await userEvent.click(await offer());
     expect(await screen.findByText(refresherHeader(1))).toBeInTheDocument();
     expect(hintShown(hint(true, true))).toBeInTheDocument();
   });
 
   it("gives every word only to the verses step 1 missed, in place (F4)", async () => {
     renderRun("alone");
-    await userEvent.click(
-      await screen.findByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
+    await userEvent.click(await offer());
     await screen.findByText(refresherHeader(1));
     // Verse one 100%, verse two 83%: Continue only, and the count grows.
     await checkPassage(answer(0, 17));
@@ -698,10 +690,7 @@ describe("Today passage card: refresher", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     );
-    await screen.findByText(refresherHeader(1));
-    await checkPassage(answer(0, 0));
-    await clickContinue();
-    await screen.findByText(refresherHeader(2));
+    await passFirstLetters();
     await checkPassage(answer(0, 15));
 
     expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeInTheDocument();
@@ -726,13 +715,8 @@ describe("Today passage card: refresher", () => {
 
   it("counts a pre-try refresher's From memory try with the gap kept", async () => {
     const { onComplete } = renderRun("alone");
-    await userEvent.click(
-      await screen.findByRole("button", { name: NEED_A_REFRESHER_LABEL }),
-    );
-    await screen.findByText(refresherHeader(1));
-    await checkPassage(answer(0, 0));
-    await clickContinue();
-    await screen.findByText(refresherHeader(2));
+    await userEvent.click(await offer());
+    await passFirstLetters();
     await checkPassage(answer(4, 0));
     await clickContinue();
 
@@ -884,10 +868,7 @@ describe("Today end summary", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     );
-    await screen.findByText(refresherHeader(1));
-    await checkPassage(answer(0, 0));
-    await clickContinue();
-    await screen.findByText(refresherHeader(2));
+    await passFirstLetters();
     await checkPassage(answer(0, 0));
     await clickContinue();
 

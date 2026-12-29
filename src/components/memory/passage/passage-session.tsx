@@ -6,9 +6,7 @@ import { LearnSession } from "@/components/memory/passage/learn-session";
 import {
   RECITE_IT_ALL_LABEL,
   refreshPieceIndexes,
-  remainingAddsIn,
   tzOffsetMinutesAt,
-  verseCountIn,
 } from "@/components/memory/passage/passage-session-model";
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
 import { RefreshSession } from "@/components/memory/passage/refresh-session";
@@ -34,9 +32,11 @@ import {
 } from "@/lib/due-badge-session";
 import { MEMORY_HOME } from "@/lib/memory-exit";
 import { isDueForReview } from "@/lib/memory-scheduler";
-import type {
-  PassageSessionPhase,
-  PassageSessionState,
+import { sectionVerseCount } from "@/lib/passage-sections";
+import {
+  remainingIn,
+  type PassageSessionPhase,
+  type PassageSessionState,
 } from "@/lib/passage-session";
 import {
   clearPassageStepInProgress,
@@ -154,7 +154,7 @@ export function PassageSession({
   const [summary, setSummary] = useState<SavedReview | null>(
     restoredSummary ?? null,
   );
-  const [addsAtOpen] = useState(() => remainingAddsIn(session));
+  const [addsAtOpen] = useState(() => remainingIn(session));
 
   // A Learning passage's Refresh is no step of its Learning session, so it
   // leaves the step marker be.
@@ -289,7 +289,7 @@ export function PassageSession({
         <PassageCompleteMoment
           packId={packId}
           title={packName}
-          verseCount={verseCountIn(session.pieces)}
+          verseCount={sectionVerseCount(session.pieces)}
           createdAt={view.createdAt}
           startedOverAt={view.startedOverAt}
           segments={text.segments}
@@ -307,7 +307,7 @@ export function PassageSession({
 /** How much of the new verses left at opening have been added, 0 to 1. */
 function todayShare(addsAtOpen: number, session: PassageSessionState): number {
   if (addsAtOpen <= 0) return 0;
-  const added = addsAtOpen - remainingAddsIn(session);
+  const added = addsAtOpen - remainingIn(session);
   return Math.min(Math.max(added / addsAtOpen, 0), 1);
 }
 

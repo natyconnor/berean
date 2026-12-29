@@ -240,7 +240,7 @@ export function MemoryLibrary({
           >
             {filtered.map((row) => {
               const practiceVerse = toPracticeVerse(row);
-              const { line, dueToday } = libraryRow(row, now, timeZone);
+              const { line, dueToday, action } = libraryRow(row, now, timeZone);
               const [firstPack, ...morePacks] = row.packs;
               return (
                 <li key={row.verseMemoryId} className="min-w-0">
@@ -292,9 +292,8 @@ export function MemoryLibrary({
                       </span>
                     </button>
                     <MemoryVerseListAction
-                      status={row.status}
+                      action={action}
                       verse={practiceVerse}
-                      now={now}
                       onLearn={onLearnVerse}
                       onReview={onReviewVerse}
                       onPractice={onPracticeVerse}

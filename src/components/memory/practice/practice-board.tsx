@@ -159,7 +159,6 @@ import {
 import {
   initialPracticeCardState,
   isPracticeMore,
-  journeyFillFrom,
   practiceCardReducer,
   practiceCardView,
 } from "./practice-card-model";
@@ -169,6 +168,7 @@ import {
 } from "./learning-journey-bar";
 import { practiceChromeFor } from "./practice-stages";
 import { PracticeVerseRail } from "./practice-verse-rail";
+import { HintTokenText } from "../passage/passage-recall-card";
 import { ReviewSummary } from "../review-summary";
 import { PreviewFillExactAnswerButton } from "../preview-fill-exact-answer-button";
 import { SessionComplete, type SessionCompleteVerse } from "./session-complete";
@@ -199,7 +199,7 @@ export interface PracticeRailApi {
   leaveBoard: (go: () => void) => void;
 }
 
-interface PracticeBoardProps {
+export interface PracticeBoardProps {
   /** Learning advances today's ladder; Practice is optional graduated recall. */
   kind: MemorySessionKind;
   /** The verse set to practice (e.g. the user's hearted verses or a pack). */
@@ -1210,7 +1210,6 @@ function PracticeCard({
     liveGoalLabel,
     sessionGoalLabel,
     showReviewed,
-    showLocked,
     showDone,
     isReadPrime,
     promptLine,
@@ -1248,6 +1247,14 @@ function PracticeCard({
     checkedAccuracy,
     submitPending,
   });
+  const savedFill: JourneyBarFill = {
+    learnStage,
+    stageReps,
+    status,
+    intervalDays: scheduleSnapshot.intervalDays,
+    ease: scheduleSnapshot.ease,
+  };
+  const barFill = barSchedule ?? savedFill;
 
   function recordOptions(now: number): RecordOptions {
     const hold = refresher.firstLetters;
@@ -1345,19 +1352,12 @@ function PracticeCard({
         saveNow: now,
       });
       if (preview && !practiceRound) {
-        const savedFill = journeyFillFrom({
-          learnStage,
-          stageReps,
-          status,
-          intervalDays: scheduleSnapshot.intervalDays,
-          ease: scheduleSnapshot.ease,
-        });
         onJourneyPreview?.({
           from:
             afterMissStep2 && state.heldMissPreview
-              ? journeyFillFrom(state.heldMissPreview)
+              ? state.heldMissPreview
               : savedFill,
-          to: journeyFillFrom(preview),
+          to: preview,
         });
       }
       if (holdingColdMiss) {
@@ -1604,25 +1604,17 @@ function PracticeCard({
           ) : null}
           {showJourneyBar ? (
             <LearningJourneyBar
-              learnStage={barSchedule?.learnStage ?? learnStage}
-              stageReps={barSchedule?.stageReps ?? stageReps}
+              learnStage={barFill.learnStage}
+              stageReps={barFill.stageReps}
               wordCount={wordCount}
-              status={barSchedule?.status ?? status}
-              intervalDays={
-                barSchedule?.intervalDays ?? scheduleSnapshot.intervalDays
-              }
-              ease={barSchedule?.ease ?? scheduleSnapshot.ease}
+              status={barFill.status}
+              intervalDays={barFill.intervalDays}
+              ease={barFill.ease}
               from={
                 afterMissCountedResult && state.heldMissPreview
-                  ? journeyFillFrom(state.heldMissPreview)
+                  ? state.heldMissPreview
                   : showHeldOffer
-                    ? journeyFillFrom({
-                        learnStage,
-                        stageReps,
-                        status,
-                        intervalDays: scheduleSnapshot.intervalDays,
-                        ease: scheduleSnapshot.ease,
-                      })
+                    ? savedFill
                     : undefined
               }
             />
@@ -1635,29 +1627,19 @@ function PracticeCard({
         </CardHeader>
 
         <CardContent className="space-y-5">
-          {showReviewed ? (
-            <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border bg-background/75 px-5 py-8 text-center">
-              <CheckCircle2
-                className={cn("h-8 w-8", stageColor.text)}
-                aria-hidden
-              />
-              <p className="text-sm font-medium text-foreground">Reviewed</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                {reviewedOutcome}
-              </p>
-            </div>
-          ) : showLocked ? (
+          {showDone ? (
             <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border bg-background/75 px-5 py-8 text-center">
               <CheckCircle2
                 className={cn("h-8 w-8", stageColor.text)}
                 aria-hidden
               />
               <p className="text-sm font-medium text-foreground">
-                Done for today
+                {showReviewed ? "Reviewed" : "Done for today"}
               </p>
               <p className="max-w-sm text-sm text-muted-foreground">
-                You&apos;ve done today&apos;s step for this verse.{" "}
-                {SESSION_COMPLETE_FOOTER}
+                {showReviewed
+                  ? reviewedOutcome
+                  : `You've done today's step for this verse. ${SESSION_COMPLETE_FOOTER}`}
               </p>
             </div>
           ) : (
@@ -2084,23 +2066,6 @@ function PracticeShuffleCardFace({
         Type what you remember
       </div>
     </div>
-  );
-}
-
-function HintTokenText({ tokens }: { tokens: ReadonlyArray<HintToken> }) {
-  return (
-    <p className="whitespace-pre-wrap">
-      {tokens.map((token, index) => (
-        <span
-          key={index}
-          className={cn(
-            token.masked && "font-mono tracking-wide text-muted-foreground",
-          )}
-        >
-          {token.text}
-        </span>
-      ))}
-    </p>
   );
 }
 
