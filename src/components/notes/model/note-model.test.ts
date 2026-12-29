@@ -3,7 +3,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   applyNoteLocationOverrides,
   openPassageAnchorsIntersectingRange,
-  passageHoverSpanForNotes,
+  spanOfNotes,
   verseRangesOverlap,
   type NoteWithRef,
 } from "./note-model";
@@ -98,9 +98,9 @@ describe("applyNoteLocationOverrides", () => {
   });
 });
 
-describe("passageHoverSpanForNotes", () => {
+describe("spanOfNotes", () => {
   it("uses the live span for a retargeted passage note", () => {
-    expect(passageHoverSpanForNotes([passageNote(12, 13)])).toEqual({
+    expect(spanOfNotes([passageNote(12, 13)])).toEqual({
       startVerse: 12,
       endVerse: 13,
     });
@@ -109,7 +109,7 @@ describe("passageHoverSpanForNotes", () => {
   it("uses an optimistic override span when the row is still the old single", () => {
     const note = passageNote(12, 12, "note-12");
     expect(
-      passageHoverSpanForNotes(
+      spanOfNotes(
         [note],
         new Map([
           [

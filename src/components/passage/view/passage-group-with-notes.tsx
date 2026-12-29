@@ -1,10 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useMemo,
-  useState,
-  type CSSProperties,
-} from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   motion,
   AnimatePresence,
@@ -22,13 +16,8 @@ import {
   type VerseSpan,
 } from "../hooks/passage-note-groups";
 import { OpenPassagePills } from "./open-passage-pills";
-import { NoteEditor } from "@/components/notes/note-editor";
-import {
-  editDraftClientKey,
-  editDraftNoteIds,
-  newDraftClientKey,
-  type PersistableDraft,
-} from "@/lib/note-draft";
+import { DockedNoteEditors } from "./docked-note-editors";
+import { editDraftNoteIds, type PersistableDraft } from "@/lib/note-draft";
 import type { VerseInteractionHandlers } from "../verse-row";
 import {
   SELECTION_BAR_PINNED_QUERY,
@@ -42,27 +31,21 @@ import {
 } from "../note-animation-config";
 import { PASSAGE_COLUMNS_CLASS } from "../passage-columns";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { NoteBody } from "@/lib/note-inline-content";
-import type { VerseRef } from "@/lib/verse-ref-utils";
+import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
+import { focusDimStyle } from "../focus-dim-style";
+import type { VerseRowActions } from "../hooks/use-verse-row-actions";
 import type {
   EditComposerAtAnchor,
   NewDraftAtAnchor,
-  NewDraftSnapshot,
   SavedEditOverride,
 } from "../hooks/use-passage-notes-ui-state";
-import {
-  draftComposerLayoutId,
-  draftComposerMotionProps,
-  draftDockLayoutGroupId,
-  groupUsesRetargetMotion,
-} from "../draft-retarget-presence";
+import { groupUsesRetargetMotion } from "../draft-retarget-presence";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
 import type {
   HighlightRange,
   VerseHeadingAtOffset,
 } from "@/lib/highlight-utils";
 import { sameRowProps } from "../passage-row-drafts";
-import type { CurrentChapter } from "./verse-row-with-notes";
 import { PassageRailGutter, type PassageRailMark } from "../passage-heart-rail";
 
 /** What the selection bar shows and does for this group's range. */
@@ -82,14 +65,6 @@ interface PassageGroupWithNotesProps {
   singleNotesByVerse: Map<number, NoteWithRef[]>;
   currentChapter: CurrentChapter;
   highlightsByVerse: Map<number, HighlightRange[]>;
-  onCreateHighlight?: (
-    verse: number,
-    startOffset: number,
-    endOffset: number,
-    color: string,
-  ) => void;
-  onDeleteHighlight?: (highlightId: string) => void;
-  onRecolorHighlight?: (highlightId: string, color: string) => void;
   /** Other passage groups that start in this block. They show as pills. */
   closedPassageGroups: PassageNoteGroup[];
   /** Verses in this block with open notes show them beside the passage's. */
@@ -97,52 +72,12 @@ interface PassageGroupWithNotesProps {
   editingNoteIds: Set<Id<"notes">>;
   draftsForAnchor: NewDraftAtAnchor[];
   editComposersForAnchor?: EditComposerAtAnchor[];
-  onRetargetNewDraft?: (
-    editorKey: string,
-    nextRef: VerseRef,
-    snapshot: NewDraftSnapshot,
-  ) => void;
-  onRetargetEditNote?: (
-    noteId: Id<"notes">,
-    nextRef: VerseRef,
-    snapshot: NewDraftSnapshot,
-  ) => void;
   retargetingEditorKey?: string | null;
   inPlaceRetargetActive?: boolean;
   savedEditOverrides?: Map<Id<"notes">, SavedEditOverride>;
   focusDistance?: number | null;
   onOpenPassageNotes: (verseNumber: number) => void;
-  onOpenVerseNotes: (verseNumber: number) => void;
-  onCloseVerseNotes: (verseNumber: number) => void;
-  onAddNote: (verseNumber: number) => void;
-  onEditNote: (
-    noteId: Id<"notes">,
-    verseRef: VerseRef,
-    verseNumber: number,
-    isPassage: boolean,
-  ) => void;
-  onDelete: (noteId: Id<"notes">) => Promise<void>;
-  onSaveEdit: (
-    noteId: Id<"notes">,
-    body: NoteBody,
-    tags: string[],
-  ) => Promise<void>;
-  onSaveNew: (
-    verseRef: VerseRef,
-    body: NoteBody,
-    tags: string[],
-  ) => Promise<void>;
-  onCancelEditor: (key: string) => void;
-  onEditorDirtyChange: (key: string, isDirty: boolean) => void;
-  onEditorFocus: (key: string) => void;
-  onStartCreatingPassageNote: (verseRef: VerseRef) => void;
-  onNoteDeleteCleanup: (
-    noteId: Id<"notes">,
-    verseNumber: number,
-    isPassage: boolean,
-  ) => void;
-  onPassageBubbleMouseEnter: (verseNumber: number) => void;
-  onPassageBubbleMouseLeave: () => void;
+  actions: VerseRowActions;
   /** Close the notes open in this block. */
   onCollapse: (block: VerseSpan) => void;
   /**
@@ -186,9 +121,6 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
   singleNotesByVerse,
   currentChapter,
   highlightsByVerse,
-  onCreateHighlight,
-  onDeleteHighlight,
-  onRecolorHighlight,
   closedPassageGroups,
   openVerseKeys,
   editingNoteIds,
@@ -196,26 +128,11 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
   editComposersForAnchor = [],
   focusDistance = null,
   onOpenPassageNotes,
-  onOpenVerseNotes,
-  onCloseVerseNotes,
-  onAddNote,
-  onEditNote,
-  onDelete,
-  onSaveEdit,
-  onSaveNew,
-  onCancelEditor,
-  onEditorDirtyChange,
-  onEditorFocus,
-  onStartCreatingPassageNote,
-  onNoteDeleteCleanup,
-  onPassageBubbleMouseEnter,
-  onPassageBubbleMouseLeave,
+  actions,
   onCollapse,
   selectionBar = null,
   hoveredSavedPassage = null,
   passageRailByVerse,
-  onRetargetNewDraft,
-  onRetargetEditNote,
   retargetingEditorKey = null,
   inPlaceRetargetActive = false,
   savedEditOverrides,
@@ -261,9 +178,9 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
     setPointedAtSpan(span);
     // The rows outside this block light up from the passage's own hover.
     if (span && passageAnchor !== undefined) {
-      onPassageBubbleMouseEnter(passageAnchor);
+      actions.handlePassageBubbleMouseEnter(passageAnchor);
     } else {
-      onPassageBubbleMouseLeave();
+      actions.handlePassageBubbleMouseLeave();
     }
   };
   const barPinned = useMediaQuery(SELECTION_BAR_PINNED_QUERY);
@@ -301,19 +218,11 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
     // Open notes close first; an editor closes only when it's all that is left.
     if (notesShown.length === 0) {
       for (const composer of dockedEditComposers) {
-        onCancelEditor(composer.editorKey);
+        actions.cancelEditor(composer.editorKey);
       }
     }
     collapseBlock();
   };
-
-  const focusDimStyle: CSSProperties | undefined = useMemo(() => {
-    if (focusDistance === null) return undefined;
-    if (focusDistance === 0) return { opacity: 1, filter: "none" };
-    if (focusDistance === 1) return { opacity: 0.55, filter: "blur(0.4px)" };
-    if (focusDistance === 2) return { opacity: 0.3, filter: "blur(0.8px)" };
-    return { opacity: 0.12, filter: "blur(1.2px)" };
-  }, [focusDistance]);
 
   const isFocusDimmed = focusDistance !== null && focusDistance > 0;
 
@@ -327,7 +236,7 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
           "transition-[margin,opacity,filter] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] my-3",
           isFocusDimmed && "pointer-events-none",
         )}
-        style={focusDimStyle}
+        style={focusDimStyle(focusDistance)}
         data-note-surface
       >
         {/* LEFT — stacked expanded verse rows in a shared passage shell */}
@@ -401,9 +310,9 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                         chapter={currentChapter.chapter}
                         onCollapseVerse={handleCollapseGroup}
                         highlights={highlightsByVerse.get(verse.verseNumber)}
-                        onCreateHighlight={onCreateHighlight}
-                        onDeleteHighlight={onDeleteHighlight}
-                        onRecolorHighlight={onRecolorHighlight}
+                        onCreateHighlight={actions.handleCreateHighlight}
+                        onDeleteHighlight={actions.handleDeleteHighlight}
+                        onRecolorHighlight={actions.handleRecolorHighlight}
                         isInHoveredSavedPassage={
                           hoveredSavedPassage !== null &&
                           verse.verseNumber >= hoveredSavedPassage.startVerse &&
@@ -436,8 +345,8 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                 switchesPassage={passageNotes.length > 0}
                 onToggleVerse={(verseNumber) =>
                   openVerseKeys.has(verseNumber)
-                    ? onCloseVerseNotes(verseNumber)
-                    : onOpenVerseNotes(verseNumber)
+                    ? actions.closeVerseNotes(verseNumber)
+                    : actions.openVerseNotes(verseNumber)
                 }
                 onOpenPassage={(passageAnchor) => {
                   handlePointAt(null);
@@ -460,13 +369,17 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                     editingNoteIds={editingNoteIds}
                     editDraftNoteIds={editDraftIds}
                     savedEditOverrides={savedEditOverrides}
-                    onRetargetVerse={onRetargetEditNote}
-                    onSaveEdit={onSaveEdit}
-                    onCancelEdit={(noteId) => onCancelEditor(`edit:${noteId}`)}
-                    onEditorDirtyChange={(noteId, isDirty) =>
-                      onEditorDirtyChange(`edit:${noteId}`, isDirty)
+                    onRetargetVerse={actions.retargetEditNote}
+                    onSaveEdit={actions.handleSaveEdit}
+                    onCancelEdit={(noteId) =>
+                      actions.cancelEditor(`edit:${noteId}`)
                     }
-                    onEditorFocus={(noteId) => onEditorFocus(`edit:${noteId}`)}
+                    onEditorDirtyChange={(noteId, isDirty) =>
+                      actions.notifyEditorDirty(`edit:${noteId}`, isDirty)
+                    }
+                    onEditorFocus={(noteId) =>
+                      actions.handleEditorFocus(`edit:${noteId}`)
+                    }
                     onOpen={() => onOpenPassageNotes(anchorVerse)}
                     onClose={collapseBlock}
                     onEdit={(noteId: Id<"notes">) => {
@@ -475,16 +388,16 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                       );
                       // The note's own group, which may start mid-block.
                       if (note)
-                        onEditNote(
+                        actions.startEditingNote(
                           noteId,
                           note.verseRef,
                           note.verseRef.startVerse,
                           true,
                         );
                     }}
-                    onDelete={onDelete}
+                    onDelete={actions.handleDelete}
                     onAddNote={() =>
-                      onStartCreatingPassageNote({
+                      actions.startCreatingPassageNote({
                         book: passageNotes[0].verseRef.book,
                         chapter: passageNotes[0].verseRef.chapter,
                         startVerse: passageNotes[0].verseRef.startVerse,
@@ -492,13 +405,19 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                       })
                     }
                     onLastNoteDeletedAfterExit={(noteId) => {
-                      onNoteDeleteCleanup(noteId, anchorVerse, true);
+                      actions.handleNoteDeleteCleanup(
+                        noteId,
+                        anchorVerse,
+                        true,
+                      );
                       // The group may not start on the block's first verse.
                       collapseBlock();
                     }}
                     onExitingLastChange={setIsExitingPassageNote}
-                    onMouseEnter={() => onPassageBubbleMouseEnter(anchorVerse)}
-                    onMouseLeave={onPassageBubbleMouseLeave}
+                    onMouseEnter={() =>
+                      actions.handlePassageBubbleMouseEnter(anchorVerse)
+                    }
+                    onMouseLeave={actions.handlePassageBubbleMouseLeave}
                   />
                 </motion.div>
               )}
@@ -524,28 +443,37 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                       editingNoteIds={editingNoteIds}
                       editDraftNoteIds={editDraftIds}
                       savedEditOverrides={savedEditOverrides}
-                      onRetargetVerse={onRetargetEditNote}
-                      onSaveEdit={onSaveEdit}
+                      onRetargetVerse={actions.retargetEditNote}
+                      onSaveEdit={actions.handleSaveEdit}
                       onCancelEdit={(noteId) =>
-                        onCancelEditor(`edit:${noteId}`)
+                        actions.cancelEditor(`edit:${noteId}`)
                       }
                       onEditorDirtyChange={(noteId, isDirty) =>
-                        onEditorDirtyChange(`edit:${noteId}`, isDirty)
+                        actions.notifyEditorDirty(`edit:${noteId}`, isDirty)
                       }
                       onEditorFocus={(noteId) =>
-                        onEditorFocus(`edit:${noteId}`)
+                        actions.handleEditorFocus(`edit:${noteId}`)
                       }
-                      onOpen={() => onOpenVerseNotes(verseNumber)}
-                      onClose={() => onCloseVerseNotes(verseNumber)}
+                      onOpen={() => actions.openVerseNotes(verseNumber)}
+                      onClose={() => actions.closeVerseNotes(verseNumber)}
                       onEdit={(noteId) => {
                         const note = notes.find((n) => n.noteId === noteId);
                         if (note)
-                          onEditNote(noteId, note.verseRef, verseNumber, false);
+                          actions.startEditingNote(
+                            noteId,
+                            note.verseRef,
+                            verseNumber,
+                            false,
+                          );
                       }}
-                      onDelete={onDelete}
-                      onAddNote={() => onAddNote(verseNumber)}
+                      onDelete={actions.handleDelete}
+                      onAddNote={() => actions.handleAddNote(verseNumber)}
                       onLastNoteDeletedAfterExit={(noteId) =>
-                        onNoteDeleteCleanup(noteId, verseNumber, false)
+                        actions.handleNoteDeleteCleanup(
+                          noteId,
+                          verseNumber,
+                          false,
+                        )
                       }
                       onExitingLastChange={(isExiting) =>
                         setExitingVerse(isExiting ? verseNumber : null)
@@ -555,140 +483,12 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                 ))}
               </AnimatePresence>
 
-              <AnimatePresence initial={false}>
-                {draftsForAnchor.map((draft) => {
-                  const composerMotion = draftComposerMotionProps(
-                    retargetingEditorKey === draft.editorKey,
-                    reduceMotion,
-                  );
-                  const composerLayoutId = draftComposerLayoutId(
-                    draft.editorKey,
-                  );
-                  return (
-                    <LayoutGroup
-                      key={draft.editorKey}
-                      id={draftDockLayoutGroupId(draft.editorKey)}
-                      inherit={false}
-                    >
-                      <motion.div
-                        layout
-                        layoutId={composerLayoutId}
-                        data-draft-layout-id={composerLayoutId}
-                        data-note-surface
-                        initial={composerMotion.initial}
-                        animate={composerMotion.animate}
-                        exit={composerMotion.exit}
-                        transition={composerMotion.transition}
-                      >
-                        <NoteEditor
-                          verseRef={draft.verseRef}
-                          initialContent={draft.snapshot?.body}
-                          initialBody={draft.snapshot?.noteBody}
-                          initialTags={draft.snapshot?.tags}
-                          variant={
-                            draft.verseRef.startVerse !==
-                            draft.verseRef.endVerse
-                              ? "passage"
-                              : "default"
-                          }
-                          autosaveKey={
-                            draft.draftClientKey ??
-                            newDraftClientKey(
-                              draft.verseRef.book,
-                              draft.verseRef.chapter,
-                              draft.editorKey,
-                            )
-                          }
-                          onSave={(body, tags) =>
-                            onSaveNew(draft.verseRef, body, tags)
-                          }
-                          onCancel={() => onCancelEditor(draft.editorKey)}
-                          onDirtyChange={(isDirty) =>
-                            onEditorDirtyChange(draft.editorKey, isDirty)
-                          }
-                          onFocusWithin={() => onEditorFocus(draft.editorKey)}
-                          autoFocus={draft.autoFocus ?? true}
-                          onRetargetVerse={
-                            onRetargetNewDraft
-                              ? (nextRef, snapshot) =>
-                                  onRetargetNewDraft(
-                                    draft.editorKey,
-                                    nextRef,
-                                    snapshot,
-                                  )
-                              : undefined
-                          }
-                        />
-                      </motion.div>
-                    </LayoutGroup>
-                  );
-                })}
-                {dockedEditComposers.map((composer) => {
-                  const composerMotion = draftComposerMotionProps(
-                    retargetingEditorKey === composer.editorKey,
-                    reduceMotion,
-                  );
-                  const composerLayoutId = draftComposerLayoutId(
-                    composer.editorKey,
-                  );
-                  return (
-                    <LayoutGroup
-                      key={composer.editorKey}
-                      id={draftDockLayoutGroupId(composer.editorKey)}
-                      inherit={false}
-                    >
-                      <motion.div
-                        layout
-                        layoutId={composerLayoutId}
-                        data-draft-layout-id={composerLayoutId}
-                        data-note-surface
-                        initial={composerMotion.initial}
-                        animate={composerMotion.animate}
-                        exit={composerMotion.exit}
-                        transition={composerMotion.transition}
-                      >
-                        <NoteEditor
-                          verseRef={composer.verseRef}
-                          initialContent={composer.snapshot?.body}
-                          initialBody={composer.snapshot?.noteBody}
-                          initialTags={composer.snapshot?.tags}
-                          variant={
-                            composer.verseRef.startVerse !==
-                            composer.verseRef.endVerse
-                              ? "passage"
-                              : "default"
-                          }
-                          dirtyAsNewDraft={false}
-                          rangeDirty
-                          autosaveKey={editDraftClientKey(composer.noteId)}
-                          draftNoteId={composer.noteId}
-                          savedNote={composer.savedBaseline}
-                          onSave={(body, tags) =>
-                            onSaveEdit(composer.noteId, body, tags)
-                          }
-                          onCancel={() => onCancelEditor(composer.editorKey)}
-                          onDirtyChange={(isDirty) =>
-                            onEditorDirtyChange(composer.editorKey, isDirty)
-                          }
-                          onFocusWithin={() =>
-                            onEditorFocus(composer.editorKey)
-                          }
-                          onRetargetVerse={
-                            onRetargetEditNote
-                              ? (nextRef, snapshot) =>
-                                  onRetargetEditNote(
-                                    composer.noteId,
-                                    nextRef,
-                                    snapshot,
-                                  )
-                              : undefined
-                          }
-                        />
-                      </motion.div>
-                    </LayoutGroup>
-                  );
-                })}
-              </AnimatePresence>
+              <DockedNoteEditors
+                drafts={draftsForAnchor}
+                editComposers={dockedEditComposers}
+                retargetingEditorKey={retargetingEditorKey}
+                actions={actions}
+              />
             </div>
           </div>
         </motion.div>

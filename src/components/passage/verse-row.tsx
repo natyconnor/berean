@@ -599,6 +599,18 @@ export const VerseRowLeft = memo(function VerseRowLeft({
     [activeHighlightId, contentParts, text, onMarkClick],
   );
 
+  const verseNumberLabel = (
+    <span
+      style={{
+        fontSize: sizes.verseNumberFontSize,
+        transition: "font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
+      }}
+      className="font-semibold text-muted-foreground tabular-nums min-w-6 text-right"
+    >
+      {verseNumber}
+    </span>
+  );
+
   return (
     // No `layout` here — padding and font-size are driven by explicit `animate`
     // values so Framer Motion never needs to use scale-based projection to
@@ -708,16 +720,7 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                       onCollapseVerse(verseNumber);
                     }}
                   >
-                    <span
-                      style={{
-                        fontSize: sizes.verseNumberFontSize,
-                        transition:
-                          "font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
-                      }}
-                      className="font-semibold text-muted-foreground tabular-nums min-w-6 text-right"
-                    >
-                      {verseNumber}
-                    </span>
+                    {verseNumberLabel}
                     <span className="mt-1 flex min-w-[6px] flex-col items-center gap-0.5">
                       <ChevronUp className="h-3 w-3 text-muted-foreground opacity-0 group-hover/collapse:opacity-100 transition-opacity" />
                     </span>
@@ -727,16 +730,7 @@ export const VerseRowLeft = memo(function VerseRowLeft({
               </Tooltip>
             ) : (
               <span className="flex items-start gap-1">
-                <span
-                  style={{
-                    fontSize: sizes.verseNumberFontSize,
-                    transition:
-                      "font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
-                  }}
-                  className="font-semibold text-muted-foreground tabular-nums min-w-6 text-right"
-                >
-                  {verseNumber}
-                </span>
+                {verseNumberLabel}
                 <span className="mt-1 flex min-w-[6px] flex-col items-center gap-0.5">
                   {hasOwnNote && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60 cl-ember-single" />

@@ -30,19 +30,10 @@ function collectChapterNotes(
   singleVerseNotes: Map<number, NoteWithRef[]>,
   passageNotesByAnchor: Map<number, NoteWithRef[]>,
 ): NoteWithRef[] {
-  const notes: NoteWithRef[] = [];
-  const seen = new Set<string>();
-  for (const list of [singleVerseNotes, passageNotesByAnchor]) {
-    for (const group of list.values()) {
-      for (const note of group) {
-        const id = String(note.noteId);
-        if (seen.has(id)) continue;
-        seen.add(id);
-        notes.push(note);
-      }
-    }
-  }
-  return notes;
+  return [
+    ...singleVerseNotes.values(),
+    ...passageNotesByAnchor.values(),
+  ].flat();
 }
 
 /**
@@ -148,13 +139,11 @@ export function usePassageDraftSync({
       seenNotesChapterRef.current = chapterKey;
       seenNoteIdsRef.current = new Set();
     }
-    const live = new Set<string>();
-    for (const notes of singleVerseNotes.values()) {
-      for (const note of notes) live.add(String(note.noteId));
-    }
-    for (const notes of passageNotesByAnchor.values()) {
-      for (const note of notes) live.add(String(note.noteId));
-    }
+    const live = new Set(
+      collectChapterNotes(singleVerseNotes, passageNotesByAnchor).map((note) =>
+        String(note.noteId),
+      ),
+    );
     const gone: string[] = [];
     for (const id of seenNoteIdsRef.current) {
       if (!live.has(id)) gone.push(id);

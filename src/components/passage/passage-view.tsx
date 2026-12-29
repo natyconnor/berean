@@ -1,4 +1,4 @@
-import { useFocusMode } from "./hooks/use-focus-mode";
+import { useStoredToggle } from "./hooks/use-stored-toggle";
 import { PassageChapterView } from "./passage-chapter-view";
 
 interface PassageViewProps {
@@ -14,7 +14,9 @@ export function PassageView({
   focusRange = null,
   focusSource,
 }: PassageViewProps) {
-  const { isFocusMode, toggleFocusMode } = useFocusMode();
+  const [isFocusMode, toggleFocusMode] = useStoredToggle(
+    "bible-notes-focus-mode",
+  );
 
   return (
     <PassageChapterView

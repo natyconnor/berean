@@ -87,13 +87,15 @@ export function normalizeNoteBody(
       continue;
     }
 
-    if (segment.type === "text") {
-      if (segment.text.length === 0) continue;
+    if (segment.type === "text" || segment.type === "verseQuote") {
+      if (!segment.text) continue;
+      const text =
+        segment.type === "verseQuote" ? `> ${segment.text}` : segment.text;
       const previous = normalizedSegments[normalizedSegments.length - 1];
       if (previous?.type === "text") {
-        previous.text += segment.text;
+        previous.text += text;
       } else {
-        normalizedSegments.push({ type: "text", text: segment.text });
+        normalizedSegments.push({ type: "text", text });
       }
       continue;
     }
@@ -125,20 +127,6 @@ export function normalizeNoteBody(
         label: formatVerseRef(ref),
         ref,
       });
-    }
-
-    if (
-      segment.type === "verseQuote" &&
-      typeof (segment as { text?: string }).text === "string" &&
-      (segment as { text: string }).text.length > 0
-    ) {
-      const previous = normalizedSegments[normalizedSegments.length - 1];
-      const quoteText = `> ${(segment as { text: string }).text}`;
-      if (previous?.type === "text") {
-        previous.text += quoteText;
-      } else {
-        normalizedSegments.push({ type: "text", text: quoteText });
-      }
     }
   }
 

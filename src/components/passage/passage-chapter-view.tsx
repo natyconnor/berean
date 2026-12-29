@@ -24,7 +24,7 @@ import { usePassageKeyboardShortcuts } from "./hooks/use-passage-keyboard-shortc
 import { usePassageNotesInteraction } from "./hooks/use-passage-notes-interaction";
 import { usePassageScrollRestoration } from "./hooks/use-passage-scroll-restoration";
 import { usePassageViewTour } from "./hooks/use-passage-view-tour";
-import { useSectionHeaders } from "./hooks/use-section-headers";
+import { useStoredToggle } from "./hooks/use-stored-toggle";
 import { PASSAGE_COLUMNS_CLASS } from "./passage-columns";
 import type { VerseItem } from "./passage-verse-items";
 import { PassageViewBody } from "./passage-view-body";
@@ -101,7 +101,9 @@ export function PassageChapterView({
   const viewportRef = useRef<HTMLDivElement>(null);
   const { navigateActiveTab } = useTabs();
   const { previous, next } = getAdjacentChapterDestinations(book, chapter);
-  const { showSectionHeaders, toggleSectionHeaders } = useSectionHeaders();
+  const [showSectionHeaders, toggleSectionHeaders] = useStoredToggle(
+    "bible-section-headers",
+  );
   const { activeTour, startTour, isFocusModeTutorialComplete } = useTutorial();
   const passageNotesInteraction = usePassageNotesInteraction(book, chapter, {
     isFocusMode,
@@ -225,10 +227,6 @@ export function PassageChapterView({
       bannerTimeoutRef.current = null;
     }, 5000);
   }, []);
-  const showHighlightMutationError = useCallback(
-    () => showMutationError("Couldn't update highlight. Please try again."),
-    [showMutationError],
-  );
 
   useEffect(() => {
     return () => {
@@ -295,102 +293,69 @@ export function PassageChapterView({
     return map;
   }, [chapterHighlights]);
 
-  const handleCreateHighlight = useCallback(
-    (verse: number, startOffset: number, endOffset: number, color: string) => {
-      void createHighlightMutation({
-        book,
-        chapter,
-        verse,
-        startOffset,
-        endOffset,
-        color,
-        ...saveStamp(),
-      })
+  /** Logs whether a highlight change was saved, and tells the reader if not. */
+  const reportHighlightChange = useCallback(
+    (
+      change: Promise<unknown>,
+      savedEvent: string,
+      failedEvent: string,
+      details: { color?: string; verse?: number },
+    ) => {
+      void change
         .then(() => {
-          logInteraction("reader", "highlight-created", {
-            book,
-            chapter,
-            color,
-            verse,
-          });
+          logInteraction("reader", savedEvent, { book, chapter, ...details });
           clearMutationBanner();
         })
         .catch(() => {
-          logInteraction("reader", "highlight-create-failed", {
-            book,
-            chapter,
-            color,
-            verse,
-          });
-          showHighlightMutationError();
+          logInteraction("reader", failedEvent, { book, chapter, ...details });
+          showMutationError("Couldn't update highlight. Please try again.");
         });
     },
-    [
-      book,
-      chapter,
-      clearMutationBanner,
-      createHighlightMutation,
-      showHighlightMutationError,
-    ],
+    [book, chapter, clearMutationBanner, showMutationError],
+  );
+
+  const handleCreateHighlight = useCallback(
+    (verse: number, startOffset: number, endOffset: number, color: string) =>
+      reportHighlightChange(
+        createHighlightMutation({
+          book,
+          chapter,
+          verse,
+          startOffset,
+          endOffset,
+          color,
+          ...saveStamp(),
+        }),
+        "highlight-created",
+        "highlight-create-failed",
+        { color, verse },
+      ),
+    [book, chapter, createHighlightMutation, reportHighlightChange],
   );
 
   const handleDeleteHighlight = useCallback(
-    (highlightId: string) => {
-      void removeHighlightMutation({ id: highlightId as Id<"highlights"> })
-        .then(() => {
-          logInteraction("reader", "highlight-deleted", {
-            book,
-            chapter,
-          });
-          clearMutationBanner();
-        })
-        .catch(() => {
-          logInteraction("reader", "highlight-delete-failed", {
-            book,
-            chapter,
-          });
-          showHighlightMutationError();
-        });
-    },
-    [
-      book,
-      chapter,
-      clearMutationBanner,
-      removeHighlightMutation,
-      showHighlightMutationError,
-    ],
+    (highlightId: string) =>
+      reportHighlightChange(
+        removeHighlightMutation({ id: highlightId as Id<"highlights"> }),
+        "highlight-deleted",
+        "highlight-delete-failed",
+        {},
+      ),
+    [removeHighlightMutation, reportHighlightChange],
   );
 
   const handleRecolorHighlight = useCallback(
-    (highlightId: string, color: string) => {
-      void updateHighlightColorMutation({
-        id: highlightId as Id<"highlights">,
-        color,
-      })
-        .then(() => {
-          logInteraction("reader", "highlight-recolored", {
-            book,
-            chapter,
-            color,
-          });
-          clearMutationBanner();
-        })
-        .catch(() => {
-          logInteraction("reader", "highlight-recolor-failed", {
-            book,
-            chapter,
-            color,
-          });
-          showHighlightMutationError();
-        });
-    },
-    [
-      book,
-      chapter,
-      clearMutationBanner,
-      showHighlightMutationError,
-      updateHighlightColorMutation,
-    ],
+    (highlightId: string, color: string) =>
+      reportHighlightChange(
+        updateHighlightColorMutation({
+          id: highlightId as Id<"highlights">,
+          color,
+        }),
+        "highlight-recolored",
+        "highlight-recolor-failed",
+        { color },
+      ),
+    [reportHighlightChange, updateHighlightColorMutation],
   );
 
   const { forceAddButtonVisible, displaySingleVerseNotes } = usePassageViewTour(
@@ -443,15 +408,18 @@ export function PassageChapterView({
     return { chapterNotesCount, maxNotesPerVerse };
   }, [chapterScopedNotes.length, passageNotesByAnchor, singleVerseNotes]);
 
-  const filteredVerses = useMemo((): VerseItem[] => {
-    if (!data) return [];
-
-    const mergedVerses = new Set<number>();
+  const currentGroupedVerses = useMemo(() => {
+    const set = new Set<number>();
     for (const range of expandedPassageRanges) {
       for (let v = range.startVerse; v <= range.endVerse; v++) {
-        mergedVerses.add(v);
+        set.add(v);
       }
     }
+    return set;
+  }, [expandedPassageRanges]);
+
+  const filteredVerses = useMemo((): VerseItem[] => {
+    if (!data) return [];
 
     const items: VerseItem[] = [];
     // Editorial section headings (____) follow the Headers toggle. Crossway
@@ -472,7 +440,7 @@ export function PassageChapterView({
     const subheadingOf = (verse: EsvVerse) => verse.subheading;
 
     for (const verse of data.verses) {
-      if (mergedVerses.has(verse.number)) {
+      if (currentGroupedVerses.has(verse.number)) {
         const range = expandedPassageRanges.find(
           (r) => r.anchorVerse === verse.number,
         );
@@ -534,6 +502,7 @@ export function PassageChapterView({
 
     return items;
   }, [
+    currentGroupedVerses,
     data,
     editingNoteIds,
     expandedPassageRanges,
@@ -542,16 +511,6 @@ export function PassageChapterView({
     displaySingleVerseNotes,
     showSectionHeaders,
   ]);
-
-  const currentGroupedVerses = useMemo(() => {
-    const set = new Set<number>();
-    for (const range of expandedPassageRanges) {
-      for (let v = range.startVerse; v <= range.endVerse; v++) {
-        set.add(v);
-      }
-    }
-    return set;
-  }, [expandedPassageRanges]);
 
   const [prevGroupedVerses, setPrevGroupedVerses] =
     useState(currentGroupedVerses);

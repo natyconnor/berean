@@ -37,6 +37,7 @@ function interaction(): PassageNotesInteraction {
     selectedVerses: new Set(),
     passageDraftVerses: new Set(),
     expandedPassageRanges: [],
+    hasDirtyEditors: false,
     notifyEditorDirty: vi.fn(),
     hoveredSingleBubble: null,
     hoveredPassageBubble: null,

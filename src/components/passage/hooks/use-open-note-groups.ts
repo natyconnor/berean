@@ -8,7 +8,7 @@ import {
 
 import {
   openPassageAnchorsIntersectingRange,
-  passageHoverSpanForNotes,
+  spanOfNotes,
   type NoteWithRef,
 } from "@/components/notes/model/note-model";
 
@@ -88,9 +88,7 @@ export function useOpenNoteGroups({
           passageNotesByAnchor,
         );
       for (const anchor of anchors) {
-        const span = passageHoverSpanForNotes(
-          passageNotesByAnchor.get(anchor) ?? [],
-        );
+        const span = spanOfNotes(passageNotesByAnchor.get(anchor) ?? []);
         if (!span || openPassageKeys.has(anchor)) continue;
         openOver(span.startVerse, span.endVerse).forEach(closePassageNotes);
       }

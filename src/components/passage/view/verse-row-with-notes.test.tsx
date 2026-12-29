@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { fakeVerseRowActions } from "@/test/verse-row-actions";
 import { VerseRowWithNotes } from "./verse-row-with-notes";
 import type { HighlightRange } from "@/lib/highlight-utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -69,38 +70,6 @@ const HIGHLIGHTS: HighlightRange[] = [
   },
 ];
 
-/** No `retargetNewDraft` or `retargetEditNote`; tests add the one they need. */
-function defaultActions() {
-  return {
-    handleAddNote: vi.fn(),
-    handleVerseMouseDown: vi.fn(),
-    handleMouseEnter: vi.fn(),
-    handleSingleBubbleMouseEnter: vi.fn(),
-    handleSingleBubbleMouseLeave: vi.fn(),
-    handlePassageBubbleMouseEnter: vi.fn(),
-    handlePassageBubbleMouseLeave: vi.fn(),
-    openVerseNotes: vi.fn(),
-    closeVerseNotes: vi.fn(),
-    openPassageNotes: vi.fn(),
-    closePassageNotes: vi.fn(),
-    startEditingNote: vi.fn(),
-    handleDelete: vi.fn().mockResolvedValue(undefined),
-    handleSaveEdit: vi.fn().mockResolvedValue(undefined),
-    handleSaveNew: vi.fn().mockResolvedValue(undefined),
-    cancelEditor: vi.fn(),
-    notifyEditorDirty: vi.fn(),
-    handleEditorFocus: vi.fn(),
-    startCreatingPassageNote: vi.fn(),
-    handleNoteDeleteCleanup: vi.fn(),
-    handleCreateHighlight: vi.fn(),
-    handleDeleteHighlight: vi.fn(),
-    handleRecolorHighlight: vi.fn(),
-    handleSavedPassageHoverEnter: vi.fn(),
-    handleSavedPassageHoverLeave: vi.fn(),
-    handleToggleSaved: vi.fn(),
-  };
-}
-
 function defaultProps() {
   return {
     verseNumber: 1,
@@ -118,7 +87,7 @@ function defaultProps() {
     draftsForThisAnchor: [] as never[],
     editingNoteIds: new Set<Id<"notes">>(),
     highlights: HIGHLIGHTS,
-    actions: defaultActions(),
+    actions: fakeVerseRowActions(),
   };
 }
 
@@ -328,7 +297,7 @@ describe("VerseRowWithNotes – mid-verse headings", () => {
 describe("VerseRowWithNotes – draft retarget", () => {
   it("passes onRetargetVerse and restores a snapshot for a new draft", async () => {
     const user = userEvent.setup();
-    const actions = { ...defaultActions(), retargetNewDraft: vi.fn() };
+    const actions = { ...fakeVerseRowActions(), retargetNewDraft: vi.fn() };
     renderVerseRow({
       ...defaultProps(),
       actions,
@@ -410,7 +379,7 @@ describe("VerseRowWithNotes – draft retarget", () => {
       ...defaultProps(),
       openVerseKeys: new Set([1]),
       editingNoteIds: new Set([noteId]),
-      actions: { ...defaultActions(), retargetEditNote: vi.fn() },
+      actions: { ...fakeVerseRowActions(), retargetEditNote: vi.fn() },
       savedEditOverrides: new Map([[noteId, { verseRef, rangeDirty: false }]]),
       singleNotes: [
         {
@@ -443,7 +412,7 @@ describe("VerseRowWithNotes – draft retarget", () => {
       verseNumber: 12,
       text: "But to all who did receive him",
       editingNoteIds: new Set([noteId]),
-      actions: { ...defaultActions(), retargetEditNote: vi.fn() },
+      actions: { ...fakeVerseRowActions(), retargetEditNote: vi.fn() },
       savedEditOverrides: new Map([
         [noteId, { verseRef: nextRef, rangeDirty: true }],
       ]),
