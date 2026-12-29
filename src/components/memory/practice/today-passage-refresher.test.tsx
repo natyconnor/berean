@@ -213,7 +213,6 @@ function everyWordHint(one: boolean, two: boolean): string {
 beforeEach(() => {
   navigateMock.mockReset();
   sessionStorage.clear();
-  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
   convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);
   getForPack.mockReturnValue(passageView([], { shakyVerses: [] }));
   convexMock

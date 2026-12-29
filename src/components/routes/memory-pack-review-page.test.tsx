@@ -107,7 +107,6 @@ function renderReview({
   convexMock
     .query(api.packs.resolveMembers)
     .mockReturnValue([member(1, 3), member(4, 6)]);
-  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
   convexMock.query(api.passageMemory.getForPack).mockReturnValue(passage);
   convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
   convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);

@@ -138,7 +138,6 @@ function setToday() {
     .query(api.passageMemory.getForPack)
     .mockReturnValue(passageView([]));
   convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);
-  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
 }
 
 describe("Memory Today queue panel", () => {

@@ -33,6 +33,7 @@ function packEntry(
 describe("dueQueueEntryToPracticeVerse", () => {
   it("keeps a verse row (with or without kind) as a plain card", () => {
     const verse = dueQueueEntryToPracticeVerse({
+      verseRefId: "vr_1" as Id<"verseRefs">,
       book: "John",
       chapter: 3,
       startVerse: 16,

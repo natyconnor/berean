@@ -74,7 +74,6 @@ export function usePracticeSaves({
   kind,
   scopeLabel,
   verses,
-  skipLibraryIds,
   runState,
   now,
 }: {
@@ -83,16 +82,12 @@ export function usePracticeSaves({
   scopeLabel: string;
   /** The run's cards, as they were when the board opened. */
   verses: readonly OrderedVerse[];
-  /** Every verse card carries its own `verseRefId`. */
-  skipLibraryIds: boolean;
   /** Pick a run back up where it was left. Read once, at mount. */
   runState?: PracticeRunState;
   now: number;
 }) {
   const isReview = kind === "review";
-  const { recordWithSeqAdopt } = useVersePracticeAttempt(recordModeFor(kind), {
-    skipLibraryIds,
-  });
+  const { recordWithSeqAdopt } = useVersePracticeAttempt(recordModeFor(kind));
   const holdAttempt = useMutation(api.verseMemory.holdAttempt);
   const applyHeldAttempt = useMutation(api.verseMemory.applyHeldAttempt);
   // A due Memorized passage in Review: S11's held miss and refresher run on
@@ -234,7 +229,6 @@ export function usePracticeSaves({
     return recordWithSeqAdopt(
       verse.id,
       {
-        reference: verse.reference,
         verseRefId: verse.verseRefId,
         tokens,
         stage: progress.learnStage,

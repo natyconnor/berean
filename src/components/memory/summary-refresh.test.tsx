@@ -230,7 +230,6 @@ function expectNothingSaved() {
 }
 
 beforeEach(() => {
-  convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
   getPassage.mockResolvedValue(psalm23);
   onDone.mockReset();
   onContinue.mockReset();

@@ -236,9 +236,8 @@ export const listForChapter = query({
 /**
  * Hearted verse ids and refs only — no `verseMemory` join.
  *
- * Recording an attempt patches `verseMemory`. Subscribing to {@link listAll}
- * would re-run this whole collect after every save. Session recorders should
- * pass `verseRefId` on the card and use this query only as a fallback.
+ * The app no longer reads this: session cards carry `verseRefId`. It stays for
+ * browsers and desktop apps still running an older version.
  */
 export const listRecordingIds = query({
   args: {},

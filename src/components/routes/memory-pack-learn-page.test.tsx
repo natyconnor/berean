@@ -73,7 +73,6 @@ function renderLearn(members: ReturnType<typeof member>[]) {
 describe("MemoryPackLearnPage", () => {
   beforeEach(() => {
     localStorage.clear();
-    convexMock.query(api.savedVerses.listRecordingIds).mockReturnValue([]);
     convexMock.action(api.esv.getPassage).mockResolvedValue(psalm23);
     convexMock
       .action(api.esv.getChaptersBatch)

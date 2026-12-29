@@ -85,7 +85,6 @@ function startRun(extra: Partial<Parameters<typeof usePracticeSaves>[0]> = {}) {
       kind: "review",
       scopeLabel: "Memory",
       verses: [verse, passage],
-      skipLibraryIds: true,
       now: NOW,
       ...extra,
     }),

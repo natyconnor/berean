@@ -24,9 +24,6 @@ import { verseRefKey } from "../../shared/verse-ref-key";
  * a First letters hint is checked word for word.
  */
 
-export const listRecordingIds = convexMock.query(
-  api.savedVerses.listRecordingIds,
-);
 export const getVerseDetail = convexMock.query(api.verseMemory.verseDetail);
 export const getForPack = convexMock.query(api.passageMemory.getForPack);
 export const getPassage = convexMock.action(api.esv.getPassage);
@@ -42,7 +39,6 @@ export const recordPassage = convexMock.mutation(
 
 beforeEach(() => {
   sessionStorage.clear();
-  listRecordingIds.mockReturnValue([]);
   getVerseDetail.mockReturnValue(LOADING);
   getForPack.mockReturnValue(LOADING);
 });
