@@ -149,4 +149,16 @@ describe("NoteEditor dirty tracking", () => {
     renderEditor({ ...savedNoteProps, autosaveKey: undefined, onDirtyChange });
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
+
+  it("reports when that changes, not on every key", async () => {
+    const reports: boolean[] = [];
+    const user = userEvent.setup();
+    renderEditor({ onDirtyChange: (isDirty) => reports.push(isDirty) });
+
+    await user.type(screen.getByLabelText("Note"), "hello");
+    expect(reports).toEqual([false, true]);
+
+    await user.clear(screen.getByLabelText("Note"));
+    expect(reports).toEqual([false, true, false]);
+  });
 });
