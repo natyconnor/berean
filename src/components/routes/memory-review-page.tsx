@@ -38,7 +38,8 @@ function MemoryReviewSessionPage({
 }: {
   verses: ReadonlyArray<PracticeVerse>;
   scopeLabel: string;
-  remainingDue: number;
+  /** Absent for a one-verse review. */
+  remainingDue?: number;
   now: number;
   onExit: () => void;
   backLabel: string;
@@ -115,12 +116,6 @@ export function MemoryReviewPage() {
     () => sortSessionVerses((globalDue ?? []).map(dueRowToPracticeVerse)),
     [globalDue],
   );
-  const remainingDue = hasScope
-    ? 0
-    : remainingDueAfterQueue(
-        (globalStats?.due ?? 0) - drainedDue,
-        globalVerses.length,
-      );
 
   if (!hasScope) {
     if (globalDue === undefined || globalStats === undefined) {
@@ -136,7 +131,10 @@ export function MemoryReviewPage() {
         key={`review-${queueEpoch}`}
         verses={globalVerses}
         scopeLabel="All due today"
-        remainingDue={remainingDue}
+        remainingDue={remainingDueAfterQueue(
+          globalStats.due - drainedDue,
+          globalVerses.length,
+        )}
         now={now}
         onExit={onExit}
         backLabel={backLabel}
@@ -184,7 +182,6 @@ export function MemoryReviewPage() {
     <MemoryReviewSessionPage
       verses={[dueRowToPracticeVerse(scopedDue)]}
       scopeLabel={formatVerseRef(search)}
-      remainingDue={0}
       now={now}
       onExit={onExit}
       backLabel={backLabel}

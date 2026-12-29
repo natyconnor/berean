@@ -123,6 +123,29 @@ describe("isPassageDueForLearning", () => {
     ).toBe(true);
   });
 
+  it.each([
+    { cleared: "Guided", learnStage: 2 },
+    { cleared: "Challenge", learnStage: 3 },
+  ])(
+    "keeps a piece that cleared $cleared closed right up to its day",
+    ({ learnStage }) => {
+      const opensAt = NOW + DAY_MS;
+      const row: PassageDueRow = {
+        status: "building",
+        dueAt: NOW,
+        addsOnDay: 0,
+        pieces: [piece(0, "attached", { dueAt: opensAt, learnStage })],
+      };
+      const projected = projectPassageDue(row, NOW);
+      const isDueAt = (now: number) => [
+        isPassageDueForLearning(row, now, TZ),
+        isProjectedPassageDueForLearning(projected, now, TZ),
+      ];
+      expect(isDueAt(opensAt - 60_000)).toEqual([false, false]);
+      expect(isDueAt(opensAt)).toEqual([true, true]);
+    },
+  );
+
   it("does not inflate learningDue when the frontier is soft-locked and introduces are spent", () => {
     expect(
       isPassageDueForLearning(
@@ -292,7 +315,7 @@ describe("projectPassageDue", () => {
         addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
         addDayKey: Math.floor(NOW / DAY_MS),
         pieces: [
-          piece(0, "learning", { dueAt: NOW + DAY_MS }),
+          piece(0, "attached", { dueAt: NOW + DAY_MS, learnStage: 2 }),
           piece(1, "unreached"),
         ],
       },

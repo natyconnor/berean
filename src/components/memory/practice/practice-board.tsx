@@ -713,7 +713,6 @@ export function PracticeBoard({
       return <PracticeShell {...shellProps}>{null}</PracticeShell>;
 
     const averageAccuracy = averageReviewAccuracy(sessionAttempts);
-    const remaining = remainingDue ?? 0;
     const extraPracticeHref =
       kind !== "practice" &&
       (hasMemorized || railVerses.some((verse) => isReviewPhase(verse.status)))
@@ -726,11 +725,9 @@ export function PracticeBoard({
           <ReviewSummary
             attempts={sessionAttempts}
             averageAccuracy={averageAccuracy}
-            remaining={remaining}
+            remaining={remainingDue}
             onDone={onExit}
-            onContinue={
-              remaining > 0 && onContinueSession ? onContinueSession : undefined
-            }
+            onContinue={remainingDue ? onContinueSession : undefined}
             doneLabel={exitLabel}
             extraPracticeHref={extraPracticeHref}
             returnTo={returnTo}

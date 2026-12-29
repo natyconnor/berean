@@ -1,7 +1,8 @@
-import { isDueForReview, isLearningLocked } from "./memory-scheduler";
+import { isDueForReview } from "./memory-scheduler";
 import {
   coerceUnstartedLearningPieces,
   isPassagePieceLocked,
+  passagePieceLockedUntil,
   passageTodayKey,
   remainingIntroduces,
 } from "./passage-frontier";
@@ -107,9 +108,9 @@ export function withoutDismissedPassages<T extends { packId: string }>(
  * those documents. Keep {@link isPassageDueForLearning} as the source of
  * truth; this projection is written on every passage insert/patch.
  *
- * `minIntroducedDueAt` is the min `dueAt` among learning/attached pieces,
- * using `0` when a piece has no `dueAt` (always due). Omitted when there are
- * no introduced pieces.
+ * `minIntroducedDueAt` is when the first learning/attached piece opens, using
+ * `0` for one that isn't done for the day. Omitted when there are no introduced
+ * pieces.
  */
 export type PassageDueProjection = {
   status: PassageStatus;
@@ -138,7 +139,7 @@ export function projectPassageDue(
     if (piece.attachment === "unreached") hasUnreached = true;
     if (piece.attachment === "learning" || piece.attachment === "attached") {
       hasIntroduced = true;
-      const due = piece.dueAt ?? 0;
+      const due = passagePieceLockedUntil(piece) ?? 0;
       if (minIntroducedDueAt === undefined || due < minIntroducedDueAt) {
         minIntroducedDueAt = due;
       }
@@ -179,10 +180,7 @@ export function isProjectedPassageDueForLearning(
   });
   if (remaining > 0 && row.hasUnreached) return true;
   if (!row.hasIntroduced) return false;
-  return !isLearningLocked(
-    { status: "learning", dueAt: row.minIntroducedDueAt ?? 0 },
-    now,
-  );
+  return (row.minIntroducedDueAt ?? 0) <= now;
 }
 
 export function countProjectedPassageLearning(

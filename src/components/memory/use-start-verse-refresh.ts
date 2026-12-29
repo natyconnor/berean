@@ -42,7 +42,7 @@ export type SessionSummarySnapshot =
       kind: "review";
       attempts: ReviewSessionAttempt[];
       averageAccuracy: number | null;
-      remaining: number;
+      remaining?: number;
       doneLabel: string;
       extraPracticeHref?: string;
       /** The summary offered Keep reviewing. */

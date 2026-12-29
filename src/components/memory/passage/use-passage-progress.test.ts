@@ -121,7 +121,7 @@ describe("passageProgressReducer", () => {
     const start = initialPassageProgress(LEARNING, NOW);
     expect(start.session.phase).toBe("frontier");
     const locked = passageView([
-      piece(0, "learning", { learnStage: 1, dueAt: NOW + DAY_MS }),
+      piece(0, "attached", { learnStage: 2, dueAt: NOW + DAY_MS }),
     ]);
     const { session } = run(start, learned(start, locked, true));
     expect(session.pieces).toBe(locked.pieces);
