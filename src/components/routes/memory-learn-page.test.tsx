@@ -1,6 +1,5 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,13 +12,14 @@ import {
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "@/lib/memory-scheduler";
-import type { PassagePiece } from "@/lib/passage-pieces";
 import { convexMock, LOADING } from "@/test/convex-mock";
 import {
+  duePassage,
   esvChapter,
   inMemoryVerse,
   memoryStats,
   passageView,
+  piece,
   todayModel,
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
@@ -33,7 +33,6 @@ import type { PassageView } from "@/components/memory/passage/passage-session-ty
 
 import { MemoryLearnPage } from "./memory-learn-page";
 import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 
 const { onExitHome } = vi.hoisted(() => ({ onExitHome: vi.fn() }));
 
@@ -55,39 +54,16 @@ vi.mock("@/routes/memory/learn", () => ({
 
 const introduceNext = convexMock.mutation(api.passageMemory.introduceNext);
 
-type DuePack = FunctionReturnType<
-  typeof api.passageMemory.dueForLearning
->[number];
-
 const JUDE = "Sample · Jude (building)";
 const THIRD_JOHN = "Sample · 3 John (budget used)";
-const PACK_JUDE = "pack_1" as Id<"packs">;
-const PACK_3JOHN = "pack_3john" as Id<"packs">;
+const PACK_JUDE = "pack_1";
+const PACK_3JOHN = "pack_3john";
 
 const PSALM_23_1 = "The Lord is my shepherd; I shall not want.";
 const psalm23 = esvChapter("Psalm 23", [
   PSALM_23_1,
   "He makes me lie down in green pastures.",
 ]);
-
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "Psalms",
-    chapter: 23,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: extra?.learnStage ?? 0,
-    stageReps: extra?.stageReps ?? 0,
-    ...extra,
-  };
-}
 
 /** A verse in the learn queue, open now. */
 function queuedVerse(
@@ -103,33 +79,15 @@ function queuedVerse(
   });
 }
 
-function duePack(packId: Id<"packs">, packName: string): DuePack {
-  return {
-    kind: "pack",
-    packId,
-    packName,
-    dueAt: getSessionNow(),
-    status: "learning",
-    learnStage: 0,
-    stageReps: 0,
-    ease: 2.3,
-    intervalDays: 0,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    members: [],
-    passageStatus: "building",
-  };
-}
-
 const DEFAULT_DUE_PACKS = [
-  duePack(PACK_JUDE, JUDE),
-  duePack(PACK_3JOHN, THIRD_JOHN),
+  duePassage(PACK_JUDE, JUDE, getSessionNow()),
+  duePassage(PACK_3JOHN, THIRD_JOHN, getSessionNow()),
 ];
 
 function renderLearn(
   view: PassageView,
   options?: {
-    passages?: DuePack[];
+    passages?: ReturnType<typeof duePassage>[];
     learnQueue?: ReturnType<typeof inMemoryVerse>[];
     inMemory?: ReturnType<typeof inMemoryVerse>[];
     missingPackIds?: ReadonlyArray<string>;
@@ -189,13 +147,7 @@ describe("MemoryLearnPage", () => {
     {
       name: "next verse",
       copy: NEXT_VERSE_PROMPT_COPY,
-      view: passageView([
-        piece(0, "attached", {
-          learnStage: 2,
-          dueAt: getSessionNow() + DAY_MS,
-        }),
-        piece(1, "unreached"),
-      ]),
+      view: nextVerseView(),
     },
     {
       name: "last verse locked",
@@ -332,7 +284,7 @@ describe("MemoryLearnPage", () => {
 
   it("opens the verse session on a later visit when the only due pack was dismissed", async () => {
     const learnQueue = [queuedVerse("John", 3, 16, "learning")];
-    const passages = [duePack(PACK_JUDE, JUDE)];
+    const passages = [duePassage(PACK_JUDE, JUDE, getSessionNow())];
     const first = renderLearn(nextVerseView(), { passages, learnQueue });
 
     expect(await screen.findByText(JUDE)).toBeInTheDocument();

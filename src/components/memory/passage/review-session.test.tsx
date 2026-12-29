@@ -35,7 +35,6 @@ import {
   PASSAGE_ONE,
   PASSAGE_TWO,
   passageView,
-  piece,
   psalm23,
   recentReviews,
   recordAttempt,
@@ -76,29 +75,7 @@ describe("ReviewSession", () => {
   beforeEach(mockPassageSession);
 
   describe("standalone review", () => {
-    const solidPieces = () => [
-      piece(0, "solid", { learnStage: 3 }),
-      piece(1, "solid", { learnStage: 3 }),
-    ];
-    const savedDueAt = () => getSessionNow() + 3 * DAY_MS;
-
-    beforeEach(() => {
-      const saved = passageView(solidPieces(), {
-        status: "reviewing",
-        dueAt: savedDueAt(),
-      });
-      recordAttempt.mockResolvedValue(saved);
-      holdAttempt.mockResolvedValue({ heldId: "held_1" as HeldId });
-      applyHeldAttempt.mockResolvedValue(saved);
-    });
-
-    function renderReview(onExit: () => void = () => {}) {
-      return renderSession(
-        passageView(solidPieces(), { status: "reviewing" }),
-        onExit,
-        { endsAfterReview: true },
-      );
-    }
+    beforeEach(mockMemorizedSaves);
 
     /** The one counted try: saved directly, or held and then applied. */
     function savedAccuracy(): number {
@@ -124,7 +101,7 @@ describe("ReviewSession", () => {
       "finishes once with a summary after %s",
       async (_label, answer, [min, max]) => {
         const onExit = vi.fn();
-        renderReview(onExit);
+        renderSession(reviewView(), onExit, { endsAfterReview: true });
 
         await check(answer);
         await userEvent.click(
@@ -148,7 +125,7 @@ describe("ReviewSession", () => {
         ).toBeVisible();
         expect(
           screen.getByText(
-            `Next review ${formatDueDay(savedDueAt(), getSessionNow())}`,
+            `Next review ${formatDueDay(savedDue(), getSessionNow())}`,
           ),
         ).toBeInTheDocument();
         // Never back into From memory.

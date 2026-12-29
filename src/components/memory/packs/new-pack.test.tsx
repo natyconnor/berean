@@ -1,4 +1,3 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,19 +21,6 @@ const listHearted = convexMock.query(api.savedVerses.listHearted);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
-  useCanGoBack: () => false,
-  Link: ({
-    to,
-    children,
-    ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-    to: string;
-    children: ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));

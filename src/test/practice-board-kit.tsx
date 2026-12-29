@@ -1,14 +1,18 @@
-import { fireEvent, render } from "@testing-library/react";
-import { beforeEach } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
+import { beforeEach, expect } from "vitest";
 
 import {
   PracticeBoard,
   type PracticeVerse,
 } from "@/components/memory/practice/practice-board";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
+import { NEED_A_REFRESHER_LABEL, refresherHeader } from "@/lib/memory-copy";
+import { DAY_MS } from "@/lib/memory-scheduler";
 import { convexMock, LOADING } from "@/test/convex-mock";
 import { esvChapter } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -91,21 +95,39 @@ export const compositeVerse: PracticeVerse = {
   },
 };
 
-export function renderComposite() {
-  return render(
-    <TooltipProvider delayDuration={0}>
-      <PracticeBoard
-        kind="review"
-        verses={[compositeVerse]}
-        scopeLabel="Psalm 23"
-        onExit={() => {}}
-        exitLabel="Back to pack"
-        // Live value once the recitation has been graded: the whole pack now
-        // shares one future due date, so nothing is left due today.
-        remainingDue={0}
-      />
-    </TooltipProvider>,
+type BoardProps = ComponentProps<typeof PracticeBoard>;
+
+/** A review of {@link reviewingVerse}, unless the test says otherwise. */
+export function renderBoard(props: Partial<BoardProps> = {}) {
+  return renderWithProviders(
+    <PracticeBoard
+      kind="review"
+      verses={[reviewingVerse]}
+      scopeLabel="Memory"
+      onExit={() => {}}
+      remainingDue={0}
+      {...props}
+    />,
   );
+}
+
+/** A review of both verses. */
+export function renderReview(props: Partial<BoardProps> = {}) {
+  return renderBoard({
+    verses: [reviewingVerse, secondReviewingVerse],
+    ...props,
+  });
+}
+
+export function renderComposite() {
+  return renderBoard({
+    verses: [compositeVerse],
+    scopeLabel: "Psalm 23",
+    exitLabel: "Back to pack",
+    // Live value once the recitation has been graded: the whole pack now
+    // shares one future due date, so nothing is left due today.
+    remainingDue: 0,
+  });
 }
 
 export const VERSE_REF_ID = "vr_ps23_1" as Id<"verseRefs">;
@@ -127,7 +149,72 @@ export const secondReviewingVerse: PracticeVerse = {
   reference: span(2, 2),
 };
 
+/** Memorized, and not due for three days: a try only practices. */
+export const notDueVerse: PracticeVerse = {
+  ...reviewingVerse,
+  dueAt: getSessionNow() + 3 * DAY_MS,
+};
+
 export const heldSchedule = {
   ...stillDueSchedule,
-  dueAt: getSessionNow() + 5 * 24 * 60 * 60 * 1000,
+  dueAt: getSessionNow() + 5 * DAY_MS,
 };
+
+/** For `beforeEach`: the text loads, and every verse save lands. */
+export function mockVerseSaves() {
+  getPassage.mockResolvedValue(psalm23);
+  recordVerse.mockResolvedValue(heldSchedule);
+  holdVerse.mockResolvedValue({ heldId: HELD_ID });
+  applyHeldVerse.mockResolvedValue({ applied: true, schedule: heldSchedule });
+}
+
+export function expectNoProgressWrite() {
+  expect(recordVerse).not.toHaveBeenCalled();
+  expect(holdVerse).not.toHaveBeenCalled();
+  expect(applyHeldVerse).not.toHaveBeenCalled();
+}
+
+/** Types `text` as the verse and checks it. */
+export async function recite(text: string) {
+  await userEvent.click(await screen.findByLabelText("Your verse"));
+  await userEvent.paste(text);
+  const check = screen.getByRole("button", { name: /Check answer/ });
+  await waitFor(() => expect(check).toBeEnabled());
+  await userEvent.click(check);
+}
+
+/** The card fades in from opacity 0 on mount; wait until its link shows. */
+export async function findRefresherLink(): Promise<HTMLElement> {
+  const link = await screen.findByRole("button", {
+    name: NEED_A_REFRESHER_LABEL,
+  });
+  await waitFor(() => expect(link).toBeVisible());
+  return link;
+}
+
+/** Waits for a refresher's First letters step, which fades in. */
+export async function findRefresherStep1() {
+  const header = await screen.findByText(refresherHeader(1));
+  await waitFor(() => expect(header).toBeVisible());
+}
+
+/**
+ * A refresher's First letters step with no mistakes, then Continue to From
+ * memory. `openLabel` is the button that opens it, if it isn't open yet.
+ */
+export async function passRefresherStep1(
+  openLabel?: string,
+  fullText = PASSAGE_ONE,
+) {
+  if (openLabel) {
+    await userEvent.click(
+      await screen.findByRole("button", { name: openLabel }),
+    );
+  }
+  await findRefresherStep1();
+  await recite(fullText);
+  await userEvent.click(
+    await screen.findByRole("button", { name: /Continue/ }),
+  );
+  expect(await screen.findByText(refresherHeader(2))).toBeVisible();
+}

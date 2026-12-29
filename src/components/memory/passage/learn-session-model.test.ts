@@ -6,6 +6,7 @@ import type {
   PassageSessionPhase,
   PassageSessionState,
 } from "@/lib/passage-session";
+import { piece } from "@/test/fixtures";
 
 import {
   INITIAL_LEARN_SESSION,
@@ -23,25 +24,6 @@ import type { PassageRecall } from "./passage-recalls";
 const NOW = 1_700_000_000_000;
 /** The reducer only carries the held card along, so its contents don't matter. */
 const HELD = { title: "Psalm 23:1–2" } as unknown as PassageRecall;
-
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra: Partial<PassagePiece> = {},
-): PassagePiece {
-  return {
-    index,
-    book: "Psalms",
-    chapter: 23,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
 
 function session(
   phase: PassageSessionPhase,

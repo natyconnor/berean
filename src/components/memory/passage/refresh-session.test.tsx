@@ -1,15 +1,15 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { verseAttemptAccuracy } from "@/components/memory/attempt/verse-attempt-quality";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { diffWords } from "@/lib/diff-words";
 import { formatDueDay } from "@/lib/memorize-plan";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { PASSAGE_STEP_IN_PROGRESS_KEY } from "@/lib/passage-step-resume";
 import { maskVerseText } from "@/lib/verse-hint";
+import { esvChapter } from "@/test/fixtures";
 import {
   answerBox,
   applyHeldAttempt,
@@ -59,7 +59,6 @@ import {
   WARMUP_PROMPT_COPY,
   WARMUP_SKIP_LABEL,
 } from "./passage-session-model";
-import { PassageSession } from "./passage-session";
 import type { PassageView } from "./passage-session-types";
 import type { PassageSummarySnapshot } from "./review-session-model";
 
@@ -660,18 +659,10 @@ describe("RefreshSession", () => {
             href: "/memory/pack_1/review",
             state: { sessionSummary: snapshot, refreshedPassage: PACK_ID },
           };
-          render(
-            <TooltipProvider delayDuration={0}>
-              <PassageSession
-                packId={PACK_ID}
-                view={reviewView({ dueAt: savedDue() })}
-                packName="Psalm 23"
-                onExit={() => {}}
-                endsAfterReview
-                restoredSummary={snapshot}
-              />
-            </TooltipProvider>,
-          );
+          renderSession(reviewView({ dueAt: savedDue() }), undefined, {
+            endsAfterReview: true,
+            restoredSummary: snapshot,
+          });
           expect(
             screen.getByRole("heading", { name: "Review complete" }),
           ).not.toHaveFocus();
@@ -706,13 +697,7 @@ describe("RefreshSession", () => {
     /** The chapter as served: only `texts`, so later verses have no text. */
     function serveChapter(texts: readonly string[]) {
       fetchChapters.mockResolvedValue([
-        {
-          chapter: 23,
-          data: {
-            ...psalm23,
-            verses: texts.map((text, index) => ({ number: index + 1, text })),
-          },
-        },
+        { chapter: 23, data: esvChapter("Psalm 23", [...texts]) },
       ]);
     }
 
@@ -970,22 +955,15 @@ describe("RefreshSession", () => {
     it("leaves S15's warm-up refresher hinting its whole range, shaky or not", async () => {
       serveChapter([PASSAGE_ONE, PASSAGE_TWO, VERSE_THREE]);
       const now = getSessionNow();
-      render(
-        <TooltipProvider delayDuration={0}>
-          <PassageSession
-            packId={PACK_ID}
-            view={passageView(
-              [
-                piece(0, "solid", { learnStage: 3, dueAt: now + DAY_MS }),
-                piece(1, "solid", { learnStage: 3, dueAt: now + DAY_MS }),
-                piece(2, "learning", { learnStage: 1, dueAt: now }),
-              ],
-              { lastSessionAt: now - 60_000, shakyVerses: [verse(2)] },
-            )}
-            packName="Psalm 23"
-            onExit={() => {}}
-          />
-        </TooltipProvider>,
+      renderSession(
+        passageView(
+          [
+            piece(0, "solid", { learnStage: 3, dueAt: now + DAY_MS }),
+            piece(1, "solid", { learnStage: 3, dueAt: now + DAY_MS }),
+            piece(2, "learning", { learnStage: 1, dueAt: now }),
+          ],
+          { lastSessionAt: now - 60_000, shakyVerses: [verse(2)] },
+        ),
       );
       await clickButton("Need a refresher?");
       await expectFreshStep(STEP_ONE);

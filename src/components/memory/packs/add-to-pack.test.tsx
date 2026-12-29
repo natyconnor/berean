@@ -5,6 +5,7 @@ import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { convexMock, pageOf } from "@/test/convex-mock";
+import { listedPack } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../../convex/_generated/api";
@@ -44,29 +45,6 @@ function chapterScope(book: string, chapter: number) {
 }
 
 type ListedPack = FunctionReturnType<typeof api.packs.listMine>["page"][number];
-
-function listedPack(
-  id: string,
-  name: string,
-  extra: Partial<ListedPack> = {},
-): ListedPack {
-  return {
-    _id: id as Id<"packs">,
-    name,
-    kind: "custom",
-    scope: undefined,
-    passageRange: undefined,
-    lastOpenedAt: 1,
-    summary: {
-      kind: "pack",
-      verseCount: 2,
-      learned: 0,
-      mastered: 0,
-      today: 0,
-    },
-    ...extra,
-  };
-}
 
 const passageSummary: ListedPack["summary"] = {
   kind: "passage",

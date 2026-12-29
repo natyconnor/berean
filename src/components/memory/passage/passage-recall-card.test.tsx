@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PassageRecallCard } from "./passage-recall-card";
@@ -13,40 +14,46 @@ vi.mock("framer-motion", async () => {
   };
 });
 
+const VERSE = "Preserve me, O God, for in you I take refuge.";
+
+/** Psalm 16:1 on its First letters step. */
+function firstLettersCard(
+  props: Partial<ComponentProps<typeof PassageRecallCard>> = {},
+) {
+  return (
+    <PassageRecallCard
+      mode="frontier"
+      phaseLabel="First letters"
+      title="Psalm 16:1"
+      promptLine="Type what you remember"
+      versePlainText={VERSE}
+      loading={false}
+      error={null}
+      retry={() => undefined}
+      hint={{
+        type: "tokens",
+        tokens: [{ text: "P", word: true, masked: false }],
+      }}
+      learnStage={1}
+      stageReps={0}
+      status="learning"
+      onSubmit={() => Promise.resolve(true)}
+      {...props}
+    />
+  );
+}
+
 describe("PassageRecallCard result banner", () => {
-  const VERSE = "Preserve me, O God, for in you I take refuge.";
-
-  function renderTypingCard(onSubmit = () => Promise.resolve(true)) {
-    return render(
-      <PassageRecallCard
-        mode="frontier"
-        phaseLabel="First letters"
-        title="Psalm 16:1"
-        promptLine="Type what you remember"
-        versePlainText={VERSE}
-        loading={false}
-        error={null}
-        retry={() => undefined}
-        hint={{
-          type: "tokens",
-          tokens: [{ text: "P", word: true, masked: false }],
-        }}
-        learnStage={1}
-        stageReps={0}
-        status="learning"
-        onSubmit={onSubmit}
-      />,
-    );
-  }
-
   it("shows the answer it graded, even when typing goes on during the save", async () => {
     const user = userEvent.setup();
     let save: (saved: boolean) => void = () => undefined;
-    renderTypingCard(
-      () =>
-        new Promise((resolve) => {
-          save = resolve;
-        }),
+    render(
+      firstLettersCard({
+        onSubmit: () =>
+          new Promise((resolve) => {
+            save = resolve;
+          }),
+      }),
     );
 
     const answer = screen.getByLabelText("Your verse");
@@ -62,7 +69,7 @@ describe("PassageRecallCard result banner", () => {
 
   it("celebrates a word-for-word recall with emoji and praise, and no particles under reduced motion", async () => {
     const user = userEvent.setup();
-    renderTypingCard();
+    render(firstLettersCard());
 
     await user.click(screen.getByLabelText("Your verse"));
     await user.paste(VERSE);
@@ -78,7 +85,7 @@ describe("PassageRecallCard result banner", () => {
 
   it("keeps the pass mark in the same banner on a miss", async () => {
     const user = userEvent.setup();
-    renderTypingCard();
+    render(firstLettersCard());
 
     await user.click(screen.getByLabelText("Your verse"));
     await user.paste("Preserve me, O God, for in you I hide.");
@@ -93,27 +100,7 @@ describe("PassageRecallCard result banner", () => {
 
 describe("PassageRecallCard step label and focus", () => {
   it("shows the current First letters step, not completed count", () => {
-    render(
-      <PassageRecallCard
-        mode="frontier"
-        phaseLabel="First letters"
-        title="Psalm 16:1"
-        promptLine="Type what you remember"
-        versePlainText="Preserve me, O God, for in you I take refuge."
-        loading={false}
-        error={null}
-        retry={() => undefined}
-        hint={{
-          type: "tokens",
-          tokens: [{ text: "P", word: true, masked: false }],
-        }}
-        learnStage={1}
-        stageReps={0}
-        status="learning"
-        showJourneyBar
-        onSubmit={() => Promise.resolve(true)}
-      />,
-    );
+    render(firstLettersCard({ showJourneyBar: true }));
 
     expect(
       screen.getByText(/First letters · 1 of \d+ today/),
@@ -126,27 +113,15 @@ describe("PassageRecallCard step label and focus", () => {
     const onSubmit = vi.fn(() => Promise.resolve(true));
 
     const { rerender } = render(
-      <PassageRecallCard
-        mode="frontier"
-        phaseLabel="Read"
-        title="Psalm 16:1"
-        promptLine="Read it through, then continue"
-        versePlainText="Preserve me, O God, for in you I take refuge."
-        loading={false}
-        error={null}
-        retry={() => undefined}
-        hint={{
-          type: "text",
-          text: "Preserve me, O God, for in you I take refuge.",
-          label: "Hint",
-        }}
-        learnStage={0}
-        stageReps={0}
-        status="learning"
-        showJourneyBar
-        readContinue
-        onSubmit={onSubmit}
-      />,
+      firstLettersCard({
+        phaseLabel: "Read",
+        promptLine: "Read it through, then continue",
+        hint: { type: "text", text: VERSE, label: "Hint" },
+        learnStage: 0,
+        showJourneyBar: true,
+        readContinue: true,
+        onSubmit,
+      }),
     );
 
     await user.click(screen.getByRole("button", { name: /Continue/i }));
@@ -155,28 +130,7 @@ describe("PassageRecallCard step label and focus", () => {
     });
 
     // Parent adopts the next band and flips readContinue off — mirror that.
-    rerender(
-      <PassageRecallCard
-        mode="frontier"
-        phaseLabel="First letters"
-        title="Psalm 16:1"
-        promptLine="Type what you remember"
-        versePlainText="Preserve me, O God, for in you I take refuge."
-        loading={false}
-        error={null}
-        retry={() => undefined}
-        hint={{
-          type: "tokens",
-          tokens: [{ text: "P", word: true, masked: false }],
-        }}
-        learnStage={1}
-        stageReps={0}
-        status="learning"
-        showJourneyBar
-        readContinue={false}
-        onSubmit={onSubmit}
-      />,
-    );
+    rerender(firstLettersCard({ showJourneyBar: true, onSubmit }));
 
     await waitFor(() => {
       expect(screen.getByLabelText("Your verse")).toHaveFocus();
@@ -190,26 +144,7 @@ describe("PassageRecallCard step label and focus", () => {
       resolveSubmit = resolve;
     });
 
-    render(
-      <PassageRecallCard
-        mode="frontier"
-        phaseLabel="First letters"
-        title="Psalm 16:1"
-        promptLine="Type what you remember"
-        versePlainText="Preserve me, O God, for in you I take refuge."
-        loading={false}
-        error={null}
-        retry={() => undefined}
-        hint={{
-          type: "tokens",
-          tokens: [{ text: "P", word: true, masked: false }],
-        }}
-        learnStage={1}
-        stageReps={0}
-        status="learning"
-        onSubmit={() => pending}
-      />,
-    );
+    render(firstLettersCard({ onSubmit: () => pending }));
 
     const answer = screen.getByLabelText("Your verse");
     await user.click(answer);
@@ -238,8 +173,6 @@ describe("PassageRecallCard step label and focus", () => {
 });
 
 describe("PassageRecallCard practice time", () => {
-  const VERSE = "Preserve me, O God, for in you I take refuge.";
-
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -252,24 +185,14 @@ describe("PassageRecallCard practice time", () => {
     const user = userEvent.setup();
     const durations: number[] = [];
     render(
-      <PassageRecallCard
-        mode={mode}
-        phaseLabel="First letters"
-        title="Psalm 16:1"
-        promptLine="Type what you remember"
-        versePlainText={VERSE}
-        loading={false}
-        error={null}
-        retry={() => undefined}
-        hint={{ type: "hidden", message: "No hint" }}
-        learnStage={1}
-        stageReps={0}
-        status="learning"
-        onSubmit={({ durationMs }) => {
+      firstLettersCard({
+        mode,
+        hint: { type: "hidden", message: "No hint" },
+        onSubmit: ({ durationMs }) => {
           durations.push(durationMs);
           return Promise.resolve(true);
-        }}
-      />,
+        },
+      }),
     );
 
     const tryVerse = async () => {
@@ -295,43 +218,12 @@ describe("PassageRecallCard practice time", () => {
 });
 
 describe("PassageRecallCard result fresh press", () => {
-  const VERSE = "Preserve me, O God, for in you I take refuge.";
-
   function keyEnter(target: Element, repeat = false) {
     fireEvent.keyDown(target, { key: "Enter", repeat });
   }
 
   function keyEnterUp(target: Element) {
     fireEvent.keyUp(target, { key: "Enter" });
-  }
-
-  function renderTypingCard(
-    args: {
-      onSubmit?: () => Promise<boolean>;
-      onContinueAfterResult?: () => void | Promise<boolean>;
-    } = {},
-  ) {
-    return render(
-      <PassageRecallCard
-        mode="frontier"
-        phaseLabel="First letters"
-        title="Psalm 16:1"
-        promptLine="Type what you remember"
-        versePlainText={VERSE}
-        loading={false}
-        error={null}
-        retry={() => undefined}
-        hint={{
-          type: "tokens",
-          tokens: [{ text: "P", word: true, masked: false }],
-        }}
-        learnStage={1}
-        stageReps={0}
-        status="learning"
-        onSubmit={args.onSubmit ?? (() => Promise.resolve(true))}
-        onContinueAfterResult={args.onContinueAfterResult}
-      />,
-    );
   }
 
   async function typeVerse(user: ReturnType<typeof userEvent.setup>) {
@@ -351,7 +243,7 @@ describe("PassageRecallCard result fresh press", () => {
   it("keeps the result when Enter is held through Check, then advances after release", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
-    renderTypingCard({ onContinueAfterResult });
+    render(firstLettersCard({ onContinueAfterResult }));
     await typeVerse(user);
     const answer = screen.getByLabelText("Your verse");
     keyEnter(answer);
@@ -371,7 +263,7 @@ describe("PassageRecallCard result fresh press", () => {
   it("checks then advances on two separate Enter presses", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
-    renderTypingCard({ onContinueAfterResult });
+    render(firstLettersCard({ onContinueAfterResult }));
     await typeVerse(user);
     const answer = screen.getByLabelText("Your verse");
     keyEnter(answer);
@@ -388,7 +280,7 @@ describe("PassageRecallCard result fresh press", () => {
   it("advances from the result on a fresh Space", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
-    renderTypingCard({ onContinueAfterResult });
+    render(firstLettersCard({ onContinueAfterResult }));
     await typeVerse(user);
     const answer = screen.getByLabelText("Your verse");
     keyEnter(answer);
@@ -408,7 +300,7 @@ describe("PassageRecallCard result fresh press", () => {
   it("advances from the result on a programmatic click", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
-    renderTypingCard({ onContinueAfterResult });
+    render(firstLettersCard({ onContinueAfterResult }));
     await typeVerse(user);
     await user.click(screen.getByRole("button", { name: /Check answer/ }));
     const continueButton = await screen.findByRole("button", {
@@ -423,7 +315,7 @@ describe("PassageRecallCard result fresh press", () => {
   it("keeps the result when Space is held through Check", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
-    renderTypingCard({ onContinueAfterResult });
+    render(firstLettersCard({ onContinueAfterResult }));
     await typeVerse(user);
     const check = screen.getByRole("button", { name: /Check answer/ });
     fireEvent.keyDown(check, { key: " " });
@@ -443,7 +335,7 @@ describe("PassageRecallCard result fresh press", () => {
   it("ignores a double-click on Check answer, then a later click continues", async () => {
     const user = userEvent.setup();
     const onContinueAfterResult = vi.fn();
-    renderTypingCard({ onContinueAfterResult });
+    render(firstLettersCard({ onContinueAfterResult }));
     await typeVerse(user);
     await user.click(screen.getByRole("button", { name: /Check answer/ }));
 
@@ -466,10 +358,9 @@ describe("PassageRecallCard result fresh press", () => {
     const pending = new Promise<boolean>((resolve) => {
       resolveSubmit = resolve;
     });
-    renderTypingCard({
-      onSubmit: () => pending,
-      onContinueAfterResult,
-    });
+    render(
+      firstLettersCard({ onSubmit: () => pending, onContinueAfterResult }),
+    );
     await typeVerse(user);
     keyEnter(screen.getByLabelText("Your verse"));
 

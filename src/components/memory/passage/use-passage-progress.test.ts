@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getSessionNow } from "@/hooks/use-live-now";
 import { DAY_MS } from "@/lib/memory-scheduler";
-import type { PassagePiece } from "@/lib/passage-pieces";
-import { passageView } from "@/test/fixtures";
+import { passageView, piece } from "@/test/fixtures";
 
 import {
   initialPassageProgress,
@@ -13,25 +12,6 @@ import {
 } from "./use-passage-progress";
 
 const NOW = getSessionNow();
-
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra: Partial<PassagePiece> = {},
-): PassagePiece {
-  return {
-    index,
-    book: "Psalms",
-    chapter: 23,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
 
 const LEARNING = passageView([piece(0, "learning", { dueAt: NOW })]);
 /** The save that finishes the passage. */

@@ -1,15 +1,14 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TodayGoal, TodayModelResult } from "@/hooks/use-today-model";
+import type { TodayGoal } from "@/hooks/use-today-model";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { convexMock, LOADING } from "@/test/convex-mock";
-import { memoryStats } from "@/test/fixtures";
+import { memoryStats, todayModel } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../../convex/_generated/api";
@@ -20,18 +19,6 @@ const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
-  Link: ({
-    to,
-    children,
-    ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-    to: string;
-    children: ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -60,18 +47,10 @@ const EMPTY_ACTIVITY = {
 const today = convexMock.query(api.memoryHome.today);
 const getMemoryStats = convexMock.query(api.verseMemory.memoryStats);
 
-const TODAY_BASE: TodayModelResult = {
+const TODAY_BASE = todayModel({
   state: "work",
   counts: { learningVerses: 1, passageSessions: 0, reviews: 0 },
-  doneToday: { learningSteps: 0, reviews: 0 },
-  startedToday: false,
-  nextReviewAt: null,
-  hasAnythingMemorized: false,
-  totalInMemory: 0,
-  statusCounts: { learning: 0, memorized: 0, mastered: 0 },
-  goals: [],
-  emptyPacks: [],
-};
+});
 
 const VERSE_GOAL: TodayGoal = {
   kind: "verse",

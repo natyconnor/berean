@@ -1,5 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
@@ -18,7 +17,13 @@ import {
   esvChapter,
   memoryStats,
   passageView,
+  piece,
 } from "@/test/fixtures";
+import {
+  checkAndScore,
+  clickButton,
+  recordAttempt,
+} from "@/test/passage-session-kit";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../convex/_generated/api";
@@ -31,7 +36,6 @@ import { MemoryTodayPage } from "./memory-today-page";
  */
 
 const getForPack = convexMock.query(api.passageMemory.getForPack);
-const recordAttempt = convexMock.mutation(api.passageMemory.recordAttempt);
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
@@ -68,24 +72,7 @@ const THREE = "He leads me beside still waters.";
 const FOUR = "He restores my soul.";
 const LINK = "Need a refresher?";
 
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "Psalms",
-    chapter: 23,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: attachment === "solid" ? 3 : 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
+const solid = (index: number) => piece(index, "solid", { learnStage: 3 });
 
 /** A building passage that has used today's new verses. */
 function building(pieces: PassagePiece[]): PassageView {
@@ -102,12 +89,7 @@ function building(pieces: PassagePiece[]): PassageView {
 
 /** Verses 1–3 learned, verse 4 waits for tomorrow: warm-up, then done. */
 function warmupDay() {
-  const view = building([
-    piece(0, "solid"),
-    piece(1, "solid"),
-    piece(2, "solid"),
-    piece(3, "unreached"),
-  ]);
+  const view = building([solid(0), solid(1), solid(2), piece(3, "unreached")]);
   getForPack.mockReturnValue(view);
   recordAttempt.mockResolvedValue(view);
 }
@@ -126,44 +108,35 @@ function sectionDay() {
       dueAt: now,
     });
   const rest = [piece(2, "unreached", { sectionIndex: 1 })];
-  getForPack.mockReturnValue(
-    building([piece(0, "solid"), second("attached"), ...rest]),
-  );
+  getForPack.mockReturnValue(building([solid(0), second("attached"), ...rest]));
   recordAttempt.mockResolvedValue(
-    building([piece(0, "solid"), second("solid"), ...rest]),
+    building([solid(0), second("solid"), ...rest]),
   );
-}
-
-async function check(answer: string, label = "Your recited passage") {
-  const box = await screen.findByLabelText(label);
-  await userEvent.click(box);
-  await userEvent.paste(answer);
-  const button = screen.getByRole("button", { name: /Check answer/ });
-  await waitFor(() => expect(button).toBeEnabled());
-  await userEvent.click(button);
-  await screen.findByText(/% correct/);
-}
-
-async function click(name: RegExp | string) {
-  await userEvent.click(await screen.findByRole("button", { name }));
 }
 
 /** First letters then From memory (clean by default), then Continue. */
 async function refresh(full: string, fromMemory = full) {
   await screen.findByText("Refresh · First letters · 1 of 2");
-  await check(full);
-  await click(/Continue/);
+  await checkAndScore(full);
+  await clickButton(/Continue/);
   await screen.findByText("Refresh · From memory · 2 of 2");
-  await check(fromMemory);
+  await checkAndScore(fromMemory);
   await screen.findByText(
     "This was just practice, so your progress didn't change.",
   );
-  await click(/Continue/);
+  await clickButton(/Continue/);
+}
+
+/** The part a miss stalled on, right this time. */
+async function fixTrickySpot(text: string) {
+  await screen.findByText("Try this part again");
+  await checkAndScore(text, "Missing words");
+  await clickButton(/Continue/);
 }
 
 /** "That's enough for today", then today's summary. */
 async function finishDay(): Promise<Summary> {
-  await click("That's enough for today");
+  await clickButton("That's enough for today");
   const heading = await screen.findByRole("heading", {
     name: SESSION_COMPLETE_TITLE,
   });
@@ -206,7 +179,13 @@ async function runDay(setup: () => void, journey: () => Promise<void>) {
   return summary;
 }
 
-function expectOnlyRecordAttempt() {
+/** The refresher changed nothing: not the summary, not what was saved. */
+function expectSameDay(plain: Summary, refreshed: Summary) {
+  expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
+  // Today's summary gives a Learning passage no Accuracy figure; it must
+  // stay that way after a refresher rather than gain the practice score.
+  expect(plain.accuracy).toEqual([]);
+  expect(refreshed).toEqual(plain);
   for (const ref of [
     api.passageMemory.holdAttempt,
     api.passageMemory.applyHeldAttempt,
@@ -243,105 +222,71 @@ describe("Today summary after a Learning passage refresher (S15, Designer check 
   it("a warm-up miss gives the same summary rows and accuracy with or without the refresher", async () => {
     // A miss stalling on verse 2, then its tricky spot (verses 1–3).
     const miss = async () => {
-      await check(ONE);
+      await checkAndScore(ONE);
       expect(screen.getByText(/^39% correct/)).toBeInTheDocument();
-    };
-    const fixTrickySpot = async () => {
-      await screen.findByText("Try this part again");
-      await check(WARMUP, "Missing words");
-      await click(/Continue/);
     };
 
     const plain = await runDay(warmupDay, async () => {
       await miss();
-      await click(/Continue/);
-      await fixTrickySpot();
+      await clickButton(/Continue/);
+      await fixTrickySpot(WARMUP);
     });
     const refreshed = await runDay(warmupDay, async () => {
       await miss();
-      await click(LINK);
+      await clickButton(LINK);
       // Under 100%, so the tricky spot still follows (a 100% counts, #403).
       await refresh(WARMUP, WARMUP.split(" ").slice(0, -1).join(" "));
-      await fixTrickySpot();
+      await fixTrickySpot(WARMUP);
     });
 
-    expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
-    expect(refreshed.rows).toEqual(plain.rows);
-    // Today's summary gives a Learning passage no Accuracy figure; it must
-    // stay that way after a refresher rather than gain the practice score.
-    expect(plain.accuracy).toEqual([]);
-    expect(refreshed.accuracy).toEqual(plain.accuracy);
-    expect(refreshed.text).toBe(plain.text);
+    expectSameDay(plain, refreshed);
     expect(plain.logged).toHaveLength(2);
-    expect(refreshed.logged).toEqual(plain.logged);
-    expectOnlyRecordAttempt();
   });
 
   it("a section-recital miss gives the same summary rows and accuracy with or without the refresher", async () => {
     const SECTION = `${ONE} ${TWO}`;
     const reachRecital = async () => {
-      await check(TWO, "Your verse");
-      await click(/Continue/);
-      await click("Recite this section");
+      await checkAndScore(TWO, "Your verse");
+      await clickButton(/Continue/);
+      await clickButton("Recite this section");
       await screen.findByText("This section");
-      await check(ONE);
-    };
-    const fixTrickySpot = async () => {
-      await screen.findByText("Try this part again");
-      await check(SECTION, "Missing words");
-      await click(/Continue/);
+      await checkAndScore(ONE);
     };
 
     const plain = await runDay(sectionDay, async () => {
       await reachRecital();
-      await click(/Continue/);
-      await fixTrickySpot();
+      await clickButton(/Continue/);
+      await fixTrickySpot(SECTION);
     });
     const refreshed = await runDay(sectionDay, async () => {
       await reachRecital();
-      await click(LINK);
+      await clickButton(LINK);
       await refresh(SECTION);
-      await fixTrickySpot();
+      await fixTrickySpot(SECTION);
     });
 
-    expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
-    expect(refreshed.rows).toEqual(plain.rows);
-    // Today's summary gives a Learning passage no Accuracy figure; it must
-    // stay that way after a refresher rather than gain the practice score.
-    expect(plain.accuracy).toEqual([]);
-    expect(refreshed.accuracy).toEqual(plain.accuracy);
-    expect(refreshed.text).toBe(plain.text);
+    expectSameDay(plain, refreshed);
     expect(plain.logged).toHaveLength(3);
-    expect(refreshed.logged).toEqual(plain.logged);
-    expectOnlyRecordAttempt();
   });
 
   it("a pre-try refresher counts nothing: the same summary as the warm-up alone", async () => {
     const plain = await runDay(warmupDay, async () => {
-      await check(WARMUP);
-      await click(/Continue/);
+      await checkAndScore(WARMUP);
+      await clickButton(/Continue/);
     });
     const refreshed = await runDay(warmupDay, async () => {
-      await click(LINK);
+      await clickButton(LINK);
       // Under 100%, so the warm-up is still asked for (a 100% counts, #403).
       await refresh(WARMUP, WARMUP.split(" ").slice(0, -1).join(" "));
       // Back on the untried warm-up: nothing was logged by the refresher.
       expect(recordAttempt).not.toHaveBeenCalled();
-      await check(WARMUP);
-      await click(/Continue/);
+      await checkAndScore(WARMUP);
+      await clickButton(/Continue/);
     });
 
-    expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
-    expect(refreshed.rows).toEqual(plain.rows);
-    // Today's summary gives a Learning passage no Accuracy figure; it must
-    // stay that way after a refresher rather than gain the practice score.
-    expect(plain.accuracy).toEqual([]);
-    expect(refreshed.accuracy).toEqual(plain.accuracy);
-    expect(refreshed.text).toBe(plain.text);
+    expectSameDay(plain, refreshed);
     expect(plain.logged).toEqual([
       { kind: "rope", quality: "exact", accuracy: 100, pieceIndex: undefined },
     ]);
-    expect(refreshed.logged).toEqual(plain.logged);
-    expectOnlyRecordAttempt();
   });
 });

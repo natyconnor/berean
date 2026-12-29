@@ -3,17 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetApplyLeftoverHeldAttemptsForTests } from "@/hooks/use-apply-leftover-held-attempts";
 import { convexMock } from "@/test/convex-mock";
-import { inMemoryVerse, memoryStats } from "@/test/fixtures";
+import { dueVerse, memoryStats } from "@/test/fixtures";
 import { MemoryReviewPage } from "./memory-review-page";
 import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
-  useCanGoBack: () => false,
 }));
 
 const router = vi.hoisted(() => ({ search: {} }));
@@ -46,25 +44,6 @@ const leftoverApply = convexMock.mutation(
 );
 type LeftoverResult = Awaited<ReturnType<typeof leftoverApply>>;
 
-function dueVerse(startVerse: number) {
-  const { memory } = inMemoryVerse("Psalms", 23, startVerse, {
-    status: "reviewing",
-    learnStage: 3,
-    dueAt: 1,
-  });
-  return {
-    ...memory,
-    kind: "verse" as const,
-    _id: `vm_${startVerse}` as Id<"verseMemory">,
-    verseRefId: `vr_${startVerse}` as Id<"verseRefs">,
-    book: "Psalms",
-    chapter: 23,
-    startVerse,
-    endVerse: startVerse,
-    createdAt: 0,
-  };
-}
-
 describe("MemoryReviewPage", () => {
   beforeEach(() => {
     resetApplyLeftoverHeldAttemptsForTests();
@@ -74,7 +53,10 @@ describe("MemoryReviewPage", () => {
       verses: [],
       passages: [],
     });
-    dueQueue.mockReturnValue([dueVerse(1), dueVerse(2)]);
+    dueQueue.mockReturnValue([
+      dueVerse("Psalms", 23, 1),
+      dueVerse("Psalms", 23, 2),
+    ]);
     getMemoryStats.mockReturnValue(
       memoryStats({ reviewing: 10, total: 10, due: 80 }),
     );
@@ -87,7 +69,9 @@ describe("MemoryReviewPage", () => {
       expect(screen.getByTestId("verse-count")).toHaveTextContent("2");
     });
     expect(screen.getByTestId("remaining-due")).toHaveTextContent("78");
-    expect(screen.getByTestId("verse-ref-id")).toHaveTextContent("vr_1");
+    expect(screen.getByTestId("verse-ref-id")).toHaveTextContent(
+      "verse_Psalms_23_1",
+    );
 
     expect(convexMock.lastQueryArgs(api.verseMemory.dueQueue)).toBe("skip");
     expect(convexMock.lastQueryArgs(api.verseMemory.memoryStats)).toBe("skip");
@@ -100,7 +84,7 @@ describe("MemoryReviewPage", () => {
       startVerse: 1,
       endVerse: 1,
     };
-    dueForVerse.mockReturnValue(dueVerse(1));
+    dueForVerse.mockReturnValue(dueVerse("Psalms", 23, 1));
     render(<MemoryReviewPage />);
 
     await waitFor(() => {
@@ -123,7 +107,7 @@ describe("MemoryReviewPage", () => {
     expect(dueQueue).not.toHaveBeenCalled();
     expect(leftoverApply).toHaveBeenCalledWith({});
 
-    dueQueue.mockReturnValue([dueVerse(2)]);
+    dueQueue.mockReturnValue([dueVerse("Psalms", 23, 2)]);
     getMemoryStats.mockReturnValue(
       memoryStats({ reviewing: 10, total: 10, due: 79 }),
     );
@@ -132,7 +116,11 @@ describe("MemoryReviewPage", () => {
     await waitFor(() => {
       expect(screen.getByTestId("verse-count")).toHaveTextContent("1");
     });
-    expect(screen.getByTestId("verse-ref-id")).toHaveTextContent("vr_2");
-    expect(screen.queryByTestId("verse-ref-id")).not.toHaveTextContent("vr_1");
+    expect(screen.getByTestId("verse-ref-id")).toHaveTextContent(
+      "verse_Psalms_23_2",
+    );
+    expect(screen.queryByTestId("verse-ref-id")).not.toHaveTextContent(
+      "verse_Psalms_23_1",
+    );
   });
 });

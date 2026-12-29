@@ -1,17 +1,12 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import type { HTMLAttributes, ReactNode } from "react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_TAG_CATEGORIES } from "@/lib/starter-tags";
 import { convexMock } from "@/test/convex-mock";
 import { tutorialStatus } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 import { api } from "../../../convex/_generated/api";
 import { SettingsPage } from "./settings-page";
 
@@ -80,17 +75,6 @@ vi.mock("@/lib/use-tabs", () => ({
   }),
 }));
 
-vi.mock("@/components/ui/tooltip-button", () => ({
-  TooltipButton: ({
-    children,
-    ...props
-  }: ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode }) => (
-    <button type="button" {...props}>
-      {children}
-    </button>
-  ),
-}));
-
 describe("SettingsPage", () => {
   beforeEach(() => {
     navigateMock.mockReset();
@@ -118,7 +102,7 @@ describe("SettingsPage", () => {
       usedTags: ["faith", "love"],
     });
 
-    render(<SettingsPage />);
+    renderWithProviders(<SettingsPage />);
 
     await user.click(
       screen.getByRole("button", { name: /generate dev test notes/i }),
@@ -146,7 +130,7 @@ describe("SettingsPage", () => {
       new ConvexError("Sample data is off on this deployment."),
     );
 
-    render(<SettingsPage />);
+    renderWithProviders(<SettingsPage />);
     await user.click(
       screen.getByRole("button", { name: /generate dev test notes/i }),
     );
@@ -157,7 +141,7 @@ describe("SettingsPage", () => {
   });
 
   it("shows Berean for Mac just above the legal links, only in the Mac app", () => {
-    const { unmount } = render(<SettingsPage />);
+    const { unmount } = renderWithProviders(<SettingsPage />);
     expect(
       screen.queryByRole("heading", { name: "Berean for Mac" }),
     ).toBeNull();
@@ -165,7 +149,7 @@ describe("SettingsPage", () => {
 
     // A shell from before the version bridge: still no card.
     window.bereanDesktop = { isDesktop: true, platform: "darwin" };
-    const oldShell = render(<SettingsPage />);
+    const oldShell = renderWithProviders(<SettingsPage />);
     expect(
       screen.queryByRole("heading", { name: "Berean for Mac" }),
     ).toBeNull();
@@ -176,7 +160,7 @@ describe("SettingsPage", () => {
       platform: "darwin",
       shellVersion: "1.0.2",
     };
-    render(<SettingsPage />);
+    renderWithProviders(<SettingsPage />);
     const card = screen
       .getByRole("heading", { name: "Berean for Mac" })
       .closest("section");
@@ -195,7 +179,7 @@ describe("SettingsPage", () => {
     userAgent.mockReturnValue(
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
     );
-    const mac = render(<SettingsPage />);
+    const mac = renderWithProviders(<SettingsPage />);
     const row = downloadLink()?.closest("section");
     expect(downloadLink()).toHaveAttribute("href", "/download");
     expect(row?.nextElementSibling).toBe(
@@ -209,7 +193,7 @@ describe("SettingsPage", () => {
       platform: "darwin",
       shellVersion: "1.0.2",
     };
-    const app = render(<SettingsPage />);
+    const app = renderWithProviders(<SettingsPage />);
     expect(downloadLink()).toBeNull();
     expect(screen.getByText("Version 1.0.2")).toBeInTheDocument();
     app.unmount();
@@ -218,7 +202,7 @@ describe("SettingsPage", () => {
     userAgent.mockReturnValue(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     );
-    render(<SettingsPage />);
+    renderWithProviders(<SettingsPage />);
     expect(downloadLink()).toBeNull();
     expect(
       screen.queryByRole("heading", { name: "Berean for Mac" }),
@@ -230,7 +214,7 @@ describe("SettingsPage", () => {
     const [first, second] = STARTER_TAG_CATEGORIES;
 
     function renderAndPick(...picks: Array<[categoryId: string, hex: string]>) {
-      const page = render(<SettingsPage />);
+      const page = renderWithProviders(<SettingsPage />);
       for (const [categoryId, value] of picks) {
         const input = page.container.querySelector(
           `#category-color-${categoryId}`,
@@ -312,7 +296,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     resetHint.mockResolvedValue(null);
 
-    render(<SettingsPage />);
+    renderWithProviders(<SettingsPage />);
     await user.click(
       screen.getByRole("button", { name: "Reset feature hints" }),
     );
