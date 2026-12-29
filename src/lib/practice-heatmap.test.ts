@@ -5,22 +5,11 @@ import {
   toWeeks,
   visibleWeeksFromEnd,
   weeksThatFit,
-  type DayCount,
 } from "./practice-heatmap";
 
 /** Local midnight so `Date#getDay` matches the calendar day in any TZ. */
 function localDay(year: number, monthIndex: number, day: number): number {
   return new Date(year, monthIndex, day).getTime();
-}
-
-function countsOn(
-  starts: readonly number[],
-  active: ReadonlySet<number>,
-): DayCount[] {
-  return starts.map((dayStart) => ({
-    dayStart,
-    count: active.has(dayStart) ? 2 : 0,
-  }));
 }
 
 describe("toWeeks", () => {
@@ -39,8 +28,10 @@ describe("toWeeks", () => {
   it("keeps a Sunday start with no leading blanks", () => {
     const sunday = localDay(2024, 0, 7);
     const monday = localDay(2024, 0, 8);
-    const days = countsOn([sunday, monday], new Set([sunday]));
-    const weeks = toWeeks(days);
+    const weeks = toWeeks([
+      { dayStart: sunday, count: 2 },
+      { dayStart: monday, count: 0 },
+    ]);
     expect(weeks[0][0]).toEqual({ dayStart: sunday, count: 2 });
     expect(weeks[0][1]?.count).toBe(0);
   });

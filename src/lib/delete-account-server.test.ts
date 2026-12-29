@@ -2,13 +2,12 @@ import { authTables } from "@convex-dev/auth/server";
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { deleteAllDataForUser } from "../../convex/lib/deleteAccount";
 import { ensureNoteMilestones } from "../../convex/onboarding";
 import schema from "../../convex/schema";
 import { checkIn } from "../../convex/serverClock";
 import { deleteMyAccount } from "../../convex/users";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 
 type AnyValidator = {
   kind: string;
@@ -127,9 +126,6 @@ describe("sign-in verifiers", () => {
 });
 
 describe("a sign-in token that outlives its account", () => {
-  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
-
   it.each([
     [
       "ensureNoteMilestones",

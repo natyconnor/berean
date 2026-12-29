@@ -8,10 +8,10 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { convexMock, LOADING } from "@/test/convex-mock";
+import { esvChapter } from "@/test/fixtures";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import type { EsvChapterData } from "../../shared/esv-api";
 import { verseRefKey } from "../../shared/verse-ref-key";
 
 /*
@@ -61,30 +61,29 @@ export const BAD_MISS = "nope";
 export const LEARN_AGAIN_LINE =
   "We'll learn it again, starting with fill in the blanks.";
 
-export const psalm23: EsvChapterData = {
-  canonical: "Psalm 23",
-  copyright: "test",
-  verses: [
-    { number: 1, text: PASSAGE_ONE },
-    { number: 2, text: PASSAGE_TWO },
-  ],
-};
+export const psalm23 = esvChapter("Psalm 23", [PASSAGE_ONE, PASSAGE_TWO]);
 
 export function span(startVerse: number, endVerse: number) {
   return { book: "Psalms", chapter: 23, startVerse, endVerse };
 }
 
-export const compositeVerse: PracticeVerse = {
-  reference: span(1, 1),
+export const stillDueSchedule = {
+  status: "reviewing" as const,
   learnStage: 3,
   stageReps: 0,
-  status: "reviewing",
-  dueAt: getSessionNow() - 1000,
   ease: 2.3,
-  intervalDays: 1,
-  consecutiveCorrect: 1,
+  intervalDays: 5,
+  dueAt: getSessionNow() - 1000,
+  consecutiveCorrect: 3,
   lapses: 0,
   earlyReviewApplied: false,
+};
+
+export const compositeVerse: PracticeVerse = {
+  reference: span(1, 1),
+  ...stillDueSchedule,
+  intervalDays: 1,
+  consecutiveCorrect: 1,
   composite: {
     packId: PACK_ID,
     members: [span(1, 1), span(2, 2)],
@@ -119,33 +118,13 @@ export const SECOND_ID = verseRefKey(span(2, 2));
 export const reviewingVerse: PracticeVerse = {
   verseRefId: VERSE_REF_ID,
   reference: span(1, 1),
-  learnStage: 3,
-  stageReps: 0,
-  status: "reviewing",
-  dueAt: getSessionNow() - 1000,
-  ease: 2.3,
-  intervalDays: 5,
-  consecutiveCorrect: 3,
-  lapses: 0,
-  earlyReviewApplied: false,
+  ...stillDueSchedule,
 };
 
 export const secondReviewingVerse: PracticeVerse = {
   ...reviewingVerse,
   verseRefId: SECOND_REF_ID,
   reference: span(2, 2),
-};
-
-export const stillDueSchedule = {
-  status: "reviewing" as const,
-  learnStage: 3,
-  stageReps: 0,
-  ease: 2.3,
-  intervalDays: 5,
-  dueAt: getSessionNow() - 1000,
-  consecutiveCorrect: 3,
-  lapses: 0,
-  earlyReviewApplied: false,
 };
 
 export const heldSchedule = {

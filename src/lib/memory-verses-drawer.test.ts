@@ -1,76 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import type {
-  PackGoalCard,
-  PassageGoalCard,
-  VerseGoalCard,
-} from "./memory-goals";
+import { packGoal, passageGoal } from "@/test/fixtures";
+import type { VerseGoalCard } from "./memory-goals";
 import { goalStatusLine, searchGoals } from "./memory-verses-drawer";
 import { DAY_MS } from "./memory-scheduler";
 
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 const TZ = "UTC";
 
-function passage(overrides: Partial<PassageGoalCard> = {}): PassageGoalCard {
-  return {
-    kind: "passage",
-    packId: "psalm16",
-    title: "Psalm 16",
-    verseCount: 11,
-    learnedVerses: 4,
-    pieceStates: [
-      { verses: 4, state: "learned", today: false },
-      { verses: 2, state: "learning", today: true },
-      { verses: 5, state: "upNext", today: false },
-    ],
-    status: "building",
-    hasWorkToday: true,
-    todayStep: {
-      label: "Read verses 5–6, then type them with first letters",
-      ladderDay: 1,
-    },
-    masteryFraction: 0,
-    nextDueAt: NOW,
-    createdAt: NOW - 10 * DAY_MS,
-    lastActivityAt: NOW - 2 * 60 * 60 * 1000,
-    lastPracticedAt: NOW - 2 * 60 * 60 * 1000,
-    ...overrides,
-  };
-}
+const passage = (extra: Parameters<typeof passageGoal>[1] = {}) =>
+  passageGoal(NOW, { lastPracticedAt: NOW - 2 * 60 * 60 * 1000, ...extra });
 
-function pack(overrides: Partial<PackGoalCard> = {}): PackGoalCard {
-  return {
-    kind: "pack",
-    packId: "merced",
-    title: "Merced Team",
-    verseCount: 9,
-    learned: 5,
-    learning: 2,
-    upNext: 2,
-    mastered: 0,
-    masteryFraction: 0.22,
-    reviewsDue: [
-      { verseRefId: "luke", label: "Luke 9:23–24" },
-      { verseRefId: "matt", label: "Matthew 6:33" },
-      { verseRefId: "deut", label: "Deuteronomy 6:4–5" },
-      { verseRefId: "cor", label: "2 Corinthians 4:7–10" },
-      { verseRefId: "eph", label: "Ephesians 2:10" },
-    ],
-    learningToday: 0,
-    hasWorkToday: true,
-    nextDueAt: NOW,
-    createdAt: NOW - 30 * DAY_MS,
-    lastActivityAt: NOW - DAY_MS,
-    lastPracticedAt: NOW - DAY_MS,
-    memberLabels: [
-      "Luke 9:23–24",
-      "Matthew 6:33",
-      "Deuteronomy 6:4–5",
-      "Romans 12:2",
-    ],
-    ...overrides,
-  };
-}
+const pack = (extra: Parameters<typeof packGoal>[1] = {}) =>
+  packGoal(NOW, {
+    memberLabels: ["Luke 9:23–24", "Matthew 6:33", "Romans 12:2"],
+    ...extra,
+  });
 
 function verse(overrides: Partial<VerseGoalCard> = {}): VerseGoalCard {
   return {

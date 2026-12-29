@@ -1,15 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { createPlainTextNoteBody } from "../../convex/lib/noteContent";
 import { create } from "../../convex/notes";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 
 const USER = "users:u" as Id<"users">;
 
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-const createNote = (create as unknown as { _handler: Handler })._handler;
+const createNote = handlerOf(create);
 
 const john = { book: "John", chapter: 3, startVerse: 16, endVerse: 17 };
 

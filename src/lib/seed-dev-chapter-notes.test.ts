@@ -1,17 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { SAMPLE_DATA_FLAG } from "../../convex/lib/seed/devSeedSupport";
 import { seedDevChapterNotes } from "../../convex/seed";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 
 const USER = "users:u" as Id<"users">;
 const NOW = Date.parse("2026-07-12T16:00:00.000Z");
 
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-const seedHandler = (seedDevChapterNotes as unknown as { _handler: Handler })
-  ._handler;
+const seedHandler = handlerOf(seedDevChapterNotes);
 
 beforeEach(() => {
   vi.stubEnv(SAMPLE_DATA_FLAG, "1");

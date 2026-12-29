@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { piece } from "@/test/fixtures";
 import { DAY_MS, MAX_LEARN_STAGE } from "./memory-scheduler";
 import {
   countDuePassageReviews,
@@ -15,29 +16,9 @@ import {
   coerceUnstartedLearningPieces,
   PASSAGE_MAX_ADDS_PER_DAY,
 } from "./passage-frontier";
-import type { PassagePiece } from "./passage-pieces";
 
 const NOW = DAY_MS * 10;
 const TZ = 0;
-
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "John",
-    chapter: 3,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
 
 describe("isPassageDueForReview", () => {
   it("counts a reviewing passage as one due card when dueAt has arrived", () => {

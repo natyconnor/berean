@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { memorize, startOver } from "../../convex/verseMemory";
 import { createAndMemorize } from "../../convex/packs";
 import {
@@ -22,7 +21,7 @@ import {
   stopMemorizingVerse,
 } from "../../convex/lib/verseMemory";
 import { findOrCreateVerseRefId } from "../../convex/lib/verseRefs";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import { initialSchedule } from "./memory-scheduler";
 import type { PassagePiece } from "./passage-pieces";
 
@@ -490,8 +489,6 @@ describe("non-practice saves use server arrival time", () => {
   const SERVER = NOW;
   const DEVICE_NOW = NOW + 86_400_000;
 
-  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
   const memorizeHandler = handlerOf(memorize);
   const startOverHandler = handlerOf(startOver);
   const createPackHandler = handlerOf(createAndMemorize);

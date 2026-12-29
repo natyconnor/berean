@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { holdAttempt, recordAttempt } from "../../convex/verseMemory";
 import {
   applyAllLeftoverHeldAttempts,
@@ -13,46 +12,16 @@ import {
   replaceHeldForVerse,
 } from "../../convex/lib/heldVerseAttempts";
 import { stopMemorizingVerse } from "../../convex/lib/verseMemory";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import {
+  SAT_NIGHT_PDT,
+  seedDueReviewMemory,
+  USER,
+  VERSE_REF,
+} from "@/test/due-review-memory";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import { DAY_MS } from "./memory-scheduler";
 
-const USER = "users:u1" as Id<"users">;
 const OTHER_USER = "users:u2" as Id<"users">;
-const VERSE_REF = "verseRefs:v1" as Id<"verseRefs">;
-// 2026-07-12 04:30 UTC = Saturday 2026-07-11 21:30 PDT (America/Los_Angeles).
-const SAT_NIGHT_PDT = Date.parse("2026-07-12T04:30:00.000Z");
-
-async function seedDueReviewMemory(
-  fake: ReturnType<typeof createFakeConvexCtx>,
-  overrides: Partial<Doc<"verseMemory">> = {},
-): Promise<Doc<"verseMemory">> {
-  const id = await fake.ctx.db.insert("verseMemory", {
-    userId: USER,
-    verseRefId: VERSE_REF,
-    status: "reviewing",
-    learnStage: 3,
-    stageReps: 0,
-    ease: 2.3,
-    intervalDays: 7,
-    dueAt: SAT_NIGHT_PDT - DAY_MS,
-    consecutiveCorrect: 4,
-    lapses: 0,
-    earlyReviewApplied: false,
-    inMemory: true,
-    createdAt: SAT_NIGHT_PDT - 30 * DAY_MS,
-    ...overrides,
-  });
-  await fake.ctx.db.insert("userMemoryStats", {
-    userId: USER,
-    new: 0,
-    learning: 0,
-    reviewing: 1,
-    mastered: 0,
-    total: 1,
-    updatedAt: SAT_NIGHT_PDT - DAY_MS,
-  });
-  return (await fake.ctx.db.get(id)) as Doc<"verseMemory">;
-}
 
 describe("commitCountedReview", () => {
   const perfectReview = {
@@ -178,44 +147,10 @@ describe("commitCountedReview", () => {
 });
 
 describe("held verse attempt lifecycle", () => {
-  it("keeps at most one held row per verse via replaceHeldForVerse", async () => {
-    const fake = createFakeConvexCtx();
-    const memory = await seedDueReviewMemory(fake);
-
-    const firstId = await replaceHeldForVerse(fake.ctx, {
-      userId: USER,
-      verseRefId: VERSE_REF,
-      verseMemoryId: memory._id,
-      quality: "close",
-      accuracy: 70,
-      answer: "first try",
-      attemptedAt: SAT_NIGHT_PDT,
-      stage: 3,
-      mode: "review",
-    });
-    const secondId = await replaceHeldForVerse(fake.ctx, {
-      userId: USER,
-      verseRefId: VERSE_REF,
-      verseMemoryId: memory._id,
-      quality: "off",
-      accuracy: 40,
-      answer: "second try",
-      attemptedAt: SAT_NIGHT_PDT + 1000,
-      stage: 3,
-      mode: "review",
-    });
-
-    expect(secondId).not.toBe(firstId);
-    expect(fake.rows("heldVerseAttempts")).toHaveLength(1);
-    expect(fake.rows("heldVerseAttempts")[0]).toMatchObject({
-      _id: secondId,
-      accuracy: 40,
-    });
-  });
-
   async function holdMiss(
     fake: ReturnType<typeof createFakeConvexCtx>,
     memory: Doc<"verseMemory">,
+    overrides: Partial<Parameters<typeof replaceHeldForVerse>[1]> = {},
   ): Promise<Id<"heldVerseAttempts">> {
     return await replaceHeldForVerse(fake.ctx, {
       userId: USER,
@@ -228,8 +163,30 @@ describe("held verse attempt lifecycle", () => {
       stage: 3,
       mode: "review",
       timeZone: "America/Los_Angeles",
+      ...overrides,
     });
   }
+
+  it("keeps at most one held row per verse via replaceHeldForVerse", async () => {
+    const fake = createFakeConvexCtx();
+    const memory = await seedDueReviewMemory(fake);
+
+    const firstId = await holdMiss(fake, memory, {
+      quality: "close",
+      accuracy: 70,
+    });
+    const secondId = await holdMiss(fake, memory, {
+      accuracy: 40,
+      attemptedAt: SAT_NIGHT_PDT + 1000,
+    });
+
+    expect(secondId).not.toBe(firstId);
+    expect(fake.rows("heldVerseAttempts")).toHaveLength(1);
+    expect(fake.rows("heldVerseAttempts")[0]).toMatchObject({
+      _id: secondId,
+      accuracy: 40,
+    });
+  });
 
   it("refuses to apply another user's held row and leaves it in place", async () => {
     const fake = createFakeConvexCtx();
@@ -248,18 +205,7 @@ describe("held verse attempt lifecycle", () => {
     const fake = createFakeConvexCtx();
     const memory = await seedDueReviewMemory(fake);
     const heldAt = SAT_NIGHT_PDT - 60_000;
-    const heldId = await replaceHeldForVerse(fake.ctx, {
-      userId: USER,
-      verseRefId: VERSE_REF,
-      verseMemoryId: memory._id,
-      quality: "off",
-      accuracy: 35,
-      answer: "wrong",
-      attemptedAt: heldAt,
-      stage: 3,
-      mode: "review",
-      timeZone: "America/Los_Angeles",
-    });
+    const heldId = await holdMiss(fake, memory, { attemptedAt: heldAt });
     const held = (await fake.ctx.db.get(heldId)) as Doc<"heldVerseAttempts">;
     expect(held.attemptedAt).toBe(heldAt);
 
@@ -456,8 +402,6 @@ describe("held verse attempt lifecycle", () => {
 
 describe("practice mutations use accepted time", () => {
   const DEVICE_NOW = SAT_NIGHT_PDT + DAY_MS;
-  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
   const recordHandler = handlerOf(recordAttempt);
   const holdHandler = handlerOf(holdAttempt);
 

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { getFunctionName } from "convex/server";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import {
   clearPracticeBackfillState,
   runPracticeBackfillStep,
@@ -18,7 +17,7 @@ import {
 import { checkIn, continuePracticeBackfill } from "../../convex/serverClock";
 import { reviewActivity } from "../../convex/verseMemory";
 import { startOfZonedDay, zonedDateKey } from "./day-time";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import { DAY_MS } from "./memory-scheduler";
 import { zonedYearRange } from "./year-in-review/year-range";
 
@@ -29,9 +28,6 @@ const NOW = Date.parse("2026-07-12T16:00:00.000Z");
 const UTC_EDGE = Date.parse("2026-07-13T03:00:00.000Z");
 const NEXT = "nextStep" as never;
 const DEVICE = "device-1";
-
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
 
 function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {
   fake.signIn(USER);
@@ -50,13 +46,21 @@ async function startAndDrain(fake: ReturnType<typeof createFakeConvexCtx>) {
   await drain(fake);
 }
 
-function timeState(fake: ReturnType<typeof createFakeConvexCtx>) {
-  return fake.rows("userTimeState")[0] as Doc<"userTimeState"> | undefined;
+function timeState(
+  fake: ReturnType<typeof createFakeConvexCtx>,
+  userId: Id<"users"> = USER,
+) {
+  return fake.rows("userTimeState").find((row) => row.userId === userId) as
+    Doc<"userTimeState"> | undefined;
 }
 
-function practiceDays(fake: ReturnType<typeof createFakeConvexCtx>) {
+function practiceDays(
+  fake: ReturnType<typeof createFakeConvexCtx>,
+  userId: Id<"users"> = USER,
+) {
   return fake
     .rows("userPracticeDays")
+    .filter((row) => row.userId === userId)
     .map((row) => ({
       localDate: row.localDate as string,
       count: row.count as number,
@@ -254,28 +258,6 @@ async function insertUser(
   return await fake.ctx.db.insert("users", {});
 }
 
-function timeStateFor(
-  fake: ReturnType<typeof createFakeConvexCtx>,
-  userId: Id<"users">,
-) {
-  return fake.rows("userTimeState").find((row) => row.userId === userId) as
-    Doc<"userTimeState"> | undefined;
-}
-
-function practiceDaysFor(
-  fake: ReturnType<typeof createFakeConvexCtx>,
-  userId: Id<"users">,
-) {
-  return fake
-    .rows("userPracticeDays")
-    .filter((row) => row.userId === userId)
-    .map((row) => ({
-      localDate: row.localDate as string,
-      count: row.count as number,
-    }))
-    .sort((a, b) => a.localDate.localeCompare(b.localDate));
-}
-
 type PracticeBackfillResult = {
   totals: {
     scanned: number;
@@ -345,10 +327,10 @@ describe("backfillPracticeDays migration", () => {
       started: 1,
       skipped: 1,
     });
-    const doneDays = practiceDaysFor(fake, done);
-    const pendingDays = practiceDaysFor(fake, pending);
-    expect(timeStateFor(fake, pending)?.practiceBackfilledAt).toBeDefined();
-    expect(timeStateFor(fake, pending)?.legacyTimeZone).toBe("UTC");
+    const doneDays = practiceDays(fake, done);
+    const pendingDays = practiceDays(fake, pending);
+    expect(timeState(fake, pending)?.practiceBackfilledAt).toBeDefined();
+    expect(timeState(fake, pending)?.legacyTimeZone).toBe("UTC");
 
     const second = await runBackfill(fake);
     expect(second.totals).toEqual({
@@ -356,8 +338,8 @@ describe("backfillPracticeDays migration", () => {
       started: 0,
       skipped: 2,
     });
-    expect(practiceDaysFor(fake, done)).toEqual(doneDays);
-    expect(practiceDaysFor(fake, pending)).toEqual(pendingDays);
+    expect(practiceDays(fake, done)).toEqual(doneDays);
+    expect(practiceDays(fake, pending)).toEqual(pendingDays);
   });
 
   it("marks an empty account done with no legacy zone", async () => {
@@ -366,11 +348,11 @@ describe("backfillPracticeDays migration", () => {
 
     await runBackfill(fake);
 
-    const state = timeStateFor(fake, userId);
+    const state = timeState(fake, userId);
     expect(state?.practiceBackfilledAt).toBeDefined();
     expect(state?.legacyTimeZone).toBeUndefined();
     expect(state?.lastTimeZone).toBeUndefined();
-    expect(practiceDaysFor(fake, userId)).toEqual([]);
+    expect(practiceDays(fake, userId)).toEqual([]);
   });
 
   it("marks a notes/highlights-only account done so Year in Review uses the device zone", async () => {
@@ -397,11 +379,11 @@ describe("backfillPracticeDays migration", () => {
 
     await runBackfill(fake);
 
-    const state = timeStateFor(fake, userId);
+    const state = timeState(fake, userId);
     expect(state?.practiceBackfilledAt).toBeDefined();
     expect(state?.legacyTimeZone).toBeUndefined();
     expect(state?.lastTimeZone).toBeUndefined();
-    expect(practiceDaysFor(fake, userId)).toEqual([]);
+    expect(practiceDays(fake, userId)).toEqual([]);
 
     const notesInLa = await loadYearNotes(fake.ctx, userId, {
       year: 2026,
@@ -444,9 +426,9 @@ describe("backfillPracticeDays migration", () => {
 
     await runBackfill(fake);
 
-    expect(timeStateFor(fake, userId)?.legacyTimeZone).toBe(NY);
-    expect(timeStateFor(fake, userId)?.practiceBackfilledAt).toBeDefined();
-    expect(practiceDaysFor(fake, userId)).toEqual([
+    expect(timeState(fake, userId)?.legacyTimeZone).toBe(NY);
+    expect(timeState(fake, userId)?.practiceBackfilledAt).toBeDefined();
+    expect(practiceDays(fake, userId)).toMatchObject([
       { localDate: zonedDateKey(NOW - DAY_MS, NY), count: 1 },
     ]);
   });
@@ -476,7 +458,7 @@ describe("backfillPracticeDays migration", () => {
     await drainMigration(fake);
 
     for (const userId of users) {
-      expect(timeStateFor(fake, userId)?.practiceBackfilledAt).toBeDefined();
+      expect(timeState(fake, userId)?.practiceBackfilledAt).toBeDefined();
     }
   });
 
