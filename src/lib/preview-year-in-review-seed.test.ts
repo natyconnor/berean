@@ -70,6 +70,25 @@ describe("year-in-review preview seed", () => {
     expect(three.page?.lines).toBeNull();
   });
 
+  it("a never-tried Memory verse does not add a repeated-activity slide", () => {
+    const input = inputFromSeed(2, 2026);
+    input.memory = {
+      verses: [
+        {
+          id: "keep",
+          ref: { book: "John", chapter: 3, startVerse: 16, endVerse: 16 },
+          status: "new",
+          learnStage: 0,
+          intervalDays: 0,
+          tries: [],
+        },
+      ],
+      passages: [],
+    };
+    expect(repeatedActivitySlideCount(buildYearInReview(input))).toBe(2);
+    expect(isEmptyYear(buildYearInReview(input))).toBe(true);
+  });
+
   it("drops to 2 slides when the March note is deleted", () => {
     const input = inputFromSeed(3, 2026);
     input.notes = input.notes.filter(

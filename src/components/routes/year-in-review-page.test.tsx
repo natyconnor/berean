@@ -143,8 +143,13 @@ describe("YearInReviewPage, live", () => {
   it("keeps a three-slide year open when Bible text has not loaded", async () => {
     const router = renderAt({ input: threeSlideInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
-    expect(router.state.location.pathname).toBe("/year-in-review");
     expect(convexMock.action(api.esv.getChaptersBatch)).toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/year-in-review");
+    expect(
+      screen.queryByRole("heading", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector(".card")).not.toBeNull();
+    expect(recheckYear).not.toHaveBeenCalled();
   });
 
   it("marks the year opened once, though verse text rebuilds it", async () => {

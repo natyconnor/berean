@@ -183,7 +183,8 @@ that minimum, is hidden.
   `previewSeed=notes-highlights-only` leaves unstamped notes and highlights with
   no practice logs. `previewSeed=year-in-review-2` and `year-in-review-3` load
   a listed-year recipe at exactly 2 or 3 qualifying slides (the 3 includes
-  `page`).
+  `page`), plus one never-tried Memory verse so a later `/memory` visit does
+  not auto-seed the full sample.
 
 ## Tests
 

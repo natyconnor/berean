@@ -41,11 +41,12 @@ async function addNote(
   });
 }
 
-/** Home (3 notes in one chapter) + page (3 highlights) + compass (4 months). */
+/** Home (3 notes in one chapter) + page (3 highlights). Compass when asked. */
 async function addQualifyingYear(
   fake: FakeConvexCtx,
   userId: Id<"users">,
   year: number,
+  { compass = true }: { compass?: boolean } = {},
 ) {
   const refId = await fake.ctx.db.insert("verseRefs", {
     userId,
@@ -54,13 +55,19 @@ async function addQualifyingYear(
     startVerse: 16,
     endVerse: 16,
   });
-  for (const month of ["03", "04", "05"] as const) {
-    const noteId = await addNote(fake, userId, `${year}-${month}-15T12:00:00Z`);
-    await fake.ctx.db.insert("noteVerseLinks", {
-      userId,
-      noteId,
-      verseRefId: refId,
-    });
+  if (compass) {
+    for (const month of ["03", "04", "05"] as const) {
+      const noteId = await addNote(
+        fake,
+        userId,
+        `${year}-${month}-15T12:00:00Z`,
+      );
+      await fake.ctx.db.insert("noteVerseLinks", {
+        userId,
+        noteId,
+        verseRefId: refId,
+      });
+    }
   }
   for (const day of ["01", "02", "03"]) {
     const noteId = await addNote(fake, userId, `${year}-06-${day}T12:00:00Z`);
@@ -87,7 +94,7 @@ async function addQualifyingYear(
       }),
     );
   }
-  return { highlightIds };
+  return { highlightIds, refId };
 }
 
 /** Call a public function signed in as `userId`. */
@@ -188,6 +195,42 @@ describe("nightly schedule", () => {
     const rows = fake.rows("userYearStats");
     expect(new Set(rows.map((row) => row.userId)).size).toBe(101);
     expect(rows.every((row) => row.year === 2026)).toBe(true);
+  });
+
+  it("lists a year that reaches 3 qualifying slides", async () => {
+    const userId = await addUser(fake);
+    const { refId } = await addQualifyingYear(fake, userId, 2026, {
+      compass: false,
+    });
+    await runYearStatsFunction(fake, "yearStats:refreshAll", {});
+    await drainYearStatsJobs(fake);
+    expect(await listYears(fake, userId)).toEqual([]);
+
+    for (const month of ["03", "04", "05"] as const) {
+      const noteId = await addNote(fake, userId, `2026-${month}-15T12:00:00Z`);
+      await fake.ctx.db.insert("noteVerseLinks", {
+        userId,
+        noteId,
+        verseRefId: refId,
+      });
+    }
+    await runYearStatsFunction(fake, "yearStats:refreshAll", {});
+    await drainYearStatsJobs(fake);
+    expect(await listYears(fake, userId)).toEqual([2026]);
+  });
+
+  it("hides a year that drops below 3 qualifying slides", async () => {
+    const userId = await addUser(fake);
+    const { highlightIds } = await addQualifyingYear(fake, userId, 2026);
+    await runYearStatsFunction(fake, "yearStats:refreshAll", {});
+    await drainYearStatsJobs(fake);
+    expect(await listYears(fake, userId)).toEqual([2026]);
+
+    await fake.ctx.db.delete(highlightIds[0]);
+    await runYearStatsFunction(fake, "yearStats:refreshAll", {});
+    await drainYearStatsJobs(fake);
+    expect(await listYears(fake, userId)).toEqual([]);
+    expect(statsRow(fake, 2026)?.hasActivity).toBe(false);
   });
 });
 

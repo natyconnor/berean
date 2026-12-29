@@ -22,6 +22,7 @@ import { createPlainTextNoteBody } from "./lib/noteContent";
 import { assertSampleDataAllowed } from "./lib/seed/devSeedSupport";
 import {
   DAY_MS,
+  initialSchedule,
   isDueForLearning,
   isDueForReview,
 } from "../src/lib/memory-scheduler";
@@ -149,7 +150,7 @@ async function leaveYearInReviewSlides(
   userId: Id<"users">,
   now: number,
   kind: YearInReviewPreviewSlideCount,
-): Promise<void> {
+): Promise<{ book: "John"; chapter: number; verse: number }> {
   for (const row of await ctx.db
     .query("notes")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -230,9 +231,36 @@ async function leaveYearInReviewSlides(
       timeZone: spec.timeZone,
     });
   }
+
+  // Today is first-run with no verses or passages, and preview auto-seed
+  // then loads the full sample once `previewSeed` leaves the URL. One
+  // never-tried verse keeps Memory occupied without adding a slide.
+  const keepVerse = spec.notes[0]?.verse ?? 16;
+  const keepRefId =
+    verseRefIds.get(keepVerse) ??
+    (await findOrCreateVerseRefId(ctx, userId, {
+      book: spec.book,
+      chapter: spec.chapter,
+      startVerse: keepVerse,
+      endVerse: keepVerse,
+    }));
+  await insertVerseMemory(
+    ctx,
+    {
+      userId,
+      verseRefId: keepRefId,
+      ...initialSchedule(now),
+      inMemory: true,
+      createdAt: now,
+    },
+    now,
+  );
+  await stampInMemoryBackfill(ctx, userId, now);
+
   await resetNoteMilestones(ctx, userId);
   // After this mutation commits, so the job reads the stamped rows.
   await rebuildYearStats(ctx, userId, now);
+  return { book: spec.book, chapter: spec.chapter, verse: keepVerse };
 }
 
 async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
@@ -367,13 +395,29 @@ export const seedPreviewMemory = mutation({
 
     if (yearInReviewSlides !== null) {
       await clearUserMemory(ctx, userId);
-      await leaveYearInReviewSlides(ctx, userId, args.now, yearInReviewSlides);
+      const keep = await leaveYearInReviewSlides(
+        ctx,
+        userId,
+        args.now,
+        yearInReviewSlides,
+      );
       return {
-        verseCount: 0,
+        verseCount: 1,
         packCount: 0,
         dueReviewCount: 0,
         learningDueCount: 0,
-        verses: [],
+        verses: [
+          {
+            id: "year-in-review-keep-memory",
+            label: "Up next · not started",
+            howToTry:
+              "Leave this verse in Memory so a later visit does not load the full sample.",
+            book: keep.book,
+            chapter: keep.chapter,
+            startVerse: keep.verse,
+            endVerse: keep.verse,
+          },
+        ],
         passagePacks: [],
       };
     }
