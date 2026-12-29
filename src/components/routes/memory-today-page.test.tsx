@@ -408,6 +408,19 @@ function railGroup(kind: "passage" | "learning" | "review"): HTMLElement {
   return group as HTMLElement;
 }
 
+/** What the queue shows for `label`: current, upcoming or done. */
+function expectRowState(
+  label: string,
+  state: "current" | "upcoming" | "done",
+  container: HTMLElement = document.body,
+) {
+  expect(queueRow(container, label)).toHaveAttribute("data-state", state);
+}
+
+function clickButton(name: string | RegExp) {
+  return userEvent.click(screen.getByRole("button", { name }));
+}
+
 function renderToday() {
   dueForLearning.mockReturnValueOnce(passagesOnOpen);
   return renderWithProviders(<MemoryTodayPage />);
@@ -464,7 +477,7 @@ describe("MemoryTodayPage", () => {
       name: "Refresh Psalm 46:10",
     });
     expect(refresh).toHaveFocus();
-    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await clickButton("Done");
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 
@@ -498,21 +511,10 @@ describe("MemoryTodayPage", () => {
     expect(
       within(passage).getByRole("button", { name: "Back to Memory" }),
     ).toBeInTheDocument();
-    expect(queueRow(passage, "Psalm 16")).toHaveAttribute(
-      "data-state",
-      "current",
-    );
-    expect(queueRow(passage, "John 15:1")).toHaveAttribute(
-      "data-state",
-      "upcoming",
-    );
-    expect(queueRow(passage, "Luke 9:23")).toHaveAttribute(
-      "data-state",
-      "upcoming",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
+    expectRowState("Psalm 16", "current", passage);
+    expectRowState("John 15:1", "upcoming", passage);
+    expectRowState("Luke 9:23", "upcoming", passage);
+    await clickButton("That's enough for today");
     expect(localStorage.getItem("berean:learn-dismissed-packs")).toContain(
       "psalm16",
     );
@@ -526,15 +528,9 @@ describe("MemoryTodayPage", () => {
         name: "Session progress: Today · 1 of 4",
       }),
     ).toBeInTheDocument();
-    expect(queueRow(document.body, "Psalm 16")).toHaveAttribute(
-      "data-state",
-      "done",
-    );
-    expect(queueRow(document.body, "John 15:2")).toHaveAttribute(
-      "data-state",
-      "upcoming",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expectRowState("Psalm 16", "done");
+    expectRowState("John 15:2", "upcoming");
+    await clickButton("Continue");
 
     const learning = screen.getByTestId("learning-session");
     expect(within(learning).getByText("Today · 2 of 4")).toBeInTheDocument();
@@ -548,21 +544,17 @@ describe("MemoryTodayPage", () => {
     ).toEqual(["done", "current", "upcoming"]);
     expect(within(learning).getByText("jn15_1")).toBeInTheDocument();
     expect(within(learning).getByText("jn15_2")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
+    await clickButton("Finish learning");
 
     expect(
       screen.getByRole("heading", { name: "Next up: 1 review" }),
     ).toBeInTheDocument();
     expect(screen.getByText("About 1 min")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await clickButton("Continue");
 
     const review = screen.getByTestId("review-session");
     expect(within(review).getByText("Today · 4 of 4")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish review" }),
-    );
+    await clickButton("Finish review");
 
     expect(
       screen.getByRole("heading", { name: "That's today's step." }),
@@ -580,7 +572,7 @@ describe("MemoryTodayPage", () => {
     ).toHaveAttribute("aria-valuenow", "100");
 
     expect(onExit).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await clickButton("Done");
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 
@@ -591,9 +583,7 @@ describe("MemoryTodayPage", () => {
     expect(
       screen.getByRole("heading", { name: "Psalm 16" }),
     ).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Psalm 23" }),
-    );
+    await clickButton("Go to Psalm 23");
     expect(
       screen.getByRole("heading", { name: "Psalm 23" }),
     ).toBeInTheDocument();
@@ -610,14 +600,8 @@ describe("MemoryTodayPage", () => {
     expect(
       screen.getByRole("heading", { name: "Psalm 23" }),
     ).toBeInTheDocument();
-    expect(queueRow(document.body, "Psalm 23")).toHaveAttribute(
-      "data-state",
-      "current",
-    );
-    expect(queueRow(document.body, "Psalm 16")).toHaveAttribute(
-      "data-state",
-      "upcoming",
-    );
+    expectRowState("Psalm 23", "current");
+    expectRowState("Psalm 16", "upcoming");
   });
 
   it("reopens a verse card named in the URL", () => {
@@ -648,9 +632,7 @@ describe("MemoryTodayPage", () => {
       "data-initial-verse",
       first,
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show the second learning card" }),
-    );
+    await clickButton("Show the second learning card");
     expect(navigate).toHaveBeenCalledWith({
       to: "/memory/today",
       search: { return: "/memory", item: second },
@@ -684,37 +666,24 @@ describe("MemoryTodayPage", () => {
     expect(
       screen.getByRole("heading", { name: "Psalm 16" }),
     ).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Psalm 23" }),
-    );
+    await clickButton("Go to Psalm 23");
 
     expect(
       screen.getByRole("heading", { name: "Psalm 23" }),
     ).toBeInTheDocument();
-    expect(queueRow(document.body, "Psalm 23")).toHaveAttribute(
-      "data-state",
-      "current",
-    );
+    expectRowState("Psalm 23", "current");
     expect(queueRow(document.body, "Psalm 23")).toHaveAttribute(
       "aria-current",
       "step",
     );
-    expect(queueRow(document.body, "Psalm 16")).toHaveAttribute(
-      "data-state",
-      "upcoming",
-    );
+    expectRowState("Psalm 16", "upcoming");
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
+    await clickButton("That's enough for today");
     // On through the plan, coming back to the skipped passage at the end.
     expect(
       screen.getByRole("heading", { name: "Next up: 2 verses to learn" }),
     ).toBeInTheDocument();
-    expect(queueRow(document.body, "Psalm 23")).toHaveAttribute(
-      "data-state",
-      "done",
-    );
+    expectRowState("Psalm 23", "done");
     expect(
       screen.getByRole("button", { name: "Psalm 23, done for today" }),
     ).toHaveAttribute("aria-disabled", "true");
@@ -727,9 +696,7 @@ describe("MemoryTodayPage", () => {
     setToday();
     renderToday();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to John 15:2" }),
-    );
+    await clickButton("Go to John 15:2");
     const learning = screen.getByTestId("learning-session");
     expect(learning).toHaveAttribute(
       "data-initial-verse",
@@ -750,30 +717,22 @@ describe("MemoryTodayPage", () => {
     expect(
       screen.getByRole("heading", { name: "Psalm 16" }),
     ).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
+    await clickButton("That's enough for today");
     expect(
       screen.getByRole("heading", { name: "Next up: 2 verses to learn" }),
     ).toBeInTheDocument();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Luke 9:23" }),
-    );
+    await clickButton("Go to Luke 9:23");
     expect(screen.getByTestId("review-session")).toHaveAttribute(
       "data-initial-verse",
       verseRefKey({ book: "Luke", chapter: 9, startVerse: 23, endVerse: 23 }),
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish review" }),
-    );
+    await clickButton("Finish review");
     expect(
       screen.getByRole("heading", { name: "Next up: 2 verses to learn" }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
+    await clickButton("Continue");
+    await clickButton("Finish learning");
     expect(
       screen.getByText(/Psalm 16, 2 learning steps and 1 review done today\./),
     ).toBeInTheDocument();
@@ -783,37 +742,23 @@ describe("MemoryTodayPage", () => {
     setToday();
     renderToday();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to John 15:1" }),
-    );
+    await clickButton("Go to John 15:1");
     expect(screen.getByTestId("learning-session")).toHaveAttribute(
       "data-resumed",
       "false",
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the first learning card" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Passages" }),
-    );
+    await clickButton("Spend the first learning card");
+    await clickButton("Go to Passages");
 
     expect(screen.getByText("Today · 1 of 4")).toBeInTheDocument();
-    expect(queueRow(document.body, "John 15:1")).toHaveAttribute(
-      "data-state",
-      "done",
-    );
+    expectRowState("John 15:1", "done");
     expect(
       screen.getByRole("button", { name: "John 15:1, done for today" }),
     ).toHaveAttribute("aria-disabled", "true");
-    expect(queueRow(document.body, "John 15:2")).toHaveAttribute(
-      "data-state",
-      "upcoming",
-    );
+    expectRowState("John 15:2", "upcoming");
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await clickButton("That's enough for today");
+    await clickButton("Continue");
     const learning = screen.getByTestId("learning-session");
     expect(learning).toHaveAttribute("data-resumed", "true");
     expect(learning).toHaveAttribute(
@@ -826,16 +771,10 @@ describe("MemoryTodayPage", () => {
     setToday();
     renderToday();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to John 15:1" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend every learning card" }),
-    );
+    await clickButton("Go to John 15:1");
+    await clickButton("Spend every learning card");
     // Leave before the last result is dismissed, so the run never finishes.
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Reviews" }),
-    );
+    await clickButton("Go to Reviews");
     const rail = within(screen.getByTestId("review-session")).getByRole(
       "region",
       { name: "Today's queue" },
@@ -849,9 +788,7 @@ describe("MemoryTodayPage", () => {
       within(rail).queryByRole("button", { name: "Go to Verses to learn" }),
     ).not.toBeInTheDocument();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish review" }),
-    );
+    await clickButton("Finish review");
     // Straight on to the passage that's left, not back into spent learning.
     expect(
       screen.getByRole("heading", { name: "Next up: Psalm 16" }),
@@ -859,10 +796,8 @@ describe("MemoryTodayPage", () => {
     expect(
       screen.getByRole("button", { name: "John 15:2, done for today" }),
     ).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
+    await clickButton("Continue");
+    await clickButton("That's enough for today");
 
     expect(
       screen.getByText(/Psalm 16, 2 learning steps and 1 review done today\./),
@@ -872,9 +807,7 @@ describe("MemoryTodayPage", () => {
   it("keeps a finished passage closed once its work today is done", async () => {
     setToday();
     renderToday();
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
+    await clickButton("That's enough for today");
 
     const finished = screen.getByRole("button", {
       name: "Psalm 16, done for today",
@@ -890,31 +823,20 @@ describe("MemoryTodayPage", () => {
     dueForLearning.mockReturnValue([PSALM_16]);
     setToday();
     renderToday();
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go back to Psalm 16" }),
-    );
+    await clickButton("That's enough for today");
+    await clickButton("Go back to Psalm 16");
     expect(
       screen.getByRole("heading", { name: "Psalm 16" }),
     ).toBeInTheDocument();
-    expect(queueRow(document.body, "Psalm 16")).toHaveAttribute(
-      "data-state",
-      "current",
-    );
+    expectRowState("Psalm 16", "current");
   });
 
   it("stops for today from the pause between parts", async () => {
     setToday({ passages: [] });
     renderToday();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Stop for today" }),
-    );
+    await clickButton("Finish learning");
+    await clickButton("Stop for today");
 
     expect(onExit).toHaveBeenCalledTimes(1);
   });
@@ -924,9 +846,7 @@ describe("MemoryTodayPage", () => {
     renderToday();
 
     expect(screen.queryByTestId("learning-session")).not.toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish review" }),
-    );
+    await clickButton("Finish review");
 
     expect(screen.queryByText(/^Next up/)).not.toBeInTheDocument();
     expect(
@@ -944,15 +864,11 @@ describe("MemoryTodayPage", () => {
     const rail = screen.getByRole("region", { name: "Today's queue" });
     expect(within(rail).queryByText("Reviews")).not.toBeInTheDocument();
     expect(within(rail).queryByText("Luke 9:23")).not.toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
+    await clickButton("That's enough for today");
 
     expect(screen.getByText("New learning")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
+    await clickButton("Continue");
+    await clickButton("Finish learning");
 
     expect(screen.queryByTestId("review-session")).not.toBeInTheDocument();
     expect(
@@ -969,9 +885,7 @@ describe("MemoryTodayPage", () => {
     expect(screen.queryByTestId("learning-session")).not.toBeInTheDocument();
     const review = screen.getByTestId("review-session");
     expect(within(review).getByText("lk9_23")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish review" }),
-    );
+    await clickButton("Finish review");
 
     expect(screen.getByText("Reviews")).toBeInTheDocument();
     expect(
@@ -990,27 +904,15 @@ describe("MemoryTodayPage", () => {
     });
     renderToday();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show Luke 9:1" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the shown review card" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show Luke 9:2" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the shown review card" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show Luke 9:7" }),
-    );
+    await clickButton("Show Luke 9:1");
+    await clickButton("Spend the shown review card");
+    await clickButton("Show Luke 9:2");
+    await clickButton("Spend the shown review card");
+    await clickButton("Show Luke 9:7");
     expect(screen.getByText("Verse 7 of 8")).toBeInTheDocument();
 
     // A miss that uses up the card: it is rescheduled, so it is spent.
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the shown review card" }),
-    );
+    await clickButton("Spend the shown review card");
     expect(screen.getByText("Verse 7 of 8")).toBeInTheDocument();
 
     const rail = screen.getByRole("region", { name: "Today's queue" });
@@ -1019,9 +921,7 @@ describe("MemoryTodayPage", () => {
       .filter((label) => label !== undefined);
     expect(railOrder.slice(0, 3)).toEqual(["Luke 9:1", "Luke 9:2", "Luke 9:7"]);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show the next card" }),
-    );
+    await clickButton("Show the next card");
     expect(screen.getByText("Verse 8 of 8")).toBeInTheDocument();
   });
 
@@ -1042,9 +942,7 @@ describe("MemoryTodayPage", () => {
     });
     renderToday();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
+    await clickButton("Finish learning");
 
     expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
     expect(
@@ -1059,7 +957,7 @@ describe("MemoryTodayPage", () => {
     expect(
       screen.getByRole("heading", { name: "All caught up" }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await clickButton("Done");
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 
@@ -1096,16 +994,12 @@ describe("MemoryTodayPage", () => {
       within(learning).getByRole("region", { name: "Today's queue" }),
     ).toHaveTextContent("Verses to learn");
     expect(within(learning).queryByText("d")).not.toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await clickButton("Finish learning");
+    await clickButton("Continue");
 
     const review = screen.getByTestId("review-session");
     expect(within(review).getByText("due")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish review" }),
-    );
+    await clickButton("Finish review");
     expect(
       screen.getByRole("link", { name: "Extra practice" }),
     ).toHaveAttribute(
@@ -1117,26 +1011,20 @@ describe("MemoryTodayPage", () => {
   it("picks the day's count and summary back up after leaving and coming back", async () => {
     setToday();
     const first = renderToday();
-    await userEvent.click(
-      screen.getByRole("button", { name: "That's enough for today" }),
-    );
+    await clickButton("That's enough for today");
     first.unmount();
 
     setToday({ passages: [] });
     renderToday();
     expect(screen.getByText("Today · 2 of 4")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
+    await clickButton("Finish learning");
     expect(
       screen.getByRole("progressbar", {
         name: "Session progress: Today · 3 of 4",
       }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish review" }),
-    );
+    await clickButton("Continue");
+    await clickButton("Finish review");
 
     expect(screen.getByText("Psalm 16")).toBeInTheDocument();
     expect(screen.getByText("John 15:1")).toBeInTheDocument();
@@ -1145,9 +1033,7 @@ describe("MemoryTodayPage", () => {
   it("shows the day's summary when everything was finished on an earlier visit", async () => {
     setToday({ passages: [], due: [] });
     const first = renderToday();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
+    await clickButton("Finish learning");
     first.unmount();
 
     setToday({ passages: [], learning: [], due: [] });
@@ -1159,9 +1045,7 @@ describe("MemoryTodayPage", () => {
   it("doesn't count a summary left open overnight as the new day's work", async () => {
     setToday({ passages: [], due: [] });
     const first = renderToday();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Finish learning" }),
-    );
+    await clickButton("Finish learning");
     clock.now = NOW + DAY_MS;
     first.rerender(<MemoryTodayPage />);
     expect(screen.getByText("John 15:2")).toBeInTheDocument();
@@ -1179,12 +1063,8 @@ describe("MemoryTodayPage", () => {
     setToday({ passages: [], learning: [], due: reviews });
     const first = renderToday();
     for (let count = 0; count < 5; count += 1) {
-      await userEvent.click(
-        screen.getByRole("button", { name: "Spend the shown review card" }),
-      );
-      await userEvent.click(
-        screen.getByRole("button", { name: "Show the next card" }),
-      );
+      await clickButton("Spend the shown review card");
+      await clickButton("Show the next card");
     }
     first.unmount();
 
@@ -1196,9 +1076,7 @@ describe("MemoryTodayPage", () => {
       5,
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the shown review card" }),
-    );
+    await clickButton("Spend the shown review card");
     expect(screen.getByText("Today · 6 of 10")).toBeInTheDocument();
     expect(railGroup("review")).toHaveTextContent("6 of 10");
   });
@@ -1207,15 +1085,9 @@ describe("MemoryTodayPage", () => {
     const reviews = [dueVerse("lk9_1", 1), dueVerse("lk9_2", 2)];
     setToday({ passages: [], due: reviews });
     const first = renderToday();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the first learning card" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Luke 9:1" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the shown review card" }),
-    );
+    await clickButton("Spend the first learning card");
+    await clickButton("Go to Luke 9:1");
+    await clickButton("Spend the shown review card");
     first.unmount();
 
     setToday({
@@ -1233,12 +1105,8 @@ describe("MemoryTodayPage", () => {
     const reviews = [dueVerse("lk9_1", 1), dueVerse("lk9_2", 2)];
     setToday({ passages: [], due: reviews });
     const first = renderToday();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Go to Luke 9:1" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend every review card" }),
-    );
+    await clickButton("Go to Luke 9:1");
+    await clickButton("Spend every review card");
     first.unmount();
 
     setToday({ passages: [], due: [] });
@@ -1288,9 +1156,7 @@ describe("MemoryTodayPage", () => {
     expect(learning).toHaveAttribute("data-shown", gen);
     expect(learning).toHaveAttribute("data-order", `${gen},${psalm},${luke}`);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show Psalm 8:2" }),
-    );
+    await clickButton("Show Psalm 8:2");
     expect(navigate).toHaveBeenCalledWith({
       to: "/memory/today",
       search: { return: "/memory", item: psalm },
@@ -1361,12 +1227,8 @@ describe("MemoryTodayPage", () => {
     search.current = { return: "/memory", item: psalm };
     renderToday();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Spend the shown learning card" }),
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Show John 3:16" }),
-    );
+    await clickButton("Spend the shown learning card");
+    await clickButton("Show John 3:16");
     await userEvent.click(screen.getByRole("radio", { name: "Shuffle" }));
 
     const order = (

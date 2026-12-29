@@ -102,7 +102,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0); // 9am PDT
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(start);
@@ -121,7 +120,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     let renders = 0;
     const { result, unmount } = renderHook(() => {
@@ -160,7 +158,6 @@ describe("useLiveNow", () => {
     ) {
       return this.getTime() < elevenPm + 60 * 60 * 1000 ? standard : daylight;
     });
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(elevenPm);
@@ -180,7 +177,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { unmount } = renderHook(() => useLiveNow());
     unmount();
@@ -203,7 +199,6 @@ describe("useLiveNow", () => {
       localMidnightUtc(probe, offset) + DAY_MS - 30_000;
     vi.useFakeTimers();
     vi.setSystemTime(justBeforeMidnight);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(justBeforeMidnight);
@@ -233,7 +228,6 @@ describe("useLiveNow", () => {
     ) {
       return this.getTime() < frozenMidnight ? standard : daylight;
     });
-    resetSessionNowForTests();
 
     const first = renderHook(() => useLiveNow());
     expect(first.result.current).toBe(elevenPm);
@@ -290,7 +284,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(start);
@@ -307,7 +300,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { unmount } = renderHook(() => useLiveNow());
     act(() => {
@@ -330,7 +322,6 @@ describe("useLiveNow", () => {
     const gap = -DAY_MS;
     vi.useFakeTimers();
     vi.setSystemTime(justBeforeCheckedMidnight - gap);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     act(() => {
@@ -357,7 +348,6 @@ describe("useLiveNow", () => {
     vi.useFakeTimers();
     vi.setSystemTime(nineAm - gap);
     vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(TZ);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     act(() => {
@@ -381,7 +371,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
     const { unmount } = renderHook(() => useLiveNow());
     const deviceDay = learnDismissDayKey(start);
     act(() => {
@@ -406,7 +395,6 @@ describe("syncSessionNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0); // 9am PDT
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(start);
@@ -432,7 +420,6 @@ describe("syncSessionNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     act(() => {
