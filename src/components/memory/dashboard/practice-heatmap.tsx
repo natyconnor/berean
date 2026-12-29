@@ -12,17 +12,9 @@ import {
   type DayCount,
 } from "@/lib/practice-heatmap";
 import { chartCardClassName } from "./chart-card";
-import { practiceCellStyle } from "./svg-chart-helpers";
+import { formatDay, practiceCellStyle } from "./svg-chart-helpers";
 
 const WEEKDAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""]; // rows Sun..Sat
-
-function formatDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function monthLabel(dayStart: number): string {
   return new Date(dayStart).toLocaleDateString(undefined, {

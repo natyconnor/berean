@@ -262,7 +262,6 @@ function PassageSummaryRefresh({
   label: string;
   snapshot: SessionSummarySnapshot;
 }): JSX.Element {
-  const href = useLocation({ select: (location) => location.href });
   const buttonRef = useRef<HTMLButtonElement>(null);
   const refresh = useStartPassageRefresh(
     source.packId,
@@ -273,18 +272,12 @@ function PassageSummaryRefresh({
   useRefreshReturnFocus({ packId: source.packId }, buttonRef);
 
   return (
-    <>
-      <RefreshLinkButton
-        buttonRef={buttonRef}
-        label={`${REFRESH_MENU_LABEL} ${label}`}
-        pending={refresh.pending}
-        onClick={() => refresh.start(false, { href, snapshot })}
-      />
-      <RefreshStartError
-        error={refresh.error}
-        className="order-last basis-full text-right"
-      />
-    </>
+    <SummaryRefreshButton
+      buttonRef={buttonRef}
+      label={label}
+      refresh={refresh}
+      snapshot={snapshot}
+    />
   );
 }
 
@@ -440,55 +433,57 @@ function SummaryRefresh({
   returnTo?: string;
   summary: SessionSummarySnapshot;
 }): JSX.Element {
-  const href = useLocation({ select: (location) => location.href });
   const refresh = useStartVerseRefresh(reference, returnTo ?? MEMORY_HOME);
   const buttonRef = useRef<HTMLButtonElement>(null);
   useRefreshReturnFocus(reference, buttonRef);
 
   return (
+    <SummaryRefreshButton
+      buttonRef={buttonRef}
+      label={label}
+      refresh={refresh}
+      snapshot={summary}
+    />
+  );
+}
+
+/** The quiet Lightbulb Refresh on a summary row, and its error (R34). */
+function SummaryRefreshButton({
+  buttonRef,
+  label,
+  refresh,
+  snapshot,
+}: {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  label: string;
+  refresh: ReturnType<typeof useStartVerseRefresh>;
+  /** The summary to come back to. */
+  snapshot: SessionSummarySnapshot;
+}): JSX.Element {
+  const href = useLocation({ select: (location) => location.href });
+  const { pending } = refresh;
+  return (
     <>
-      <RefreshLinkButton
-        buttonRef={buttonRef}
-        label={`${REFRESH_MENU_LABEL} ${label}`}
-        pending={refresh.pending}
-        onClick={() => refresh.start(false, { href, snapshot: summary })}
-      />
+      <button
+        ref={buttonRef}
+        type="button"
+        className={REFRESHER_LINK_CLASS}
+        aria-label={`${REFRESH_MENU_LABEL} ${label}`}
+        aria-busy={pending || undefined}
+        disabled={pending}
+        onClick={() => refresh.start(false, { href, snapshot })}
+      >
+        {pending ? (
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        ) : (
+          <Lightbulb className="size-3.5" aria-hidden />
+        )}
+        {REFRESH_MENU_LABEL}
+      </button>
       <RefreshStartError
         error={refresh.error}
         className="order-last basis-full text-right"
       />
     </>
-  );
-}
-
-/** The quiet Lightbulb Refresh on a summary row. */
-function RefreshLinkButton({
-  buttonRef,
-  label,
-  pending,
-  onClick,
-}: {
-  buttonRef: RefObject<HTMLButtonElement | null>;
-  label: string;
-  pending: boolean;
-  onClick: () => void;
-}): JSX.Element {
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className={REFRESHER_LINK_CLASS}
-      aria-label={label}
-      aria-busy={pending || undefined}
-      disabled={pending}
-      onClick={onClick}
-    >
-      {pending ? (
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-      ) : (
-        <Lightbulb className="size-3.5" aria-hidden />
-      )}
-      {REFRESH_MENU_LABEL}
-    </button>
   );
 }

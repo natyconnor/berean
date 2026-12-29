@@ -38,6 +38,7 @@ import {
 } from "@/hooks/use-join-memorize-pack";
 import { useIsMobile } from "@/hooks/use-media-query";
 import {
+  INVALID_TARGET_MESSAGES,
   memorizeStartHref,
   overlapErrorMessage,
   overlapsMessage,
@@ -101,10 +102,7 @@ const HOW_IT_WORKS: Record<MemorizeMode, string> = {
 
 const START_FAILED = "Couldn't start memorizing. Please try again.";
 const AS_ONE_CARD = "It's short, so you'll learn it all together.";
-const TOO_MANY_CHAPTERS = "Pick up to 20 chapters to memorize as one passage.";
 const TOO_MANY_VERSES = `Pick up to ${MEMORIZE_MAX_PACK_SPANS} verses to memorize together.`;
-const NOTHING_TO_MEMORIZE = "There's nothing here to memorize.";
-const CROSS_BOOK = "A passage has to stay within one book.";
 
 /** `packs.createAndMemorize` rejects longer names. */
 const PACK_NAME_MAX_LENGTH = 80;
@@ -126,17 +124,14 @@ function invalidMessage(
   resolved: Extract<ResolvedMemorize, { mode: "invalid" }>,
   target: MemorizeTarget,
 ): string {
-  switch (resolved.reason) {
-    case "tooLong":
-      return target.kind === "spans" &&
-        target.spans.length > MEMORIZE_MAX_PACK_SPANS
-        ? TOO_MANY_VERSES
-        : TOO_MANY_CHAPTERS;
-    case "crossBook":
-      return CROSS_BOOK;
-    case "empty":
-      return NOTHING_TO_MEMORIZE;
+  if (
+    resolved.reason === "tooLong" &&
+    target.kind === "spans" &&
+    target.spans.length > MEMORIZE_MAX_PACK_SPANS
+  ) {
+    return TOO_MANY_VERSES;
   }
+  return INVALID_TARGET_MESSAGES[resolved.reason];
 }
 
 /**
@@ -398,6 +393,8 @@ function MemorizePanel({
         />
       ) : null;
 
+    const nextStep = inMemory ? nextStepCopy(inMemory.memory, now) : "";
+
     if (destination.kind === "verse" && isUnstartedProgress(status.progress)) {
       const upNext = status.progress === "upNext";
       const packName = status.upNextPackName;
@@ -417,9 +414,7 @@ function MemorizePanel({
                 ? packName
                   ? "It starts when the pack gets to it, or start it now."
                   : "Start it whenever you're ready."
-                : inMemory
-                  ? nextStepCopy(inMemory.memory, now)
-                  : ""}
+                : nextStep}
             </PanelDescription>
           }
           footer={
@@ -448,11 +443,7 @@ function MemorizePanel({
     }
 
     const line =
-      destination.kind === "verse"
-        ? inMemory
-          ? nextStepCopy(inMemory.memory, now)
-          : ""
-        : HOW_IT_WORKS[resolved.mode];
+      destination.kind === "verse" ? nextStep : HOW_IT_WORKS[resolved.mode];
     return (
       <PanelFrame
         layout={layout}

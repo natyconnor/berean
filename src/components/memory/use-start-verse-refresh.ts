@@ -3,12 +3,10 @@ import { useAction } from "convex/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { api } from "../../../convex/_generated/api";
-import { sliceEsvChapterToVerseRange } from "../../../shared/esv-api";
-import { toEsvQuery } from "../../../shared/esv-query";
 import { verseRefKey } from "../../../shared/verse-ref-key";
 import type { SessionCompleteVerse } from "@/components/memory/practice/session-complete";
 import { prefetchCompositePassage } from "@/hooks/use-esv-composite-passage";
-import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
+import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 import type { MemoryExitAction } from "@/hooks/use-memory-back";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import {
@@ -65,15 +63,8 @@ export type SessionSummarySnapshot =
       status?: PassageStatus;
     };
 
-type VerseReference = {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-};
-
 /** What a Refresh runs on: one verse, or a whole Memorized passage. */
-type RefreshTarget = VerseReference | { packId: string };
+type RefreshTarget = VerseSpan | { packId: string };
 
 type SummaryOrigin = { href: string; snapshot: SessionSummarySnapshot };
 
@@ -133,24 +124,11 @@ function useStartRefresh(
 }
 
 /** ••• or summary Refresh on one verse. */
-export function useStartVerseRefresh(
-  reference: VerseReference,
-  returnTo: string,
-) {
-  const fetchPassage = useAction(api.esv.getPassage);
-  return useStartRefresh(reference, returnTo, async () => {
-    const query = toEsvQuery(reference.book, reference.chapter);
-    const chapter = getCachedPassage(query) ?? (await fetchPassage({ query }));
-    setCachedPassage(query, chapter);
-    const verses = sliceEsvChapterToVerseRange(
-      chapter,
-      reference.startVerse,
-      reference.endVerse,
-    ).verses;
-    if (!verses.some((verse) => verse.text.trim() !== "")) {
-      throw new Error("No verse text");
-    }
-  });
+export function useStartVerseRefresh(reference: VerseSpan, returnTo: string) {
+  const fetchChaptersBatch = useAction(api.esv.getChaptersBatch);
+  return useStartRefresh(reference, returnTo, () =>
+    prefetchCompositePassage([reference], fetchChaptersBatch),
+  );
 }
 
 /**
@@ -161,7 +139,7 @@ export function useStartVerseRefresh(
  */
 export function useStartPassageRefresh(
   packId: string,
-  references: readonly VerseReference[],
+  references: readonly VerseSpan[],
   returnTo: string,
   controlRef: RefObject<HTMLElement | null>,
 ) {

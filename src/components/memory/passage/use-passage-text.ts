@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 
-import { pieceReference } from "@/components/memory/passage/passage-session-model";
 import { passageVersesIn } from "@/components/memory/passage/use-passage-review";
 import { useEsvCompositePassage } from "@/hooks/use-esv-composite-passage";
+import { pieceSpan } from "@/lib/passage-frontier";
 import type { PassagePiece } from "@/lib/passage-pieces";
 import { countVerseWords } from "@/lib/verse-hint";
 
@@ -17,7 +17,7 @@ export function usePassageText(
   pieces: readonly PassagePiece[],
   loadOnly?: number,
 ) {
-  const references = useMemo(() => pieces.map(pieceReference), [pieces]);
+  const references = useMemo(() => pieces.map(pieceSpan), [pieces]);
   const { segments, loading, error, retry } = useEsvCompositePassage(
     loadOnly === undefined ? references : references.slice(0, loadOnly),
     { enabled: pieces.length > 0 },

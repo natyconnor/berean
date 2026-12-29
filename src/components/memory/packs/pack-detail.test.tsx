@@ -1280,6 +1280,14 @@ describe("PackDetail row Refresh", () => {
     getPassage.mockImplementation(({ query }) =>
       Promise.resolve(esvChapter(query, verseTexts(41))),
     );
+    getChaptersBatch.mockImplementation(({ book, chapters }) =>
+      Promise.resolve(
+        chapters.map((chapter) => ({
+          chapter,
+          data: esvChapter(`${book} ${chapter}`, verseTexts(41)),
+        })),
+      ),
+    );
     mocks.navigate.mockResolvedValue(undefined);
   });
 
@@ -1419,7 +1427,7 @@ describe("PackDetail row Refresh", () => {
   });
 
   it("shows the error inside the row when the refresher can't start", async () => {
-    getPassage.mockRejectedValueOnce(new Error("offline"));
+    getChaptersBatch.mockRejectedValueOnce(new Error("offline"));
     renderHost("pack:psalm23x");
     await openRow("Psalm 23:1–3");
     await userEvent.click(

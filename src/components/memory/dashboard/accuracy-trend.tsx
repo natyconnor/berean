@@ -9,8 +9,11 @@ import { chartCardClassName } from "./chart-card";
 import {
   areaPath,
   chartColor,
+  formatDay,
+  formatDayTick,
   linePath,
   scaleLinear,
+  tooltipTranslateX,
 } from "./svg-chart-helpers";
 
 const VIEW_W = 300;
@@ -25,27 +28,6 @@ function xForIndex(index: number, dayCount: number): number {
   return dayCount <= 1
     ? VIEW_W / 2
     : scaleLinear(index, 0, dayCount - 1, 0, VIEW_W);
-}
-
-function formatDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function formatAxisDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function tooltipTranslateX(x: number): string {
-  if (x < 48) return "0%";
-  if (x > VIEW_W - 48) return "-100%";
-  return "-50%";
 }
 
 function pointerToViewX(
@@ -224,7 +206,7 @@ export function AccuracyTrend({ data }: { data: DayAccuracy[] }) {
                     top:
                       hoverY !== null ? `${(hoverY / VIEW_H) * 100}%` : "12px",
                     marginTop: hoverY !== null ? "-10px" : 0,
-                    transform: `translateX(${tooltipTranslateX(hoverX)}) translateY(-100%)`,
+                    transform: `translateX(${tooltipTranslateX(hoverX, VIEW_W)}) translateY(-100%)`,
                   }}
                 >
                   <div>{formatDay(hovered.dayStart)}</div>
@@ -239,8 +221,8 @@ export function AccuracyTrend({ data }: { data: DayAccuracy[] }) {
 
           {data.length > 1 && (
             <div className="mt-1.5 flex justify-between pl-[34px] text-[10px] text-muted-foreground">
-              <span>{formatAxisDay(data[0].dayStart)}</span>
-              <span>{formatAxisDay(data[data.length - 1].dayStart)}</span>
+              <span>{formatDayTick(data[0].dayStart)}</span>
+              <span>{formatDayTick(data[data.length - 1].dayStart)}</span>
             </div>
           )}
         </div>

@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const startOver = convexMock.mutation(api.verseMemory.startOver);
-const getPassage = convexMock.action(api.esv.getPassage);
+const getChaptersBatch = convexMock.action(api.esv.getChaptersBatch);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
@@ -524,7 +524,7 @@ describe("VerseMemoryMenu Refresh", () => {
     mocks.locationState = {};
     mocks.navigate.mockReset();
     mocks.navigate.mockResolvedValue(undefined);
-    getPassage.mockResolvedValue(ROMANS_8);
+    getChaptersBatch.mockResolvedValue([{ chapter: 8, data: ROMANS_8 }]);
   });
 
   it.each([
@@ -592,7 +592,7 @@ describe("VerseMemoryMenu Refresh", () => {
   });
 
   it("shows the error in place when the refresher can't start, then retries", async () => {
-    getPassage.mockRejectedValueOnce(new Error("offline"));
+    getChaptersBatch.mockRejectedValueOnce(new Error("offline"));
     renderMenu();
     await openMenu();
     await userEvent.click(refreshItem()!);

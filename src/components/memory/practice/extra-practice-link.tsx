@@ -12,16 +12,29 @@ import {
   EXTRA_PRACTICE_LABEL,
   EXTRA_PRACTICE_TOOLTIP,
 } from "@/lib/memory-copy";
+import { cn } from "@/lib/utils";
 
-/** The quiet "Extra practice" beside a session summary's Done. */
-export function ExtraPracticeLink({ href }: { href: string }): JSX.Element {
+/** "Extra practice", quiet beside a session summary's Done and on Today. */
+export function ExtraPracticeLink({
+  href,
+  variant = "ghost",
+  size,
+}: {
+  href: string;
+  variant?: "ghost" | "outline";
+  size?: "sm";
+}): JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           asChild
-          variant="ghost"
-          className="text-muted-foreground max-sm:h-11"
+          variant={variant}
+          size={size}
+          className={cn(
+            "max-sm:h-11",
+            variant === "ghost" && "text-muted-foreground",
+          )}
         >
           <InternalLink href={href}>
             <Dumbbell aria-hidden />

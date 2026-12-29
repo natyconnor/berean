@@ -12,7 +12,6 @@ import {
   Dumbbell,
   GraduationCap,
   Heart,
-  MoreHorizontal,
   Pencil,
   Play,
   Plus,
@@ -30,34 +29,15 @@ import { useMemoryPanelFrame } from "@/components/memory/drawer/memory-panel-con
 import { MemoryPanelFrame } from "@/components/memory/drawer/memory-panel-frame";
 import { InternalLink } from "@/components/memory/internal-link";
 import {
-  RefreshMenuItem,
+  MoreActionsMenu,
   RefreshStartError,
   StartedOverStatus,
-  StartOverConfirm,
-  StartOverMenuItem,
 } from "@/components/memory/memory-restart-menu";
 import {
   FRONTIER_LOCKED_COPY,
-  pieceReference,
   refreshPieceIndexes,
 } from "@/components/memory/passage/passage-session-model";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { PopoverAnchor } from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
@@ -123,7 +103,7 @@ import {
   type ProgressBar,
 } from "@/lib/pack-detail-model";
 import { moveItem, orderByKeys } from "@/lib/pack-order";
-import { PASSAGE_MAX_ADDS_PER_DAY } from "@/lib/passage-frontier";
+import { PASSAGE_MAX_ADDS_PER_DAY, pieceSpan } from "@/lib/passage-frontier";
 import { cn } from "@/lib/utils";
 import {
   formatBookChapter,
@@ -1278,18 +1258,7 @@ function PackDetailMenu({
   const stopMemorizing = useMutation(api.packs.stopMemorizing);
   const deletePack = useMutation(api.packs.remove);
   const startOverPassage = useMutation(api.passageMemory.startOver);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [startConfirmOpen, setStartConfirmOpen] = useState(false);
-  const [started, setStarted] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const pendingStartConfirm = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const pendingTriggerFocus = useRef(false);
-  const removeLock = useSubmitLock();
-  const startLock = useSubmitLock();
-  const showStartOver =
-    isPassage && !started && canStartOverPassage(passage?.pieces ?? []);
   // A Memorized (or Mastered) passage, due or not (R30, R50), or a Learning
   // one with a verse learned (R39). Hidden, not disabled, with nothing to
   // refresh (R28, R52).
@@ -1298,9 +1267,8 @@ function PackDetailMenu({
     const covered = refreshPieceIndexes(passage.status, passage.pieces);
     return passage.pieces
       .filter((_, index) => covered.includes(index))
-      .map(pieceReference);
+      .map(pieceSpan);
   }, [passage]);
-  const showRefresh = !started && pieceRefs.length > 0;
   // A Learning passage is never due: its Refresh is practice only.
   const refreshDue =
     passage !== null &&
@@ -1314,181 +1282,53 @@ function PackDetailMenu({
     triggerRef,
   );
   useRefreshReturnFocus({ packId: pack._id }, triggerRef);
-  const hasRestart = showRefresh || showStartOver;
-
-  useLayoutEffect(() => {
-    if (!pendingTriggerFocus.current) return;
-    pendingTriggerFocus.current = false;
-    triggerRef.current?.focus();
-  });
-
-  // A passage is one memorized text, so it stops; a pack is only a grouping,
-  // so deleting it leaves its verses' memory alone.
-  const removal = isPassage
-    ? {
-        label: "Stop memorizing",
-        icon: <CircleStop aria-hidden />,
-        title: `Stop memorizing ${pack.name}?`,
-        description: `This clears your progress on ${pack.name}. Your heart stays.`,
-        done: `Stopped memorizing ${pack.name}.`,
-        failed: "Couldn't stop memorizing. Please try again.",
-      }
-    : {
-        label: "Delete pack",
-        icon: <Trash2 aria-hidden />,
-        title: `Delete ${pack.name}?`,
-        description:
-          "Verses you've started stay in Memory with their progress. Ones you haven't started stay in your hearts.",
-        done: `Deleted ${pack.name}.`,
-        failed: "Couldn't delete this pack. Please try again.",
-      };
-
-  const handleRemove = () =>
-    removeLock.submit(async () => {
-      try {
-        if (isPassage) {
-          await stopMemorizing({ id: pack._id, now: Date.now() });
-        } else {
-          await deletePack({ id: pack._id });
-        }
-        setConfirmOpen(false);
-        toast.success(removal.done);
-        onRemoved();
-      } catch {
-        toast.error(removal.failed);
-      }
-    });
-
-  const handleStartOver = () =>
-    startLock.submit(async () => {
-      setStartError(null);
-      try {
-        await startOverPassage(
-          withViewerTimeZone({ packId: pack._id, now, tzOffsetMinutes }),
-        );
-        clearLearnPackDismissal(pack._id, learnDismissDayKey(now));
-        setStartConfirmOpen(false);
-        setStarted(true);
-        pendingTriggerFocus.current = true;
-      } catch {
-        setStartError(START_OVER_ERROR);
-      }
-    });
-
-  const trigger = (
-    <DropdownMenuTrigger asChild>
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="size-11 text-muted-foreground sm:size-8"
-        aria-label="More actions"
-        disabled={startLock.pending}
-        loading={refresh.pending}
-      >
-        {refresh.pending ? null : <MoreHorizontal aria-hidden />}
-      </Button>
-    </DropdownMenuTrigger>
-  );
-
-  const menu = (
-    <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
-      {isPassage ? <PopoverAnchor asChild>{trigger}</PopoverAnchor> : trigger}
-      <DropdownMenuContent
-        align="end"
-        className="max-w-72"
-        onCloseAutoFocus={(event) => {
-          if (!pendingStartConfirm.current) return;
-          event.preventDefault();
-          pendingStartConfirm.current = false;
-          setStartConfirmOpen(true);
-        }}
-      >
-        {showRefresh ? (
-          <RefreshMenuItem
-            disabled={startLock.pending}
-            onSelect={() => refresh.start(refreshDue)}
-          />
-        ) : null}
-        {showStartOver ? (
-          <StartOverMenuItem
-            disabled={startLock.pending}
-            onSelect={() => {
-              setStartError(null);
-              pendingStartConfirm.current = true;
-              setMenuOpen(false);
-            }}
-          />
-        ) : null}
-        {hasRestart ? <DropdownMenuSeparator /> : null}
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() => setConfirmOpen(true)}
-        >
-          {removal.icon}
-          {removal.label}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {started ? <StartedOverStatus /> : null}
-        {isPassage ? (
-          <StartOverConfirm
-            open={startConfirmOpen}
-            onOpenChange={(open) => {
-              if (startLock.pending) return;
-              setStartConfirmOpen(open);
-              if (!open) setStartError(null);
-            }}
-            pending={startLock.pending}
-            title={startOverTitle(pack.name)}
-            body={startOverPassageBody(verseCount)}
-            error={startError}
-            triggerLabel="More actions"
-            triggerRef={triggerRef}
-            onConfirm={handleStartOver}
-          >
-            {menu}
-          </StartOverConfirm>
-        ) : (
-          menu
-        )}
-        <RefreshStartError
-          error={refresh.error}
-          className="basis-full text-right"
-        />
-      </div>
-
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{removal.title}</DialogTitle>
-            <DialogDescription>{removal.description}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmOpen(false)}
-            >
-              Keep
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              loading={removeLock.pending}
-              onClick={handleRemove}
-            >
-              {removal.label}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <MoreActionsMenu
+      triggerRef={triggerRef}
+      refresh={{
+        available: pieceRefs.length > 0,
+        pending: refresh.pending,
+        error: refresh.error,
+        start: () => void refresh.start(refreshDue),
+      }}
+      startOver={{
+        available: isPassage && canStartOverPassage(passage?.pieces ?? []),
+        title: startOverTitle(pack.name),
+        body: startOverPassageBody(verseCount),
+        run: async () => {
+          await startOverPassage(
+            withViewerTimeZone({ packId: pack._id, now, tzOffsetMinutes }),
+          );
+          clearLearnPackDismissal(pack._id, learnDismissDayKey(now));
+        },
+      }}
+      // A passage is one memorized text, so it stops; a pack is only a
+      // grouping, so deleting it leaves its verses' memory alone.
+      removal={
+        isPassage
+          ? {
+              icon: <CircleStop aria-hidden />,
+              label: "Stop memorizing",
+              title: `Stop memorizing ${pack.name}?`,
+              description: `This clears your progress on ${pack.name}. Your heart stays.`,
+              done: `Stopped memorizing ${pack.name}.`,
+              failed: "Couldn't stop memorizing. Please try again.",
+              run: () => stopMemorizing({ id: pack._id, now: Date.now() }),
+              onRemoved,
+            }
+          : {
+              icon: <Trash2 aria-hidden />,
+              label: "Delete pack",
+              title: `Delete ${pack.name}?`,
+              description:
+                "Verses you've started stay in Memory with their progress. Ones you haven't started stay in your hearts.",
+              done: `Deleted ${pack.name}.`,
+              failed: "Couldn't delete this pack. Please try again.",
+              run: () => deletePack({ id: pack._id }),
+              onRemoved,
+            }
+      }
+    />
   );
 }

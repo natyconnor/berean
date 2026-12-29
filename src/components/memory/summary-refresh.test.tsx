@@ -231,6 +231,7 @@ function expectNothingSaved() {
 
 beforeEach(() => {
   getPassage.mockResolvedValue(psalm23);
+  getChaptersBatch.mockResolvedValue([{ chapter: 23, data: psalm23 }]);
   onDone.mockReset();
   onContinue.mockReset();
   sessionStorage.clear();
@@ -259,7 +260,7 @@ describe("Summary Refresh (S9, R21)", () => {
 
   it("keeps the summary and blocks a second start while the text loads, then shows the error and retries", async () => {
     let fail: (error: Error) => void = () => {};
-    getPassage.mockReturnValueOnce(
+    getChaptersBatch.mockReturnValueOnce(
       new Promise((_, reject) => {
         fail = reject;
       }),
@@ -271,7 +272,7 @@ describe("Summary Refresh (S9, R21)", () => {
     const before = rowsText();
     await userEvent.click(button);
     await userEvent.click(button);
-    expect(getPassage).toHaveBeenCalledTimes(1);
+    expect(getChaptersBatch).toHaveBeenCalledTimes(1);
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(rowsText()).toEqual(before);
@@ -295,10 +296,12 @@ describe("Summary Refresh (S9, R21)", () => {
   });
 
   it("cannot start without verse text", async () => {
-    getPassage.mockResolvedValue({
-      ...psalm23,
-      verses: [{ number: 1, text: "  " }],
-    });
+    getChaptersBatch.mockResolvedValue([
+      {
+        chapter: 23,
+        data: { ...psalm23, verses: [{ number: 1, text: "  " }] },
+      },
+    ]);
     renderApp("/memory/review");
     await userEvent.click(
       await screen.findByRole("button", { name: "Refresh Psalm 23:1" }),

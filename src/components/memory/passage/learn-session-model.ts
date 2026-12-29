@@ -3,7 +3,6 @@ import {
   hasStartedPassage,
   nextNewVerse,
   PASSAGE_SESSION_PHASE_LABELS,
-  remainingAddsIn,
   repairResultLine,
   type RopeStartOverride,
 } from "@/components/memory/passage/passage-session-model";
@@ -18,6 +17,7 @@ import {
 import type { PassagePiece } from "@/lib/passage-pieces";
 import {
   reconcilePassagePhase,
+  remainingIn,
   type PassageSessionPhase,
   type PassageSessionState,
 } from "@/lib/passage-session";
@@ -217,7 +217,7 @@ export function settledPhase(
   return reconcilePassagePhase(
     session.phase,
     session.pieces,
-    remainingAddsIn(session),
+    remainingIn(session),
     session.now,
   );
 }

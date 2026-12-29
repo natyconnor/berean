@@ -6,22 +6,11 @@ import {
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 import type { DayCount } from "@/lib/practice-heatmap";
 import { chartCardClassName } from "./chart-card";
-import { chartColor } from "./svg-chart-helpers";
-
-function formatDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
+import { chartColor, formatDay, formatDayTick } from "./svg-chart-helpers";
 
 function tickLabel(dayStart: number, index: number): string {
   if (index === 0) return "Today";
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+  return formatDayTick(dayStart);
 }
 
 function duePhrase(count: number): string {

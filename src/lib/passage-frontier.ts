@@ -39,7 +39,7 @@ function isRopeAttachment(attachment: PieceAttachment): boolean {
   return attachment === "attached" || attachment === "solid";
 }
 
-function pieceSpan(piece: PassagePieceBase): VerseSpan {
+export function pieceSpan(piece: PassagePieceBase): VerseSpan {
   return {
     book: piece.book,
     chapter: piece.chapter,

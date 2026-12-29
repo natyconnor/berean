@@ -43,7 +43,6 @@ export function scaleLinear(
 
 /** Build a polyline `d` attribute from pixel-space points. */
 export function linePath(points: readonly { x: number; y: number }[]): string {
-  if (points.length === 0) return "";
   return points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
 }
 
@@ -58,8 +57,30 @@ export function areaPath(
   if (points.length === 0) return "";
   const first = points[0];
   const last = points[points.length - 1];
-  const top = points
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
-    .join(" ");
-  return `${top} L ${last.x} ${baselineY} L ${first.x} ${baselineY} Z`;
+  return `${linePath(points)} L ${last.x} ${baselineY} L ${first.x} ${baselineY} Z`;
+}
+
+/** "Fri, Oct 9", in the browser's time zone unless one is given. */
+export function formatDay(dayStart: number, timeZone?: string): string {
+  return new Date(dayStart).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone,
+  });
+}
+
+/** "Oct 9", for a chart's axis. */
+export function formatDayTick(dayStart: number): string {
+  return new Date(dayStart).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Keeps a tooltip at `x` inside a chart `width` wide near its edges. */
+export function tooltipTranslateX(x: number, width: number): string {
+  if (x < 48) return "0%";
+  if (x > width - 48) return "-100%";
+  return "-50%";
 }

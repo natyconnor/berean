@@ -345,26 +345,18 @@ export function LearnSession({
   const finishedTitle = finishedPiece ? pieceCardTitle(finishedPiece) : null;
 
   function panel(): JSX.Element | null {
+    if (screen === "first-verse" && !saveError) {
+      return (
+        <div className="flex justify-center py-16">
+          <Loader2
+            className="h-5 w-5 animate-spin text-muted-foreground"
+            aria-label="Starting the first verse"
+          />
+        </div>
+      );
+    }
     switch (screen) {
       case "first-verse":
-        return saveError ? (
-          <NextVersePanel
-            finishedTitle={null}
-            nextTitle={
-              nextPiece ? pieceCardTitle(nextPiece) : "the first verse"
-            }
-            onStart={() => void startNextVerse()}
-            onDone={onDoneForToday}
-            busy={state.starting}
-          />
-        ) : (
-          <div className="flex justify-center py-16">
-            <Loader2
-              className="h-5 w-5 animate-spin text-muted-foreground"
-              aria-label="Starting the first verse"
-            />
-          </div>
-        );
       case "next-verse":
         return (
           <NextVersePanel

@@ -266,24 +266,25 @@ export function projectedMasteryDate(now: number): Date {
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
-function dateFormatter(
-  kind: "dayKey" | "shortDate" | "weekday" | "month",
+const DATE_FORMATS = {
+  dayKey: { year: "numeric", month: "numeric", day: "numeric" },
+  shortDate: { month: "short", day: "numeric" },
+  todayDate: { weekday: "long", month: "short", day: "numeric" },
+  weekday: { weekday: "short" },
+  month: { month: "long" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/** A cached formatter, in the browser's time zone unless one is given. */
+export function dateFormatter(
+  kind: keyof typeof DATE_FORMATS,
   timeZone: string | undefined,
 ): Intl.DateTimeFormat {
   const zone = timeZone === undefined ? undefined : normalizeTimeZone(timeZone);
   const key = `${kind}|${zone ?? ""}`;
   let formatter = formatterCache.get(key);
   if (!formatter) {
-    const options: Intl.DateTimeFormatOptions =
-      kind === "dayKey"
-        ? { year: "numeric", month: "numeric", day: "numeric" }
-        : kind === "shortDate"
-          ? { month: "short", day: "numeric" }
-          : kind === "weekday"
-            ? { weekday: "short" }
-            : { month: "long" };
     formatter = new Intl.DateTimeFormat("en-US", {
-      ...options,
+      ...DATE_FORMATS[kind],
       timeZone: zone,
     });
     formatterCache.set(key, formatter);

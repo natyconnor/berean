@@ -15,11 +15,7 @@ import { ProgressBody } from "@/components/memory/progress/progress-body";
 import { VerseDetailPanel } from "@/components/memory/verse-detail";
 import { VersesDrawerBody } from "@/components/memory/verses/verses-drawer-body";
 import { VersesPageBody } from "@/components/memory/verses/verses-page-body";
-import {
-  TODAY_LABEL,
-  YOUR_PROGRESS_LABEL,
-  YOUR_VERSES_LABEL,
-} from "@/lib/memory-copy";
+import { YOUR_PROGRESS_LABEL, YOUR_VERSES_LABEL } from "@/lib/memory-copy";
 import {
   formatMemoryPanel,
   memoryPanelDrawerHref,
@@ -33,7 +29,6 @@ import { MEMORY_PANEL_TITLE_SELECTOR, MemoryDrawer } from "./memory-drawer";
 import {
   MemoryPanelFrameContext,
   useMemoryPanelFrame,
-  type MemoryPanelBackLink,
   type MemoryPanelFrameValue,
 } from "./memory-panel-context";
 import { MemoryPanelCrossLink, MemoryPanelFrame } from "./memory-panel-frame";
@@ -265,17 +260,15 @@ export function MemoryPanelPage({
   const fromVerses = from === "verses" && panel.kind !== "verses";
   const versesHref = memoryPanelFullPagePath(VERSES_PANEL);
 
-  const back: MemoryPanelBackLink = fromVerses
-    ? { label: YOUR_VERSES_LABEL, href: versesHref }
-    : { label: TODAY_LABEL, href: "/memory" };
-
   const frame: MemoryPanelFrameValue = {
     surface: "page",
     panel,
     from,
     returnTo: memoryPanelFullPagePath(panel, { from }),
     hrefFor: memoryPanelFullPagePath,
-    back,
+    back: fromVerses
+      ? { label: YOUR_VERSES_LABEL, href: versesHref }
+      : undefined,
     fullPageHref: undefined,
     close: undefined,
     exit: () =>

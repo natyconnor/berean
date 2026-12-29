@@ -25,6 +25,7 @@ import {
   type StreakCopy,
 } from "@/lib/streak-copy";
 import { cn } from "@/lib/utils";
+import { StatusMixBar } from "@/components/memory/verses/status-mix-bar";
 
 const PROGRESS_HREF = memoryPanelDrawerHref({ kind: "progress" });
 const VERSES_HREF = memoryPanelDrawerHref({ kind: "verses" });
@@ -291,23 +292,7 @@ function VersesDoorway({ today }: { today: TodayModelResult }) {
       </p>
       {statusTotal > 0 ? (
         <div>
-          <div
-            aria-hidden
-            className="flex h-1.5 overflow-hidden rounded-full bg-muted"
-          >
-            {segments.map((segment) =>
-              segment.count > 0 ? (
-                <span
-                  key={segment.status}
-                  className={cn(
-                    "h-full",
-                    MEMORY_STATUS_STYLE[segment.status].bar,
-                  )}
-                  style={{ width: `${(segment.count / statusTotal) * 100}%` }}
-                />
-              ) : null,
-            )}
-          </div>
+          <StatusMixBar segments={segments} />
           <div
             aria-hidden
             className="mt-1.5 hidden flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-muted-foreground sm:flex"

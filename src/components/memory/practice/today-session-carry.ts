@@ -100,29 +100,23 @@ export function useTodayCarry(
   return snapshot.value;
 }
 
+/** What is stored for `scope`, whatever day it is for. */
+function readCarryRecord(scope: string): CarryRecord | null {
+  const raw = readStorageItem("local", KEY_PREFIX + scope);
+  if (!raw) return null;
+  try {
+    return toCarryRecord(JSON.parse(raw) as unknown);
+  } catch {
+    return null;
+  }
+}
+
 export function readTodayCarry(
   scope: string,
   dayKey: number,
 ): TodaySessionCarry {
-  const raw = readStorageItem("local", KEY_PREFIX + scope);
-  if (!raw) return EMPTY_TODAY_CARRY;
-  try {
-    const record = toCarryRecord(JSON.parse(raw) as unknown);
-    if (!record) {
-      removeStorageItem("local", KEY_PREFIX + scope);
-      return EMPTY_TODAY_CARRY;
-    }
-    if (record.day !== dayKey) return EMPTY_TODAY_CARRY;
-    return {
-      doneItems: record.doneItems,
-      groupDone: record.groupDone,
-      passages: record.passages,
-      learned: record.learned,
-      attempts: record.attempts,
-    };
-  } catch {
-    return EMPTY_TODAY_CARRY;
-  }
+  const record = readCarryRecord(scope);
+  return record?.day === dayKey ? record : EMPTY_TODAY_CARRY;
 }
 
 export function writeTodayCarry(
@@ -131,19 +125,12 @@ export function writeTodayCarry(
   carry: TodaySessionCarry,
 ): void {
   if (!hasTodayCarry(carry)) {
-    const raw = readStorageItem("local", KEY_PREFIX + scope);
-    if (raw) {
-      try {
-        const record = toCarryRecord(JSON.parse(raw) as unknown);
-        if (record && record.day !== dayKey) return;
-      } catch {
-        // drop unreadable storage
-      }
-    }
+    const stored = readCarryRecord(scope);
+    if (stored && stored.day !== dayKey) return;
     removeStorageItem("local", KEY_PREFIX + scope);
     return;
   }
-  const record: CarryRecord = { day: dayKey, ...carry };
+  const record: CarryRecord = { ...carry, day: dayKey };
   // If storage is blocked or full, this visit still counts.
   writeStorageItem("local", KEY_PREFIX + scope, JSON.stringify(record));
 }

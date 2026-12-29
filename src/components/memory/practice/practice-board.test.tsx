@@ -63,6 +63,12 @@ vi.mock("@tanstack/react-router", () => ({
     select({ href: "/memory/review", state: {} }),
 }));
 
+function railButton(reference: string): HTMLElement {
+  return screen.getByRole("button", {
+    name: new RegExp(`^${reference} \\(`),
+  });
+}
+
 describe("PracticeBoard composite recitation", () => {
   beforeEach(() => {
     getForPack.mockReturnValue(passageView([], { shakyVerses: [] }));
@@ -1025,12 +1031,6 @@ describe("PracticeBoard spent reviews", () => {
   }
 
   /** The board's own verse rail row, e.g. "Psalm 23:1 (From memory step)". */
-  function railButton(reference: string): HTMLElement {
-    return screen.getByRole("button", {
-      name: new RegExp(`^${reference} \\(`),
-    });
-  }
-
   it("doesn't say the day is done when it wasn't told what else is due", async () => {
     renderBoard("review", {
       verses: [reviewingVerse],
@@ -1355,12 +1355,6 @@ describe("PracticeBoard session order", () => {
     ];
   }
 
-  function railRow(reference: string): HTMLElement {
-    return screen.getByRole("button", {
-      name: new RegExp(`^${reference} \\(`),
-    });
-  }
-
   it("keeps the shown card, rail highlight, and deal landing after Shuffle", async () => {
     render(
       <TooltipProvider delayDuration={0}>
@@ -1380,16 +1374,16 @@ describe("PracticeBoard session order", () => {
     );
 
     await waitFor(() => {
-      expect(railRow("Psalm 8:2")).toBeVisible();
+      expect(railButton("Psalm 8:2")).toBeVisible();
     });
-    expect(railRow("Psalm 8:2")).toHaveAttribute("aria-current", "true");
+    expect(railButton("Psalm 8:2")).toHaveAttribute("aria-current", "true");
     await waitFor(() => {
       expect(screen.getByText("Verse 2 of 3")).toBeVisible();
     });
 
     await userEvent.click(screen.getByRole("button", { name: "Shuffle" }));
 
-    expect(railRow("Psalm 8:2")).toHaveAttribute("aria-current", "true");
+    expect(railButton("Psalm 8:2")).toHaveAttribute("aria-current", "true");
     const faces = screen.getAllByText("Shuffling your learning order");
     expect(faces.length).toBeGreaterThan(0);
     const lastFace = faces[faces.length - 1]?.closest("div");
@@ -1441,15 +1435,15 @@ describe("PracticeBoard session order", () => {
     );
 
     await waitFor(() => {
-      expect(railRow("Psalm 8:2")).toBeVisible();
+      expect(railButton("Psalm 8:2")).toBeVisible();
     });
-    expect(railRow("Psalm 8:2")).toHaveAttribute("aria-current", "true");
+    expect(railButton("Psalm 8:2")).toHaveAttribute("aria-current", "true");
     expect(verseRailLabels()[0]).toBe("Psalm 8:2");
     await waitFor(() => {
       expect(screen.getByText("Verse 1 of 3")).toBeVisible();
     });
 
-    await userEvent.click(railRow("Luke 9:23–24"));
+    await userEvent.click(railButton("Luke 9:23–24"));
     expect(onShow).toHaveBeenCalledWith(luke);
   });
 });
