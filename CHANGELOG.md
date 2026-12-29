@@ -30,6 +30,18 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.31.1](https://github.com/natyconnor/berean/compare/v1.31.0...v1.31.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* a dozen small bugs on the memory screens ([#646](https://github.com/natyconnor/berean/issues/646)) ([ba44c95](https://github.com/natyconnor/berean/commit/ba44c95199e96bd3b02e6ec08f5a07f38b6a860e))
+* require a setting before the sample data tools run ([#642](https://github.com/natyconnor/berean/issues/642)) ([806a9d0](https://github.com/natyconnor/berean/commit/806a9d05c21da2c5e52722f7f378d38ece5dc3bf))
+* review message after one verse or pack, and passages opening early ([#649](https://github.com/natyconnor/berean/issues/649)) ([608c8ae](https://github.com/natyconnor/berean/commit/608c8ae9cc3cdfa2c51f9d10a9026ea6994169f4))
+* six small bugs in memory practice ([#647](https://github.com/natyconnor/berean/issues/647)) ([8b6e2f6](https://github.com/natyconnor/berean/commit/8b6e2f65e1bef9ece873b49fb3d302d5e9767b73))
+* Teach card saves in one step, and three Year in Review bugs ([#645](https://github.com/natyconnor/berean/issues/645)) ([d8131d2](https://github.com/natyconnor/berean/commit/d8131d2645902198971a00f1a7b1a49806793486))
+* two bugs that needed database indexes ([#643](https://github.com/natyconnor/berean/issues/643)) ([f2105fe](https://github.com/natyconnor/berean/commit/f2105fe76badc457cb84edacc5019baa348ac182))
+
 ## [1.31.0](https://github.com/natyconnor/berean/compare/v1.30.5...v1.31.0) (2026-12-29)
 
 
