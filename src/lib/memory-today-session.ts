@@ -150,8 +150,14 @@ export function segmentEntries(
   segment: TodaySegment,
   { learning, reviews }: Pick<TodayProgressInput, "learning" | "reviews">,
 ): readonly TodayQueueEntry[] {
-  if (segment.kind === "passage") return [];
-  return segment.kind === "learning" ? learning : reviews;
+  switch (segment.kind) {
+    case "passage":
+      return [];
+    case "learning":
+      return learning;
+    case "review":
+      return reviews;
+  }
 }
 
 /**
@@ -365,11 +371,13 @@ export interface TodayQueueInput extends TodayProgressInput {
   carried?: TodayGroupDone;
 }
 
+/** The queue's groups, in the order it lists them. */
 const QUEUE_HEADINGS: Record<TodaySegment["kind"], string> = {
   passage: "Passages",
   learning: "Verses to learn",
   review: "Reviews",
 };
+const QUEUE_KINDS = Object.keys(QUEUE_HEADINGS) as TodaySegment["kind"][];
 
 function segmentState(
   index: number,
@@ -510,8 +518,7 @@ function withCarried(
   groups: TodayQueueGroup[],
   carried: TodayGroupDone,
 ): TodayQueueGroup[] {
-  const kinds: TodaySegment["kind"][] = ["passage", "learning", "review"];
-  return kinds.flatMap((kind): TodayQueueGroup[] => {
+  return QUEUE_KINDS.flatMap((kind): TodayQueueGroup[] => {
     const earlier = carried[kind];
     const group = groups.find((item) => item.kind === kind);
     if (group) {

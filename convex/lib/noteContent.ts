@@ -1,11 +1,14 @@
 import { v, type Infer } from "convex/values";
 
+/** `VerseRefScope` (`shared/verse-ref.ts`) as a validator. */
+export const verseRefScopeValue = v.literal("chapter");
+
 export const verseRefValue = v.object({
   book: v.string(),
   chapter: v.number(),
   startVerse: v.number(),
   endVerse: v.number(),
-  scope: v.optional(v.literal("chapter")),
+  scope: v.optional(verseRefScopeValue),
 });
 
 export const noteBodySegmentValue = v.union(

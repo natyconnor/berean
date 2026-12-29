@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
-import { noteBodyValue } from "./lib/noteContent";
+import { noteBodyValue, verseRefScopeValue } from "./lib/noteContent";
 import {
   memoryStatusValidator,
   passageAttemptKindValidator,
@@ -59,7 +59,7 @@ export default defineSchema({
     chapter: v.number(),
     startVerse: v.number(),
     endVerse: v.number(),
-    scope: v.optional(v.literal("chapter")),
+    scope: v.optional(verseRefScopeValue),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -129,7 +129,7 @@ export default defineSchema({
     startVerse: v.number(),
     endVerse: v.number(),
     /** Present when the ref targets an entire chapter (anchor verses are 1–1). */
-    scope: v.optional(v.literal("chapter")),
+    scope: v.optional(verseRefScopeValue),
   })
     .index("by_userId", ["userId"])
     .index("by_userId_book_chapter", ["userId", "book", "chapter"])

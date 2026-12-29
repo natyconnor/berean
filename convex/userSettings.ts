@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import { resolveTutorialStatus } from "./lib/tutorial";
+import { resolveTutorialStatus, tutorialStatusValue } from "./lib/tutorial";
 
 const HEX_COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -25,13 +25,6 @@ async function getOrCreateUserSettings(
   });
   return await ctx.db.get(settingsId);
 }
-
-const tutorialStatusValue = v.object({
-  mainTutorialCompletedAt: v.optional(v.number()),
-  advancedSearchTutorialCompletedAt: v.optional(v.number()),
-  focusModeTutorialCompletedAt: v.optional(v.number()),
-  categoryColors: v.record(v.string(), v.string()),
-});
 
 export const getTutorialStatus = query({
   args: {},

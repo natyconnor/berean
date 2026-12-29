@@ -11,7 +11,7 @@ import {
 } from "@/lib/note-inline-content";
 import { checkedNow } from "@/lib/server-clock";
 import { normalizeTags } from "@/lib/tag-utils";
-import type { VerseRef } from "@/lib/verse-ref-utils";
+import type { VerseRef, VerseRefScope } from "@/lib/verse-ref-utils";
 
 /** Designer copy. Straight apostrophe, no period. */
 export const NOTE_DRAFT_SAVE_ERROR =
@@ -150,14 +150,14 @@ export function verseRefFromDraft(draft: {
   chapter: number;
   startVerse: number;
   endVerse: number;
-  scope?: "chapter";
+  scope?: VerseRefScope;
 }): VerseRef {
   return {
     book: draft.book,
     chapter: draft.chapter,
     startVerse: draft.startVerse,
     endVerse: draft.endVerse,
-    ...(draft.scope === "chapter" ? { scope: "chapter" as const } : {}),
+    ...(draft.scope ? { scope: draft.scope } : {}),
   };
 }
 
@@ -388,7 +388,7 @@ export function persistableFromServerDraft(draft: {
   chapter: number;
   startVerse: number;
   endVerse: number;
-  scope?: "chapter";
+  scope?: VerseRefScope;
   updatedAt: number;
 }): PersistableDraft {
   return {
@@ -569,7 +569,7 @@ export function draftHasLocalEdits(
 export type DraftRingKind = "verse" | "range";
 
 export function isChapterDraft(draft: {
-  verseRef: { scope?: "chapter" };
+  verseRef: { scope?: VerseRefScope };
 }): boolean {
   return draft.verseRef.scope === "chapter";
 }
