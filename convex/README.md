@@ -151,8 +151,8 @@ row yet is hidden.
   until done. They are idempotent and return counts. Run one with
   `pnpm exec convex run migrations:<name> '{}'` (add `--prod` or
   `--preview-name <name>`). `scripts/vercel-build.sh` starts
-  `backfillNoteMilestones`, `backfillPracticeDays`, `backfillYearStats` and
-  `clearStudySessions` after each deploy.
+  `backfillNoteMilestones`, `backfillPracticeDays` and `backfillYearStats` after
+  each deploy.
 - Prefer a per-user helper in `lib/` that both the migration and a lazy
   client-triggered `ensure*` mutation can call (`backfillInMemoryForUser`,
   `ensurePassageDueBackfill`).

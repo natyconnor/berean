@@ -67,5 +67,3 @@ kickoff migrations:backfillNoteMilestones
 kickoff migrations:backfillPracticeDays
 # After practice days: it dates old items with the zone that backfill sets.
 kickoff migrations:backfillYearStats
-# Study was removed. Drop this once production has run it.
-kickoff migrations:clearStudySessions

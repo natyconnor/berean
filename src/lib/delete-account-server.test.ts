@@ -38,7 +38,6 @@ describe("deleteAllDataForUser", () => {
         "notes",
         "verseMemory",
         "heldVerseAttempts",
-        "studySessions",
         "feedbackReports",
         "authAccounts",
         "authSessions",
