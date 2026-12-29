@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useEsvReference } from "@/hooks/use-esv-reference";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
+import { verseRefFromDraft } from "@/lib/note-draft";
 import { createPlainTextNoteBody } from "@/lib/note-inline-content";
 import { saveStamp } from "@/lib/server-clock";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
 import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import { formatVerseRef, isChapterScopeRef } from "@/lib/verse-ref-utils";
@@ -62,12 +64,11 @@ export function StudyTeachCard({
   const { data, loading, error } = useEsvReference(verseText);
 
   const createNote = useMutation(api.notes.create);
-  const findOrCreateRef = useMutation(api.verseRefs.findOrCreate);
-  const linkNote = useMutation(api.noteVerseLinks.link);
 
   const [newNoteDraft, setNewNoteDraft] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const seenIds = new Set<string>();
   const mergedNotes: PassageNote[] = [];
@@ -81,17 +82,15 @@ export function StudyTeachCard({
     const trimmed = newNoteDraft.trim();
     if (!trimmed || savingNote) return;
     setSavingNote(true);
+    setSaveError(null);
     try {
-      const body = createPlainTextNoteBody(trimmed);
-      const noteId = await createNote({ body, tags: [], ...saveStamp() });
-      const verseRefId = await findOrCreateRef({
-        book: card.reference.book,
-        chapter: card.reference.chapter,
-        startVerse: card.reference.startVerse,
-        endVerse: card.reference.endVerse,
-        scope: card.reference.scope,
+      // One save, so a failure can't leave a note without its verse.
+      const noteId = await createNote({
+        body: createPlainTextNoteBody(trimmed),
+        tags: [],
+        verseRef: verseRefFromDraft(card.reference),
+        ...saveStamp(),
       });
-      await linkNote({ noteId, verseRefId });
       onPassageNoteSaved(card.id, {
         noteId: String(noteId),
         content: trimmed,
@@ -100,6 +99,8 @@ export function StudyTeachCard({
       setNewNoteDraft("");
       setJustSaved(true);
       window.setTimeout(() => setJustSaved(false), 1500);
+    } catch (error) {
+      setSaveError(userFacingErrorMessage(error, "Couldn't save the note."));
     } finally {
       setSavingNote(false);
     }
@@ -301,6 +302,11 @@ export function StudyTeachCard({
         disabled={savingNote}
       />
       <div className="flex items-center justify-end gap-2">
+        {saveError && (
+          <p className="mr-auto text-xs text-destructive" role="alert">
+            {saveError}
+          </p>
+        )}
         {justSaved && (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <Check className="h-3.5 w-3.5" />

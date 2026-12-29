@@ -438,9 +438,6 @@ export function buildLadder(model: MemoryModel): Ladder {
       ...h.verse.tries.filter((t) => t.mode === "learn").map((t) => t.stage),
     );
   const memo = started.filter((h) => h.memorizedThisYear);
-  const durations = memo
-    .map((h) => ((h.memorizedAt ?? 0) - (h.firstTryAt ?? 0)) / 86_400_000)
-    .filter((d) => d >= 0);
   const reached = (min: number) =>
     started.filter((h) => h.memorizedThisYear || stageOf(h) >= min).length;
   return {
@@ -457,11 +454,8 @@ export function buildLadder(model: MemoryModel): Ladder {
         tone: "mast",
       },
     ],
-    avgDaysToMemorized: durations.length
-      ? Math.round(
-          (durations.reduce((s, d) => s + d, 0) / durations.length) * 10,
-        ) / 10
-      : null,
+    // The same number the Average time card shows.
+    avgDaysToMemorized: buildTimeToLearn(model).memorizedDays,
     stillLearning: started.filter((h) => !h.memorizedThisYear).length,
   };
 }

@@ -93,6 +93,8 @@ export type YearInReviewVerseMemory = {
   lastTryBeforeYearTimeZone?: string;
   /** First counted Review try after the year, when a past year is opened. */
   firstReviewAfterYearAt?: number;
+  /** Its next counted try after the year was still a Learn try. */
+  learningAfterYear?: boolean;
   /** Counted tries in the year after Start over, oldest first. */
   tries: YearInReviewTry[];
 };

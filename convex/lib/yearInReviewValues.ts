@@ -79,6 +79,7 @@ export const verseMemoryValue = v.object({
   lastTryBeforeYearLocalDate: v.optional(v.string()),
   lastTryBeforeYearTimeZone: v.optional(v.string()),
   firstReviewAfterYearAt: v.optional(v.number()),
+  learningAfterYear: v.optional(v.boolean()),
   tries: v.array(tryValue),
 });
 

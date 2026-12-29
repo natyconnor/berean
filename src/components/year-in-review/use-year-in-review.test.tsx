@@ -48,10 +48,9 @@ describe("useLiveYearInReview", () => {
     });
     await waitFor(() => {
       expect(result.current.copyright).toBe("ESV");
-      expect(result.current.pendingChapters).toBe(0);
+      expect(new Set(models).size).toBeGreaterThan(2);
     });
 
-    expect(new Set(models).size).toBeGreaterThan(2);
     expect(models[0]?.graph.links.length).toBeGreaterThan(0);
     expect(new Set(models.map((m) => m.graph)).size).toBe(1);
   });

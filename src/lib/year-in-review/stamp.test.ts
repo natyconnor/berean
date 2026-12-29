@@ -321,6 +321,8 @@ describe("year in review stamps", () => {
       range: zonedYearRange(2026, NY),
     });
     expect(memory.verses[0]?.firstReviewAfterYearAt).toBe(firstAfter);
+    // The January 5 Learn try came before it.
+    expect(memory.verses[0]?.learningAfterYear).toBe(true);
     expect(memory.verses[0]?.tries).toHaveLength(1);
   });
 
