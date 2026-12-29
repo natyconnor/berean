@@ -1,3 +1,4 @@
+import { authTables } from "@convex-dev/auth/server";
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
@@ -86,6 +87,43 @@ describe("deleteAllDataForUser", () => {
     await deleteAllDataForUser(ctx, user);
 
     expect(deletedStorage).toEqual(["_storage:shot"]);
+  });
+});
+
+describe("sign-in verifiers", () => {
+  it("deletes the account's own and leaves everyone else's", async () => {
+    const { ctx, rows } = createFakeConvexCtx();
+    const user = await ctx.db.insert("users", {});
+    const other = await ctx.db.insert("users", {});
+    const sessionFor = (userId: Id<"users">) =>
+      ctx.db.insert("authSessions", { userId, expirationTime: 1 });
+    const mine = [await sessionFor(user), await sessionFor(user)];
+    const theirs = await sessionFor(other);
+    for (const sessionId of [...mine, theirs, undefined]) {
+      await ctx.db.insert("authVerifiers", { sessionId });
+    }
+
+    await deleteAllDataForUser(ctx, user);
+
+    // The last one is a sign-in someone started and never finished.
+    expect(rows("authVerifiers").map((row) => row.sessionId)).toEqual([
+      theirs,
+      undefined,
+    ]);
+  });
+
+  it("keeps Convex Auth's own fields and indexes on the table", () => {
+    const describeTable = (table: {
+      validator: unknown;
+      " indexes"(): { indexDescriptor: string; fields: string[] }[];
+    }) => ({
+      validator: JSON.stringify(table.validator),
+      indexes: table[" indexes"](),
+    });
+    const ours = describeTable(schema.tables.authVerifiers);
+    const theirs = describeTable(authTables.authVerifiers);
+    expect(ours.validator).toBe(theirs.validator);
+    expect(ours.indexes).toEqual(expect.arrayContaining(theirs.indexes));
   });
 });
 

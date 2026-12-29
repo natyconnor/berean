@@ -18,6 +18,14 @@ import { yearStatsFields } from "./lib/yearInReviewValues";
 
 export default defineSchema({
   ...authTables,
+  // Convex Auth's own table plus `sessionId`, so deleting an account finds its
+  // sign-in records without reading everyone's.
+  authVerifiers: defineTable({
+    sessionId: v.optional(v.id("authSessions")),
+    signature: v.optional(v.string()),
+  })
+    .index("signature", ["signature"])
+    .index("sessionId", ["sessionId"]),
 
   notes: defineTable({
     userId: v.optional(v.id("users")),
@@ -335,6 +343,13 @@ export default defineSchema({
     .index("by_userId_inMemory", ["userId", "inMemory"])
     .index("by_userId_inMemory_dueAt", ["userId", "inMemory", "dueAt"])
     .index("by_userId_inMemory_status", ["userId", "inMemory", "status"])
+    // Due scans by status, so Up next rows can't use up the scan limit.
+    .index("by_userId_inMemory_status_dueAt", [
+      "userId",
+      "inMemory",
+      "status",
+      "dueAt",
+    ])
     .index("by_userId_verseRefId", ["userId", "verseRefId"]), // upsert on heart
 
   verseMemoryReviews: defineTable({

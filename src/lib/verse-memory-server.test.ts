@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import type { MutationCtx } from "../../convex/_generated/server";
+import {
+  dueCount,
+  dueQueue,
+  memoryStats,
+  reviewForecast,
+} from "../../convex/verseMemory";
 import {
   insertVerseMemory,
   patchVerseMemory,
@@ -166,5 +173,74 @@ describe("stopMemorizingVerse", () => {
       inMemory: false,
     });
     expect(counts(fake)).toEqual(NONE);
+  });
+});
+
+describe("due reviews behind a long Up next list", () => {
+  const DAY = 86_400_000;
+  const handlerOf = (fn: unknown) =>
+    (fn as { _handler: (ctx: MutationCtx, args: object) => Promise<unknown> })
+      ._handler;
+
+  /** 500 Up next verses, all with an earlier `dueAt` than the reviews. */
+  async function withLongUpNext() {
+    const fake = createFakeConvexCtx();
+    fake.signIn(USER);
+    const addVerse = async (
+      status: Row["status"],
+      dueAt: number,
+      inMemory = true,
+    ) => {
+      const verseRefId = await fake.ctx.db.insert("verseRefs", {
+        userId: USER,
+        book: "Psalms",
+        chapter: 119,
+        startVerse: 1,
+        endVerse: 1,
+      });
+      await fake.ctx.db.insert("verseMemory", {
+        userId: USER,
+        verseRefId,
+        ...initialSchedule(dueAt),
+        status,
+        dueAt,
+        inMemory,
+        createdAt: dueAt,
+      });
+      return verseRefId;
+    };
+    for (let i = 0; i < 500; i += 1) await addVerse("new", NOW - 9 * DAY + i);
+    const mastered = await addVerse("mastered", NOW - 2 * DAY);
+    const reviewing = await addVerse("reviewing", NOW - 3 * DAY);
+    await addVerse("learning", NOW - DAY);
+    await addVerse("reviewing", NOW + DAY);
+    await addVerse("reviewing", NOW - DAY, false);
+    return { fake, mastered, reviewing };
+  }
+
+  it("still shows them in the queue, soonest first", async () => {
+    const { fake, mastered, reviewing } = await withLongUpNext();
+    const queue = await handlerOf(dueQueue)(fake.ctx, { now: NOW });
+    expect(queue).toMatchObject([
+      { verseRefId: reviewing },
+      { verseRefId: mastered },
+    ]);
+  });
+
+  it("still counts them in the badge, the totals and the forecast", async () => {
+    const { fake } = await withLongUpNext();
+    expect(await handlerOf(dueCount)(fake.ctx, { now: NOW })).toBe(3);
+    expect(await handlerOf(memoryStats)(fake.ctx, { now: NOW })).toMatchObject({
+      due: 2,
+      learningDue: 1,
+    });
+    const forecast = await handlerOf(reviewForecast)(fake.ctx, {
+      now: NOW,
+      timeZone: "UTC",
+      days: 3,
+    });
+    expect((forecast as { count: number }[]).map((day) => day.count)).toEqual([
+      2, 1, 0,
+    ]);
   });
 });

@@ -18,6 +18,7 @@ import {
   findVerseMemory,
   isInMemory,
   findSavedVerse,
+  loadDueVerseMemory,
   patchVerseMemory,
   requireInMemory,
 } from "./lib/verseMemory";
@@ -106,8 +107,11 @@ function normalizeDays(days: number | undefined): number {
 }
 
 const DEFAULT_DUE_LIMIT = 50;
-/** Cap how many due-index rows we scan when filling a limited queue / count. */
+/** Cap how many due rows per status we read for a limited queue / count. */
 const MAX_DUE_SCAN = 500;
+
+const REVIEW_STATUSES = ["reviewing", "mastered"] as const;
+const DUE_STATUSES = ["learning", ...REVIEW_STATUSES] as const;
 
 /** A due row joined to its resolved verse reference. */
 const dueQueueItem = v.object({
@@ -198,13 +202,13 @@ export const dueQueue = query({
     const limit = args.limit ?? DEFAULT_DUE_LIMIT;
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
 
-    const dueRows = await ctx.db
-      .query("verseMemory")
-      .withIndex("by_userId_inMemory_dueAt", (q) =>
-        q.eq("userId", userId).eq("inMemory", true).lte("dueAt", args.now),
-      )
-      .order("asc")
-      .take(dueScanCap(limit));
+    const dueRows = await loadDueVerseMemory(
+      ctx,
+      userId,
+      REVIEW_STATUSES,
+      args.now,
+      dueScanCap(limit),
+    );
 
     const verseItems: Array<
       { kind: "verse" } & ReturnType<typeof toDueQueueItem>
@@ -311,16 +315,13 @@ export const dueCount = query({
       return 0;
     }
 
-    const dueRows = await ctx.db
-      .query("verseMemory")
-      .withIndex("by_userId_inMemory_dueAt", (q) =>
-        q
-          .eq("userId", userId)
-          .eq("inMemory", true)
-          .lte("dueAt", dueIndexUntil(args.now)),
-      )
-      .order("asc")
-      .take(MAX_DUE_SCAN);
+    const dueRows = await loadDueVerseMemory(
+      ctx,
+      userId,
+      DUE_STATUSES,
+      dueIndexUntil(args.now),
+      MAX_DUE_SCAN,
+    );
 
     const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
@@ -1006,16 +1007,13 @@ export const memoryStats = query({
 
     const status = await loadMemoryStatus(ctx, userId);
 
-    const dueRows = await ctx.db
-      .query("verseMemory")
-      .withIndex("by_userId_inMemory_dueAt", (q) =>
-        q
-          .eq("userId", userId)
-          .eq("inMemory", true)
-          .lte("dueAt", dueIndexUntil(args.now)),
-      )
-      .order("asc")
-      .take(MAX_DUE_SCAN);
+    const dueRows = await loadDueVerseMemory(
+      ctx,
+      userId,
+      DUE_STATUSES,
+      dueIndexUntil(args.now),
+      MAX_DUE_SCAN,
+    );
 
     const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
@@ -1128,21 +1126,20 @@ export const reviewForecast = query({
       lastDayStart + 36 * 60 * 60 * 1000,
       timeZone,
     );
-    const rows = await ctx.db
-      .query("verseMemory")
-      .withIndex("by_userId_inMemory_dueAt", (q) =>
-        q.eq("userId", userId).eq("inMemory", true).lt("dueAt", windowEnd),
-      )
-      .take(MAX_DUE_SCAN);
+    // Review-phase only: a learning verse's `dueAt` is just its next session.
+    const rows = await loadDueVerseMemory(
+      ctx,
+      userId,
+      REVIEW_STATUSES,
+      windowEnd,
+      MAX_DUE_SCAN,
+    );
 
     const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
 
     const dueAts: number[] = [];
     for (const row of rows) {
-      // Soft-locked learning verses have dueAt in the future and would appear
-      // in the window; exclude them — forecast is review-phase only.
-      if (!isReviewPhase(row.status)) continue;
-      dueAts.push(row.dueAt);
+      if (row.dueAt < windowEnd) dueAts.push(row.dueAt);
     }
 
     for (const row of passageRows) {

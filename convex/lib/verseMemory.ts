@@ -43,6 +43,37 @@ export async function loadInMemoryVerseMemoryByRef(
   return new Map(memories.map((row) => [row.verseRefId, row]));
 }
 
+/**
+ * The user's in-Memory rows in these statuses with `dueAt <= until`, soonest
+ * first. `limit` applies to each status on its own, so many rows in one status
+ * can't hide another's. Up next (`new`) rows carry a `dueAt` too: leave `new`
+ * out rather than filtering it from a mixed scan.
+ */
+export async function loadDueVerseMemory(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  statuses: readonly MemoryStatus[],
+  until: number,
+  limit: number,
+): Promise<Doc<"verseMemory">[]> {
+  const byStatus = await Promise.all(
+    statuses.map((status) =>
+      ctx.db
+        .query("verseMemory")
+        .withIndex("by_userId_inMemory_status_dueAt", (q) =>
+          q
+            .eq("userId", userId)
+            .eq("inMemory", true)
+            .eq("status", status)
+            .lte("dueAt", until),
+        )
+        .order("asc")
+        .take(limit),
+    ),
+  );
+  return byStatus.flat().sort((a, b) => a.dueAt - b.dueAt);
+}
+
 /** True when the user chose to memorize this verse. */
 export function isInMemory(row: Pick<Doc<"verseMemory">, "inMemory">): boolean {
   return row.inMemory === true;
