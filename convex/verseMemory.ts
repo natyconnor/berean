@@ -200,7 +200,7 @@ export const dueQueue = query({
     }
 
     const limit = args.limit ?? DEFAULT_DUE_LIMIT;
-    const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
+    const passageRows = await loadPassageDueRecords(ctx, userId);
 
     const dueRows = await loadDueVerseMemory(
       ctx,
@@ -324,7 +324,7 @@ export const dueCount = query({
     );
 
     const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
-    const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
+    const passageRows = await loadPassageDueRecords(ctx, userId);
     const upNext = await loadPackUpNext(ctx, userId);
 
     let count = upNext.members.length;
@@ -1016,7 +1016,7 @@ export const memoryStats = query({
     );
 
     const tzOffsetMinutes = args.tzOffsetMinutes ?? 0;
-    const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
+    const passageRows = await loadPassageDueRecords(ctx, userId);
     const upNext = await loadPackUpNext(ctx, userId);
 
     let due = 0;
@@ -1135,7 +1135,7 @@ export const reviewForecast = query({
       MAX_DUE_SCAN,
     );
 
-    const passageRows = await loadPassageDueRecords(ctx, userId, args.now);
+    const passageRows = await loadPassageDueRecords(ctx, userId);
 
     const dueAts: number[] = [];
     for (const row of rows) {

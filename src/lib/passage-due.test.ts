@@ -8,7 +8,6 @@ import {
   isPassageDueForReview,
   isProjectedPassageDueForLearning,
   passageLearningDueAt,
-  passageRopeCounts,
   projectPassageDue,
   type PassageDueRow,
 } from "./passage-due";
@@ -119,7 +118,7 @@ describe("isPassageDueForLearning", () => {
     };
     expect(isPassageDueForLearning(row, NOW, TZ)).toBe(true);
     expect(
-      isProjectedPassageDueForLearning(projectPassageDue(row, NOW), NOW, TZ),
+      isProjectedPassageDueForLearning(projectPassageDue(row), NOW, TZ),
     ).toBe(true);
   });
 
@@ -136,7 +135,7 @@ describe("isPassageDueForLearning", () => {
         addsOnDay: 0,
         pieces: [piece(0, "attached", { dueAt: opensAt, learnStage })],
       };
-      const projected = projectPassageDue(row, NOW);
+      const projected = projectPassageDue(row);
       const isDueAt = (now: number) => [
         isPassageDueForLearning(row, now, TZ),
         isProjectedPassageDueForLearning(projected, now, TZ),
@@ -198,19 +197,7 @@ describe("passage due counts", () => {
   });
 });
 
-describe("passageRopeCounts / passageLearningDueAt", () => {
-  it("reports solid, attached-on-rope, and total pieces", () => {
-    expect(
-      passageRopeCounts([
-        piece(0, "solid"),
-        piece(1, "solid"),
-        piece(2, "attached"),
-        piece(3, "learning"),
-        piece(4, "unreached"),
-      ]),
-    ).toEqual({ solidCount: 2, attachedCount: 1, pieceCount: 5 });
-  });
-
+describe("passageLearningDueAt", () => {
   it("uses the soonest introduced dueAt for the learning card", () => {
     expect(
       passageLearningDueAt(
@@ -227,7 +214,7 @@ describe("passageRopeCounts / passageLearningDueAt", () => {
 });
 
 function expectProjectionMatches(row: PassageDueRow, now = NOW, tz = TZ) {
-  const projected = projectPassageDue(row, now);
+  const projected = projectPassageDue(row);
   const coerced: PassageDueRow = {
     ...row,
     pieces: coerceUnstartedLearningPieces(row.pieces),
@@ -320,7 +307,7 @@ describe("projectPassageDue", () => {
         ],
       },
     ];
-    const projected = rows.map((row) => projectPassageDue(row, NOW));
+    const projected = rows.map((row) => projectPassageDue(row));
     expect(countProjectedPassageLearning(projected, NOW, TZ)).toBe(1);
   });
 });

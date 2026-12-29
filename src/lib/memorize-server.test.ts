@@ -146,7 +146,7 @@ describe("memorizeSpan", () => {
     expect(fake.rows("savedVerses")).toHaveLength(1);
     expect(
       await findVerseMemory(fake.ctx, USER, added.verseRefId),
-    ).toMatchObject({ inMemory: true, isHearted: true, status: "learning" });
+    ).toMatchObject({ inMemory: true, status: "learning" });
     expect(stats(fake)).toMatchObject({ new: 0, learning: 1, total: 1 });
   });
 
@@ -173,7 +173,7 @@ describe("memorizeSpan", () => {
     expect(fake.rows("savedVerses")).toHaveLength(1);
     expect(
       await findVerseMemory(fake.ctx, USER, added.verseRefId),
-    ).toMatchObject({ inMemory: true, isHearted: false });
+    ).toMatchObject({ inMemory: true });
   });
 
   it("reports already and counts nothing for a verse already in Memory", async () => {
@@ -247,7 +247,6 @@ describe("unheartByVerseRefId", () => {
 
     expect(await findVerseMemory(fake.ctx, USER, narrowRefId)).toMatchObject({
       inMemory: true,
-      isHearted: false,
     });
     expect(stats(fake)).toMatchObject({ learning: 1, total: 1 });
   });
@@ -261,7 +260,6 @@ describe("unheartByVerseRefId", () => {
 
     expect(await findVerseMemory(fake.ctx, USER, narrowRefId)).toMatchObject({
       inMemory: false,
-      isHearted: false,
     });
     expect(stats(fake)).toMatchObject({ learning: 0, total: 0 });
   });

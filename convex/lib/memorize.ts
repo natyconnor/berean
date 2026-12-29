@@ -143,8 +143,7 @@ export async function ensureHeartCoverage(
 
 /**
  * Put one span in Memory (see `planMemorizeTransition`) and make sure a heart
- * covers it. Keeps `userMemoryStats` in step with the in-Memory set and
- * mirrors `isHearted` from the exact heart row.
+ * covers it. Keeps `userMemoryStats` in step with the in-Memory set.
  */
 export async function memorizeSpan(
   ctx: MutationCtx,
@@ -160,7 +159,6 @@ export async function memorizeSpan(
 
   const verseRefId = await findOrCreateVerseRefId(ctx, userId, span);
   await ensureHeartCoverage(ctx, userId, span, now);
-  const isHearted = (await findSavedVerse(ctx, userId, verseRefId)) !== null;
 
   const existing = await findVerseMemory(ctx, userId, verseRefId);
   const plan = planMemorizeTransition(existing, opts.upNext);
@@ -181,7 +179,6 @@ export async function memorizeSpan(
         consecutiveCorrect: schedule.consecutiveCorrect,
         lapses: schedule.lapses,
         earlyReviewApplied: schedule.earlyReviewApplied,
-        isHearted,
         inMemory: true,
         createdAt: now,
       },
@@ -193,15 +190,12 @@ export async function memorizeSpan(
       existing,
       {
         inMemory: true,
-        isHearted,
         ...(plan.status !== existing.status
           ? { status: plan.status, dueAt: now }
           : {}),
       },
       now,
     );
-  } else if (existing.isHearted !== isHearted) {
-    await ctx.db.patch(existing._id, { isHearted });
   }
 
   return { verseRefId, result: plan.result };

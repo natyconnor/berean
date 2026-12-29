@@ -585,7 +585,7 @@ export const dueForLearning = query({
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return [];
 
-    const projected = await loadPassageDueRecords(ctx, userId, args.now);
+    const projected = await loadPassageDueRecords(ctx, userId);
     const items: Array<
       NonNullable<ReturnType<typeof toBuildingPassagePackItem>>
     > = [];
