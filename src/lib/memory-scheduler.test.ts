@@ -1522,6 +1522,13 @@ describe("isDueForLearning / isLearningLocked", () => {
     expect(isDueForLearning(locked, staleNow)).toBe(false);
   });
 
+  it("stays locked until the next session's very start", () => {
+    const dueAt = nextLearningSessionDueAt(NOW);
+    const locked = { ...learningAt(2), lastReviewedAt: NOW, dueAt };
+    expect(isLearningLocked(locked, dueAt - 60_000)).toBe(true);
+    expect(isLearningLocked(locked, dueAt)).toBe(false);
+  });
+
   it("still locks when lastReviewedAt lands after the 6-hour floor clock", () => {
     const locked = {
       ...learningAt(2),

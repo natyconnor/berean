@@ -56,7 +56,11 @@ export function useMemorizedTries({
   /** Try again on a failed save resends this, with the same result. */
   const retrySaveRef = useRef<(() => Promise<void>) | null>(null);
 
+  /** How many refreshers have opened, to spot a practice save that lands late. */
+  const refreshersOpened = useRef(0);
+
   function openRefresher(kind: VerseRefresherKind) {
+    refreshersOpened.current += 1;
     setResultView(null);
     refresher.open(kind);
   }
@@ -118,10 +122,16 @@ export function useMemorizedTries({
     });
   }
 
-  /** Clearing shaky verses is a bonus; the practice result stands. */
-  async function practice(save: ReviewSave) {
-    const view = await review.notePractice(packId, save);
-    if (view) onPracticed(view);
+  /**
+   * Clearing shaky verses is a bonus, so the result doesn't wait for its save,
+   * which stays pending for as long as the learner is offline.
+   */
+  function practice(save: ReviewSave) {
+    const openedBefore = refreshersOpened.current;
+    void review.notePractice(packId, save).then((view) => {
+      // A refresher opened since then keeps the hints it started with.
+      if (view && refreshersOpened.current === openedBefore) onPracticed(view);
+    });
     setResultView({
       ...PRACTICE_ONLY_RESULT,
       offer:

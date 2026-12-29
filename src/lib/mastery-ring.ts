@@ -131,6 +131,9 @@ function reviewingProgressFraction(
  *   {@link memoryProgressFraction}, mapped into this band.
  * - `mastered` → 1 (full) — interval has reached the mastered threshold.
  *
+ * `wordCount` sets the required reps while learning, as in
+ * {@link memoryProgressFraction}. Without it, a long verse's ring stalls.
+ *
  * Pure: no React, no `Date.now()`. `learnStage` / `stageReps` default to 0 so
  * callers without that data (or with legacy rows) degrade gracefully.
  */
@@ -140,6 +143,7 @@ export function masteryRingFraction(
   learnStage = 0,
   stageReps = 0,
   ease = EASE_START,
+  wordCount?: number,
 ): number {
   switch (status) {
     case "mastered":
@@ -153,7 +157,8 @@ export function masteryRingFraction(
       // can continue from 0.5. The session progress bar is a separate 0–100%
       // scale and does not use this ceiling.
       return (
-        learningJourneyFraction(learnStage, stageReps) * LEARNING_RING_CEILING
+        learningJourneyFraction(learnStage, stageReps, wordCount) *
+        LEARNING_RING_CEILING
       );
     case "new":
       return 0;

@@ -1649,6 +1649,25 @@ describe("PackDetail passage Refresh (S13)", () => {
     expect(getChaptersBatch).toHaveBeenCalledTimes(1);
   });
 
+  it("stays where the learner went when they leave while the text loads", async () => {
+    memorized();
+    let resolve: (chapters: ChapterResults) => void = () => {};
+    getChaptersBatch.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const { unmount } = renderHost("pack:psalm16x");
+    await chooseRefresh();
+    await waitFor(() => expect(getChaptersBatch).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => {
+      resolve([{ chapter: 16, data: psalm16 }]);
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
   it("focuses ••• on return from its Refresh", async () => {
     memorized();
     mocks.locationState = { refreshedPassage: "psalm16x" };

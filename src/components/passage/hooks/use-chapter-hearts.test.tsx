@@ -39,4 +39,47 @@ describe("useChapterHearts", () => {
 
     expect(result.current.hoveredSavedPassage).toBeNull();
   });
+
+  it("measures a heart's ring by the length of its verse", () => {
+    const ringOf = (text: string) => {
+      const { result } = renderHook(() =>
+        useChapterHearts({
+          book: "John",
+          chapter: 3,
+          items: [
+            {
+              kind: "single",
+              verseNumber: 16,
+              text,
+              singleNotes: [],
+              passageNotes: [],
+            },
+          ],
+          savedVersesForChapter: [
+            {
+              startVerse: 16,
+              endVerse: 16,
+              memory: {
+                status: "learning",
+                learnStage: 1,
+                stageReps: 3,
+                intervalDays: 0,
+                dueAt: 0,
+                inMemory: true,
+              },
+            },
+          ],
+          onToggleSaved: vi.fn(),
+          selectedVerses: NO_VERSES,
+          isPassageSelection: false,
+          onClearSelection: vi.fn(),
+          suppressed: false,
+        }),
+      );
+      return result.current.heartsByVerse.get(16)?.masteryFraction;
+    };
+    expect(ringOf("Jesus wept.")).toBeCloseTo(0.2);
+    // Longer verses take 13 tries, not 10, so three of them fill less.
+    expect(ringOf("word ".repeat(30))).toBeCloseTo((4 / 13) * 0.5);
+  });
 });
