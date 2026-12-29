@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -110,6 +110,34 @@ vi.mock("@/components/bible/passage-navigator", () => ({
   PassageNavigator: ({ trigger }: { trigger: ReactNode }) => <>{trigger}</>,
 }));
 
+function renderTabBar({
+  searchRevealed = true,
+  webUpdate,
+}: ComponentProps<typeof TabBar> & { searchRevealed?: boolean } = {}) {
+  const bar = (
+    <TooltipProvider delayDuration={0}>
+      <TabBar webUpdate={webUpdate} />
+    </TooltipProvider>
+  );
+  return render(
+    searchRevealed ? (
+      <StagedOnboardingTestProvider>{bar}</StagedOnboardingTestProvider>
+    ) : (
+      bar
+    ),
+  );
+}
+
+/** What the app's buttons are called, left to right. */
+function toolbarLabels() {
+  return Array.from(
+    screen
+      .getByRole("toolbar", { name: "App actions" })
+      .querySelectorAll("a, button"),
+    (element) => element.getAttribute("aria-label"),
+  );
+}
+
 describe("TabBar", () => {
   beforeEach(() => {
     mocks.closeTab.mockReset();
@@ -145,24 +173,14 @@ describe("TabBar", () => {
 
   it("gates the search toolbar button behind its reveal", () => {
     // No staged-onboarding provider → no milestones → search stays hidden.
-    const { unmount } = render(
-      <TooltipProvider delayDuration={0}>
-        <TabBar />
-      </TooltipProvider>,
-    );
+    const { unmount } = renderTabBar({ searchRevealed: false });
 
     expect(
       screen.queryByRole("link", { name: "Open search workspace" }),
     ).toBeNull();
     unmount();
 
-    render(
-      <StagedOnboardingTestProvider>
-        <TooltipProvider delayDuration={0}>
-          <TabBar />
-        </TooltipProvider>
-      </StagedOnboardingTestProvider>,
-    );
+    renderTabBar();
 
     expect(
       screen.getByRole("link", { name: "Open search workspace" }),
@@ -173,11 +191,7 @@ describe("TabBar", () => {
     ["a Mac, where Option+W types ∑", { key: "∑", code: "KeyW" }],
     ["other keyboards", { key: "w", code: "KeyW" }],
   ])("closes the active tab with Alt+W on %s", (_name, key) => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <TabBar />
-      </TooltipProvider>,
-    );
+    renderTabBar();
 
     fireEvent.keyDown(document, { ...key, altKey: true });
 
@@ -185,11 +199,7 @@ describe("TabBar", () => {
   });
 
   it("pins the new-tab action beside app actions when the tabs overflow", () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <TabBar />
-      </TooltipProvider>,
-    );
+    renderTabBar();
 
     const tabRegion = screen.getByRole("region", {
       name: "Open passage tabs",
@@ -214,11 +224,7 @@ describe("TabBar", () => {
   });
 
   it("opens settings with ctrl-comma", () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <TabBar />
-      </TooltipProvider>,
-    );
+    renderTabBar();
 
     fireEvent.keyDown(document, { key: ",", ctrlKey: true });
 
@@ -234,20 +240,9 @@ describe("TabBar", () => {
 
     it("sits between Search and Settings in the Mac app", () => {
       window.bereanDesktop = { isDesktop: true, platform: "darwin" };
-      render(
-        <StagedOnboardingTestProvider>
-          <TooltipProvider delayDuration={0}>
-            <TabBar webUpdate={webUpdate} />
-          </TooltipProvider>
-        </StagedOnboardingTestProvider>,
-      );
+      renderTabBar({ webUpdate });
 
-      const actions = Array.from(
-        screen
-          .getByRole("toolbar", { name: "App actions" })
-          .querySelectorAll("a, button"),
-        (element) => element.getAttribute("aria-label"),
-      );
+      const actions = toolbarLabels();
       expect(actions.slice(0, 3)).toEqual([
         "Open search workspace",
         "Update ready",
@@ -259,20 +254,9 @@ describe("TabBar", () => {
       window.bereanDesktop = { isDesktop: true, platform: "darwin" };
       mocks.availableYears = [2026];
       mocks.yearState = { modalDismissed: false, opened: false };
-      render(
-        <StagedOnboardingTestProvider>
-          <TooltipProvider delayDuration={0}>
-            <TabBar webUpdate={webUpdate} />
-          </TooltipProvider>
-        </StagedOnboardingTestProvider>,
-      );
+      renderTabBar({ webUpdate });
 
-      const actions = Array.from(
-        screen
-          .getByRole("toolbar", { name: "App actions" })
-          .querySelectorAll("a, button"),
-        (element) => element.getAttribute("aria-label"),
-      );
+      const actions = toolbarLabels();
       expect(actions.slice(0, 4)).toEqual([
         "Open search workspace",
         "Update ready",
@@ -282,11 +266,7 @@ describe("TabBar", () => {
     });
 
     it("never shows on the website", () => {
-      render(
-        <TooltipProvider delayDuration={0}>
-          <TabBar webUpdate={webUpdate} />
-        </TooltipProvider>,
-      );
+      renderTabBar({ webUpdate });
       expect(
         screen.queryByRole("button", { name: /^Update ready/ }),
       ).toBeNull();
@@ -294,18 +274,8 @@ describe("TabBar", () => {
   });
 
   describe("Year in Review icon", () => {
-    function renderBar() {
-      return render(
-        <StagedOnboardingTestProvider>
-          <TooltipProvider delayDuration={0}>
-            <TabBar />
-          </TooltipProvider>
-        </StagedOnboardingTestProvider>,
-      );
-    }
-
     it("hides while years are loading and when the active year is empty", () => {
-      const loading = renderBar();
+      const loading = renderTabBar();
       expect(
         screen.queryByRole("link", { name: "Your 2026 in the Word" }),
       ).toBeNull();
@@ -313,7 +283,7 @@ describe("TabBar", () => {
 
       mocks.availableYears = [2025];
       mocks.yearState = { modalDismissed: false, opened: false };
-      renderBar();
+      renderTabBar();
       expect(
         screen.queryByRole("link", { name: "Your 2026 in the Word" }),
       ).toBeNull();
@@ -322,13 +292,8 @@ describe("TabBar", () => {
     it("sits immediately left of Settings and glows until that year is opened", () => {
       mocks.availableYears = [2026];
       mocks.yearState = { modalDismissed: false, opened: false };
-      renderBar();
-      const actions = Array.from(
-        screen
-          .getByRole("toolbar", { name: "App actions" })
-          .querySelectorAll("a, button"),
-        (element) => element.getAttribute("aria-label"),
-      );
+      renderTabBar();
+      const actions = toolbarLabels();
       const yearInReview = actions.indexOf("Your 2026 in the Word");
       expect(yearInReview).toBeGreaterThan(-1);
       expect(actions[yearInReview + 1]).toBe("Open settings");
@@ -340,14 +305,14 @@ describe("TabBar", () => {
     it("drops the glow after the year is opened and underlines on the recap", () => {
       mocks.availableYears = [2026];
       mocks.yearState = { modalDismissed: true, opened: true };
-      const opened = renderBar();
+      const opened = renderTabBar();
       const link = screen.getByRole("link", { name: "Your 2026 in the Word" });
       expect(link.querySelector(".year-in-review-breathe")).toBeNull();
       expect(link).not.toHaveAttribute("aria-current", "page");
       opened.unmount();
 
       mocks.useLocation.mockReturnValue({ pathname: "/year-in-review" });
-      renderBar();
+      renderTabBar();
       const current = screen.getByRole("link", {
         name: "Your 2026 in the Word",
       });
@@ -359,7 +324,7 @@ describe("TabBar", () => {
     it("keeps the active year glowing after a different year was opened", () => {
       mocks.availableYears = [2026, 2025];
       mocks.yearState = { modalDismissed: false, opened: false };
-      renderBar();
+      renderTabBar();
       expect(
         screen
           .getByRole("link", { name: "Your 2026 in the Word" })
@@ -371,7 +336,7 @@ describe("TabBar", () => {
       vi.setSystemTime(new Date(2027, 0, 15, 12));
       mocks.availableYears = [2026];
       mocks.yearState = { modalDismissed: false, opened: false };
-      renderBar();
+      renderTabBar();
       expect(
         screen.queryByRole("link", { name: "Your 2026 in the Word" }),
       ).toBeNull();

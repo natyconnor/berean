@@ -2,13 +2,10 @@
  * @vitest-environment node
  */
 import { renderToStaticMarkup } from "react-dom/server";
-import { chromium, type Browser } from "playwright-core";
-import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import path from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
-import { findChromeExecutable } from "@/test/find-chrome";
+import { setUpLayoutBrowser } from "@/test/layout-browser";
 import { STILL_STAGE } from "@/test/still-stage";
 import { HeartCard } from "./cards-memory";
 import { StageContext } from "./stage-api";
@@ -18,10 +15,7 @@ import { StageContext } from "./stage-api";
  * headless Chrome with the deck's real CSS and measures every brick.
  */
 
-const CHROME_SKIP_NOTE =
-  "Chrome not found. Set CHROME_PATH to run the year in review layout test.";
-
-const chromeExecutablePath = findChromeExecutable();
+const layout = setUpLayoutBrowser();
 
 /** The deck's frame at a 1280×800 window, as the tester saw it. */
 const FRAME_WIDTH = 1000;
@@ -46,42 +40,21 @@ function heartMarkup(): string {
   );
 }
 
-let server: ViteDevServer | undefined;
-let browser: Browser | undefined;
 let report: { wall: number; bricks: { label: string; overflow: number }[] } = {
   wall: 0,
   bricks: [],
 };
 
 beforeAll(async () => {
-  if (!chromeExecutablePath) return;
-  server = await createServer({
-    configFile: false,
-    root: process.cwd(),
-    logLevel: "error",
-    server: { host: "127.0.0.1", port: 0, strictPort: false },
-    resolve: { alias: { "@": path.resolve(process.cwd(), "src") } },
-  });
-  await server.listen();
-  const address = server.httpServer?.address();
-  if (!address || typeof address === "string") {
-    throw new Error("Vite did not bind a TCP port for the layout test");
-  }
-  const origin = `http://127.0.0.1:${address.port}`;
-  const css = (name: string) =>
-    `<link rel="stylesheet" href="${origin}/src/components/year-in-review/${name}">`;
-  browser = await chromium.launch({
-    executablePath: chromeExecutablePath,
-    headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
-  });
-  const page = await browser.newPage({
+  if (!layout.chromeFound) return;
+  const page = await layout.openPage({
     viewport: { width: 1280, height: 800 },
+    stylesheets: [
+      "src/components/year-in-review/year-in-review.css",
+      "src/components/year-in-review/year-in-review-cards.css",
+    ],
+    body: heartMarkup(),
   });
-  await page.setContent(
-    `<!doctype html><html><head>${css("year-in-review.css")}${css("year-in-review-cards.css")}</head><body style="margin:0">${heartMarkup()}</body></html>`,
-    { waitUntil: "load" },
-  );
   await page.waitForFunction(() => {
     const wall = document.querySelector(".wall");
     return !!wall && getComputedStyle(wall).display === "flex";
@@ -105,12 +78,7 @@ beforeAll(async () => {
   });
 }, 60_000);
 
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-});
-
-describe.skipIf(!chromeExecutablePath)("heart wall layout", () => {
+describe.skipIf(!layout.chromeFound)("heart wall layout", () => {
   it("keeps every brick, a long passage too, inside the wall", () => {
     expect(report.wall).toBeGreaterThan(0);
     expect(report.bricks.map((b) => b.label)).toContain("Psalm 23");
@@ -118,5 +86,3 @@ describe.skipIf(!chromeExecutablePath)("heart wall layout", () => {
     expect(outside).toEqual([]);
   });
 });
-
-if (!chromeExecutablePath) console.info(CHROME_SKIP_NOTE);

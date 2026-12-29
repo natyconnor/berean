@@ -3,17 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HighlightMarkPopover } from "./highlight-mark-popover";
 
-const anchorRect = {
-  top: 120,
-  left: 160,
-  bottom: 140,
-  right: 220,
-  width: 60,
-  height: 20,
-  x: 160,
-  y: 120,
-  toJSON: () => ({}),
-} satisfies DOMRect;
+const anchorRect = new DOMRect(160, 120, 60, 20);
 
 describe("HighlightMarkPopover", () => {
   it("recolors a highlight via its named swatch button", async () => {
