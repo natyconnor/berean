@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.3](https://github.com/natyconnor/berean/compare/desktop-v1.2.2...desktop-v1.2.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* tag search, whole-chapter Study notes and failed desktop updates ([#634](https://github.com/natyconnor/berean/issues/634)) ([b074e57](https://github.com/natyconnor/berean/commit/b074e57655902124feaa822ce3f2f2c29bbe8e71))
+
 ## [1.2.2](https://github.com/natyconnor/berean/compare/desktop-v1.2.1...desktop-v1.2.2) (2026-12-24)
 
 
