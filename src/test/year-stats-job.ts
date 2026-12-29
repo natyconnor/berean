@@ -1,5 +1,8 @@
 import { getFunctionName } from "convex/server";
-import { backfillYearStats } from "../../convex/migrations";
+import {
+  backfillYearStats,
+  recheckListedYearsForReviewMinimum,
+} from "../../convex/migrations";
 import {
   buildYear,
   hide,
@@ -19,6 +22,8 @@ const HANDLERS = Object.fromEntries(
     "yearStats:refreshAll": refreshAll,
     "yearStats:save": save,
     "migrations:backfillYearStats": backfillYearStats,
+    "migrations:recheckListedYearsForReviewMinimum":
+      recheckListedYearsForReviewMinimum,
   }).map(([name, fn]) => [
     name,
     (fn as unknown as { _handler: Handler })._handler,

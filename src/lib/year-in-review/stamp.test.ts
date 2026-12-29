@@ -9,7 +9,7 @@ import {
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import { makeClock } from "./context";
 import { buildMemoryModel } from "./memory-stats";
-import { buildYearInReview, isEmptyYear } from "./model";
+import { buildYearInReview } from "./model";
 import {
   calendarDaysBetween,
   stampInYear,
@@ -122,7 +122,6 @@ describe("year in review stamps", () => {
       }),
     );
     expect(model.totals.notes).toBe(1);
-    expect(isEmptyYear(model)).toBe(false);
   });
 
   it("widens createdAt bounds by two days each side", () => {
@@ -434,7 +433,6 @@ describe("year in review stamps", () => {
       );
       expect(model.totals.links).toBe(1);
       expect(model.totals.hearts).toBe(1);
-      expect(isEmptyYear(model)).toBe(false);
       expect(stampedParts(link, zone)).toMatchObject({
         year: 2026,
         day: 31,

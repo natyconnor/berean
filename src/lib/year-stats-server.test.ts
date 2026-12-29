@@ -41,6 +41,55 @@ async function addNote(
   });
 }
 
+/** Home (3 notes in one chapter) + page (3 highlights) + compass (4 months). */
+async function addQualifyingYear(
+  fake: FakeConvexCtx,
+  userId: Id<"users">,
+  year: number,
+) {
+  const refId = await fake.ctx.db.insert("verseRefs", {
+    userId,
+    book: "John",
+    chapter: 1,
+    startVerse: 16,
+    endVerse: 16,
+  });
+  for (const month of ["03", "04", "05"] as const) {
+    const noteId = await addNote(fake, userId, `${year}-${month}-15T12:00:00Z`);
+    await fake.ctx.db.insert("noteVerseLinks", {
+      userId,
+      noteId,
+      verseRefId: refId,
+    });
+  }
+  for (const day of ["01", "02", "03"]) {
+    const noteId = await addNote(fake, userId, `${year}-06-${day}T12:00:00Z`);
+    await fake.ctx.db.insert("noteVerseLinks", {
+      userId,
+      noteId,
+      verseRefId: refId,
+    });
+  }
+  const highlightIds: Id<"highlights">[] = [];
+  for (const verse of [16, 17, 18]) {
+    highlightIds.push(
+      await fake.ctx.db.insert("highlights", {
+        userId,
+        book: "John",
+        chapter: 1,
+        verse,
+        startOffset: 0,
+        endOffset: 4,
+        color: "yellow",
+        createdAt: at(`${year}-06-15T12:00:00Z`),
+        localDate: `${year}-06-15`,
+        timeZone: "UTC",
+      }),
+    );
+  }
+  return { highlightIds };
+}
+
 /** Call a public function signed in as `userId`. */
 function callAs(
   fake: FakeConvexCtx,
@@ -171,7 +220,7 @@ describe("building a year", () => {
         userId,
         year: 2026,
         builtAt: Date.now(),
-        hasActivity: true,
+        hasActivity: false,
         notes: 3,
         noteWords: 9,
         highlights: 0,
@@ -355,10 +404,89 @@ describe("backfill after a deploy", () => {
   });
 });
 
+describe("recheck listed years after a deploy", () => {
+  const recheck = async (args: object = {}) => {
+    await runYearStatsFunction(
+      fake,
+      "migrations:recheckListedYearsForReviewMinimum",
+      args,
+    );
+    await drainYearStatsJobs(fake);
+  };
+
+  it("hides a listed year below the minimum and keeps its counts", async () => {
+    const userId = await addUser(fake);
+    await addNote(fake, userId, "2026-05-01T12:00:00Z");
+    await runYearStatsFunction(fake, "yearStats:buildYear", {
+      userId,
+      year: 2026,
+    });
+    expect(statsRow(fake, 2026)).toMatchObject({
+      hasActivity: false,
+      notes: 1,
+    });
+
+    await fake.ctx.db.insert("userYearStats", {
+      userId,
+      year: 2025,
+      builtAt: Date.now(),
+      hasActivity: true,
+      notes: 4,
+      noteWords: 12,
+      highlights: 0,
+      links: 0,
+      hearts: 0,
+      booksTouched: 1,
+      memorizedVerses: 0,
+      memorizedPassages: 0,
+      practiceTries: 0,
+      practiceDays: 0,
+      topBooks: ["John"],
+    });
+    await recheck();
+    expect(statsRow(fake, 2025)).toMatchObject({
+      hasActivity: false,
+      notes: 4,
+    });
+    expect(fake.rows("jobCompletions")).toEqual([
+      expect.objectContaining({ name: "recheckListedYearsForReviewMinimum" }),
+    ]);
+  });
+
+  it("does not redo the work on a later deploy", async () => {
+    const userId = await addUser(fake);
+    const { highlightIds } = await addQualifyingYear(fake, userId, 2026);
+    await runYearStatsFunction(fake, "yearStats:buildYear", {
+      userId,
+      year: 2026,
+    });
+    await recheck();
+    expect(statsRow(fake, 2026)?.hasActivity).toBe(true);
+    const before = structuredClone(fake.rows("userYearStats"));
+    await fake.ctx.db.delete(highlightIds[0]);
+    await recheck();
+    expect(fake.rows("userYearStats")).toEqual(before);
+  });
+
+  it("reruns when force is set", async () => {
+    const userId = await addUser(fake);
+    const { highlightIds } = await addQualifyingYear(fake, userId, 2026);
+    await runYearStatsFunction(fake, "yearStats:buildYear", {
+      userId,
+      year: 2026,
+    });
+    await recheck();
+    await fake.ctx.db.delete(highlightIds[0]);
+    await recheck({ force: true });
+    expect(statsRow(fake, 2026)?.hasActivity).toBe(false);
+    expect(fake.rows("jobCompletions")).toHaveLength(1);
+  });
+});
+
 describe("yearInReview.availableYears", () => {
   it("stays empty until the job has run, without reading history", async () => {
     const userId = await addUser(fake);
-    await addNote(fake, userId, "2026-05-01T12:00:00Z");
+    await addQualifyingYear(fake, userId, 2026);
     const query = vi.spyOn(fake.ctx.db, "query");
     expect(await listYears(fake, userId)).toEqual([]);
     expect(query.mock.calls).toEqual([["userYearStats"]]);
@@ -374,8 +502,8 @@ describe("yearInReview.availableYears", () => {
   it("lists only the caller's years, newest first, up to maxYear", async () => {
     const userId = await addUser(fake);
     const other = await addUser(fake);
-    await addNote(fake, userId, "2025-05-01T12:00:00Z");
-    await addNote(fake, userId, "2026-05-01T12:00:00Z");
+    await addQualifyingYear(fake, userId, 2025);
+    await addQualifyingYear(fake, userId, 2026);
     for (const id of [userId, other]) {
       await rebuildYearStats(fake.ctx, id, Date.now());
     }
@@ -387,27 +515,24 @@ describe("yearInReview.availableYears", () => {
 });
 
 describe("yearInReview.recheckYear", () => {
-  it("unlists a year only once it is really empty, keeping its counts", async () => {
+  it("unlists a year below the minimum, keeping its counts", async () => {
     const userId = await addUser(fake);
-    const first = await addNote(fake, userId, "2025-05-01T12:00:00Z");
-    const second = await addNote(fake, userId, "2025-06-01T12:00:00Z");
+    const { highlightIds } = await addQualifyingYear(fake, userId, 2025);
     await rebuildYearStats(fake.ctx, userId, Date.now());
     await drainYearStatsJobs(fake);
+    expect(await listYears(fake, userId)).toEqual([2025]);
+    const notesBefore = statsRow(fake, 2025)?.notes;
     const recheck = async () => {
       await callAs(fake, userId, recheckYear, { year: 2025 });
       return await drainYearStatsJobs(fake);
     };
 
-    await fake.ctx.db.delete(first);
-    await recheck();
-    expect(await listYears(fake, userId)).toEqual([2025]);
-
-    await fake.ctx.db.delete(second);
+    await fake.ctx.db.delete(highlightIds[0]);
     await recheck();
     expect(await listYears(fake, userId)).toEqual([]);
     expect(statsRow(fake, 2025)).toMatchObject({
       hasActivity: false,
-      notes: 2,
+      notes: notesBefore,
     });
 
     // Already unlisted: opening it again starts no work.

@@ -119,8 +119,9 @@ on that flag.
 
 One row per user per year: counts of notes, words, highlights, links, hearts
 and Memory practice, plus top books, chapter and verse by reference. No note or
-verse text. Year in Review lists the years with `hasActivity`; a year with no
-row yet is hidden.
+verse text. Year in Review lists the years with `hasActivity` (at least 3 of the 12
+slides that need repeated activity); a year with no row yet, or below
+that minimum, is hidden.
 
 - **Saves don't touch it.** A background job (`yearStats.ts`) counts from the
   source tables, a page at a time in an action. Don't add writes to save paths,
@@ -134,9 +135,12 @@ row yet is hidden.
   (`toYearInReview*` in `lib/yearInReview.ts`) and `buildYearInReview`. To add a stat,
   extend `yearStatsFields` (as optional, since old rows lack it) and
   `yearStatsFrom`.
-- **Emptied years.** Opening a listed year with nothing left calls
+- **Emptied years.** Opening a listed year that no longer qualifies calls
   `yearInReview.recheckYear`, which counts again and only turns off
-  `hasActivity`.
+  `hasActivity`. Counts stay as they were.
+- **Raising the minimum.** `migrations:recheckListedYearsForReviewMinimum`
+  rechecks listed years once after deploy (hide-only) and records that it
+  ran in `jobCompletions`. Later deploys skip it.
 - **Bulk changes** to a user's history (seeds, `backfillInMemoryForUser`) call
   `rebuildYearStats`.
 
@@ -152,8 +156,9 @@ row yet is hidden.
   until done. They are idempotent and return counts. Run one with
   `pnpm exec convex run migrations:<name> '{}'` (add `--prod` or
   `--preview-name <name>`). `scripts/vercel-build.sh` starts
-  `backfillNoteMilestones`, `backfillPracticeDays`, `backfillYearStats` and
-  `clearStudySessions` after each deploy.
+  `backfillNoteMilestones`, `backfillPracticeDays`, `backfillYearStats`,
+  `recheckListedYearsForReviewMinimum` and `clearStudySessions` after each
+  deploy.
 - Prefer a per-user helper in `lib/` that both the migration and a lazy
   client-triggered `ensure*` mutation can call (`backfillInMemoryForUser`,
   `ensurePassageDueBackfill`).
@@ -178,7 +183,9 @@ row yet is hidden.
 - `seedPreviewMemory.ts` loads sample Memory data. `previewSeed=dormant-slice-1`
   leaves unstamped tries with no practice-day backfill.
   `previewSeed=notes-highlights-only` leaves unstamped notes and highlights with
-  no practice logs.
+  no practice logs. `previewSeed=year-in-review-2` and `year-in-review-3` load
+  a listed-year recipe at exactly 2 or 3 qualifying slides (the 3 includes
+  `page`).
 
 ## Tests
 

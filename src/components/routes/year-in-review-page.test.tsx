@@ -15,15 +15,15 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { parseYearInReviewSearch } from "@/lib/year-in-review/search";
 import type { YearInReviewInput } from "@/lib/year-in-review/types";
 import { convexMock, LOADING } from "@/test/convex-mock";
 import { esvChapter } from "@/test/fixtures";
 import {
   emptyYearInput,
-  heartsOnlyInput,
   mockYearQueries,
+  threeSlideInput,
+  twoSlideInput,
 } from "@/test/year-in-review-live-queries";
 import { api } from "../../../convex/_generated/api";
 import { YearInReviewPage } from "./year-in-review-page";
@@ -110,8 +110,19 @@ describe("YearInReviewPage, live", () => {
     expect(recheckYear).toHaveBeenCalledWith({ year: YEAR });
   });
 
+  it("quietly sends a direct link to a two-slide year back to Settings", async () => {
+    const router = renderAt({ input: twoSlideInput(YEAR) });
+    expect(
+      await screen.findByRole("heading", { name: "Settings" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(document.querySelector(".card")).toBeNull();
+    expect(markOpened).not.toHaveBeenCalled();
+    expect(recheckYear).toHaveBeenCalledWith({ year: YEAR });
+  });
+
   it("names the year on the opening slide, not in an outer heading", async () => {
-    renderAt({ input: heartsOnlyInput(YEAR) });
+    renderAt({ input: threeSlideInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
     expect(document.querySelector(".yr")).toHaveTextContent(String(YEAR));
     expect(
@@ -121,12 +132,19 @@ describe("YearInReviewPage, live", () => {
     expect(document.querySelector(".esv-notice")).toBeNull();
   });
 
-  it("shows the deck for a year with only hearts", async () => {
-    const router = renderAt({ input: heartsOnlyInput(YEAR) });
+  it("shows the deck for a year with three qualifying slides", async () => {
+    const router = renderAt({ input: threeSlideInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
     expect(router.state.location.pathname).toBe("/year-in-review");
     expect(markOpened).toHaveBeenCalledWith({ year: YEAR });
     expect(recheckYear).not.toHaveBeenCalled();
+  });
+
+  it("keeps a three-slide year open when Bible text has not loaded", async () => {
+    const router = renderAt({ input: threeSlideInput(YEAR) });
+    await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
+    expect(router.state.location.pathname).toBe("/year-in-review");
+    expect(convexMock.action(api.esv.getChaptersBatch)).toHaveBeenCalled();
   });
 
   it("marks the year opened once, though verse text rebuilds it", async () => {
@@ -141,12 +159,7 @@ describe("YearInReviewPage, live", () => {
         })),
       ),
     );
-    renderAt({
-      input: {
-        ...heartsOnlyInput(YEAR),
-        highlights: buildSampleInput("full", YEAR).highlights.slice(0, 5),
-      },
-    });
+    renderAt({ input: threeSlideInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
     await waitFor(() => expect(getChaptersBatch).toHaveBeenCalled());
     await act(async () => {
@@ -159,7 +172,7 @@ describe("YearInReviewPage, live", () => {
     vi.setSystemTime(new Date(2027, 0, 8, 12));
     renderAt({
       path: "/year-in-review",
-      input: heartsOnlyInput(YEAR),
+      input: threeSlideInput(YEAR),
     });
     expect(
       await screen.findByRole("heading", { name: "Your year in the Word" }),
@@ -189,7 +202,7 @@ describe("YearInReviewPage, live", () => {
     const user = userEvent.setup();
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
     renderAt({
-      input: heartsOnlyInput(YEAR),
+      input: threeSlideInput(YEAR),
       entries: ["/settings", `/year-in-review?year=${YEAR}`],
     });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());

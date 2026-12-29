@@ -2,6 +2,8 @@ import {
   CARD_DEFS,
   MAX_MEMORY_CARDS,
   MEMORY_ACT,
+  MIN_REPEATED_ACTIVITY_CARDS,
+  REPEATED_ACTIVITY_CARD_IDS,
   type CardDef,
   type CardId,
 } from "./cards";
@@ -422,17 +424,27 @@ function noteMeta(note: YearInReviewNote, clock: YearInReviewClock): string {
 }
 
 /**
- * A year with nothing to look back on: no notes, highlights, links, hearts,
- * memorized verses or passages, and no Memory practice.
+ * How many of the 12 repeated-activity slides meet their minimums. `page`
+ * counts when the marked chapter exists, whether or not Bible text loaded.
+ * The Memory cap is not applied.
  */
-export function isEmptyYear(
-  m: Pick<YearInReviewModel, "totals" | "usesMemory">,
-) {
-  const t = m.totals;
-  return (
-    !m.usesMemory &&
-    t.notes + t.highlights + t.links + t.hearts + t.memorized + t.passages === 0
-  );
+export function repeatedActivitySlideCount(
+  m: Omit<YearInReviewModel, "cards">,
+): number {
+  const eligible = cardEligibility(m);
+  let n = 0;
+  for (const id of REPEATED_ACTIVITY_CARD_IDS) {
+    if (id === "page" ? m.page !== null : eligible[id]) n += 1;
+  }
+  return n;
+}
+
+/**
+ * A year that should stay hidden: fewer than three of the 12 slides that
+ * need repeated activity.
+ */
+export function isEmptyYear(m: Omit<YearInReviewModel, "cards">) {
+  return repeatedActivitySlideCount(m) < MIN_REPEATED_ACTIVITY_CARDS;
 }
 
 function buildRecite(
@@ -471,16 +483,16 @@ function buildRecite(
     : null;
 }
 
-function cardStatuses(m: Omit<YearInReviewModel, "cards">): CardStatus[] {
+function cardEligibility(
+  m: Omit<YearInReviewModel, "cards">,
+): Record<CardId, boolean> {
   const t = m.totals;
   const mem = m.memory;
   const highlightMonths = m.colors.filter((c) => c.length > 0).length;
   const memorizedMonths = new Set(
     mem.memorized.map((x) => monthOfDay(m.clock.year, x.memorizedDay)),
   ).size;
-
-  /** Whether the year has enough activity for each card. */
-  const eligible: Record<CardId, boolean> = {
+  return {
     open: true,
     shelf: m.shelf.booksUsed > 0,
     home: m.home !== null,
@@ -506,6 +518,10 @@ function cardStatuses(m: Omit<YearInReviewModel, "cards">): CardStatus[] {
     letter: true,
     end: true,
   };
+}
+
+function cardStatuses(m: Omit<YearInReviewModel, "cards">): CardStatus[] {
+  const eligible = cardEligibility(m);
   const memoryCards = CARD_DEFS.filter(
     (c) => c.act === MEMORY_ACT && eligible[c.id],
   ).slice(0, MAX_MEMORY_CARDS);

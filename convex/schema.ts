@@ -582,4 +582,13 @@ export default defineSchema({
     ),
     practiceBackfilledAt: v.optional(v.number()),
   }).index("by_userId", ["userId"]),
+
+  /**
+   * One row per finished post-deploy job (`name` is the mutation). Later
+   * deploys skip a job that already completed.
+   */
+  jobCompletions: defineTable({
+    name: v.string(),
+    completedAt: v.number(),
+  }).index("by_name", ["name"]),
 });

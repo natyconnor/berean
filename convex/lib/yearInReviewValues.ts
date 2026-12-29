@@ -107,7 +107,7 @@ export const passageValue = v.object({
 
 /** The counts and references kept per user per year (`userYearStats`). */
 export const yearStatsFields = {
-  /** The recap has something to show, so the year is listed. */
+  /** At least 3 of the 12 repeated-activity slides, so the year is listed. */
   hasActivity: v.boolean(),
   notes: v.number(),
   noteWords: v.number(),

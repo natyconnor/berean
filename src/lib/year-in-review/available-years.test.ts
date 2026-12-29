@@ -213,7 +213,67 @@ describe("years listed by the stats job", () => {
     });
 
     const { available, fromModel } = await yearsFromLoaders(fake, 2026);
-    expect(available).toEqual([2026, 2025, 2024, 2023]);
+    expect(available).toEqual([]);
+    expect(available).toEqual(fromModel);
+  });
+
+  it("lists a year with three qualifying slides, including page", async () => {
+    const fake = await fakeWithUser();
+    const john1 = await ref(fake, "John", 1, 1);
+    for (const day of [1, 2, 3]) {
+      const createdAt = Date.parse(`2026-06-0${day}T17:00:00.000Z`);
+      const noteId = await fake.ctx.db.insert("notes", {
+        userId: USER,
+        content: "a note",
+        tags: [],
+        createdAt,
+        updatedAt: createdAt,
+        localDate: `2026-06-0${day}`,
+        timeZone: NY,
+      });
+      await fake.ctx.db.insert("noteVerseLinks", {
+        userId: USER,
+        noteId,
+        verseRefId: john1,
+      });
+    }
+    for (const verse of [16, 17, 18]) {
+      await fake.ctx.db.insert("highlights", {
+        userId: USER,
+        book: "John",
+        chapter: 3,
+        verse,
+        startOffset: 0,
+        endOffset: 4,
+        color: "yellow",
+        createdAt: Date.parse("2026-06-15T17:00:00.000Z"),
+        localDate: "2026-06-15",
+        timeZone: NY,
+      });
+    }
+    const john3 = await ref(fake, "John", 3, 16);
+    const romans = await ref(fake, "Romans", 8, 28);
+    const psalms = await ref(fake, "Psalms", 23, 1);
+    const genesis = await ref(fake, "Genesis", 1, 1);
+    const matthew = await ref(fake, "Matthew", 5, 3);
+    const pairs = [
+      [john1, john3],
+      [john3, romans],
+      [romans, psalms],
+      [psalms, genesis],
+      [genesis, matthew],
+    ] as const;
+    for (const [a, b] of pairs) {
+      const linkId = await fake.ctx.db.insert("verseLinks", {
+        userId: USER,
+        verseRefId1: a,
+        verseRefId2: b,
+      });
+      fake.setCreationTime(linkId, Date.parse("2026-06-15T17:00:00.000Z"));
+    }
+
+    const { available, fromModel } = await yearsFromLoaders(fake, 2026);
+    expect(available).toEqual([2026]);
     expect(available).toEqual(fromModel);
   });
 
@@ -269,21 +329,63 @@ describe("years listed by the stats job", () => {
     });
 
     const { available, fromModel } = await yearsFromLoaders(fake, 2027);
-    expect(available).toEqual([2027]);
+    expect(available).toEqual([]);
     expect(available).toEqual(fromModel);
   });
 
   it("caps at maxYear and uses the item stamp, not the fallback zone", async () => {
     const fake = await fakeWithUser();
-    await fake.ctx.db.insert("notes", {
-      userId: USER,
-      content: "nye",
-      tags: [],
-      createdAt: Date.parse("2027-01-01T07:30:00.000Z"),
-      updatedAt: Date.parse("2027-01-01T07:30:00.000Z"),
-      localDate: "2026-12-31",
-      timeZone: LA,
-    });
+    const john1 = await ref(fake, "John", 1, 1);
+    for (const day of [29, 30, 31]) {
+      const createdAt = Date.parse(`2027-01-01T07:30:00.000Z`);
+      const noteId = await fake.ctx.db.insert("notes", {
+        userId: USER,
+        content: "nye",
+        tags: [],
+        createdAt,
+        updatedAt: createdAt,
+        localDate: `2026-12-${day}`,
+        timeZone: LA,
+      });
+      await fake.ctx.db.insert("noteVerseLinks", {
+        userId: USER,
+        noteId,
+        verseRefId: john1,
+      });
+    }
+    for (const verse of [16, 17, 18]) {
+      await fake.ctx.db.insert("highlights", {
+        userId: USER,
+        book: "John",
+        chapter: 3,
+        verse,
+        startOffset: 0,
+        endOffset: 4,
+        color: "yellow",
+        createdAt: Date.parse("2027-01-01T07:30:00.000Z"),
+        localDate: "2026-12-31",
+        timeZone: LA,
+      });
+    }
+    const john3 = await ref(fake, "John", 3, 16);
+    const romans = await ref(fake, "Romans", 8, 28);
+    const psalms = await ref(fake, "Psalms", 23, 1);
+    const genesis = await ref(fake, "Genesis", 1, 1);
+    const matthew = await ref(fake, "Matthew", 5, 3);
+    for (const [a, b] of [
+      [john1, john3],
+      [john3, romans],
+      [romans, psalms],
+      [psalms, genesis],
+      [genesis, matthew],
+    ] as const) {
+      const linkId = await fake.ctx.db.insert("verseLinks", {
+        userId: USER,
+        verseRefId1: a,
+        verseRefId2: b,
+      });
+      fake.setCreationTime(linkId, Date.parse("2026-12-31T08:00:00.000Z"));
+    }
     await buildYears(fake, 2027);
     expect(await listYearsWithActivity(fake.ctx, USER, 2027)).toEqual([2026]);
     expect(await listYearsWithActivity(fake.ctx, USER, 2025)).toEqual([]);

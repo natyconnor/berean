@@ -63,7 +63,7 @@ export const refreshAll = internalMutation({
 
 /**
  * Count one user's year, a page of rows at a time, and save it. With
- * `onlyHideIfEmpty`, only unlist the year if nothing is left in it.
+ * `onlyHideIfEmpty`, only unlist the year if it no longer qualifies.
  * Convex doesn't retry actions, so a failed build schedules itself again.
  */
 export const buildYear = internalAction({
