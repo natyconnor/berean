@@ -87,6 +87,7 @@ export const passageValue = v.object({
   memorizedAt: v.optional(v.number()),
   memorizedLocalDate: v.optional(v.string()),
   memorizedTimeZone: v.optional(v.string()),
+  firstReviewAfterYearAt: v.optional(v.number()),
   tries: v.array(
     v.object({
       t: v.number(),

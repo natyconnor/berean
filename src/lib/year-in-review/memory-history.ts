@@ -1,6 +1,10 @@
-import { stampLocalDate, localDateInYear } from "./stamp";
+import { calendarDaysBetween, localDateInYear, stampLocalDate } from "./stamp";
 import type { YearInReviewClock } from "./context";
-import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
+import type {
+  YearInReviewPassage,
+  YearInReviewTry,
+  YearInReviewVerseMemory,
+} from "./types";
 
 /**
  * Reconstructs each verse's memory history from its review log, since the
@@ -14,14 +18,14 @@ import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
  *   whose next try after a past year was still a Learn try.
  * - Mastered (only verses Mastered now): the first counted Review try after
  *   which the gap to the next Review try (or, for the latest, the current
- *   `intervalDays`) reached 30 days. A past year ends with the gap to the
+ *   `intervalDays`) reached 30 days, counted in calendar days because that is
+ *   how the scheduler sets a due date. A past year ends with the gap to the
  *   first Review after it; when no gap reached 30 days, the verse was
  *   Mastered later. The real scheduler isn't replayed: the log lacks the word
  *   count and held-try context it needs.
  */
 
-export const DAY = 86_400_000;
-export const MASTERED_GAP_DAYS = 30;
+const MASTERED_GAP_DAYS = 30;
 
 export type MemorizedSource = "learn" | "review" | "before-year";
 
@@ -174,13 +178,16 @@ export function buildVerseHistory(
     reviewPoints.unshift(memorizedAt);
   }
 
+  const dateOf = (ts: number) => stampTimestamp(ts, tries, clock, lastBefore);
   let masteredAt: number | null = null;
   if (verse.status === "mastered" && reviewPoints.length > 0) {
     for (let i = 0; i < reviewPoints.length; i++) {
       const cur = reviewPoints[i] ?? 0;
       const next = reviewPoints[i + 1] ?? verse.firstReviewAfterYearAt;
       const gapDays =
-        next === undefined ? verse.intervalDays : (next - cur) / DAY;
+        next === undefined
+          ? verse.intervalDays
+          : calendarDaysBetween(dateOf(cur), dateOf(next));
       if (gapDays >= MASTERED_GAP_DAYS) {
         masteredAt = cur;
         break;
@@ -191,10 +198,7 @@ export function buildVerseHistory(
     }
   }
 
-  const masteredDate =
-    masteredAt === null
-      ? null
-      : stampTimestamp(masteredAt, tries, clock, lastBefore);
+  const masteredDate = masteredAt === null ? null : dateOf(masteredAt);
 
   return {
     verse,
@@ -222,4 +226,25 @@ export function buildVerseHistory(
       verse.firstReviewBeforeYearAt === undefined &&
       firstTryAt !== null,
   };
+}
+
+/**
+ * Whether a passage was Mastered by the end of the year, or is by now in the
+ * current one. Same rule as a verse: Mastered now, and in a past year only once
+ * a gap between Reviews, up to the first after the year, reached 30 days.
+ */
+export function passageMasteredByYearEnd(
+  passage: YearInReviewPassage,
+  clock: YearInReviewClock,
+): boolean {
+  if (passage.status !== "mastered") return false;
+  if (passage.firstReviewAfterYearAt === undefined) return true;
+  const dates = passage.tries
+    .filter((t) => t.kind === "review")
+    .map((t) => stampTry(t, clock));
+  dates.push(stampTry({ t: passage.firstReviewAfterYearAt }, clock));
+  return dates.some(
+    (date, i) =>
+      i > 0 && calendarDaysBetween(dates[i - 1], date) >= MASTERED_GAP_DAYS,
+  );
 }

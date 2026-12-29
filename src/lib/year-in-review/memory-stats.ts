@@ -1,7 +1,11 @@
 import { compareBibleOrder } from "./books";
 import type { YearInReviewClock } from "./context";
 import { formatVerseRefTitle } from "../verse-ref-utils";
-import { buildVerseHistory, type VerseHistory } from "./memory-history";
+import {
+  buildVerseHistory,
+  passageMasteredByYearEnd,
+  type VerseHistory,
+} from "./memory-history";
 import { countWords } from "./notes";
 import {
   verseKey,
@@ -214,7 +218,7 @@ export function buildMemoryModel(
         memorizedDay,
         words: text ? countWords(text) : verses * DEFAULT_VERSE_WORDS,
         text,
-        mastered: p.status === "mastered",
+        mastered: passageMasteredByYearEnd(p, clock),
         ...passageLabelRef(p),
       },
     ];
@@ -432,9 +436,11 @@ export type Ladder = {
 /** How far each verse started this year got. */
 export function buildLadder(model: MemoryModel): Ladder {
   const started = model.histories.filter((h) => h.startedThisYear);
+  // `learnStage` is today's. A verse still being learned after a past year may
+  // have moved on since, so there only the steps tried in the year count.
   const stageOf = (h: VerseHistory) =>
     Math.max(
-      h.verse.learnStage,
+      h.verse.learningAfterYear ? 0 : h.verse.learnStage,
       ...h.verse.tries.filter((t) => t.mode === "learn").map((t) => t.stage),
     );
   const memo = started.filter((h) => h.memorizedThisYear);
