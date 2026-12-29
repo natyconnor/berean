@@ -13,8 +13,8 @@ import {
   HINT_QUEUE_COOLDOWN_MS,
   type FeatureHintId,
 } from "@/lib/feature-hints";
-import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
 import { convexMock } from "@/test/convex-mock";
+import { onboardingStatus } from "@/test/fixtures";
 
 import { api } from "../../../convex/_generated/api";
 import { StagedOnboardingProvider } from "./staged-onboarding-provider";
@@ -26,14 +26,7 @@ vi.mock("@/lib/dev-log", () => ({
   logInteraction: vi.fn(),
 }));
 
-const milestones: OnboardingMilestones = {
-  notesCount: 0,
-  taggedNotesCount: 0,
-  distinctTagCount: 0,
-  hasInlineVerseLink: false,
-  hasExplicitVerseLink: false,
-  starterTagCount: 0,
-};
+const { milestones } = onboardingStatus();
 
 function TestProvider({ children }: { children: ReactNode }) {
   return (
