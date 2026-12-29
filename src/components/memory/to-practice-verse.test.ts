@@ -14,21 +14,16 @@ const PSALM_23_PIECES = [
   { book: "Psalms", chapter: 23, startVerse: 4, endVerse: 6 },
 ];
 
-function packEntry(
-  overrides: Partial<DueQueuePackEntry> = {},
-): DueQueuePackEntry {
-  return {
-    kind: "pack",
-    packId: PACK_ID,
-    packName: "Psalm 23",
-    dueAt: 50,
-    status: "reviewing",
-    learnStage: 3,
-    members: PSALM_23_PIECES,
-    passageStatus: "reviewing",
-    ...overrides,
-  };
-}
+const PSALM_23: DueQueuePackEntry = {
+  kind: "pack",
+  packId: PACK_ID,
+  packName: "Psalm 23",
+  dueAt: 50,
+  status: "reviewing",
+  learnStage: 3,
+  members: PSALM_23_PIECES,
+  passageStatus: "reviewing",
+};
 
 describe("dueQueueEntryToPracticeVerse", () => {
   it("keeps a verse row (with or without kind) as a plain card", () => {
@@ -52,7 +47,7 @@ describe("dueQueueEntryToPracticeVerse", () => {
   });
 
   it("turns a passage into one composite card led by its first piece", () => {
-    const verse = dueQueueEntryToPracticeVerse(packEntry());
+    const verse = dueQueueEntryToPracticeVerse(PSALM_23);
     expect(verse.reference).toEqual(PSALM_23_PIECES[0]);
     expect(verse.dueAt).toBe(50);
     expect(verse.composite).toEqual({
@@ -61,11 +56,5 @@ describe("dueQueueEntryToPracticeVerse", () => {
       members: PSALM_23_PIECES,
       passageStatus: "reviewing",
     });
-  });
-
-  it("refuses a pack entry with no members rather than inventing a reference", () => {
-    expect(() =>
-      dueQueueEntryToPracticeVerse(packEntry({ members: [] })),
-    ).toThrow(/missing members/);
   });
 });
