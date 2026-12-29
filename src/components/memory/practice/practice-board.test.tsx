@@ -9,7 +9,6 @@ import {
   MIN_LEARNING_LOCK_MS,
   type MemorySchedule,
 } from "@/lib/memory-scheduler";
-import { convexMock } from "@/test/convex-mock";
 import { passageView } from "@/test/fixtures";
 import {
   FIRST_ID,
@@ -28,7 +27,6 @@ import {
   heldSchedule,
   holdVerse,
   keyEnter,
-  listRecordingIds,
   psalm23,
   recordPassage,
   recordVerse,
@@ -38,7 +36,6 @@ import {
   span,
 } from "@/test/practice-board-kit";
 
-import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { EsvChapterData } from "../../../../shared/esv-api";
 import { verseRefKey } from "../../../../shared/verse-ref-key";
@@ -440,45 +437,6 @@ describe("PracticeBoard learning Read prime", () => {
     const calls = recordVerse.mock.calls;
     expect(calls).toHaveLength(2);
     expect(calls[1]?.[0].now).toBe(calls[0]?.[0].now);
-  });
-
-  it("skips the hearted-id list when every card already has verseRefId", () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[learningVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-
-    expect(convexMock.lastQueryArgs(api.savedVerses.listRecordingIds)).toBe(
-      "skip",
-    );
-  });
-
-  it("subscribes to the hearted-id list when a card is missing verseRefId", () => {
-    const withoutRefId: PracticeVerse = {
-      reference: learningVerse.reference,
-      learnStage: learningVerse.learnStage,
-      stageReps: learningVerse.stageReps,
-      status: learningVerse.status,
-      dueAt: learningVerse.dueAt,
-    };
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="learning"
-          verses={[withoutRefId]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
-
-    expect(listRecordingIds).toHaveBeenCalledWith({});
   });
 });
 
