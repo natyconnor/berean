@@ -1073,6 +1073,19 @@ describe("PracticeBoard spent reviews", () => {
     });
   }
 
+  it("doesn't say the day is done when it wasn't told what else is due", async () => {
+    renderBoard("review", {
+      verses: [reviewingVerse],
+      remainingDue: undefined,
+    });
+    await recite(PASSAGE_ONE);
+    await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    expect(
+      await screen.findByRole("heading", { name: "Review complete" }),
+    ).toBeVisible();
+    expect(screen.queryByText(/today's reviews/)).not.toBeInTheDocument();
+  });
+
   it("opens a review spent this session read-only, with where it landed", async () => {
     renderBoard("review");
 

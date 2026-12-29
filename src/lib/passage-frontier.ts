@@ -7,7 +7,6 @@ import { zonedDateKey } from "./day-time";
 import {
   DAY_MS,
   dueAtInCalendarDays,
-  isLearningLocked,
   isLearningPhase,
   isLearningSessionEndingStage,
   isReviewPhase,
@@ -380,15 +379,27 @@ export function inferPieceLearningState(
   });
 }
 
+/**
+ * When a piece done for the day opens again, or null when it isn't locked.
+ * Only clearing Guided or Challenge locks one, which leaves it at the start of
+ * the next stage. Any other `dueAt` is when the piece was opened, perhaps on a
+ * clock ahead of the caller's.
+ */
+export function passagePieceLockedUntil(piece: PassagePiece): number | null {
+  if (piece.attachment !== "learning" && piece.attachment !== "attached") {
+    return null;
+  }
+  const clearedToday =
+    piece.stageReps === 0 && isLearningSessionEndingStage(piece.learnStage - 1);
+  return clearedToday ? (piece.dueAt ?? null) : null;
+}
+
 export function isPassagePieceLocked(
   piece: PassagePiece,
   now: number,
 ): boolean {
-  if (piece.attachment !== "learning" && piece.attachment !== "attached") {
-    return false;
-  }
-  if (piece.dueAt === undefined) return false;
-  return isLearningLocked({ status: "learning", dueAt: piece.dueAt }, now);
+  const lockedUntil = passagePieceLockedUntil(piece);
+  return lockedUntil !== null && lockedUntil > now;
 }
 
 /**

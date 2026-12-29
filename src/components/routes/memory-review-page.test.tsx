@@ -16,8 +16,10 @@ vi.mock("@tanstack/react-router", () => ({
   useCanGoBack: () => false,
 }));
 
+const router = vi.hoisted(() => ({ search: {} }));
+
 vi.mock("@/routes/memory/review", () => ({
-  Route: { useSearch: () => ({}) },
+  Route: { useSearch: () => router.search },
 }));
 
 vi.mock("@/components/memory/practice/memory-session-runner", () => ({
@@ -29,7 +31,7 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
     verses: ReadonlyArray<{ verseRefId?: string }>;
   }) => (
     <div>
-      <span data-testid="remaining-due">{remainingDue}</span>
+      <span data-testid="remaining-due">{remainingDue ?? "not known"}</span>
       <span data-testid="verse-count">{verses.length}</span>
       <span data-testid="verse-ref-id">{verses[0]?.verseRefId ?? ""}</span>
     </div>
@@ -37,6 +39,7 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
 }));
 
 const dueQueue = convexMock.query(api.verseMemory.dueQueue);
+const dueForVerse = convexMock.query(api.verseMemory.dueForVerse);
 const getMemoryStats = convexMock.query(api.verseMemory.memoryStats);
 const leftoverApply = convexMock.mutation(
   api.verseMemory.applyLeftoverHeldAttempts,
@@ -65,6 +68,7 @@ function dueVerse(startVerse: number) {
 describe("MemoryReviewPage", () => {
   beforeEach(() => {
     resetApplyLeftoverHeldAttemptsForTests();
+    router.search = {};
     leftoverApply.mockResolvedValue({
       applied: 0,
       verses: [],
@@ -87,6 +91,22 @@ describe("MemoryReviewPage", () => {
 
     expect(convexMock.lastQueryArgs(api.verseMemory.dueQueue)).toBe("skip");
     expect(convexMock.lastQueryArgs(api.verseMemory.memoryStats)).toBe("skip");
+  });
+
+  it("doesn't claim to know what else is due after a one-verse review", async () => {
+    router.search = {
+      book: "Psalms",
+      chapter: 23,
+      startVerse: 1,
+      endVerse: 1,
+    };
+    dueForVerse.mockReturnValue(dueVerse(1));
+    render(<MemoryReviewPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("verse-count")).toHaveTextContent("1");
+    });
+    expect(screen.getByTestId("remaining-due")).toHaveTextContent("not known");
   });
 
   it("after a held-card reload, waits for leftover apply then omits the counted verse from due", async () => {

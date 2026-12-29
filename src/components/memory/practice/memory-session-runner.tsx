@@ -30,7 +30,10 @@ interface MemorySessionRunnerProps {
   returnTo?: string;
   /** Something is memorized, so the summary can offer Extra practice. */
   hasMemorized?: boolean;
-  /** Verses still due after this run (Review summary only). */
+  /**
+   * Verses still due after this run (Review summary only). Absent when the
+   * run covers one verse or pack.
+   */
   remainingDue?: number;
   /** Restart the review queue when more verses are still due. */
   onContinueSession?: () => void;

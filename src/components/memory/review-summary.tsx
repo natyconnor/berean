@@ -48,8 +48,11 @@ interface ReviewSummaryProps {
   attempts: ReviewSessionAttempt[];
   /** Mean accuracy across graded attempts, or null when none were graded. */
   averageAccuracy: number | null;
-  /** Verses still due right now (0 == fully caught up). */
-  remaining: number;
+  /**
+   * Verses still due right now (0 == fully caught up). Absent when the run
+   * covered one verse or pack, which says nothing about the rest of the day.
+   */
+  remaining?: number;
   onDone: () => void;
   /** Offered only when there is still due work to keep going on. */
   onContinue?: () => void;
@@ -77,6 +80,13 @@ export function ReviewSummary({
 }: ReviewSummaryProps): JSX.Element {
   const caughtUp = remaining === 0;
   const hasAttempts = attempts.length > 0;
+  const message = !hasAttempts
+    ? "You didn't review any verses this time."
+    : remaining === undefined
+      ? null
+      : caughtUp
+        ? "You finished all of today's reviews."
+        : `${remaining} verse${remaining !== 1 ? "s" : ""} still due today.`;
 
   return (
     <MemoryDashboardCard className="mx-auto w-full max-w-md p-6 text-center">
@@ -91,13 +101,9 @@ export function ReviewSummary({
         <h2 className="text-2xl font-semibold tracking-tight">
           {caughtUp ? "All caught up!" : "Review complete"}
         </h2>
-        <p className="text-sm text-muted-foreground">
-          {!hasAttempts
-            ? "You didn't review any verses this time."
-            : caughtUp
-              ? "You finished all of today's reviews."
-              : `${remaining} verse${remaining !== 1 ? "s" : ""} still due today.`}
-        </p>
+        {message ? (
+          <p className="text-sm text-muted-foreground">{message}</p>
+        ) : null}
       </div>
 
       <div className="mt-6 space-y-6">
