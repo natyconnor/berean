@@ -270,7 +270,9 @@ const DATE_FORMATS = {
   dayKey: { year: "numeric", month: "numeric", day: "numeric" },
   shortDate: { month: "short", day: "numeric" },
   todayDate: { weekday: "long", month: "short", day: "numeric" },
+  weekdayDate: { weekday: "short", month: "short", day: "numeric" },
   weekday: { weekday: "short" },
+  longWeekday: { weekday: "long" },
   month: { month: "long" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 

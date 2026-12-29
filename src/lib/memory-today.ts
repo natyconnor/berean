@@ -1,4 +1,3 @@
-import { normalizeTimeZone } from "./day-time";
 import {
   buildGoalCards,
   localDayStart,
@@ -8,6 +7,7 @@ import {
 } from "./memory-goals";
 import {
   calendarDaysBetween,
+  dateFormatter,
   estimateSessionMinutes,
   formatShortDate,
 } from "./memorize-plan";
@@ -338,22 +338,6 @@ export function todayDoneLine(done: TodayDone): string | null {
   return parts.length === 0 ? null : `${parts.join(" and ")} done today.`;
 }
 
-const weekdayFormatters = new Map<string, Intl.DateTimeFormat>();
-
-function formatLongWeekday(at: number, timeZone?: string): string {
-  const zone = timeZone === undefined ? undefined : normalizeTimeZone(timeZone);
-  const key = zone ?? "";
-  let formatter = weekdayFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      weekday: "long",
-      timeZone: zone,
-    });
-    weekdayFormatters.set(key, formatter);
-  }
-  return formatter.format(new Date(at));
-}
-
 /**
  * When the next session is, for "next review {day}": "later today",
  * "tomorrow", a weekday within the week ("Sunday"), else "Oct 20". `null`
@@ -368,6 +352,8 @@ export function formatNextReviewDay(
   const days = calendarDaysBetween(now, nextReviewAt, timeZone);
   if (days <= 0) return "later today";
   if (days === 1) return "tomorrow";
-  if (days < 7) return formatLongWeekday(nextReviewAt, timeZone);
-  return formatShortDate(new Date(nextReviewAt), timeZone);
+  const date = new Date(nextReviewAt);
+  return days < 7
+    ? dateFormatter("longWeekday", timeZone).format(date)
+    : formatShortDate(date, timeZone);
 }
