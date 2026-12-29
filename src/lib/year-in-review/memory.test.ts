@@ -99,6 +99,26 @@ describe("buildVerseHistory", () => {
     expect(h.memorizedSource).toBe("learn");
   });
 
+  it("counts a verse learned across New Year only in the year it was memorized", () => {
+    // Two From memory tries: December 31, then January 1, which graduates it.
+    const december = buildVerseHistory(
+      verse({ learningAfterYear: true, tries: [learn(350, 0), learn(364, 3)] }),
+      makeClock(2026, "UTC", day(400)),
+    );
+    expect(december.memorizedAt).toBeNull();
+    expect(december.memorizedThisYear).toBe(false);
+
+    const january = buildVerseHistory(
+      verse({
+        lastTryBeforeYearAt: day(364),
+        tries: [learn(365, 3), review(370)],
+      }),
+      makeClock(2027, "UTC", day(400)),
+    );
+    expect(january.memorizedAt).toBe(day(365));
+    expect(january.memorizedThisYear).toBe(true);
+  });
+
   it("doesn't count a verse memorized before the year", () => {
     const h = buildVerseHistory(
       verse({
@@ -375,6 +395,26 @@ describe("memory aggregates", () => {
     expect(climb.at(-1)?.mastered).toBe(1);
     const ladder = buildLadder(model);
     expect(ladder.rungs.map((r) => r.count)).toEqual([2, 2, 2, 2, 2, 1]);
+  });
+
+  it("gives the ladder the same calendar days as the average time", () => {
+    // Monday night to Wednesday morning: 1.4 days by the clock, 2 on a calendar.
+    const overnight = verse({
+      id: "overnight",
+      tries: [
+        { ...learn(10, 0), t: day(10, 21) },
+        learn(11, 2),
+        learn(12, 3),
+        review(14),
+      ],
+    });
+    const learned = buildMemoryModel(
+      { verses: [overnight], passages: [] },
+      texts,
+      clock,
+    );
+    expect(buildTimeToLearn(learned).memorizedDays).toBe(2);
+    expect(buildLadder(learned).avgDaysToMemorized).toBe(2);
   });
 
   it("finds the longest streak", () => {

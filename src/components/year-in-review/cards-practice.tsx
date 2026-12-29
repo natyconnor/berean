@@ -578,9 +578,9 @@ export function LadderCard({ model }: CardProps) {
           <p className="sub">
             {ladder.avgDaysToMemorized === null
               ? ""
-              : Math.round(ladder.avgDaysToMemorized) === 0
+              : ladder.avgDaysToMemorized === 0
                 ? "They usually went from first read to Memorized the same day. "
-                : `It usually took about ${plural(Math.round(ladder.avgDaysToMemorized), "day")} from first read to Memorized. `}
+                : `It usually took about ${plural(ladder.avgDaysToMemorized, "day")} from first read to Memorized. `}
             {ladder.stillLearning
               ? `${fmt(ladder.stillLearning)} ${ladder.stillLearning === 1 ? "is" : "are"} still in progress, heading into ${model.clock.year + 1}.`
               : ""}

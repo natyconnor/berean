@@ -10,7 +10,8 @@ import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
  *   3 on or before the first counted Review try, or last such Learn try
  *   when the verse is already Memorized/Mastered with no Review). Falls
  *   back to the first counted Review try when no stage-3 Learn try exists.
- *   A verse still in Learning with no Review is unmemorized.
+ *   A verse still in Learning with no Review is unmemorized, and so is one
+ *   whose next try after a past year was still a Learn try.
  * - Mastered (only verses Mastered now): the first counted Review try after
  *   which the gap to the next Review try (or, for the latest, the current
  *   `intervalDays`) reached 30 days. A past year ends with the gap to the
@@ -128,9 +129,13 @@ export function buildVerseHistory(
   } else {
     const firstReview = tries.find(isReview);
     const learn3 = tries.filter(isLearn3);
+    // `status` is today's: a past year's verse may have been learned later.
+    const memorizedByYearEnd =
+      (verse.status === "reviewing" || verse.status === "mastered") &&
+      verse.learningAfterYear !== true;
     const graduatingLearn = firstReview
       ? learn3.filter((t) => t.t <= firstReview.t).at(-1)
-      : verse.status === "reviewing" || verse.status === "mastered"
+      : memorizedByYearEnd
         ? learn3.at(-1)
         : undefined;
     if (graduatingLearn) {
@@ -141,10 +146,7 @@ export function buildVerseHistory(
       memorizedAt = firstReview.t;
       memorizedSource = "review";
       memorizedDate = stampTry(firstReview, clock);
-    } else if (
-      (verse.status === "reviewing" || verse.status === "mastered") &&
-      lastBefore
-    ) {
+    } else if (memorizedByYearEnd && lastBefore) {
       memorizedAt = lastBefore.t;
       memorizedSource = "before-year";
       memorizedDate = stampTry(lastBefore, clock);

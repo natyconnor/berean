@@ -60,7 +60,7 @@ describe("LadderCard", () => {
   };
 
   it("says “the same day” instead of about 0 days", () => {
-    renderCard(LadderCard, withAverage(0.3));
+    renderCard(LadderCard, withAverage(0));
     expect(
       screen.getByText(/went from first read to Memorized the same day\./),
     ).toBeInTheDocument();
@@ -68,7 +68,7 @@ describe("LadderCard", () => {
   });
 
   it("gives the days when it took longer", () => {
-    renderCard(LadderCard, withAverage(6.4));
+    renderCard(LadderCard, withAverage(6));
     expect(
       screen.getByText(/took about 6 days from first read to Memorized/),
     ).toBeInTheDocument();

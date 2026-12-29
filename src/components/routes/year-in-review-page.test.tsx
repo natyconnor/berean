@@ -6,6 +6,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -14,9 +15,11 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { parseYearInReviewSearch } from "@/lib/year-in-review/search";
 import type { YearInReviewInput } from "@/lib/year-in-review/types";
 import { convexMock, LOADING } from "@/test/convex-mock";
+import { esvChapter } from "@/test/fixtures";
 import {
   emptyYearInput,
   heartsOnlyInput,
@@ -124,6 +127,32 @@ describe("YearInReviewPage, live", () => {
     expect(router.state.location.pathname).toBe("/year-in-review");
     expect(markOpened).toHaveBeenCalledWith({ year: YEAR });
     expect(recheckYear).not.toHaveBeenCalled();
+  });
+
+  it("marks the year opened once, though verse text rebuilds it", async () => {
+    sessionStorage.clear();
+    markOpened.mockRejectedValue(new Error("Server Error"));
+    const getChaptersBatch = convexMock.action(api.esv.getChaptersBatch);
+    getChaptersBatch.mockImplementation(({ book, chapters }) =>
+      Promise.resolve(
+        chapters.map((chapter) => ({
+          chapter,
+          data: esvChapter(`${book} ${chapter}`, ["In the beginning"]),
+        })),
+      ),
+    );
+    renderAt({
+      input: {
+        ...heartsOnlyInput(YEAR),
+        highlights: buildSampleInput("full", YEAR).highlights.slice(0, 5),
+      },
+    });
+    await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
+    await waitFor(() => expect(getChaptersBatch).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(markOpened).toHaveBeenCalledTimes(1);
   });
 
   it("defaults a missing year to the active review year in early January", async () => {

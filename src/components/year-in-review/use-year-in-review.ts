@@ -119,8 +119,6 @@ function useLiveYearInput(year: number): YearInReviewInput | null {
  */
 export function useLiveYearInReview(year: number): {
   model: YearInReviewModel | null;
-  pendingChapters: number;
-  textError: boolean;
   copyright: string | null;
 } {
   const input = useLiveYearInput(year);
@@ -129,8 +127,6 @@ export function useLiveYearInReview(year: number): {
     () => new Map(),
   );
   const [copyright, setCopyright] = useState<string | null>(null);
-  const [pending, setPending] = useState(0);
-  const [textError, setTextError] = useState(false);
 
   const textless = useMemo(
     () => (input ? buildYearInReview(input) : null),
@@ -155,9 +151,7 @@ export function useLiveYearInReview(year: number): {
           setCopyright((c) => c ?? cached.copyright);
         } else missing.set(book, [...(missing.get(book) ?? []), chapter]);
       }
-      let left = [...missing.values()].reduce((s, l) => s + l.length, 0);
       setTexts(new Map(got));
-      setPending(left);
       // One batch per book, in priority order, publishing text as it lands.
       for (const [book, list] of missing) {
         if (cancelled) return;
@@ -170,12 +164,10 @@ export function useLiveYearInReview(year: number): {
             setCopyright((c) => c ?? r.data.copyright);
           }
         } catch {
-          if (!cancelled) setTextError(true);
+          // Cards that quote these chapters stay out; the rest still show.
+          continue;
         }
-        left -= list.length;
-        if (cancelled) return;
         setTexts(new Map(got));
-        setPending(left);
       }
     };
     void load();
@@ -195,5 +187,5 @@ export function useLiveYearInReview(year: number): {
       graph: textless.graph,
     };
   }, [input, textless, texts]);
-  return { model, pendingChapters: pending, textError, copyright };
+  return { model, copyright };
 }

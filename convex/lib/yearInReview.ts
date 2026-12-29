@@ -418,30 +418,42 @@ async function verseBeforeYear(
 }
 
 /**
- * The verse's first counted Review after the year, or null. `lastTryAt` is its
- * last try in the year, which another time zone can put past the year's end.
+ * What the verse did after the year: its first counted Review, and whether it
+ * was still being learned (a Learn try came before that Review). `lastTryAt` is
+ * its last try in the year, which another time zone can put past the year's end.
  */
-async function firstReviewAfterYear(
+async function verseAfterYear(
   ctx: QueryCtx,
   vm: Doc<"verseMemory">,
   bound: YearBound,
   lastTryAt: number,
-): Promise<Doc<"verseMemoryReviews"> | null> {
-  if ((vm.lastReviewedAt ?? 0) < bound.range.end) return null;
-  return await ctx.db
-    .query("verseMemoryReviews")
-    .withIndex("by_verseMemoryId_createdAt", (q) =>
-      q
-        .eq("verseMemoryId", vm._id)
-        .gte("createdAt", Math.max(bound.range.end, lastTryAt + 1)),
-    )
-    .filter((q) =>
-      q.and(
-        q.eq(q.field("mode"), "review"),
-        q.neq(q.field("holdSchedule"), true),
-      ),
-    )
-    .first();
+): Promise<{ firstReviewAt?: number; learning?: true }> {
+  if ((vm.lastReviewedAt ?? 0) < bound.range.end) return {};
+  const firstTry = (mode: "learn" | "review") =>
+    ctx.db
+      .query("verseMemoryReviews")
+      .withIndex("by_verseMemoryId_createdAt", (q) =>
+        q
+          .eq("verseMemoryId", vm._id)
+          .gte("createdAt", Math.max(bound.range.end, lastTryAt + 1)),
+      )
+      .filter((q) =>
+        q.and(
+          q.eq(q.field("mode"), mode),
+          q.neq(q.field("holdSchedule"), true),
+        ),
+      )
+      .first();
+  const [learn, review] = await Promise.all([
+    firstTry("learn"),
+    firstTry("review"),
+  ]);
+  return {
+    ...(review ? { firstReviewAt: review.createdAt } : {}),
+    ...(learn && (!review || learn.createdAt < review.createdAt)
+      ? { learning: true as const }
+      : {}),
+  };
 }
 
 function tryStamp<
@@ -597,12 +609,7 @@ export async function toYearInReviewVerses(
       });
     const before = await verseBeforeYear(ctx, vm, bound, legacyZone);
     if (tries.length === 0 && vm.createdAt >= bound.range.end) continue;
-    const reviewAfter = await firstReviewAfterYear(
-      ctx,
-      vm,
-      bound,
-      tries.at(-1)?.t ?? 0,
-    );
+    const after = await verseAfterYear(ctx, vm, bound, tries.at(-1)?.t ?? 0);
     verses.push({
       id: vm._id,
       ref,
@@ -628,7 +635,10 @@ export async function toYearInReviewVerses(
             lastTryBeforeYearTimeZone: before.lastTry.timeZone,
           }
         : {}),
-      ...(reviewAfter ? { firstReviewAfterYearAt: reviewAfter.createdAt } : {}),
+      ...(after.firstReviewAt !== undefined
+        ? { firstReviewAfterYearAt: after.firstReviewAt }
+        : {}),
+      ...(after.learning ? { learningAfterYear: true } : {}),
       tries,
     });
   }

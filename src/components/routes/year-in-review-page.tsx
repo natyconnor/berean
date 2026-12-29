@@ -180,14 +180,17 @@ function LiveView({
   const onCardChange = useCardInUrl();
   const markOpened = useMutation(api.yearInReview.markOpened);
   const recheckYear = useMutation(api.yearInReview.recheckYear);
+  // The model is rebuilt as verse text arrives; this only changes once.
+  const empty = model ? isEmptyYear(model) : null;
   useEffect(() => {
-    if (!model) return;
+    if (empty === null) return;
     // An empty year may still be listed if its last item was deleted.
-    if (isEmptyYear(model)) void recheckYear({ year });
-    else void markOpened({ year });
-  }, [model, year, markOpened, recheckYear]);
+    const save = empty ? recheckYear({ year }) : markOpened({ year });
+    // Nothing the reader needs to know: the next visit tries again.
+    save.catch(() => undefined);
+  }, [empty, year, markOpened, recheckYear]);
   // Nothing to look back on: back to Settings, where the entry lives.
-  if (model && isEmptyYear(model)) return <Navigate to="/settings" replace />;
+  if (empty) return <Navigate to="/settings" replace />;
   const notice = copyright && copyright.length > 40 ? copyright : ESV_NOTICE;
   return (
     <div className="year-in-review">

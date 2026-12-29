@@ -13,17 +13,11 @@ import { StudySessionActivityView } from "./study-session-activity-view";
 vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
-const findOrCreateRef = convexMock.mutation(api.verseRefs.findOrCreate);
+const createNote = convexMock.mutation(api.notes.create);
 
 beforeEach(() => {
   convexMock.query(api.userSettings.getTutorialStatus).mockReturnValue(LOADING);
-  convexMock
-    .mutation(api.notes.create)
-    .mockResolvedValue("notes:new" as Id<"notes">);
-  findOrCreateRef.mockResolvedValue("verseRefs:1" as Id<"verseRefs">);
-  convexMock
-    .mutation(api.noteVerseLinks.link)
-    .mockResolvedValue("noteVerseLinks:1" as Id<"noteVerseLinks">);
+  createNote.mockResolvedValue("notes:new" as Id<"notes">);
   // Longer than the three verses a chapter preview shows.
   setCachedPassage(
     toEsvQuery("Psalms", 23),
@@ -38,7 +32,7 @@ beforeEach(() => {
   );
 });
 
-it("teaches a whole-chapter note as the chapter, and links a follow-up to it", async () => {
+function renderPsalm23() {
   render(
     <StudySessionActivityView
       scopeLabel="Psalms"
@@ -60,6 +54,20 @@ it("teaches a whole-chapter note as the chapter, and links a follow-up to it", a
       ]}
     />,
   );
+}
+
+async function saveFollowUp(text: string) {
+  fireEvent.change(screen.getByLabelText("New note for this passage"), {
+    target: { value: text },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await Promise.resolve();
+  });
+}
+
+it("teaches a whole-chapter note as the chapter, and links a follow-up to it", async () => {
+  renderPsalm23();
 
   expect(
     (await screen.findAllByRole("heading", { name: "Psalm 23" })).length,
@@ -69,16 +77,34 @@ it("teaches a whole-chapter note as the chapter, and links a follow-up to it", a
   ).toBeGreaterThan(0);
 
   fireEvent.keyDown(document.body, { key: "Enter" });
-  fireEvent.change(screen.getByLabelText("New note for this passage"), {
-    target: { value: "He leads" },
-  });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
-    await Promise.resolve();
-  });
-  await vi.waitFor(() =>
-    expect(findOrCreateRef).toHaveBeenCalledWith(
-      expect.objectContaining({ chapter: 23, scope: "chapter" }),
-    ),
+  await saveFollowUp("He leads");
+  expect(createNote).toHaveBeenCalledTimes(1);
+  expect(createNote).toHaveBeenCalledWith(
+    expect.objectContaining({
+      verseRef: {
+        book: "Psalms",
+        chapter: 23,
+        startVerse: 1,
+        endVerse: 1,
+        scope: "chapter",
+      },
+    }),
   );
+  expect(screen.getByLabelText("New note for this passage")).toHaveValue("");
+});
+
+it("says when a follow-up didn't save, and keeps the text", async () => {
+  createNote.mockRejectedValueOnce(new Error("Server Error"));
+  renderPsalm23();
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  await saveFollowUp("He leads");
+
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  expect(screen.getByLabelText("New note for this passage")).toHaveValue(
+    "He leads",
+  );
+
+  await saveFollowUp("He leads");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByLabelText("New note for this passage")).toHaveValue("");
 });
