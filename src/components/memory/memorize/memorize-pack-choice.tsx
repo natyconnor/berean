@@ -202,7 +202,12 @@ function PackChoiceItems({
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         </div>
       ) : packs.length === 0 ? (
-        <p className="px-2 py-2 text-xs text-muted-foreground">No packs yet.</p>
+        // Other kinds of pack can fill the first pages.
+        status === "Exhausted" ? (
+          <p className="px-2 py-2 text-xs text-muted-foreground">
+            No packs yet.
+          </p>
+        ) : null
       ) : (
         <DropdownMenuRadioGroup
           value={choice?.kind === "pack" ? String(choice.packId) : ""}

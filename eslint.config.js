@@ -34,7 +34,7 @@ const OVERSIZED_FILE_CAPS = {
   "src/components/passage/hooks/use-passage-notes-ui-state.ts": 1239,
   "convex/seed.ts": 856,
   "convex/verseMemory.ts": 1303,
-  "src/components/memory/packs/pack-detail.tsx": 1453,
+  "src/components/memory/packs/pack-detail.tsx": 1419,
   "shared/memory-presets.ts": 1340,
   "src/components/notes/editor/inline-verse-editor.tsx": 1097,
   "src/components/routes/memory-today-page.tsx": 977,

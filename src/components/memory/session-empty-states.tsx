@@ -16,10 +16,13 @@ import {
   practiceEmptyCopy,
   reviewEmptyCopy,
   soonestLearningUnlock,
+  soonestPassageSession,
   soonestReviewAt,
   type EmptyStateCopy,
+  type PassageSession,
   type ScheduledVerse,
 } from "@/lib/memory-empty-states";
+import { useTodayModel, type TodayGoal } from "@/hooks/use-today-model";
 import { isMemoryHomeHref, MEMORY_HOME } from "@/lib/memory-exit";
 import { cn } from "@/lib/utils";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
@@ -105,9 +108,14 @@ function ExitActions({
   );
 }
 
-function useInMemorySchedules(): ScheduledVerse[] | undefined {
+/** Every verse in Memory, and Today's goals, which hold the passages. */
+function useInMemorySchedules(
+  now: number,
+): { verses: ScheduledVerse[]; goals: TodayGoal[] } | undefined {
   const items = useQuery(api.verseMemory.listInMemory, {});
-  return items?.map((item) => item.memory);
+  const today = useTodayModel(now);
+  if (!items || !today) return undefined;
+  return { verses: items.map((item) => item.memory), goals: today.goals };
 }
 
 /** Review with nothing due: when the next review is. */
@@ -117,11 +125,18 @@ export function ReviewEmptyState({
   backLabel,
   exitHref,
 }: ExitProps & { now: number }) {
-  const verses = useInMemorySchedules();
-  if (verses === undefined) return <EmptyStateLoading />;
+  const schedules = useInMemorySchedules(now);
+  if (schedules === undefined) return <EmptyStateLoading />;
 
+  const passages = schedules.goals.flatMap((goal) =>
+    goal.kind === "passage" &&
+    goal.status !== "building" &&
+    goal.nextDueAt !== null
+      ? [{ status: goal.status, dueAt: goal.nextDueAt }]
+      : [],
+  );
   const copy = reviewEmptyCopy(
-    soonestReviewAt(verses, now),
+    soonestReviewAt([...schedules.verses, ...passages], now),
     now,
     getViewerTimeZone(),
   );
@@ -132,18 +147,27 @@ export function ReviewEmptyState({
   );
 }
 
-/** Learn with nothing open: what unlocks next among `verses`, else start something new. */
+/**
+ * Learn with nothing open: what unlocks next among `verses` or `passage`, else
+ * start something new.
+ */
 export function LearnEmptyState({
   verses,
+  passage,
   now,
   onExit,
   backLabel,
   exitHref,
-}: ExitProps & { verses: readonly ScheduledVerse[]; now: number }) {
+}: ExitProps & {
+  verses: readonly ScheduledVerse[];
+  passage?: PassageSession | null;
+  now: number;
+}) {
   const copy = learnEmptyCopy(
     soonestLearningUnlock(verses, now),
     now,
     getViewerTimeZone(),
+    passage,
   );
   return (
     <SessionEmptyState icon={Clock3} muted copy={copy}>
@@ -162,18 +186,19 @@ export function LearnEmptyState({
   );
 }
 
-/** {@link LearnEmptyState} over every verse in Memory. */
+/** {@link LearnEmptyState} over every verse and passage in Memory. */
 export function AllLearnEmptyState({
   now,
   onExit,
   backLabel,
   exitHref,
 }: ExitProps & { now: number }) {
-  const verses = useInMemorySchedules();
-  if (verses === undefined) return <EmptyStateLoading />;
+  const schedules = useInMemorySchedules(now);
+  if (schedules === undefined) return <EmptyStateLoading />;
   return (
     <LearnEmptyState
-      verses={verses}
+      verses={schedules.verses}
+      passage={soonestPassageSession(schedules.goals, now)}
       now={now}
       onExit={onExit}
       backLabel={backLabel}

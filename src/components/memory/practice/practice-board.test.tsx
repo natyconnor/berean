@@ -1081,6 +1081,8 @@ describe("PracticeBoard spent reviews", () => {
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
     expect(await screen.findByText("Verse 2 of 2")).toBeInTheDocument();
 
+    // Its next review is days away, not tomorrow.
+    expect(railButton("Psalm 23:1")).toHaveAccessibleName(/step, done\)$/);
     await userEvent.click(railButton("Psalm 23:1"));
 
     expect(await screen.findByText("Reviewed")).toBeInTheDocument();

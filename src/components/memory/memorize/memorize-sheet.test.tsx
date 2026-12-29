@@ -1,4 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -471,6 +477,39 @@ describe("MemorizeSheet", () => {
         "Created the pack Hope with Romans 8:28.",
       ),
     );
+  });
+
+  it("ignores Enter in the name while the started sheet closes", async () => {
+    // A closed sheet stays, focused, until its exit animation ends.
+    const styleOf = window.getComputedStyle.bind(window);
+    const computedStyle = vi
+      .spyOn(window, "getComputedStyle")
+      .mockImplementation((element, pseudo) =>
+        Object.defineProperty(styleOf(element, pseudo), "animationName", {
+          configurable: true,
+          get: () =>
+            element.getAttribute("data-state") === "closed" ? "exit" : "none",
+        }),
+      );
+    createAndMemorize.mockResolvedValue({ packId: "pack_9" as Id<"packs"> });
+    const dialog = await openSheet({
+      kind: "spans",
+      spans: [
+        { book: "John", chapter: 3, startVerse: 16, endVerse: 17 },
+        romans828,
+      ],
+    });
+    const nameInput = within(dialog).getByLabelText("Name");
+    await userEvent.type(nameInput, "Hope{Enter}");
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
+    expect(nameInput).toBeInTheDocument();
+
+    fireEvent.keyDown(nameInput, { key: "Enter" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(createAndMemorize).toHaveBeenCalledTimes(1);
+    computedStyle.mockRestore();
   });
 
   it("asks for a new pack's name instead of starting without it", async () => {

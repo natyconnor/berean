@@ -11,7 +11,7 @@ function plural(count: number, noun: string): string {
 
 /**
  * Your verses at a glance: how many verses, passages and packs, what is due,
- * and every verse by status in one bar with its legend.
+ * and every verse outside a passage by status in one bar with its legend.
  */
 export function LibraryOverview({ today }: { today: TodayModelResult }) {
   const passages = today.goals.filter((goal) => goal.kind === "passage").length;
@@ -25,8 +25,10 @@ export function LibraryOverview({ today }: { today: TodayModelResult }) {
     { status: "reviewing" as const, count: memorized, label: "memorized" },
     { status: "learning" as const, count: learning, label: "learning" },
   ];
+  // Passage verses are counted on their passage, so there may be none here.
+  const verses = today.totalInMemory;
   const summary = [
-    plural(today.totalInMemory, "verse"),
+    verses > 0 ? plural(verses, "verse") : null,
     passages > 0 ? plural(passages, "passage") : null,
     packs > 0 ? plural(packs, "pack") : null,
   ].filter((part): part is string => part !== null);
@@ -46,21 +48,28 @@ export function LibraryOverview({ today }: { today: TodayModelResult }) {
               : null}
         </p>
       </div>
-      <StatusMixBar segments={segments} className="h-2" />
-      <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-        {segments.map((segment) => (
-          <li key={segment.status} className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className={cn(
-                "size-1.5 rounded-full",
-                MEMORY_STATUS_STYLE[segment.status].dot,
-              )}
-            />
-            {segment.count} {segment.label}
-          </li>
-        ))}
-      </ul>
+      {verses > 0 ? (
+        <>
+          <StatusMixBar segments={segments} className="h-2" />
+          <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+            {segments.map((segment) => (
+              <li
+                key={segment.status}
+                className="inline-flex items-center gap-1.5"
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    MEMORY_STATUS_STYLE[segment.status].dot,
+                  )}
+                />
+                {segment.count} {segment.label}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }

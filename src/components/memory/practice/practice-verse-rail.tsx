@@ -2,7 +2,7 @@ import { ListOrdered, Shuffle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 import { stepShortLabel, UP_NEXT_TOMORROW_LABEL } from "@/lib/memory-copy";
-import type { MemoryStatus } from "@/lib/memory-scheduler";
+import { isReviewPhase, type MemoryStatus } from "@/lib/memory-scheduler";
 import type { MemorySessionLabel } from "@/lib/memory-session";
 import {
   groupSessionVersesByChapter,
@@ -219,6 +219,10 @@ export function PracticeVerseRail({
                       verse.status,
                     );
                     const locked = verse.locked === true;
+                    // A reviewed verse can be days away, so just say done.
+                    const lockedLabel = isReviewPhase(verse.status)
+                      ? "Done"
+                      : UP_NEXT_TOMORROW_LABEL;
                     const label =
                       verse.label ?? formatVerseRefTitle(verse.reference);
                     return (
@@ -235,8 +239,8 @@ export function PracticeVerseRail({
                         )}
                         onClick={() => onSelectVerse(verse.id)}
                         aria-current={active ? "true" : undefined}
-                        aria-label={`${label} (${stepLabel} step${locked ? ", up next tomorrow" : ""})`}
-                        title={`${label} · ${stepLabel}${locked ? ` · ${UP_NEXT_TOMORROW_LABEL}` : ""}`}
+                        aria-label={`${label} (${stepLabel} step${locked ? `, ${lockedLabel.toLowerCase()}` : ""})`}
+                        title={`${label} · ${stepLabel}${locked ? ` · ${lockedLabel}` : ""}`}
                         transition={{
                           layout: { duration: 0.28, ease: "easeOut" },
                         }}

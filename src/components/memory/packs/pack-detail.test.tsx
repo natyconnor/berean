@@ -789,6 +789,31 @@ describe("PackDetail editing a pack", () => {
     );
   });
 
+  it("keeps a rename when the pencil is pressed again before it saves", async () => {
+    let save = () => {};
+    rename.mockReturnValueOnce(
+      new Promise((resolve) => {
+        save = () => resolve(null);
+      }),
+    );
+    renderHost("pack:mercedxx");
+    const nameField = () => screen.getByRole("textbox", { name: "Name" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await userEvent.clear(nameField());
+    await userEvent.type(nameField(), "Merced Crew{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    expect(nameField()).toHaveValue("Merced Crew");
+    await act(async () => {
+      save();
+      await Promise.resolve();
+    });
+    // Leaving the field untouched is not another rename.
+    await userEvent.tab();
+
+    expect(rename).toHaveBeenCalledTimes(1);
+  });
+
   it("does not save an empty name", async () => {
     renderHost("pack:mercedxx");
 

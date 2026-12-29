@@ -4,6 +4,7 @@ import {
   nextStepCopy,
   type NextStepSchedule,
 } from "./memorize-plan";
+import type { GoalCard } from "./memory-goals";
 import { formatNextReviewDay } from "./memory-today";
 import {
   isLearningLocked,
@@ -28,9 +29,9 @@ export interface ScheduledVerse {
   lastReviewedAt?: number;
 }
 
-/** When the soonest memorized verse comes back after `now`, or `null`. */
+/** When the soonest memorized verse or passage comes back after `now`, or `null`. */
 export function soonestReviewAt(
-  verses: readonly ScheduledVerse[],
+  verses: readonly Pick<ScheduledVerse, "status" | "dueAt">[],
   now: number,
 ): number | null {
   let soonest: number | null = null;
@@ -71,12 +72,44 @@ export interface LearnEmptyCopy extends EmptyStateCopy {
   startSomethingNew: boolean;
 }
 
+/** A passage being learned, and when its next session opens. */
+export interface PassageSession {
+  title: string;
+  nextDueAt: number;
+}
+
+/** The passage whose next learning session opens soonest, or `null`. */
+export function soonestPassageSession(
+  goals: readonly GoalCard[],
+  now: number,
+): PassageSession | null {
+  let soonest: PassageSession | null = null;
+  for (const goal of goals) {
+    if (goal.kind !== "passage" || goal.status !== "building") continue;
+    const { title, nextDueAt } = goal;
+    if (nextDueAt === null || nextDueAt <= now) continue;
+    if (soonest === null || nextDueAt < soonest.nextDueAt) {
+      soonest = { title, nextDueAt };
+    }
+  }
+  return soonest;
+}
+
 /** Learn with nothing open: what unlocks next, else start something new. */
 export function learnEmptyCopy(
   unlock: NextStepSchedule | null,
   now: number,
   timeZone?: string,
+  passage: PassageSession | null = null,
 ): LearnEmptyCopy {
+  if (passage && (!unlock || passage.nextDueAt < unlock.dueAt)) {
+    const day = formatNextReviewDay(passage.nextDueAt, now, timeZone);
+    return {
+      title: "Nothing new today",
+      body: `Your next session on ${passage.title} is ${day}.`,
+      startSomethingNew: false,
+    };
+  }
   return unlock
     ? {
         title: "Nothing new today",

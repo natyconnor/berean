@@ -86,7 +86,7 @@ import {
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
-import { MAX_PACK_NAME_LENGTH, spanKey } from "@/lib/memorize-status";
+import { spanKey } from "@/lib/memorize-status";
 import type { PassageGoalCard } from "@/lib/memory-goals";
 import { spanDisplayTitle } from "@/lib/memorize-target";
 import {
@@ -134,6 +134,7 @@ import type { PassageRange } from "@/lib/passage-range";
 import type { VerseScope } from "@/lib/verse-scope-match";
 import { getViewerTimeZone, withViewerTimeZone } from "@/lib/viewer-timezone";
 
+import { RenameField } from "./rename-field";
 import { DragHandle, MoveAnnouncer, RowEditControls } from "./reorder-controls";
 import {
   dragRowClassName,
@@ -380,12 +381,13 @@ function usePackRename(pack: Pack): {
   const [editing, setEditing] = useState(false);
   const [savingName, setSavingName] = useState<string | null>(null);
   const focusPencilOnMount = useRef(false);
+  const shownName = savingName ?? pack.name;
 
   const finish = (next: string | null) => {
     setEditing(false);
     focusPencilOnMount.current = true;
     const name = next?.trim() ?? "";
-    if (name.length === 0 || name === pack.name) return;
+    if (name.length === 0 || name === shownName) return;
     setSavingName(name);
     void rename({ id: pack._id, name })
       .then(
@@ -396,17 +398,20 @@ function usePackRename(pack: Pack): {
           toast.error("Couldn't rename it. Please try again.");
         },
       )
-      .finally(() => setSavingName(null));
+      .finally(() =>
+        // A newer rename may be saving by now.
+        setSavingName((current) => (current === name ? null : current)),
+      );
   };
 
   if (editing) {
     return {
-      title: <RenameField initial={pack.name} onFinish={finish} />,
+      title: <RenameField initial={shownName} onFinish={finish} />,
       accessory: null,
     };
   }
   return {
-    title: savingName ?? pack.name,
+    title: shownName,
     accessory: (
       <Button
         ref={(node) => {
@@ -426,47 +431,6 @@ function usePackRename(pack: Pack): {
       </Button>
     ),
   };
-}
-
-function RenameField({
-  initial,
-  onFinish,
-}: {
-  initial: string;
-  /** The new name, or `null` to cancel. */
-  onFinish: (name: string | null) => void;
-}) {
-  const [value, setValue] = useState(initial);
-  const finished = useRef(false);
-  const finish = (name: string | null) => {
-    if (finished.current) return;
-    finished.current = true;
-    onFinish(name);
-  };
-
-  return (
-    <input
-      autoFocus
-      data-keep-drawer-on-escape=""
-      aria-label="Name"
-      value={value}
-      maxLength={MAX_PACK_NAME_LENGTH}
-      size={Math.max(value.length + 2, 12)}
-      onChange={(event) => setValue(event.target.value)}
-      onFocus={(event) => event.currentTarget.select()}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          finish(value);
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          finish(null);
-        }
-      }}
-      onBlur={() => finish(value)}
-      className="max-w-full rounded-md border border-input bg-background px-1.5 text-base font-semibold tracking-tight outline-none focus:border-ring sm:text-[length:inherit]"
-    />
-  );
 }
 
 function PackDetailActionRow({
