@@ -455,6 +455,20 @@ describe("Summary Refresh (S9, R21)", () => {
     expect(refreshButtons()).toHaveLength(0);
   });
 
+  it("says nothing about the rest of the day after a one-verse or pack review", async () => {
+    renderSummary(
+      <ReviewSummary
+        attempts={attempts}
+        averageAccuracy={84}
+        onDone={onDone}
+      />,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Review complete" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/today's reviews|still due today/)).toBeNull();
+  });
+
   it("names the full reference and lets a long row's actions wrap", async () => {
     const long: ReviewSessionAttempt = {
       reference: {

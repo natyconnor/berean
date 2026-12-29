@@ -24,7 +24,7 @@ import {
   type PackDetailPack,
   type PackDetailPassage,
 } from "./pack-detail-model";
-import { localDayIndex } from "./passage-frontier";
+import { localDayIndex, PASSAGE_MAX_ADDS_PER_DAY } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -385,10 +385,10 @@ describe("matches Today's goal card", () => {
     return passageGoal(
       {
         pieces: [
-          piece(0, 1, 6, "solid"),
-          piece(1, 7, 11, "learning", { dueAt: TOMORROW }),
+          piece(0, 1, 6, "attached", { learnStage: 2, dueAt: TOMORROW }),
+          piece(1, 7, 11, "unreached"),
         ],
-        addsOnDay: 1,
+        addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
         addDayKey: localDayIndex(NOV_10, 0),
         lastSessionAt,
       },
@@ -429,7 +429,7 @@ describe("matches Today's goal card", () => {
     const row = passage({
       pieces: [
         piece(0, 1, 4, "solid"),
-        piece(1, 5, 5, "learning", { learnStage: 1, dueAt: TOMORROW }),
+        piece(1, 5, 5, "attached", { learnStage: 2, dueAt: TOMORROW }),
         piece(2, 6, 6, "unreached"),
         piece(3, 7, 10, "unreached"),
       ],
@@ -484,7 +484,7 @@ describe("matches Today's goal card", () => {
         (r) => r.chip.label,
       );
       expect(chips).not.toContain("Learning today");
-      expect(chipOf(goal, 5)).toBe("Learning");
+      expect(chipOf(goal, 5)).toBe("Memorized");
       expect(chipOf(goal, 6)).toBe("Up next");
     });
   });
