@@ -13,8 +13,8 @@ import type { HintStage } from "@/lib/verse-hint";
 import {
   fromMemoryPromptLine,
   isFromMemoryLearning,
-} from "../../study/from-memory-messages";
-import type { VerseAttemptQuality } from "../../study/study-attempt-quality";
+} from "@/components/memory/attempt/from-memory-messages";
+import type { VerseAttemptQuality } from "@/components/memory/attempt/verse-attempt-quality";
 import type { JourneyBarFill } from "./learning-journey-bar";
 import { currentStageStep } from "./practice-stages";
 import type {

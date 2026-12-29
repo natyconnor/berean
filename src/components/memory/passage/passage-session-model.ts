@@ -1,5 +1,5 @@
-import { verseAttemptAccuracy } from "@/components/study/study-attempt-quality";
-import type { CardReference } from "@/components/study/study-card-model";
+import { verseAttemptAccuracy } from "@/components/memory/attempt/verse-attempt-quality";
+import type { VerseRef } from "../../../../shared/verse-ref";
 import { countDiffWords, type DiffToken } from "@/lib/diff-words";
 import type { PassageVerseKey, PassageVerseScore } from "@/lib/passage-shaky";
 import { displayBookName } from "@/lib/bible-books";
@@ -258,7 +258,7 @@ export function ropeWindowPieceIndexes(
   return rope.filter((index) => index >= start);
 }
 
-export function pieceReference(piece: PassagePiece): CardReference {
+export function pieceReference(piece: PassagePiece): VerseRef {
   return {
     book: piece.book,
     chapter: piece.chapter,

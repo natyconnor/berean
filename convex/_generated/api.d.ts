@@ -57,7 +57,6 @@ import type * as savedVerses from "../savedVerses.js";
 import type * as seed from "../seed.js";
 import type * as seedPreviewMemory from "../seedPreviewMemory.js";
 import type * as serverClock from "../serverClock.js";
-import type * as studySessions from "../studySessions.js";
 import type * as tags from "../tags.js";
 import type * as userSettings from "../userSettings.js";
 import type * as users from "../users.js";
@@ -122,7 +121,6 @@ declare const fullApi: ApiFromModules<{
   seed: typeof seed;
   seedPreviewMemory: typeof seedPreviewMemory;
   serverClock: typeof serverClock;
-  studySessions: typeof studySessions;
   tags: typeof tags;
   userSettings: typeof userSettings;
   users: typeof users;

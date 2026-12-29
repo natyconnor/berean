@@ -87,14 +87,6 @@ const ONBOARDING_FILES = [
   "src/components/tutorial/tutorial-provider.tsx",
 ];
 
-/** The result banner Memory shows after each try, which lives under Study. */
-const RESULT_FILES = [
-  "src/components/study/from-memory-messages.ts",
-  "src/components/study/verse-attempt-feedback.ts",
-  "src/components/study/verse-attempt-result.tsx",
-  "src/components/study/verse-memory-feedback.tsx",
-];
-
 function guardedFiles(): string[] {
   const memoryDir = path.join(ROOT, "src/components/memory");
   const routesDir = path.join(ROOT, "src/components/routes");
@@ -102,9 +94,7 @@ function guardedFiles(): string[] {
     .readdirSync(routesDir)
     .filter((name) => /^memory-.*\.tsx$/.test(name) && isGuardedSource(name))
     .map((name) => path.join(routesDir, name));
-  const extraFiles = [...ONBOARDING_FILES, ...RESULT_FILES].map((file) =>
-    path.join(ROOT, file),
-  );
+  const extraFiles = ONBOARDING_FILES.map((file) => path.join(ROOT, file));
   return [...walk(memoryDir), ...routeFiles, ...extraFiles].sort();
 }
 

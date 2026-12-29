@@ -1,7 +1,7 @@
 import {
   wordErrorCount,
   type AttemptErrorCounts,
-} from "@/components/study/study-attempt-quality";
+} from "./verse-attempt-quality";
 import { formatNextReviewPhrase } from "@/lib/memory-due-label";
 import { learnAgainLine } from "@/lib/memory-copy";
 import {

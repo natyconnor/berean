@@ -224,12 +224,12 @@ export default defineSchema({
       "verse",
     ]),
 
+  // Study is gone. Its rows stay only until they are cleared from every
+  // deployment, so deleting an account still removes them.
   studySessions: defineTable({
     userId: v.id("users"),
     name: v.optional(v.string()),
     scope: scopeValidator,
-    // The last SessionView the user had open (overview | verse-memory | teach).
-    // Used to restore the view on reopen and to show a "Last: X" chip in the hub.
     lastView: v.optional(v.string()),
     createdAt: v.number(),
     lastOpenedAt: v.number(),

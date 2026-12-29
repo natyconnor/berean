@@ -1,5 +1,5 @@
 /**
- * Framework-free SVG helpers shared by the Study dashboard charts.
+ * Framework-free SVG helpers shared by the Memory dashboard charts.
  *
  * These build path strings and scale numbers into pixel space. All chart color
  * comes from the theme's `--chart-1..5` tokens (see `src/index.css`); reference

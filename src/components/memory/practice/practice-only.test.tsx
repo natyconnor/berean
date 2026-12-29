@@ -8,7 +8,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { reviewOutcomeMessage } from "@/components/study/verse-attempt-feedback";
+import { reviewOutcomeMessage } from "@/components/memory/attempt/verse-attempt-feedback";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import {

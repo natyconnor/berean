@@ -24,8 +24,6 @@ describe("mode-last-location", () => {
     expect(modeForPathname("/memory/")).toBe("memory");
     expect(modeForPathname("/memory/review")).toBe("memory");
     expect(modeForPathname("/memory/abc/practice")).toBe("memory");
-    expect(modeForPathname("/study")).toBe("study");
-    expect(modeForPathname("/study/new")).toBe("study");
     expect(modeForPathname("/settings")).toBeNull();
     expect(modeForPathname("/search")).toBeNull();
     expect(modeForPathname("/memory-leak")).toBeNull();

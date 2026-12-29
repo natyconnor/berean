@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { convexMock, LOADING } from "@/test/convex-mock";
 
-import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { useRecordVerseAttempt } from "./use-record-verse-attempt";
 
 const listRecordingIds = convexMock.query(api.savedVerses.listRecordingIds);

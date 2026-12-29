@@ -1,7 +1,7 @@
 import type { MemoryStatus, PassageStatus } from "@/lib/memory-status";
 
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { CardReference } from "../study/study-card-model";
+import type { VerseRef } from "../../../shared/verse-ref";
 import type { PracticeVerse } from "./practice/practice-board";
 
 /** Map a library / pack row into the Practice board's verse shape. */
@@ -22,7 +22,7 @@ export function toPracticeVerse(row: {
   earlyReviewApplied?: boolean;
   verseRefId?: Id<"verseRefs">;
 }): PracticeVerse {
-  const reference: CardReference = {
+  const reference: VerseRef = {
     book: row.book,
     chapter: row.chapter,
     startVerse: row.startVerse,
@@ -59,7 +59,7 @@ export type DueQueuePackEntry = {
   earlyReviewApplied?: boolean;
   lastReviewedAt?: number;
   /** The passage's frozen pieces. */
-  members: CardReference[];
+  members: VerseRef[];
   passageStatus: PassageStatus;
 };
 

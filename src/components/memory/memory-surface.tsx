@@ -3,8 +3,8 @@ import { motion, useReducedMotion, type HTMLMotionProps } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 /**
- * Shared hover surfaces for Memory UI — soft spring lift + CSS shadow, matching
- * the Study session card pattern (`whileHover` + `useReducedMotion`).
+ * Shared hover surfaces for Memory UI — soft spring lift + CSS shadow
+ * (`whileHover` + `useReducedMotion`).
  */
 
 const DASHBOARD_SPRING = {

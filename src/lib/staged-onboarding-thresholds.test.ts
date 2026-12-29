@@ -8,12 +8,10 @@ import {
   SEARCH_MIN_NOTES_TOTAL,
   SEARCH_MIN_NOTES_WITH_TAGS,
   STARTER_TAGS_MIN_TAGGED_NOTES,
-  STUDY_MIN_NOTES,
   VERSE_LINKS_MIN_NOTES,
   shouldRevealExpandAllNotes,
   shouldRevealSearch,
   shouldRevealStarterTags,
-  shouldRevealStudy,
   shouldRevealVerseLinks,
   type OnboardingMilestones,
 } from "./staged-onboarding-thresholds";
@@ -70,19 +68,6 @@ describe("staged onboarding thresholds", () => {
           starterTagCount: 1,
         }),
       ),
-    ).toBe(false);
-  });
-
-  it("reveals Study once enough notes exist (not hearts-based)", () => {
-    expect(shouldRevealStudy(milestones({ notesCount: STUDY_MIN_NOTES }))).toBe(
-      true,
-    );
-    expect(
-      shouldRevealStudy(milestones({ notesCount: STUDY_MIN_NOTES - 1 })),
-    ).toBe(false);
-    // Hearts alone no longer unlock Study.
-    expect(
-      shouldRevealStudy(milestones({ heartsCount: 10, notesCount: 0 })),
     ).toBe(false);
   });
 

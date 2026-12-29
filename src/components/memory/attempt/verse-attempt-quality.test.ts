@@ -5,7 +5,7 @@ import {
   classifyVerseAttempt,
   countAttemptErrors,
   verseAttemptAccuracy,
-} from "./study-attempt-quality";
+} from "./verse-attempt-quality";
 
 describe("classifyVerseAttempt", () => {
   it("returns null when there are no tokens (nothing typed)", () => {

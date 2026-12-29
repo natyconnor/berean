@@ -14,7 +14,7 @@ import { RefreshStartError } from "@/components/memory/memory-restart-menu";
 import { AddToPack } from "@/components/memory/packs/add-to-pack";
 import { LearningJourneyBar } from "@/components/memory/practice/learning-journey-bar";
 import { SessionSummaryActions } from "@/components/memory/practice/session-complete";
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseRef } from "../../../shared/verse-ref";
 import { Button } from "@/components/ui/button";
 import { useLiveNow } from "@/hooks/use-live-now";
 import {
@@ -143,7 +143,7 @@ export function ReviewSummary({
 /** What a passage summary needs to offer its Refresh (R51). */
 export type PassageSummaryRefreshSource = {
   packId: string;
-  references: readonly CardReference[];
+  references: readonly VerseRef[];
   /** The status the counted tries saved. */
   status?: PassageStatus;
   /** Where the refresher's Home link points. */
@@ -429,7 +429,7 @@ function SummaryRefresh({
   returnTo,
   summary,
 }: {
-  reference: CardReference;
+  reference: VerseRef;
   label: string;
   returnTo?: string;
   summary: SessionSummarySnapshot;

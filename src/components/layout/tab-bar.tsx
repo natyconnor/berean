@@ -41,7 +41,6 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
   const tabsViewportRef = useRef<HTMLDivElement>(null);
   const tabsContentRef = useRef<HTMLDivElement>(null);
   const isSearchRoute = location.pathname === "/search";
-  const isStudyRoute = location.pathname.startsWith("/study");
   const isSettingsRoute = location.pathname.startsWith("/settings");
   const isYearInReviewRoute =
     location.pathname.replace(/\/+$/, "") === "/year-in-review";
@@ -57,7 +56,7 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
   );
   // Soft-hide rule: only show the search toolbar button once the user has
   // reached the milestone, OR once they've already acknowledged the hint.
-  // Memory and Study live in the Mode Dock, not the toolbar.
+  // Memory lives in the Mode Dock, not the toolbar.
   const showSearchButton =
     searchRevealReached || searchHint.completed || searchHint.dismissed;
   const searchShortcutLabel = formatCommandOrControlShortcut("K");
@@ -170,7 +169,6 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
                 tab={tab}
                 isActive={
                   !isSearchRoute &&
-                  !isStudyRoute &&
                   !isSettingsRoute &&
                   !isYearInReviewRoute &&
                   tab.id === activeTabId

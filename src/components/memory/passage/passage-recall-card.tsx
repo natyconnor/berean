@@ -26,8 +26,8 @@ import {
   classifyVerseAttempt,
   verseAttemptAccuracy,
   type VerseAttemptQuality,
-} from "@/components/study/study-attempt-quality";
-import { VerseAttemptResult } from "@/components/study/verse-attempt-result";
+} from "@/components/memory/attempt/verse-attempt-quality";
+import { VerseAttemptResult } from "@/components/memory/attempt/verse-attempt-result";
 import { Button } from "@/components/ui/button";
 import {
   Card,

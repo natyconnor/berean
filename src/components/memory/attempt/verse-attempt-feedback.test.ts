@@ -7,7 +7,7 @@ import {
   classifyVerseAttempt,
   countAttemptErrors,
   verseAttemptAccuracy,
-} from "./study-attempt-quality";
+} from "./verse-attempt-quality";
 import {
   attemptFeedbackLine,
   reviewOutcomeMessage,

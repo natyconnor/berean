@@ -7,7 +7,7 @@ import {
 } from "react";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { RecordVerseAttemptResult } from "../../study/use-record-verse-attempt";
+import type { RecordVerseAttemptResult } from "@/components/memory/attempt/use-record-verse-attempt";
 
 /** A held cold miss: a verse's, or a whole passage's on its Today card. */
 export type HeldAttemptId = Id<"heldVerseAttempts"> | Id<"heldPassageAttempts">;

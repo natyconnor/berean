@@ -111,15 +111,15 @@ import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { verseRefKey } from "../../../../shared/verse-ref-key";
-import { requiresExactToAdvance } from "../../study/from-memory-messages";
+import { requiresExactToAdvance } from "@/components/memory/attempt/from-memory-messages";
 import {
   classifyVerseAttempt,
   verseAttemptAccuracy,
-} from "../../study/study-attempt-quality";
-import { referenceKey, type CardReference } from "../../study/study-card-model";
-import type { RecordVerseAttemptResult } from "../../study/use-record-verse-attempt";
-import { SaveErrorLine } from "../../study/save-error-line";
-import { VerseAttemptResult } from "../../study/verse-attempt-result";
+} from "@/components/memory/attempt/verse-attempt-quality";
+import type { VerseRef } from "../../../../shared/verse-ref";
+import type { RecordVerseAttemptResult } from "@/components/memory/attempt/use-record-verse-attempt";
+import { SaveErrorLine } from "@/components/memory/attempt/save-error-line";
+import { VerseAttemptResult } from "@/components/memory/attempt/verse-attempt-result";
 import {
   EmptyHintPrompt,
   RefresherOfferButton,
@@ -257,7 +257,7 @@ interface PracticeBoardProps {
   ) => void;
 }
 
-const NO_COMPOSITE_MEMBERS: CardReference[] = [];
+const NO_COMPOSITE_MEMBERS: VerseRef[] = [];
 
 const SHUFFLE_DURATION_MS = 750;
 const DEAL_COUNT = 6;
@@ -900,7 +900,7 @@ interface CompositeCardPassage {
 
 interface PracticeCardProps {
   sessionLabel: MemorySessionLabel;
-  reference: CardReference;
+  reference: VerseRef;
   /** Reads this verse's recent tries for the stale "Refresh it first" cue. */
   verseRefId?: Id<"verseRefs">;
   /** Server-authoritative band for this verse (0..3). */
@@ -1820,7 +1820,7 @@ function PracticeCard({
                       {composite
                         ? composite.segments.map((segment) => (
                             <p
-                              key={referenceKey(segment.reference)}
+                              key={verseRefKey(segment.reference)}
                               className={READER_VERSE_TEXT_CLASS}
                             >
                               <span className="mr-1 align-top font-sans text-xs font-semibold text-muted-foreground">

@@ -121,7 +121,7 @@ function reviewingProgressFraction(
  * Map a verse's memory state to a mastery-ring fill fraction in `[0, 1]`, used
  * to draw a subtle progress ring around the heart in the reader.
  *
- * Mapping (documented in docs/study-mode.md):
+ * Mapping:
  * - `new` → 0 — no ring; the heart reads as "saved, not yet started".
  * - `learning` → 0…<0.5 — grows across the learn ladder as bands clear and reps
  *   bank, using `learnStage` + `stageReps` against each band's required reps
