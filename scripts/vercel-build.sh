@@ -25,13 +25,18 @@ fi
 
 pnpm exec convex "${args[@]}"
 
-# Let testers load a small sample set (#353 F29, `/memory?previewSeed=…`). The
-# server allows it only where this flag is set, so production never gets it.
-# Non-fatal: without the flag, small sets fail with a clear error.
+# Turn on the sample data tools (#353 F29, `/memory?previewSeed=…`) on every
+# preview. The server allows them only where this flag is set, so production
+# never gets them. Non-fatal: without the flag they fail with a clear error.
 if [[ "${VERCEL_ENV:-}" == "preview" ]]; then
-  pnpm exec convex env set BEREAN_ALLOW_PREVIEW_SEED 1 \
-    --preview-name "$preview_name" ||
-    echo "Couldn't set BEREAN_ALLOW_PREVIEW_SEED; previewSeed will be rejected" >&2
+  for attempt in 1 2 3; do
+    if pnpm exec convex env set BEREAN_ALLOW_PREVIEW_SEED 1 \
+      --preview-name "$preview_name"; then
+      break
+    fi
+    echo "Couldn't set BEREAN_ALLOW_PREVIEW_SEED (attempt $attempt); sample data stays off without it" >&2
+    sleep 5
+  done
 fi
 
 # Start post-deploy backfills on the deployment just pushed. Each mutation

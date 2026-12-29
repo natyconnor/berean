@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   DORMANT_SLICE_1_SEED_TOKEN,
   NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
-  assertPreviewSeedSetAllowed,
   parsePreviewSeedTokens,
   peelPreviewOnlySeedTokens,
   resolvePreviewSeedSet,
@@ -121,20 +120,4 @@ describe("preview-only tokens", () => {
         .verseIds,
     ]).toEqual(["john-3-16"]);
   });
-});
-
-describe("assertPreviewSeedSetAllowed (F31)", () => {
-  it("allows a small set only where the preview flag is set", () => {
-    expect(() => assertPreviewSeedSetAllowed("1")).not.toThrow();
-    expect(() => assertPreviewSeedSetAllowed("true")).not.toThrow();
-  });
-
-  it.each([undefined, "", "0", "false"])(
-    "rejects production, dev and an unset flag (%o)",
-    (flag) => {
-      expect(() => assertPreviewSeedSetAllowed(flag)).toThrow(
-        /only on preview deployments/i,
-      );
-    },
-  );
 });

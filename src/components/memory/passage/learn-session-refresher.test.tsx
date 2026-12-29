@@ -931,7 +931,7 @@ describe("LearnSession refresher and Fix a tricky spot", () => {
     });
 
     it("R37: the Psalm 112 preview fixture reaches Recite this section and its refresher by the tester's steps", async () => {
-      const [pack] = testerSectionRecitalPacks(getSessionNow(), undefined);
+      const [pack] = testerSectionRecitalPacks(getSessionNow());
       const pieces = pack.passage!.pieces;
       const section = pieces.filter((item) => item.sectionIndex === 0);
       const due = section.at(-1)!;

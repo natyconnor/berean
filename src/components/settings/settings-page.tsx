@@ -27,6 +27,7 @@ import { LabsSection } from "@/components/settings/labs-section";
 import { DesktopUpdatesSection } from "@/components/settings/desktop-updates-section";
 import { YearInReviewEntry } from "@/components/settings/year-in-review-entry";
 import { logInteraction } from "@/lib/dev-log";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 
 interface SeedResultSummary {
   seed: number;
@@ -75,6 +76,7 @@ export function SettingsPage() {
     null,
   );
   const [seedResult, setSeedResult] = useState<SeedResultSummary | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
 
   const catalogByTag = useMemo(() => {
     const entries = catalog ?? [];
@@ -290,6 +292,7 @@ export function SettingsPage() {
 
   const handleRunDevSeed = async () => {
     setBusyAction("seed-dev-notes");
+    setSeedError(null);
     try {
       const result = await seedDevChapterNotes({
         confirmReplace: true,
@@ -310,6 +313,10 @@ export function SettingsPage() {
         cleanup: result.cleanup,
         usedTags: result.usedTags,
       });
+    } catch (caught) {
+      setSeedError(
+        userFacingErrorMessage(caught, "Couldn't generate dev test notes."),
+      );
     } finally {
       setBusyAction(null);
     }
@@ -414,6 +421,7 @@ export function SettingsPage() {
           isDev={isDev}
           busyAction={busyAction}
           seedResult={seedResult}
+          error={seedError}
           onRunDevSeed={handleRunDevSeed}
         />
 

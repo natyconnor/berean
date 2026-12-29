@@ -1,5 +1,5 @@
 import { mutation } from "./_generated/server";
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -19,6 +19,7 @@ import {
   upsertPassageMemoryDue,
 } from "./lib/passageDue";
 import { createPlainTextNoteBody } from "./lib/noteContent";
+import { assertSampleDataAllowed } from "./lib/seed/devSeedSupport";
 import {
   DAY_MS,
   isDueForLearning,
@@ -30,37 +31,9 @@ import {
   previewPassageMemoryFields,
 } from "../src/lib/preview-passage-seed";
 import {
-  DORMANT_SLICE_1_SEED_TOKEN,
-  NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
-  PREVIEW_SEED_FLAG,
-  assertPreviewSeedSetAllowed,
   peelPreviewOnlySeedTokens,
   resolvePreviewSeedSet,
 } from "../src/lib/preview-seed-set";
-
-async function isAnonymousUser(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-): Promise<boolean> {
-  const account = await ctx.db
-    .query("authAccounts")
-    .withIndex("userIdAndProvider", (q) =>
-      q.eq("userId", userId).eq("provider", "anonymous"),
-    )
-    .unique();
-  return account !== null;
-}
-
-function isProdDeployment(): boolean {
-  return process.env.CONVEX_DEPLOYMENT?.startsWith("prod:") === true;
-}
-
-function assertPreviewOnlyTokenAllowed(token: string): void {
-  assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
-  if (isProdDeployment()) {
-    throw new Error(`${token} loads only on preview deployments.`);
-  }
-}
 
 async function dropUserTimeState(
   ctx: MutationCtx,
@@ -164,23 +137,6 @@ async function leaveNotesHighlightsOnly(
   });
   await resetNoteMilestones(ctx, userId);
   await dropUserTimeState(ctx, userId);
-}
-
-/**
- * Preview/dev sample data is meant for throwaway accounts. On a production
- * Convex deployment we only allow anonymous users (Vercel preview auto-sign-in)
- * so a Google session that happens to open a preview URL cannot wipe real
- * hearted verses.
- */
-async function assertPreviewMemorySeedAllowed(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-): Promise<void> {
-  if (!isProdDeployment()) return;
-  if (await isAnonymousUser(ctx, userId)) return;
-  throw new ConvexError(
-    "Sample memory data on production is limited to anonymous preview users.",
-  );
 }
 
 async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
@@ -293,8 +249,8 @@ export const seedPreviewMemory = mutation({
   },
   returns: seedSummaryValidator,
   handler: async (ctx, args) => {
+    assertSampleDataAllowed();
     const userId = await getCurrentUserId(ctx);
-    await assertPreviewMemorySeedAllowed(ctx, userId);
     let only;
     let dormant = false;
     let notesOnly = false;
@@ -302,10 +258,6 @@ export const seedPreviewMemory = mutation({
       const peeled = peelPreviewOnlySeedTokens(args.tokens);
       dormant = peeled.dormant;
       notesOnly = peeled.notesOnly;
-      if (dormant) assertPreviewOnlyTokenAllowed(DORMANT_SLICE_1_SEED_TOKEN);
-      else if (notesOnly) {
-        assertPreviewOnlyTokenAllowed(NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN);
-      } else assertPreviewSeedSetAllowed(process.env[PREVIEW_SEED_FLAG]);
       if (!notesOnly && (peeled.rest.length > 0 || !dormant)) {
         only = resolvePreviewSeedSet(peeled.rest);
       }
@@ -326,15 +278,10 @@ export const seedPreviewMemory = mutation({
 
     const tzOffsetMinutes =
       args.tzOffsetMinutes ?? new Date(args.now).getTimezoneOffset();
-    // The stale test fixture never reaches a production deployment.
-    const plan = buildPreviewMemorySeed(args.now, {
-      staleFixture: !isProdDeployment(),
-      only,
-    });
+    const plan = buildPreviewMemorySeed(args.now, only);
     const passagePacks = buildPreviewPassagePacks(
       args.now,
       tzOffsetMinutes,
-      process.env.CONVEX_DEPLOYMENT,
       only?.passagePackIds,
     );
     await clearUserMemory(ctx, userId);

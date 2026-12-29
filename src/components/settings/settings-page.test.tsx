@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_TAG_CATEGORIES } from "@/lib/starter-tags";
 import { convexMock } from "@/test/convex-mock";
@@ -137,6 +138,22 @@ describe("SettingsPage", () => {
     expect(screen.getByText(/notes created:/i)).toBeInTheDocument();
     expect(screen.getAllByText("500")).toHaveLength(2);
     expect(screen.getByText(/starter tags used:/i)).toBeInTheDocument();
+  });
+
+  it("says why the dev seed was refused", async () => {
+    const user = userEvent.setup();
+    seedDevChapterNotes.mockRejectedValue(
+      new ConvexError("Sample data is off on this deployment."),
+    );
+
+    render(<SettingsPage />);
+    await user.click(
+      screen.getByRole("button", { name: /generate dev test notes/i }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sample data is off on this deployment.",
+    );
   });
 
   it("shows Berean for Mac just above the legal links, only in the Mac app", () => {

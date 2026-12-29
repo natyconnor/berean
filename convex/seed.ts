@@ -7,7 +7,7 @@ import { syncUserTagsFromNote } from "./lib/tags";
 import { findVerseRefId } from "./lib/verseRefs";
 import { rebuildYearStats } from "./lib/yearStats";
 import {
-  assertDevOnlySeedAllowed,
+  assertSampleDataAllowed,
   buildVerseAnchorsForChapter,
   chapterKey,
   createRng,
@@ -407,7 +407,7 @@ export const seedDevChapterNotes = mutation({
     usedTags: v.array(v.string()),
   }),
   handler: async (ctx, args) => {
-    assertDevOnlySeedAllowed();
+    assertSampleDataAllowed();
     if (!args.confirmReplace) {
       throw new Error(
         "Set confirmReplace=true to acknowledge replacing your existing note data.",

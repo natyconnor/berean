@@ -44,6 +44,7 @@ Open `Berean.dmg`, drag Berean into Applications, then open it and sign in with 
    ```
 1. Configure Convex environment variables (Dashboard or CLI).
    Set `ESV_API_KEY` (from api.esv.org), `CONVEX_SITE_URL` (your app base URL; use `http://localhost:5173` in dev), and your Google OAuth Client ID/Secret (for Convex Auth).
+   To use the sample data buttons in dev, also run `pnpm exec convex env set BEREAN_ALLOW_PREVIEW_SEED 1` (previews get it automatically; never set it on production).
 1. Run the app.
    ```bash
    pnpm dev

@@ -606,19 +606,11 @@ function maintenanceDuePsalm(
   };
 }
 
-function isProdDeployment(convexDeployment: string | undefined): boolean {
-  return convexDeployment?.startsWith("prod:") === true;
-}
-
 /**
  * Three more due maintenance passages, one per refresher case a tester walks
- * through. Never seeded on a production Convex deployment.
+ * through.
  */
-export function testerMaintenancePacks(
-  now: number,
-  convexDeployment: string | undefined,
-): PreviewPassageSeedPack[] {
-  if (isProdDeployment(convexDeployment)) return [];
+function testerMaintenancePacks(now: number): PreviewPassageSeedPack[] {
   return [
     maintenanceDuePsalm(
       now,
@@ -695,14 +687,9 @@ function maintainedPsalm(args: {
 
 /**
  * Stale-prompt passages (S12, R40/R48), each with known shaky verses and real
- * review history for the stale check. Never seeded on a production Convex
- * deployment.
+ * review history for the stale check.
  */
-export function testerStalePacks(
-  now: number,
-  convexDeployment: string | undefined,
-): PreviewPassageSeedPack[] {
-  if (isProdDeployment(convexDeployment)) return [];
+export function testerStalePacks(now: number): PreviewPassageSeedPack[] {
   const memorized = (dueAt: number): MemorySchedule => ({
     status: "reviewing",
     learnStage: 3,
@@ -782,13 +769,10 @@ export function testerStalePacks(
 /**
  * A Learning Psalm 112 one From memory pass from finishing its first section,
  * so a tester reaches "Recite this section" and its refresher (S15, R37).
- * Never seeded on a production Convex deployment.
  */
 export function testerSectionRecitalPacks(
   now: number,
-  convexDeployment: string | undefined,
 ): PreviewPassageSeedPack[] {
-  if (isProdDeployment(convexDeployment)) return [];
   const bases = buildPassagePieces([
     { book: "Psalms", chapter: 112, verses: PSALM_112_VERSES },
   ]);
@@ -832,13 +816,9 @@ export function testerSectionRecitalPacks(
 
 /**
  * S13 ••• Refresh on a not-due Mastered passage: Psalm 117, verse 2 shaky,
- * three clean recent reviews. Never seeded on a production Convex deployment.
+ * three clean recent reviews.
  */
-export function testerRefreshPacks(
-  now: number,
-  convexDeployment: string | undefined,
-): PreviewPassageSeedPack[] {
-  if (isProdDeployment(convexDeployment)) return [];
+export function testerRefreshPacks(now: number): PreviewPassageSeedPack[] {
   return [
     maintainedPsalm({
       chapter: 117,
@@ -873,13 +853,11 @@ export function testerRefreshPacks(
 /**
  * S14 ••• Refresh on a Learning passage: Psalm 121 with its first piece solid,
  * its second attached and remembered shaky, its third still being learned and
- * the rest unreached. Never seeded on a production Convex deployment.
+ * the rest unreached.
  */
 export function testerLearningRefreshPacks(
   now: number,
-  convexDeployment: string | undefined,
 ): PreviewPassageSeedPack[] {
-  if (isProdDeployment(convexDeployment)) return [];
   const bases = buildPassagePieces([
     { book: "Psalms", chapter: 121, verses: PSALM_121_VERSES },
   ]);
@@ -1055,31 +1033,28 @@ export function buildPreviewPassageSeed(
 }
 
 /**
- * Every passage pack the seed writes on this deployment: the base sample plus
- * the #346 tester packs (none on production). `onlyIds` keeps just those packs
- * and throws if one isn't seeded here, rather than silently dropping it.
+ * Every passage pack the seed writes: the base sample plus the #346 tester
+ * packs. `onlyIds` keeps just those packs and throws if one doesn't exist,
+ * rather than silently dropping it.
  */
 export function buildPreviewPassagePacks(
   now: number,
   tzOffsetMinutes: number,
-  convexDeployment: string | undefined,
   onlyIds?: ReadonlySet<string>,
 ): PreviewPassageSeedPack[] {
   const packs = [
     ...buildPreviewPassageSeed(now, tzOffsetMinutes).packs,
-    ...testerMaintenancePacks(now, convexDeployment),
-    ...testerStalePacks(now, convexDeployment),
-    ...testerRefreshPacks(now, convexDeployment),
-    ...testerSectionRecitalPacks(now, convexDeployment),
-    ...testerLearningRefreshPacks(now, convexDeployment),
+    ...testerMaintenancePacks(now),
+    ...testerStalePacks(now),
+    ...testerRefreshPacks(now),
+    ...testerSectionRecitalPacks(now),
+    ...testerLearningRefreshPacks(now),
   ];
   if (!onlyIds) return packs;
   const seededIds = new Set(packs.map((pack) => pack.id));
   const missing = [...onlyIds].filter((id) => !seededIds.has(id));
   if (missing.length > 0) {
-    throw new Error(
-      `Sample passage pack not available on this deployment: ${missing.join(", ")}`,
-    );
+    throw new Error(`Unknown sample passage pack: ${missing.join(", ")}`);
   }
   return packs.filter((pack) => onlyIds.has(pack.id));
 }

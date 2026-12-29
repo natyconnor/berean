@@ -20,6 +20,7 @@ interface DevSeedSectionProps {
   isDev: boolean;
   busyAction: string | null;
   seedResult: SeedResultSummary | null;
+  error: string | null;
   onRunDevSeed: () => void | Promise<void>;
 }
 
@@ -27,6 +28,7 @@ export function DevSeedSection({
   isDev,
   busyAction,
   seedResult,
+  error,
   onRunDevSeed,
 }: DevSeedSectionProps) {
   if (!isDev) return null;
@@ -56,6 +58,12 @@ export function DevSeedSection({
           Generate dev test notes
         </Button>
       </div>
+
+      {error && (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
 
       {seedResult && (
         <div className="rounded-md border bg-background p-3 space-y-2 text-xs">

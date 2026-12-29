@@ -1,10 +1,22 @@
-export function assertDevOnlySeedAllowed(): void {
-  const deployment = process.env.CONVEX_DEPLOYMENT;
-  if (deployment?.startsWith("prod:")) {
-    throw new Error(
-      "This seed mutation is dev-only and cannot run on production deployments.",
-    );
-  }
+import { ConvexError } from "convex/values";
+
+/**
+ * Convex env var that turns the sample data tools on for one deployment.
+ * `scripts/vercel-build.sh` sets it on every preview. Never set it on
+ * production: the seeds replace the caller's own data.
+ */
+export const SAMPLE_DATA_FLAG = "BEREAN_ALLOW_PREVIEW_SEED";
+
+/**
+ * Every seed mutation calls this first. It fails closed: Convex functions
+ * can't tell which deployment they run on, so an unset flag means no.
+ */
+export function assertSampleDataAllowed(): void {
+  const flag = process.env[SAMPLE_DATA_FLAG];
+  if (flag === "1" || flag === "true") return;
+  throw new ConvexError(
+    `Sample data is off on this deployment. To turn it on for dev, run: pnpm exec convex env set ${SAMPLE_DATA_FLAG} 1`,
+  );
 }
 
 export function createRng(seed: number): () => number {

@@ -73,7 +73,7 @@ interface VerseSpec {
   reference: PreviewMemoryReference;
   /** Days from `now` until `dueAt`. Negative = overdue. */
   dueOffsetDays?: number;
-  /** With the stale fixture, the two newest reviews miss under 60%. */
+  /** The two newest reviews miss under 60%, which makes the verse stale. */
   recentMisses?: boolean;
 }
 
@@ -396,19 +396,14 @@ function historyForVerse(
  *
  * `now` should be the same session clock the UI passes to Convex (`useLiveNow`)
  * so due/locked verses line up with the frozen client clock.
- * `staleFixture` (non-production deployments only) makes Matthew 6:33 and
- * Joshua 1:9 stale; without it the set is unchanged.
+ * Matthew 6:33 and Joshua 1:9 are stale.
  * `only` keeps just those verses and packs (a preview small set); a pack's
  * verses must be listed in `verseIds` too ({@link resolvePreviewSeedSet}).
  */
 export function buildPreviewMemorySeed(
   now: number,
-  options: {
-    staleFixture?: boolean;
-    only?: { verseIds: ReadonlySet<string>; packSlugs: ReadonlySet<string> };
-  } = {},
+  only?: { verseIds: ReadonlySet<string>; packSlugs: ReadonlySet<string> },
 ): PreviewMemorySeedPlan {
-  const only = options.only;
   const specs = only
     ? VERSE_SPECS.filter((spec) => only.verseIds.has(spec.id))
     : VERSE_SPECS;
@@ -433,11 +428,7 @@ export function buildPreviewMemorySeed(
     verses,
     packs: packs.map((pack) => ({ ...pack, verseIds: [...pack.verseIds] })),
     reviews: verses.flatMap((verse, index) =>
-      historyForVerse(
-        verse,
-        now,
-        options.staleFixture === true && specs[index]?.recentMisses === true,
-      ),
+      historyForVerse(verse, now, specs[index]?.recentMisses === true),
     ),
   };
 }

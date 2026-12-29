@@ -35,9 +35,9 @@ export function resolvePreviewSeedSet(
   const verseIds = new Set<string>();
   const packSlugs = new Set<string>();
   const passagePackIds = new Set<string>();
-  // Ids only; the deployment's own pack list is checked when seeding.
+  // Ids only, so the times don't matter.
   const passageIds = new Set(
-    buildPreviewPassagePacks(0, 0, undefined).map((pack) => pack.id),
+    buildPreviewPassagePacks(0, 0).map((pack) => pack.id),
   );
   const unknown: string[] = [];
 
@@ -95,16 +95,4 @@ export function peelPreviewOnlySeedTokens(tokens: readonly string[]): {
     notesOnly: tokens.includes(NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN),
     rest: tokens.filter((token) => !PREVIEW_ONLY_SEED_TOKENS.has(token)),
   };
-}
-
-/** Convex env var that `scripts/vercel-build.sh` sets on preview deployments only. */
-export const PREVIEW_SEED_FLAG = "BEREAN_ALLOW_PREVIEW_SEED";
-
-/**
- * A small set loads only on a Convex preview deployment (F31). Fails closed:
- * production, dev and an unset flag all reject, anonymous users included.
- */
-export function assertPreviewSeedSetAllowed(flag: string | undefined): void {
-  if (flag === "1" || flag === "true") return;
-  throw new Error("Sample subsets load only on preview deployments.");
 }
