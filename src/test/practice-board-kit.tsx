@@ -174,9 +174,12 @@ export function expectNoProgressWrite() {
   expect(applyHeldVerse).not.toHaveBeenCalled();
 }
 
-/** Types `text` as the verse and checks it. */
-export async function recite(text: string) {
-  await userEvent.click(await screen.findByLabelText("Your verse"));
+/** Types `text` as the verse, or as the whole passage, and checks it. */
+export async function recite(
+  text: string,
+  label: "Your verse" | "Your recited passage" = "Your verse",
+) {
+  await userEvent.click(await screen.findByLabelText(label));
   await userEvent.paste(text);
   const check = screen.getByRole("button", { name: /Check answer/ });
   await waitFor(() => expect(check).toBeEnabled());

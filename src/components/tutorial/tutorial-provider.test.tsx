@@ -10,25 +10,12 @@ import { api } from "../../../convex/_generated/api";
 import { useTutorial } from "./tutorial-context";
 import { TutorialProvider } from "./tutorial-provider";
 
-const mocks = vi.hoisted(() => {
-  const location = { pathname: "/passage/John-1" };
-
-  return {
-    location,
-    navigate: vi.fn((args: { to: string; params?: { passageId: string } }) => {
-      if (args.to === "/settings") {
-        location.pathname = "/settings";
-        return Promise.resolve();
-      }
-
-      if (args.to === "/passage/$passageId" && args.params) {
-        location.pathname = `/passage/${args.params.passageId}`;
-      }
-
-      return Promise.resolve();
-    }),
-  };
-});
+const mocks = vi.hoisted(() => ({
+  location: { pathname: "/passage/John-1" },
+  navigate: vi.fn<
+    (args: { to: string; params?: { passageId: string } }) => Promise<void>
+  >(() => Promise.resolve()),
+}));
 
 const completeMainTutorial = convexMock.mutation(
   api.userSettings.completeMainTutorial,

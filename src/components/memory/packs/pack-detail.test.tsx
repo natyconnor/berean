@@ -1,4 +1,3 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FunctionReturnType } from "convex/server";
@@ -90,19 +89,6 @@ vi.mock("@tanstack/react-router", () => ({
   }: {
     select: (location: { state: typeof mocks.locationState }) => unknown;
   }) => select({ state: mocks.locationState }),
-  useCanGoBack: () => false,
-  Link: ({
-    to,
-    children,
-    ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-    to: string;
-    children: ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -983,6 +969,26 @@ describe("PackDetail editing a pack", () => {
   });
 });
 
+/** Opens the pack's ••• menu and lists what it offers. */
+async function menuItems() {
+  await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+  await screen.findByRole("menu");
+  return screen.getAllByRole("menuitem").map((item) => item.textContent);
+}
+
+async function chooseRefresh() {
+  await menuItems();
+  await userEvent.click(
+    screen.getByRole("menuitem", { name: REFRESH_MENU_LABEL }),
+  );
+}
+
+/** Where the first navigation went. */
+function navigatedHref() {
+  const [arg] = mocks.navigate.mock.calls[0] as [{ href: string }];
+  return new URL(arg.href, "https://app.test");
+}
+
 async function openMenuItem(name: string, item: string | RegExp) {
   await userEvent.click(screen.getByRole("button", { name }));
   await userEvent.click(await screen.findByRole("menuitem", { name: item }));
@@ -1299,11 +1305,6 @@ describe("PackDetail row Refresh", () => {
     return screen.getAllByRole("menuitem").map((item) => item.textContent);
   }
 
-  function navigatedHref() {
-    const [arg] = mocks.navigate.mock.calls[0] as [{ href: string }];
-    return new URL(arg.href, "https://app.test");
-  }
-
   it("shows Refresh only on Memorized rows, before Start over, keeping edit actions", async () => {
     const custom = renderHost("pack:mercedxx");
     const luke = await openRow("Luke 9:23–24");
@@ -1474,17 +1475,6 @@ describe("PackDetail passage Refresh (S13)", () => {
     mocks.navigate.mockResolvedValue(undefined);
   });
 
-  async function menuItems() {
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    await screen.findByRole("menu");
-    return screen.getAllByRole("menuitem").map((item) => item.textContent);
-  }
-
-  function navigatedHref() {
-    const [arg] = mocks.navigate.mock.calls[0] as [{ href: string }];
-    return new URL(arg.href, "https://app.test");
-  }
-
   it.each<[string, Partial<PassageView>]>([
     ["due Memorized", {}],
     [
@@ -1587,13 +1577,6 @@ describe("PackDetail passage Refresh (S13)", () => {
     expect(mocks.navigate.mock.calls[0]?.[0]).not.toHaveProperty("state");
     expect(startOverPassage).not.toHaveBeenCalled();
   });
-
-  async function chooseRefresh() {
-    await menuItems();
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: REFRESH_MENU_LABEL }),
-    );
-  }
 
   it("says so in place when the text can't load (R34), keeps focus on •••, and can retry", async () => {
     memorized();
@@ -1738,24 +1721,6 @@ describe("PackDetail Learning passage Refresh (S14)", () => {
     getChaptersBatch.mockResolvedValue([{ chapter: 16, data: learnedText }]);
     mocks.navigate.mockResolvedValue(undefined);
   });
-
-  async function menuItems() {
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    await screen.findByRole("menu");
-    return screen.getAllByRole("menuitem").map((item) => item.textContent);
-  }
-
-  async function chooseRefresh() {
-    await menuItems();
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: REFRESH_MENU_LABEL }),
-    );
-  }
-
-  function navigatedHref() {
-    const [arg] = mocks.navigate.mock.calls[0] as [{ href: string }];
-    return new URL(arg.href, "https://app.test");
-  }
 
   it.each([
     [

@@ -2,10 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { VerseDetailData } from "@/components/memory/verse-detail";
-import { DAY_MS } from "@/lib/memory-scheduler";
 import { convexMock, LOADING, pageOf } from "@/test/convex-mock";
-import { packGoal, passageGoal, todayModel } from "@/test/fixtures";
+import {
+  packGoal,
+  passageGoal,
+  todayModel,
+  verseDetail,
+} from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../../convex/_generated/api";
@@ -65,37 +68,11 @@ const TODAY = todayModel({
 
 const VERSE_REF_ID = "j97xyz_9-Q" as Id<"verseRefs">;
 
-const VERSE_DETAIL: VerseDetailData = {
+const VERSE_DETAIL = verseDetail(NOW, {
   verseRefId: VERSE_REF_ID,
-  book: "Romans",
-  chapter: 8,
-  startVerse: 28,
-  endVerse: 28,
-  isHearted: true,
-  heartedAt: NOW - 20 * DAY_MS,
-  inMemory: true,
   isDue: true,
-  status: "reviewing",
-  learnStage: 3,
-  stageReps: 0,
-  ease: 2.5,
-  intervalDays: 8,
   dueAt: NOW - 1000,
-  lapses: 0,
-  consecutiveCorrect: 3,
-  lastReviewedAt: NOW - 8 * DAY_MS,
-  startedOverAt: undefined,
-  attempts: [
-    {
-      quality: "exact",
-      accuracy: 96,
-      stage: 3,
-      mode: "review",
-      createdAt: NOW - 8 * DAY_MS,
-    },
-  ],
-  difficulty: null,
-};
+});
 
 function renderHost(panel: string | undefined, from?: "verses") {
   return renderWithProviders(<MemoryPanelHost panel={panel} from={from} />);
