@@ -22,7 +22,6 @@ import {
   buildPreviewPassageSeed,
   previewPassageMemoryFields,
   testerLearningRefreshPacks,
-  testerMaintenancePacks,
   testerRefreshPacks,
   testerSectionRecitalPacks,
   testerStalePacks,
@@ -33,7 +32,6 @@ import { scopesEqual } from "./scope-equality";
 const NOW = 1_700_000_000_000;
 const TZ = 300;
 const PASSAGE = "passageMemory:1" as Id<"passageMemory">;
-const PROD = "prod:berean-123";
 
 function staleNow(pack: PreviewPassageSeedPack): boolean {
   const passage = pack.passage!;
@@ -153,25 +151,8 @@ describe("buildPreviewPassageSeed", () => {
 });
 
 describe("tester passage fixtures", () => {
-  it.each([
-    ["testerMaintenancePacks", testerMaintenancePacks],
-    ["testerSectionRecitalPacks", testerSectionRecitalPacks],
-    ["testerRefreshPacks", testerRefreshPacks],
-    ["testerLearningRefreshPacks", testerLearningRefreshPacks],
-    ["testerStalePacks", testerStalePacks],
-  ])("%s adds nothing on a production deployment", (_name, build) => {
-    expect(build(NOW, PROD)).toEqual([]);
-  });
-
-  it("seeds only the base sample on production", () => {
-    const baseIds = buildPreviewPassageSeed(NOW, TZ).packs.map((p) => p.id);
-    expect(buildPreviewPassagePacks(NOW, TZ, PROD).map((p) => p.id)).toEqual(
-      baseIds,
-    );
-  });
-
-  it("gives every fixture off production a distinct id and scope", () => {
-    const all = buildPreviewPassagePacks(NOW, TZ, "preview:berean-pr-1");
+  it("gives every fixture a distinct id and scope", () => {
+    const all = buildPreviewPassagePacks(NOW, TZ);
     expect(new Set(all.map((p) => p.id)).size).toBe(all.length);
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
@@ -181,7 +162,7 @@ describe("tester passage fixtures", () => {
   });
 
   describe("section recital", () => {
-    const [pack] = testerSectionRecitalPacks(NOW, undefined);
+    const [pack] = testerSectionRecitalPacks(NOW);
     const passage = pack.passage!;
     const state: PassageSessionState = {
       phase: "frontier",
@@ -214,7 +195,7 @@ describe("tester passage fixtures", () => {
 
   describe("refresh", () => {
     it("seeds a mastered passage that is neither due nor stale", () => {
-      const [pack] = testerRefreshPacks(NOW, undefined);
+      const [pack] = testerRefreshPacks(NOW);
       const view = passageView(pack, 117);
       expect(view.status).toBe("mastered");
       expect(isPassageDueForReview(view, NOW)).toBe(false);
@@ -222,7 +203,7 @@ describe("tester passage fixtures", () => {
     });
 
     it("hints only the mastered passage's shaky verse", () => {
-      const [pack] = testerRefreshPacks(NOW, undefined);
+      const [pack] = testerRefreshPacks(NOW);
       const [first, second] = shakyFirstLettersHint(
         [
           { chapter: 117, verse: 1, text: "Praise the Lord, all nations!" },
@@ -235,7 +216,7 @@ describe("tester passage fixtures", () => {
     });
 
     it("seeds a learning passage whose shaky verse is in a refreshable piece", () => {
-      const [pack] = testerLearningRefreshPacks(NOW, undefined);
+      const [pack] = testerLearningRefreshPacks(NOW);
       const view = passageView(pack, 121);
       expect(view.status).toBe("building");
       expect(refreshPieceIndexes(view.status, view.pieces)).toEqual([0, 1]);
@@ -246,7 +227,7 @@ describe("tester passage fixtures", () => {
   });
 
   describe("stale", () => {
-    const packs = testerStalePacks(NOW, undefined);
+    const packs = testerStalePacks(NOW);
 
     it("is stale by review misses, not by time", () => {
       expect(
@@ -294,7 +275,6 @@ describe("buildPreviewPassagePacks", () => {
     const packs = buildPreviewPassagePacks(
       NOW,
       TZ,
-      undefined,
       new Set(["passage-review-psalm-13", "passage-ready-psalm-1"]),
     );
     expect(packs.map((p) => p.id)).toEqual([
@@ -303,14 +283,13 @@ describe("buildPreviewPassagePacks", () => {
     ]);
   });
 
-  it("fails, rather than dropping it, when a requested tester pack isn't seeded here", () => {
+  it("fails, rather than dropping it, when a requested pack doesn't exist", () => {
     expect(() =>
       buildPreviewPassagePacks(
         NOW,
         TZ,
-        PROD,
-        new Set(["passage-review-psalm-13"]),
+        new Set(["passage-review-psalm-13", "passage-nope"]),
       ),
-    ).toThrow(/not available on this deployment: passage-review-psalm-13/);
+    ).toThrow(/Unknown sample passage pack: passage-nope/);
   });
 });

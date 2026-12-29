@@ -116,48 +116,38 @@ describe("preview memory seed", () => {
       .map((verse) => verse.id);
   }
 
-  it("seeds production exactly as before: no stale verse, every review 100% or 92%", () => {
-    expect(buildPreviewMemorySeed(NOW, { staleFixture: false })).toEqual(plan);
-    expect(staleIds(plan)).toEqual([]);
-    const reviewPhase = new Set(
-      plan.verses
-        .filter((verse) => isReviewPhase(verse.schedule.status))
-        .map((verse) => verse.id),
-    );
-    for (const review of plan.reviews) {
-      if (!reviewPhase.has(review.verseId)) continue;
-      expect(review.mode).toBe("review");
-      expect([
-        [100, "exact"],
-        [92, "close"],
-      ]).toContainEqual([review.accuracy, review.quality]);
-    }
-  });
-
-  it("non-production seeds exactly two stale Memorized verses, one due and one not", () => {
-    const fixture = buildPreviewMemorySeed(NOW, { staleFixture: true });
-    expect(staleIds(fixture)).toEqual(["matthew-6-33", "joshua-1-9"]);
-    const byId = new Map(fixture.verses.map((verse) => [verse.id, verse]));
+  it("seeds exactly two stale Memorized verses, one due and one not", () => {
+    expect(staleIds(plan)).toEqual(["matthew-6-33", "joshua-1-9"]);
+    const byId = new Map(plan.verses.map((verse) => [verse.id, verse]));
     const due = byId.get("matthew-6-33");
     const notDue = byId.get("joshua-1-9");
     expect(due?.schedule.status).toBe("reviewing");
     expect(notDue?.schedule.status).toBe("reviewing");
     expect(due && isDueForReview(due.schedule, NOW)).toBe(true);
     expect(notDue && isDueForReview(notDue.schedule, NOW)).toBe(false);
+  });
 
-    // Same verses, schedules, packs and row count; only the newest two
-    // reviews of those two verses change, to 40% "off".
-    expect(fixture.verses).toEqual(plan.verses);
-    expect(fixture.packs).toEqual(plan.packs);
-    expect(fixture.reviews).toHaveLength(plan.reviews.length);
-    const changed = fixture.reviews.filter(
-      (review, index) =>
-        JSON.stringify(review) !== JSON.stringify(plan.reviews[index]),
+  it("misses only the newest two reviews of each stale verse", () => {
+    const reviewPhase = new Set(
+      plan.verses
+        .filter((verse) => isReviewPhase(verse.schedule.status))
+        .map((verse) => verse.id),
     );
-    expect(changed).toHaveLength(4);
-    for (const review of changed) {
-      expect(["matthew-6-33", "joshua-1-9"]).toContain(review.verseId);
-      expect(review).toMatchObject({ accuracy: 40, quality: "off" });
+    const misses = plan.reviews.filter((review) => review.quality === "off");
+    expect(misses.map((review) => review.verseId).sort()).toEqual([
+      "joshua-1-9",
+      "joshua-1-9",
+      "matthew-6-33",
+      "matthew-6-33",
+    ]);
+    for (const review of plan.reviews) {
+      if (!reviewPhase.has(review.verseId)) continue;
+      expect(review.mode).toBe("review");
+      expect([
+        [100, "exact"],
+        [92, "close"],
+        [40, "off"],
+      ]).toContainEqual([review.accuracy, review.quality]);
     }
   });
 });
@@ -165,11 +155,8 @@ describe("preview memory seed", () => {
 describe("preview memory small set", () => {
   it("writes only the requested verses and their review history", () => {
     const plan = buildPreviewMemorySeed(NOW, {
-      staleFixture: true,
-      only: {
-        verseIds: new Set(["john-11-35", "matthew-6-33"]),
-        packSlugs: new Set(),
-      },
+      verseIds: new Set(["john-11-35", "matthew-6-33"]),
+      packSlugs: new Set(),
     });
     expect(plan.verses.map((verse) => verse.id)).toEqual([
       "john-11-35",
@@ -194,10 +181,8 @@ describe("preview memory small set", () => {
     const full = buildPreviewMemorySeed(NOW);
     const mix = full.packs.find((pack) => pack.slug === "sample-mix")!;
     const plan = buildPreviewMemorySeed(NOW, {
-      only: {
-        verseIds: new Set(mix.verseIds),
-        packSlugs: new Set(["sample-mix"]),
-      },
+      verseIds: new Set(mix.verseIds),
+      packSlugs: new Set(["sample-mix"]),
     });
     expect(plan.packs.map((pack) => pack.name)).toEqual(["Sample · Mix"]);
     expect(plan.verses.map((verse) => verse.id).sort()).toEqual(

@@ -1,14 +1,14 @@
 import { getFunctionName } from "convex/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
 import type { MutationCtx } from "../../convex/_generated/server";
 import { seedPreviewMemory } from "../../convex/seedPreviewMemory";
+import { SAMPLE_DATA_FLAG } from "../../convex/lib/seed/devSeedSupport";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import {
   DORMANT_SLICE_1_SEED_TOKEN,
   NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
-  PREVIEW_SEED_FLAG,
 } from "./preview-seed-set";
 
 const USER = "users:u" as Id<"users">;
@@ -31,48 +31,75 @@ function expectOnlyYearStatsScheduled(
   expect(new Set(names)).toEqual(new Set(["yearStats:buildYear"]));
 }
 
-const previousFlag = process.env[PREVIEW_SEED_FLAG];
-const previousDeployment = process.env.CONVEX_DEPLOYMENT;
-
-afterEach(() => {
-  if (previousFlag === undefined) delete process.env[PREVIEW_SEED_FLAG];
-  else process.env[PREVIEW_SEED_FLAG] = previousFlag;
-  if (previousDeployment === undefined) delete process.env.CONVEX_DEPLOYMENT;
-  else process.env.CONVEX_DEPLOYMENT = previousDeployment;
+beforeEach(() => {
+  vi.stubEnv(SAMPLE_DATA_FLAG, "1");
 });
 
-describe.each([DORMANT_SLICE_1_SEED_TOKEN, NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN])(
-  "%s preview seed",
-  (token) => {
-    it("rejects when the preview flag is unset", async () => {
-      delete process.env[PREVIEW_SEED_FLAG];
-      process.env.CONVEX_DEPLOYMENT = "dev:test";
-      const fake = withAuth(createFakeConvexCtx());
-      await expect(
-        seedHandler(fake.ctx, { now: NOW, tokens: [token] }),
-      ).rejects.toThrow(/only on preview deployments/i);
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("the sample data setting", () => {
+  const seeds: [string, object][] = [
+    ["the full sample", { now: NOW }],
+    ["a small set", { now: NOW, tokens: ["john-3-16"] }],
+    [
+      DORMANT_SLICE_1_SEED_TOKEN,
+      { now: NOW, tokens: [DORMANT_SLICE_1_SEED_TOKEN] },
+    ],
+    [
+      NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
+      { now: NOW, tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN] },
+    ],
+  ];
+
+  it.each(seeds)("refuses %s when it is unset", async (_name, args) => {
+    vi.stubEnv(SAMPLE_DATA_FLAG, undefined);
+    const fake = withAuth(createFakeConvexCtx());
+    await fake.ctx.db.insert("userMemoryStats", {
+      userId: USER,
+      new: 1,
+      learning: 0,
+      reviewing: 0,
+      mastered: 0,
+      total: 1,
+      updatedAt: NOW,
+    });
+    // An anonymous account is no exception.
+    await fake.ctx.db.insert("authAccounts", {
+      userId: USER,
+      provider: "anonymous",
+      providerAccountId: "anon",
     });
 
-    it("rejects on a prod deployment even with the preview flag", async () => {
-      process.env[PREVIEW_SEED_FLAG] = "1";
-      process.env.CONVEX_DEPLOYMENT = "prod:test";
+    await expect(seedHandler(fake.ctx, args)).rejects.toThrow(
+      /sample data is off on this deployment/i,
+    );
+    expect(fake.rows("userMemoryStats")).toHaveLength(1);
+    expect(fake.rows("verseMemory")).toEqual([]);
+  });
+
+  it.each(["", "0", "false"])("refuses when it is %o", async (flag) => {
+    vi.stubEnv(SAMPLE_DATA_FLAG, flag);
+    const fake = withAuth(createFakeConvexCtx());
+    await expect(seedHandler(fake.ctx, { now: NOW })).rejects.toThrow(
+      /sample data is off/i,
+    );
+  });
+
+  it.each(["1", "true"])(
+    "loads the full sample when it is %o",
+    async (flag) => {
+      vi.stubEnv(SAMPLE_DATA_FLAG, flag);
       const fake = withAuth(createFakeConvexCtx());
-      await fake.ctx.db.insert("authAccounts", {
-        userId: USER,
-        provider: "anonymous",
-        providerAccountId: "anon",
-      });
-      await expect(
-        seedHandler(fake.ctx, { now: NOW, tokens: [token] }),
-      ).rejects.toThrow(/only on preview deployments/i);
-    });
-  },
-);
+      await seedHandler(fake.ctx, { now: NOW, tzOffsetMinutes: 240 });
+      expect(fake.rows("verseMemory").length).toBeGreaterThan(0);
+    },
+  );
+});
 
 describe("dormant-slice-1 preview seed", () => {
   it("leaves unstamped tries with no practice days or backfill", async () => {
-    process.env[PREVIEW_SEED_FLAG] = "1";
-    process.env.CONVEX_DEPLOYMENT = "dev:test";
     const fake = withAuth(createFakeConvexCtx());
 
     await seedHandler(fake.ctx, {
@@ -99,8 +126,6 @@ describe("dormant-slice-1 preview seed", () => {
 
 describe("notes-highlights-only preview seed", () => {
   it("leaves unstamped notes and highlights with no practice logs", async () => {
-    process.env[PREVIEW_SEED_FLAG] = "1";
-    process.env.CONVEX_DEPLOYMENT = "dev:test";
     const fake = withAuth(createFakeConvexCtx());
 
     await seedHandler(fake.ctx, {
@@ -128,8 +153,6 @@ describe("notes-highlights-only preview seed", () => {
   });
 
   it("clears the old notes' links and counts the notes again", async () => {
-    process.env[PREVIEW_SEED_FLAG] = "1";
-    process.env.CONVEX_DEPLOYMENT = "dev:test";
     const fake = withAuth(createFakeConvexCtx());
     const { db } = fake.ctx;
     const verseRefId = await db.insert("verseRefs", {

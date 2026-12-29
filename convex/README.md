@@ -164,16 +164,21 @@ row yet is hidden.
 
 ## Seeds
 
+- Every seed mutation calls `assertSampleDataAllowed()`
+  (`lib/seed/devSeedSupport.ts`) first; any new one must too. It refuses unless
+  the deployment has the `BEREAN_ALLOW_PREVIEW_SEED` env var, because a function
+  can't tell whether it runs on production.
+  - Previews: `scripts/vercel-build.sh` sets it on every build.
+  - Cloud agents: `scripts/setup-convex-auth.mjs` sets it.
+  - Your dev deployment: run
+    `pnpm exec convex env set BEREAN_ALLOW_PREVIEW_SEED 1` once.
+  - Production: never set it.
 - `seed.seedDevChapterNotes` replaces the caller's notes with generated sample
-  notes. It calls `assertDevOnlySeedAllowed()` (`lib/seed/devSeedSupport.ts`),
-  which refuses on a `prod:` deployment. Any new dev seed must call it too.
-- `seedPreviewMemory.ts` loads sample Memory data. On production it only runs
-  for anonymous (preview) users; the small `previewSeed` sets also need the
-  `BEREAN_ALLOW_PREVIEW_SEED` env var, which `scripts/vercel-build.sh` sets on
-  preview deployments only. `previewSeed=dormant-slice-1` is preview-only and
+  notes.
+- `seedPreviewMemory.ts` loads sample Memory data. `previewSeed=dormant-slice-1`
   leaves unstamped tries with no practice-day backfill.
-  `previewSeed=notes-highlights-only` is preview-only and leaves unstamped
-  notes and highlights with no practice logs.
+  `previewSeed=notes-highlights-only` leaves unstamped notes and highlights with
+  no practice logs.
 
 ## Tests
 

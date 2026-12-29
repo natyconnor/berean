@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Idempotently configure the environment variables that @convex-dev/auth needs
-// on the local (anonymous) Convex deployment used for Cloud Agent development.
+// Idempotently configure the environment variables that @convex-dev/auth and the
+// sample data tools need on the local (anonymous) Convex deployment used for
+// Cloud Agent development.
 //
 // It generates an RS256 key pair in the exact format @convex-dev/auth expects
 // (see node_modules/@convex-dev/auth/dist/bin.cjs -> generateKeys) and sets
@@ -60,6 +61,13 @@ if (envGet("SITE_URL")) {
   envSet("SITE_URL", SITE_URL);
 }
 
+if (envGet("BEREAN_ALLOW_PREVIEW_SEED")) {
+  console.log("Sample data setting already configured; leaving it untouched.");
+} else {
+  console.log("Turning on the sample data tools...");
+  envSet("BEREAN_ALLOW_PREVIEW_SEED", "1");
+}
+
 if (process.env.ESV_API_KEY) {
   console.log("Setting ESV_API_KEY from the environment...");
   envSet("ESV_API_KEY", process.env.ESV_API_KEY);
@@ -70,4 +78,4 @@ if (process.env.ESV_API_KEY) {
   );
 }
 
-console.log("Convex Auth environment setup complete.");
+console.log("Convex environment setup complete.");
