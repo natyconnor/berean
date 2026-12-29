@@ -13,9 +13,13 @@ import { StagedOnboardingProvider } from "@/components/tutorial/staged-onboardin
 import type { FeatureHintRecord } from "@/components/tutorial/staged-onboarding-context";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
 import type { MemorizeTarget } from "@/lib/memorize-target";
-import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
 import { convexMock, LOADING, pageOf } from "@/test/convex-mock";
-import { esvChapter, inMemoryVerse } from "@/test/fixtures";
+import {
+  esvChapter,
+  inMemoryVerse,
+  listedPack,
+  onboardingStatus,
+} from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../../convex/_generated/api";
@@ -79,14 +83,7 @@ vi.mock("@/lib/dev-log", () => ({
   logInteraction: vi.fn(),
 }));
 
-const milestones: OnboardingMilestones = {
-  notesCount: 0,
-  taggedNotesCount: 0,
-  distinctTagCount: 0,
-  hasInlineVerseLink: false,
-  hasExplicitVerseLink: false,
-  starterTagCount: 0,
-};
+const { milestones } = onboardingStatus();
 
 const romans828 = { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 };
 const verseTarget: MemorizeTarget = { kind: "spans", spans: [romans828] };
@@ -107,16 +104,7 @@ function packDestination(id: string) {
   return { kind: "pack", packId: id as Id<"packs"> } as const;
 }
 
-const HOPE_PACK: FunctionReturnType<typeof api.packs.listMine>["page"][number] =
-  {
-    _id: "pack_hope" as Id<"packs">,
-    name: "Verses on hope",
-    kind: "custom",
-    scope: undefined,
-    passageRange: undefined,
-    lastOpenedAt: 1,
-    summary: { kind: "pack", verseCount: 2, learned: 0, mastered: 0, today: 0 },
-  };
+const HOPE_PACK = listedPack("pack_hope", "Verses on hope");
 
 function setStatus(
   status: FunctionReturnType<typeof api.verseMemory.memorizeStatus>,

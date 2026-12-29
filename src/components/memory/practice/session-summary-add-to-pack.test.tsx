@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ReviewSummary } from "@/components/memory/review-summary";
 import { convexMock, pageOf } from "@/test/convex-mock";
+import { listedPack } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 
 import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
 import { SessionComplete } from "./session-complete";
 import { TodaySessionSummary } from "./today-session-summary";
 
@@ -34,25 +34,9 @@ const JOHN_3_16 = { book: "John", chapter: 3, startVerse: 16, endVerse: 16 };
 
 beforeEach(() => {
   addVerse.mockResolvedValue(null);
-  convexMock.query(api.packs.listMine).mockReturnValue(
-    pageOf([
-      {
-        _id: "pack_hope" as Id<"packs">,
-        name: "Verses on hope",
-        kind: "custom" as const,
-        scope: undefined,
-        passageRange: undefined,
-        lastOpenedAt: 1,
-        summary: {
-          kind: "pack" as const,
-          verseCount: 2,
-          learned: 0,
-          mastered: 0,
-          today: 0,
-        },
-      },
-    ]),
-  );
+  convexMock
+    .query(api.packs.listMine)
+    .mockReturnValue(pageOf([listedPack("pack_hope", "Verses on hope")]));
 });
 
 describe("Add to pack on session summaries", () => {

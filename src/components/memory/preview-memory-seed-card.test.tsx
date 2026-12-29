@@ -1,4 +1,3 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,29 +12,6 @@ const seedPreviewMemoryMock = convexMock.mutation(
 );
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
-
-vi.mock("framer-motion", () => ({
-  useReducedMotion: () => true,
-  motion: {
-    div: ({
-      children,
-      ...props
-    }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) => (
-      <div {...props}>{children}</div>
-    ),
-  },
-}));
-
-vi.mock("@/components/ui/button", () => ({
-  Button: ({
-    children,
-    ...props
-  }: ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode }) => (
-    <button type="button" {...props}>
-      {children}
-    </button>
-  ),
-}));
 
 const sampleSummary = {
   verseCount: 15,

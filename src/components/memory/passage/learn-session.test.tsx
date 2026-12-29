@@ -9,6 +9,7 @@ import {
   setServerClockGap,
 } from "@/lib/server-clock";
 import {
+  checkAnswer,
   fetchChapters,
   introduceNext,
   mockPassageSession,
@@ -399,10 +400,7 @@ describe("LearnSession", () => {
       screen.getByText(/First letters · 1 of \d+ today/),
     ).toBeInTheDocument();
 
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await checkAnswer(PASSAGE_ONE, "Your verse");
 
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.getByText("100% correct")).toBeVisible();
@@ -437,10 +435,7 @@ describe("LearnSession", () => {
 
     renderSession(passageView([almostDone]));
 
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await checkAnswer(PASSAGE_ONE, "Your verse");
 
     expect(await screen.findByText("Perfect!")).toBeVisible();
     await waitFor(() => {

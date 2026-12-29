@@ -1,4 +1,3 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,18 +32,6 @@ vi.mock("@tanstack/react-router", () => ({
     select: (location: { state: typeof mocks.locationState }) => unknown;
   }) => select({ state: mocks.locationState }),
   useCanGoBack: () => mocks.canGoBack,
-  Link: ({
-    to,
-    children,
-    ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-    to: string;
-    children: ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
@@ -73,20 +60,7 @@ const TODAY = todayModel({
   hasAnythingMemorized: true,
   totalInMemory: 12,
   statusCounts: { learning: 4, memorized: 8, mastered: 0 },
-  goals: [
-    passageGoal(NOW, {
-      todayStep: {
-        label:
-          "Day 1 of 3 for verses 5–6: read them, then type them with first letters",
-        ladderDay: 1,
-      },
-      lastActivityAt: NOW - 60_000,
-      lastPracticedAt: NOW - 60_000,
-    }),
-    packGoal(NOW, {
-      memberLabels: ["Luke 9:23–24", "Matthew 6:33", "Romans 12:2"],
-    }),
-  ],
+  goals: [passageGoal(NOW), packGoal(NOW)],
 });
 
 const VERSE_REF_ID = "j97xyz_9-Q" as Id<"verseRefs">;

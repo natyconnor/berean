@@ -9,8 +9,8 @@ import type { FeatureHintRecord } from "@/components/tutorial/staged-onboarding-
 import { StagedOnboardingProvider } from "@/components/tutorial/staged-onboarding-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
-import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
 import { convexMock } from "@/test/convex-mock";
+import { onboardingStatus } from "@/test/fixtures";
 
 import { api } from "../../../../convex/_generated/api";
 import { useFirstMasteredToast } from "./use-milestone-hint";
@@ -31,14 +31,7 @@ vi.mock("@/lib/dev-log", () => ({
   logInteraction: vi.fn(),
 }));
 
-const milestones: OnboardingMilestones = {
-  notesCount: 0,
-  taggedNotesCount: 0,
-  distinctTagCount: 0,
-  hasInlineVerseLink: false,
-  hasExplicitVerseLink: false,
-  starterTagCount: 0,
-};
+const { milestones } = onboardingStatus();
 
 const MEMORIZED_LINE =
   "Psalm 23:1 is memorized. We'll review it tomorrow to keep it fresh.";

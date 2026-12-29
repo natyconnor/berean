@@ -13,6 +13,7 @@ import {
 } from "./passage-session-model";
 import type { PassageSessionState } from "@/lib/passage-session";
 import { diffWords } from "@/lib/diff-words";
+import { piece } from "@/test/fixtures";
 
 describe("PASSAGE_SESSION_PHASE_LABELS", () => {
   it("names passage phases without reusing Practice", () => {
@@ -28,26 +29,6 @@ describe("PASSAGE_SESSION_PHASE_LABELS", () => {
     }
   });
 });
-
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  overrides: Partial<PassagePiece> = {},
-): PassagePiece {
-  return {
-    index,
-    book: "Psalms",
-    chapter: 1,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: 1,
-    stageReps: 0,
-    dueAt: 0,
-    ...overrides,
-  };
-}
 
 describe("connectPairTitle", () => {
   const ref = (

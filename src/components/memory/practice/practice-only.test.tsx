@@ -1,15 +1,9 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reviewOutcomeMessage } from "@/components/memory/attempt/verse-attempt-feedback";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import {
   NEED_A_REFRESHER_LABEL,
@@ -18,7 +12,6 @@ import {
   REFRESH_SAVE_ERROR,
   SESSION_COMPLETE_TITLE,
   TRY_ANOTHER_REFRESHER_LABEL,
-  refresherHeader,
 } from "@/lib/memory-copy";
 import { DAY_MS, requiredRepsFor } from "@/lib/memory-scheduler";
 import {
@@ -34,17 +27,21 @@ import {
 import {
   BAD_MISS,
   FIRST_ID,
-  HELD_ID,
   PASSAGE_ONE,
   VERSE_REF_ID,
-  applyHeldVerse,
+  expectNoProgressWrite,
+  findRefresherLink,
   getPassage,
   heldSchedule,
-  holdVerse,
   keyEnter,
   keyEnterUp,
+  mockVerseSaves,
+  notDueVerse,
+  passRefresherStep1,
   psalm23,
+  recite,
   recordVerse,
+  renderBoard,
   reviewingVerse,
   span,
   stillDueSchedule,
@@ -68,62 +65,17 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 describe("PracticeBoard not-due Practice", () => {
-  const notDueVerse: PracticeVerse = {
-    ...reviewingVerse,
-    dueAt: getSessionNow() + 3 * 24 * 60 * 60 * 1000,
-  };
+  beforeEach(mockVerseSaves);
 
-  beforeEach(() => {
-    getPassage.mockResolvedValue(psalm23);
-    recordVerse.mockResolvedValue(heldSchedule);
-    holdVerse.mockResolvedValue({
-      heldId: HELD_ID,
+  const renderPractice = (
+    props: Partial<ComponentProps<typeof PracticeBoard>> = {},
+  ) =>
+    renderBoard({
+      kind: "practice",
+      verses: [notDueVerse],
+      remainingDue: undefined,
+      ...props,
     });
-    applyHeldVerse.mockResolvedValue({
-      applied: true,
-      schedule: heldSchedule,
-    });
-  });
-
-  function renderPractice(
-    extra: Partial<Parameters<typeof PracticeBoard>[0]> = {},
-  ) {
-    return render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="practice"
-          verses={[notDueVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-          {...extra}
-        />
-      </TooltipProvider>,
-    );
-  }
-
-  async function recite(text: string) {
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(text);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-  }
-
-  /** The card fades in from opacity 0 on mount; wait until it shows. */
-  async function findVisibleRefresherLink(): Promise<HTMLElement> {
-    const link = await screen.findByRole("button", {
-      name: NEED_A_REFRESHER_LABEL,
-    });
-    await waitFor(() => {
-      expect(link).toBeVisible();
-    });
-    return link;
-  }
-
-  function expectNoProgressWrite() {
-    expect(recordVerse).not.toHaveBeenCalled();
-    expect(holdVerse).not.toHaveBeenCalled();
-    expect(applyHeldVerse).not.toHaveBeenCalled();
-  }
 
   function sideJourneyLabel(): string | null {
     const panel = screen.getByText("Progress").parentElement;
@@ -144,7 +96,7 @@ describe("PracticeBoard not-due Practice", () => {
           (state: PracticeRunState, result: PracticeSessionResult) => void
         >();
       renderPractice({ onRunStateChange });
-      await findVisibleRefresherLink();
+      await findRefresherLink();
       const before = sideJourneyLabel();
 
       await recite(answer);
@@ -185,23 +137,12 @@ describe("PracticeBoard not-due Practice", () => {
 
   it("shows the quiet link, and its refresher is practice only", async () => {
     renderPractice();
-    await userEvent.click(await findVisibleRefresherLink());
-    expect(await screen.findByText(refresherHeader(1))).toBeVisible();
-    await recite(PASSAGE_ONE);
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    expect(await screen.findByText(refresherHeader(2))).toBeVisible();
+    await userEvent.click(await findRefresherLink());
+    await passRefresherStep1();
 
     await recite(BAD_MISS);
     expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeVisible();
-    await userEvent.click(
-      screen.getByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
-    );
-    await recite(PASSAGE_ONE);
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
+    await passRefresherStep1(TRY_ANOTHER_REFRESHER_LABEL);
     await recite(PASSAGE_ONE);
     expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeVisible();
     expect(screen.getByText(PRACTICE_PASS_LINE)).toBeVisible();
@@ -215,18 +156,8 @@ describe("PracticeBoard not-due Practice", () => {
   });
 
   it("shows the miss result on a due review miss", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[reviewingVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-          remainingDue={0}
-        />
-      </TooltipProvider>,
-    );
-    await findVisibleRefresherLink();
+    renderBoard();
+    await findRefresherLink();
     await recite(BAD_MISS);
     expect(
       await screen.findByText("You still need some work on this one."),
@@ -237,7 +168,7 @@ describe("PracticeBoard not-due Practice", () => {
     // The counted miss reschedules the verse past now; the result keeps the
     // line it was graded with.
     renderPractice({ verses: [reviewingVerse] });
-    await findVisibleRefresherLink();
+    await findRefresherLink();
     await recite(BAD_MISS);
     expect(
       await screen.findByText("You still need some work on this one."),
@@ -262,7 +193,7 @@ describe("PracticeBoard not-due Practice", () => {
     async (kind) => {
       recordVerse.mockResolvedValue(savedReview);
       renderPractice({ kind, verses: [reviewingVerse], remainingDue: 0 });
-      await findVisibleRefresherLink();
+      await findRefresherLink();
       await recite(PASSAGE_ONE);
 
       await waitFor(() => {
@@ -289,7 +220,7 @@ describe("PracticeBoard not-due Practice", () => {
       verses: [reviewingVerse],
       remainingDue: 0,
     });
-    await findVisibleRefresherLink();
+    await findRefresherLink();
     await recite(PASSAGE_ONE);
     await waitFor(() => {
       expect(recordVerse).toHaveBeenCalledTimes(1);
@@ -316,7 +247,7 @@ describe("PracticeBoard not-due Practice", () => {
         .mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce(savedReview);
       renderPractice({ kind, verses: [reviewingVerse], remainingDue: 0 });
-      await findVisibleRefresherLink();
+      await findRefresherLink();
       await recite(PASSAGE_ONE);
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -339,7 +270,7 @@ describe("PracticeBoard not-due Practice", () => {
 
   it("keeps the result when Enter is held through Check, then advances after release", async () => {
     renderPractice();
-    await findVisibleRefresherLink();
+    await findRefresherLink();
     const answer = await screen.findByLabelText("Your verse");
     await userEvent.click(answer);
     await userEvent.paste(PASSAGE_ONE);
@@ -361,7 +292,7 @@ describe("PracticeBoard not-due Practice", () => {
 
   it("advances from the result on a fresh Space", async () => {
     renderPractice();
-    await findVisibleRefresherLink();
+    await findRefresherLink();
     const answer = await screen.findByLabelText("Your verse");
     await userEvent.click(answer);
     await userEvent.paste(PASSAGE_ONE);
@@ -381,7 +312,7 @@ describe("PracticeBoard not-due Practice", () => {
 
   it("keeps the result when Space is held through Check", async () => {
     renderPractice();
-    await findVisibleRefresherLink();
+    await findRefresherLink();
     const answer = await screen.findByLabelText("Your verse");
     await userEvent.click(answer);
     await userEvent.paste(PASSAGE_ONE);
@@ -404,7 +335,7 @@ describe("PracticeBoard not-due Practice", () => {
 
   it("ignores a double-click on Check answer, then a later click continues", async () => {
     renderPractice();
-    await findVisibleRefresherLink();
+    await findRefresherLink();
     const answer = await screen.findByLabelText("Your verse");
     await userEvent.click(answer);
     await userEvent.paste(PASSAGE_ONE);
@@ -428,13 +359,8 @@ describe("PracticeBoard not-due Practice", () => {
       .mockResolvedValueOnce(heldSchedule);
     renderPractice({ verses: [reviewingVerse] });
 
-    await userEvent.click(await findVisibleRefresherLink());
-    expect(await screen.findByText(refresherHeader(1))).toBeVisible();
-    await recite(PASSAGE_ONE);
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    expect(await screen.findByText(refresherHeader(2))).toBeVisible();
+    await userEvent.click(await findRefresherLink());
+    await passRefresherStep1();
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.queryByText(PRACTICE_ONLY_CLOSING)).not.toBeInTheDocument();
@@ -484,34 +410,16 @@ describe("PracticeBoard Practice more", () => {
     recordVerse.mockResolvedValue(heldSchedule);
   });
 
-  function renderPracticeMore(
-    extra: Partial<Parameters<typeof PracticeBoard>[0]> = {},
-  ) {
-    return render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="practice"
-          verses={[lockedVerse]}
-          scopeLabel="Psalm 23:1"
-          onExit={() => {}}
-          {...extra}
-        />
-      </TooltipProvider>,
-    );
-  }
-
-  async function recite(text: string) {
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(text);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-  }
-
-  function expectNoWrite() {
-    expect(recordVerse).not.toHaveBeenCalled();
-    expect(holdVerse).not.toHaveBeenCalled();
-    expect(applyHeldVerse).not.toHaveBeenCalled();
-  }
+  const renderPracticeMore = (
+    props: Partial<ComponentProps<typeof PracticeBoard>> = {},
+  ) =>
+    renderBoard({
+      kind: "practice",
+      verses: [lockedVerse],
+      scopeLabel: "Psalm 23:1",
+      remainingDue: undefined,
+      ...props,
+    });
 
   /** The card fades in from opacity 0 on mount; wait until the text shows. */
   async function expectShown(text: string) {
@@ -549,7 +457,7 @@ describe("PracticeBoard Practice more", () => {
     await expectShown("Practice · Fill in the blanks");
     expect(screen.queryByText(SESSION_COMPLETE_TITLE)).not.toBeInTheDocument();
 
-    expectNoWrite();
+    expectNoProgressWrite();
     const [state, result] = onRunStateChange.mock.lastCall ?? [];
     expect(state?.attempts).toEqual([]);
     expect(state?.progress[FIRST_ID]).toMatchObject({
@@ -566,7 +474,7 @@ describe("PracticeBoard Practice more", () => {
     await expectShown("Practice · Fill in the blanks");
     await recite(PASSAGE_ONE);
     await expectShown(PRACTICE_ONLY_CLOSING);
-    expectNoWrite();
+    expectNoProgressWrite();
   });
 
   /** The step's hint text at this many banked reps, as the card renders it. */
@@ -609,7 +517,7 @@ describe("PracticeBoard Practice more", () => {
     );
     await screen.findByLabelText("Your verse");
     expect(shownHint(lastTry)).toBeInTheDocument();
-    expectNoWrite();
+    expectNoProgressWrite();
   });
 
   it("ends each result with Try again and Done, and Done leaves for where it started", async () => {
@@ -630,20 +538,11 @@ describe("PracticeBoard Practice more", () => {
 
     await userEvent.click(done);
     expect(onExit).toHaveBeenCalledTimes(1);
-    expectNoWrite();
+    expectNoProgressWrite();
   });
 
   it("offers Done only on Practice more results, not on a not-due Memorized practice", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="practice"
-          verses={[{ ...reviewingVerse, dueAt: getSessionNow() + 3 * DAY_MS }]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderPracticeMore({ verses: [notDueVerse], scopeLabel: "Memory" });
     await recite(PASSAGE_ONE);
     await screen.findByRole("button", { name: /Try again/ });
     expect(
@@ -652,16 +551,7 @@ describe("PracticeBoard Practice more", () => {
   });
 
   it("practices First letters on a verse that cleared it today", async () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="practice"
-          verses={[{ ...lockedVerse, learnStage: 2 }]}
-          scopeLabel="Psalm 23:1"
-          onExit={() => {}}
-        />
-      </TooltipProvider>,
-    );
+    renderPracticeMore({ verses: [{ ...lockedVerse, learnStage: 2 }] });
     await expectShown("Practice · First letters");
   });
 });

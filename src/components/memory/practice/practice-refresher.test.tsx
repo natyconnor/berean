@@ -1,9 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { VerseDetailData } from "@/components/memory/verse-detail";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import {
   COUNTED_TODAY_CLOSING,
@@ -21,21 +20,29 @@ import {
   BAD_MISS,
   CLOSE_MISS,
   FIRST_ID,
-  HELD_ID,
   PASSAGE_ONE,
   VERSE_REF_ID,
   applyHeldVerse,
+  expectNoProgressWrite,
+  findRefresherLink,
+  findRefresherStep1,
   getChaptersBatch,
   getPassage,
   getVerseDetail,
   heldSchedule,
   holdVerse,
+  mockVerseSaves,
+  notDueVerse,
+  passRefresherStep1,
   psalm23,
+  recite,
   recordVerse,
+  renderBoard,
   renderComposite,
+  renderReview,
   reviewingVerse,
-  secondReviewingVerse,
   span,
+  secondReviewingVerse,
   stillDueSchedule,
 } from "@/test/practice-board-kit";
 import { mockStepLabelLayout } from "@/test/step-label-layout";
@@ -65,34 +72,7 @@ vi.mock("@/lib/verse-hint", async (importOriginal) => ({
 }));
 
 describe("PracticeBoard pre-try refresher", () => {
-  beforeEach(() => {
-    getPassage.mockResolvedValue(psalm23);
-    recordVerse.mockResolvedValue(heldSchedule);
-    holdVerse.mockResolvedValue({
-      heldId: HELD_ID,
-    });
-    applyHeldVerse.mockResolvedValue({
-      applied: true,
-      schedule: heldSchedule,
-    });
-  });
-
-  function renderReview(
-    extra: Partial<Parameters<typeof PracticeBoard>[0]> = {},
-  ) {
-    return render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[reviewingVerse, secondReviewingVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-          remainingDue={0}
-          {...extra}
-        />
-      </TooltipProvider>,
-    );
-  }
+  beforeEach(mockVerseSaves);
 
   async function openRefresher() {
     const link = await screen.findByRole("button", {
@@ -115,10 +95,7 @@ describe("PracticeBoard pre-try refresher", () => {
     expect(
       verseHint("T__ L___ i_ m_ s_______; _ _____ ___ ____."),
     ).toBeInTheDocument();
-    const box = await screen.findByLabelText("Your verse");
-    await userEvent.click(box);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.getByText(refresherHeader(1))).toBeVisible();
     expect(
@@ -287,15 +264,8 @@ describe("PracticeBoard pre-try refresher", () => {
   it("opens the next verse at the top after a refresher (#397)", async () => {
     renderReview();
     await openRefresher();
-    await userEvent.click(await screen.findByLabelText("Your verse"));
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    await userEvent.click(await screen.findByLabelText("Your verse"));
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await passRefresherStep1();
+    await recite(PASSAGE_ONE);
     const continueButton = await screen.findByRole("button", {
       name: /Continue/,
     });
@@ -322,17 +292,8 @@ describe("PracticeBoard pre-try refresher", () => {
   it("keeps S1 pass copy on a pre-try From memory pass", async () => {
     renderReview();
     await openRefresher();
-    const step1 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step1);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    const step2 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step2);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await passRefresherStep1();
+    await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.queryByText(PRACTICE_PASS_LINE)).not.toBeInTheDocument();
   });
@@ -340,18 +301,9 @@ describe("PracticeBoard pre-try refresher", () => {
   it("offers Try another refresher after a counted From memory miss", async () => {
     renderReview();
     await openRefresher();
-    const step1 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step1);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
+    await passRefresherStep1();
 
-    const step2 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step2);
-    await userEvent.paste("nope");
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite("nope");
     expect(
       await screen.findByText("You still need some work on this one."),
     ).toBeVisible();
@@ -390,18 +342,9 @@ describe("PracticeBoard pre-try refresher", () => {
 
     renderReview();
     await openRefresher();
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
+    await passRefresherStep1();
 
-    const step2 = await screen.findByLabelText("Your verse");
-    await userEvent.click(step2);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite(PASSAGE_ONE);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFRESH_SAVE_ERROR,
@@ -449,10 +392,7 @@ describe("PracticeBoard pre-try refresher", () => {
       .mockResolvedValueOnce(heldSchedule);
 
     renderReview();
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await recite(PASSAGE_ONE);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFRESH_SAVE_ERROR,
@@ -472,11 +412,6 @@ describe("PracticeBoard pre-try refresher", () => {
 });
 
 describe("PracticeBoard ••• Refresh", () => {
-  const notDueVerse: PracticeVerse = {
-    ...reviewingVerse,
-    dueAt: getSessionNow() + 3 * 24 * 60 * 60 * 1000,
-  };
-
   beforeEach(() => {
     getPassage.mockResolvedValue(psalm23);
     recordVerse.mockResolvedValue(heldSchedule);
@@ -487,44 +422,15 @@ describe("PracticeBoard ••• Refresh", () => {
     verse: PracticeVerse,
     onExit = vi.fn(),
   ) {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind={kind}
-          verses={[verse]}
-          scopeLabel="Psalm 23:1"
-          onExit={onExit}
-          backLabel="Back to verse"
-          remainingDue={0}
-          refresh
-        />
-      </TooltipProvider>,
-    );
-    return onExit;
-  }
-
-  async function recite(text: string) {
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(text);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-  }
-
-  /** The card fades in on mount: wait until step 1 shows. */
-  async function findStep1() {
-    const header = await screen.findByText(refresherHeader(1));
-    await waitFor(() => {
-      expect(header).toBeVisible();
+    renderBoard({
+      kind,
+      verses: [verse],
+      scopeLabel: "Psalm 23:1",
+      onExit,
+      backLabel: "Back to verse",
+      refresh: true,
     });
-  }
-
-  async function passStep1() {
-    await findStep1();
-    await recite(PASSAGE_ONE);
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    expect(await screen.findByText(refresherHeader(2))).toBeVisible();
+    return onExit;
   }
 
   function recordCalls() {
@@ -539,7 +445,7 @@ describe("PracticeBoard ••• Refresh", () => {
 
   it("opens straight at First letters, with no cold try first", async () => {
     renderRefresh("review", reviewingVerse);
-    await findStep1();
+    await findRefresherStep1();
     expect(
       screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
     ).not.toBeInTheDocument();
@@ -555,7 +461,7 @@ describe("PracticeBoard ••• Refresh", () => {
     "is practice only on a not-due verse (%s) and Continue goes back",
     async (_, kind, answer, offersTryAnother) => {
       const onExit = renderRefresh(kind, notDueVerse);
-      await passStep1();
+      await passRefresherStep1();
       await recite(answer);
       expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeVisible();
       expect(screen.getByText(/% correct/)).toBeVisible();
@@ -569,9 +475,7 @@ describe("PracticeBoard ••• Refresh", () => {
 
       await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
       expect(onExit).toHaveBeenCalledTimes(1);
-      expect(recordVerse).not.toHaveBeenCalled();
-      expect(holdVerse).not.toHaveBeenCalled();
-      expect(applyHeldVerse).not.toHaveBeenCalled();
+      expectNoProgressWrite();
     },
   );
 
@@ -582,7 +486,7 @@ describe("PracticeBoard ••• Refresh", () => {
     "counts From memory once on a due verse (%s) and Continue goes back",
     async (_, answer) => {
       const onExit = renderRefresh("review", reviewingVerse);
-      await passStep1();
+      await passRefresherStep1();
       expect(countedCalls()).toHaveLength(0);
 
       await recite(answer);
@@ -621,7 +525,7 @@ describe("PracticeBoard ••• Refresh", () => {
       intervalDays: 1,
       consecutiveCorrect: 0,
     });
-    await passStep1();
+    await passRefresherStep1();
     await recite(BAD_MISS);
     expect(await screen.findByText(COUNTED_TODAY_CLOSING)).toBeVisible();
     expect(screen.queryByText(PRACTICE_ONLY_CLOSING)).not.toBeInTheDocument();
@@ -634,13 +538,13 @@ describe("PracticeBoard ••• Refresh", () => {
 
   it("keeps a later round after a counted miss practice only", async () => {
     const onExit = renderRefresh("review", reviewingVerse);
-    await passStep1();
+    await passRefresherStep1();
     await recite(CLOSE_MISS);
     await screen.findByText(COUNTED_TODAY_CLOSING);
     await userEvent.click(
       screen.getByRole("button", { name: TRY_ANOTHER_REFRESHER_LABEL }),
     );
-    await passStep1();
+    await passRefresherStep1();
     await recite(PASSAGE_ONE);
     expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeVisible();
     expect(
@@ -656,11 +560,11 @@ describe("PracticeBoard ••• Refresh", () => {
     async (step) => {
       const onExit = renderRefresh("review", reviewingVerse);
       if (step === "First letters") {
-        await findStep1();
+        await findRefresherStep1();
         await recite(PASSAGE_ONE);
         await screen.findByRole("button", { name: /Continue/ });
       } else {
-        await passStep1();
+        await passRefresherStep1();
       }
       await userEvent.click(
         screen.getByRole("button", { name: "Back to verse" }),
@@ -678,7 +582,7 @@ describe("PracticeBoard ••• Refresh", () => {
       .mockResolvedValueOnce(heldSchedule)
       .mockRejectedValue(new Error("offline"));
     renderRefresh("review", reviewingVerse);
-    await passStep1();
+    await passRefresherStep1();
     await recite(PASSAGE_ONE);
     expect(await screen.findByText(REFRESH_SAVE_ERROR)).toBeVisible();
     expect(screen.queryByText(COUNTED_TODAY_CLOSING)).not.toBeInTheDocument();
@@ -687,10 +591,6 @@ describe("PracticeBoard ••• Refresh", () => {
 
 describe("PracticeBoard stale Refresh it first", () => {
   const NOW = getSessionNow();
-  const notDueVerse: PracticeVerse = {
-    ...reviewingVerse,
-    dueAt: NOW + 3 * DAY_MS,
-  };
 
   /** `verseDetail` for the card's stale check; only the fields it reads. */
   function verseDetail(
@@ -737,44 +637,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   }
   const overdueDetail = verseDetail({ dueAt: NOW - 8 * DAY_MS });
 
-  beforeEach(() => {
-    getPassage.mockResolvedValue(psalm23);
-    recordVerse.mockResolvedValue(heldSchedule);
-    holdVerse.mockResolvedValue({
-      heldId: HELD_ID,
-    });
-    applyHeldVerse.mockResolvedValue({
-      applied: true,
-      schedule: heldSchedule,
-    });
-  });
-
-  function renderBoard(
-    extra: Partial<Parameters<typeof PracticeBoard>[0]> = {},
-  ) {
-    return render(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[reviewingVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-          remainingDue={0}
-          {...extra}
-        />
-      </TooltipProvider>,
-    );
-  }
-
-  async function findVisibleLink(): Promise<HTMLElement> {
-    const link = await screen.findByRole("button", {
-      name: NEED_A_REFRESHER_LABEL,
-    });
-    await waitFor(() => {
-      expect(link).toBeVisible();
-    });
-    return link;
-  }
+  beforeEach(mockVerseSaves);
 
   const cue = () =>
     screen.queryByRole("button", { name: REFRESH_IT_FIRST_LABEL });
@@ -791,28 +654,6 @@ describe("PracticeBoard stale Refresh it first", () => {
       screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
     ).not.toBeInTheDocument();
     return button;
-  }
-
-  async function recite(text: string) {
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(text);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-  }
-
-  async function passStep1() {
-    expect(await screen.findByText(refresherHeader(1))).toBeVisible();
-    await recite(PASSAGE_ONE);
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Continue/ }),
-    );
-    expect(await screen.findByText(refresherHeader(2))).toBeVisible();
-  }
-
-  function expectNoProgressWrite() {
-    expect(recordVerse).not.toHaveBeenCalled();
-    expect(holdVerse).not.toHaveBeenCalled();
-    expect(applyHeldVerse).not.toHaveBeenCalled();
   }
 
   it("puts only an outlined Refresh it first under the sentence on a stale due verse", async () => {
@@ -890,7 +731,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   ])("shows only the quiet link when %s", async (_label, detail) => {
     getVerseDetail.mockReturnValue(detail);
     renderBoard();
-    await findVisibleLink();
+    await findRefresherLink();
     expect(cue()).not.toBeInTheDocument();
   });
 
@@ -964,7 +805,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   it("never appears once typing has started, even if the history arrives later", async () => {
     // History has not loaded yet.
     renderBoard();
-    await findVisibleLink();
+    await findRefresherLink();
     expect(cue()).not.toBeInTheDocument();
     const answer = screen.getByLabelText("Your verse");
     await userEvent.type(answer, "The");
@@ -978,20 +819,18 @@ describe("PracticeBoard stale Refresh it first", () => {
 
   it("appears when slow history arrives before typing, and stays while typing", async () => {
     const view = renderBoard();
-    await findVisibleLink();
+    await findRefresherLink();
     expect(cue()).not.toBeInTheDocument();
 
     getVerseDetail.mockReturnValue(overdueDetail);
     view.rerender(
-      <TooltipProvider delayDuration={0}>
-        <PracticeBoard
-          kind="review"
-          verses={[reviewingVerse]}
-          scopeLabel="Memory"
-          onExit={() => {}}
-          remainingDue={0}
-        />
-      </TooltipProvider>,
+      <PracticeBoard
+        kind="review"
+        verses={[reviewingVerse]}
+        scopeLabel="Memory"
+        onExit={() => {}}
+        remainingDue={0}
+      />,
     );
     expect(cue()).toBeVisible();
     // The quiet link gives way to Refresh it first.
@@ -1046,7 +885,7 @@ describe("PracticeBoard stale Refresh it first", () => {
       onRunStateChange,
     });
     await userEvent.click(await findVisibleCue());
-    await passStep1();
+    await passRefresherStep1();
     expect(cue()).not.toBeInTheDocument();
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
@@ -1087,7 +926,7 @@ describe("PracticeBoard stale Refresh it first", () => {
     getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard();
     await userEvent.click(await findVisibleCue());
-    await passStep1();
+    await passRefresherStep1();
     await recite(BAD_MISS);
     expect(
       await screen.findByText("You still need some work on this one."),
@@ -1105,7 +944,7 @@ describe("PracticeBoard stale Refresh it first", () => {
       .mockResolvedValueOnce(heldSchedule);
     renderBoard({ kind: "practice" });
     await userEvent.click(await findVisibleCue());
-    await passStep1();
+    await passRefresherStep1();
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.queryByText(PRACTICE_ONLY_CLOSING)).not.toBeInTheDocument();
@@ -1137,7 +976,7 @@ describe("PracticeBoard stale Refresh it first", () => {
         onRunStateChange,
       });
       await userEvent.click(await findVisibleCue());
-      await passStep1();
+      await passRefresherStep1();
       await recite(answer);
       expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeVisible();
       expectNoProgressWrite();
@@ -1157,7 +996,7 @@ describe("PracticeBoard stale Refresh it first", () => {
       if (answer === PASSAGE_ONE) {
         // Continue returns to the cold try: link only, answer focused.
         await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
-        const link = await findVisibleLink();
+        const link = await findRefresherLink();
         expect(link).toBeEnabled();
         expect(cue()).not.toBeInTheDocument();
         const cold = screen.getByLabelText("Your verse");
@@ -1178,7 +1017,7 @@ describe("PracticeBoard stale Refresh it first", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /Try again/ }),
     );
-    const link = await findVisibleLink();
+    const link = await findRefresherLink();
     expect(link).toBeEnabled();
     expect(cue()).not.toBeInTheDocument();
     await waitFor(() => {
@@ -1190,10 +1029,7 @@ describe("PracticeBoard stale Refresh it first", () => {
   it("is not added to a ••• Refresh, which already opens in the refresher", async () => {
     getVerseDetail.mockReturnValue(overdueDetail);
     renderBoard({ refresh: true });
-    const header = await screen.findByText(refresherHeader(1));
-    await waitFor(() => {
-      expect(header).toBeVisible();
-    });
+    await findRefresherStep1();
     expect(cue()).not.toBeInTheDocument();
     expect(getVerseDetail).not.toHaveBeenCalled();
   });

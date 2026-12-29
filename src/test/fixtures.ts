@@ -34,6 +34,7 @@ type OnboardingStatus = NonNullable<
 >;
 type PackMember = FunctionReturnType<typeof api.packs.resolveMembers>[number];
 type Pack = NonNullable<FunctionReturnType<typeof api.packs.get>>;
+type ListedPack = FunctionReturnType<typeof api.packs.listMine>["page"][number];
 type MemoryStats = FunctionReturnType<typeof api.verseMemory.memoryStats>;
 type TodayModel = FunctionReturnType<typeof api.memoryHome.today>;
 type PassageGoal = Extract<TodayModel["goals"][number], { kind: "passage" }>;
@@ -49,6 +50,30 @@ export function packRow(id: string, extra: Partial<Pack> = {}): Pack {
     passageRange: undefined,
     createdAt: 0,
     lastOpenedAt: 0,
+    ...extra,
+  };
+}
+
+/** A pack of two verses as `packs.listMine` lists it. */
+export function listedPack(
+  id: string,
+  name: string,
+  extra: Partial<ListedPack> = {},
+): ListedPack {
+  return {
+    _id: id as Id<"packs">,
+    name,
+    kind: "custom",
+    scope: undefined,
+    passageRange: undefined,
+    lastOpenedAt: 1,
+    summary: {
+      kind: "pack",
+      verseCount: 2,
+      learned: 0,
+      mastered: 0,
+      today: 0,
+    },
     ...extra,
   };
 }

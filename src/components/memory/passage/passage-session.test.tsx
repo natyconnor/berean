@@ -137,18 +137,10 @@ describe("PassageSession", () => {
 
   it("clears the in-progress marker when the learner goes Home", async () => {
     const onExit = vi.fn();
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PassageSession
-          packId={PACK_ID}
-          view={practicedDueView()}
-          packName="Psalm 23"
-          onExit={onExit}
-          backLabel="Back to John 3"
-          exitHref="/passage/John-3"
-        />
-      </TooltipProvider>,
-    );
+    renderSession(practicedDueView(), onExit, {
+      backLabel: "Back to John 3",
+      exitHref: "/passage/John-3",
+    });
     await startDayStep();
     expect(sessionStorage.getItem(PASSAGE_STEP_IN_PROGRESS_KEY)).not.toBeNull();
 
@@ -159,18 +151,10 @@ describe("PassageSession", () => {
   });
 
   it("shows Go to Memory when Back does not go to Memory", () => {
-    render(
-      <TooltipProvider delayDuration={0}>
-        <PassageSession
-          packId={PACK_ID}
-          view={practicedDueView()}
-          packName="Psalm 23"
-          onExit={() => {}}
-          backLabel="Back to John 3"
-          exitHref="/passage/John-3"
-        />
-      </TooltipProvider>,
-    );
+    renderSession(practicedDueView(), undefined, {
+      backLabel: "Back to John 3",
+      exitHref: "/passage/John-3",
+    });
 
     expect(
       screen.getByRole("button", { name: "Back to John 3" }),
@@ -265,10 +249,7 @@ describe("PassageSession", () => {
       onExit,
     );
 
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await checkAnswer(PASSAGE_ONE, "Your verse");
     // The result that finished it stays up first.
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -303,10 +284,7 @@ describe("PassageSession", () => {
       passageView([piece(0, "learning", { learnStage: 3, stageReps: 1 })]),
     );
 
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await userEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+    await checkAnswer(PASSAGE_ONE, "Your verse");
     await screen.findByText("Perfect!");
     await userEvent.click(screen.getByRole("button", { name: /Continue/ }));
 
@@ -329,10 +307,7 @@ describe("PassageSession", () => {
     const aside = screen.getByLabelText("Side column");
     const header = screen.getByRole("banner");
 
-    const answer = await screen.findByLabelText("Your verse");
-    await userEvent.click(answer);
-    await userEvent.paste(PASSAGE_ONE);
-    await clickButton(/Check answer/);
+    await checkAnswer(PASSAGE_ONE, "Your verse");
     // The learned verse's own result stays up until Continue.
     expect(await screen.findByText("Perfect!")).toBeVisible();
     expect(screen.getByText("Psalm 23:1")).toBeInTheDocument();
