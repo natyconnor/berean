@@ -7,6 +7,10 @@ import {
   peelPreviewOnlySeedTokens,
   resolvePreviewSeedSet,
 } from "./preview-seed-set";
+import {
+  YEAR_IN_REVIEW_2_SEED_TOKEN,
+  YEAR_IN_REVIEW_3_SEED_TOKEN,
+} from "./preview-year-in-review-seed";
 
 describe("parsePreviewSeedTokens", () => {
   it("splits comma-separated tokens and drops blanks", () => {
@@ -88,11 +92,13 @@ describe("preview-only tokens", () => {
     ).toEqual({
       dormant: true,
       notesOnly: false,
+      yearInReviewSlides: null,
       rest: ["john-3-16"],
     });
     expect(peelPreviewOnlySeedTokens(["john-3-16"])).toEqual({
       dormant: false,
       notesOnly: false,
+      yearInReviewSlides: null,
       rest: ["john-3-16"],
     });
   });
@@ -106,7 +112,23 @@ describe("preview-only tokens", () => {
     ).toEqual({
       dormant: false,
       notesOnly: true,
+      yearInReviewSlides: null,
       rest: ["john-3-16"],
+    });
+  });
+
+  it("peels year-in-review slide counts", () => {
+    expect(peelPreviewOnlySeedTokens([YEAR_IN_REVIEW_2_SEED_TOKEN])).toEqual({
+      dormant: false,
+      notesOnly: false,
+      yearInReviewSlides: 2,
+      rest: [],
+    });
+    expect(peelPreviewOnlySeedTokens([YEAR_IN_REVIEW_3_SEED_TOKEN])).toEqual({
+      dormant: false,
+      notesOnly: false,
+      yearInReviewSlides: 3,
+      rest: [],
     });
   });
 
@@ -117,6 +139,10 @@ describe("preview-only tokens", () => {
     ]).toEqual(["john-3-16"]);
     expect([
       ...resolvePreviewSeedSet([NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN, "john-3-16"])
+        .verseIds,
+    ]).toEqual(["john-3-16"]);
+    expect([
+      ...resolvePreviewSeedSet([YEAR_IN_REVIEW_3_SEED_TOKEN, "john-3-16"])
         .verseIds,
     ]).toEqual(["john-3-16"]);
   });
