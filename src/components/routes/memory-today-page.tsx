@@ -16,6 +16,7 @@ import type {
   PracticeSessionResult,
   PracticeVerse,
 } from "@/components/memory/practice/practice-board";
+import { SessionLoading } from "@/components/memory/session-empty-states";
 import { SessionColumns } from "@/components/memory/practice/session-columns";
 import {
   SessionHeaderProgress,
@@ -65,6 +66,7 @@ import type { PracticeOrder } from "@/lib/practice-order";
 import {
   carryTodayProgress,
   planTodaySession,
+  segmentEntries,
   todayDoneItems,
   todayFinishedSegments,
   todayGroupDone,
@@ -384,33 +386,18 @@ function dayCarry(
   });
 }
 
-/** A card's row in today's queue: its reference, or a passage's name. */
-function queueEntries(
-  verses: readonly PracticeVerse[],
-  scopeLabel: string,
-): TodayQueueEntry[] {
-  return verses.map((verse) =>
-    verse.composite
-      ? {
-          id: `unified:${verse.composite.packId}`,
-          label: verse.composite.packName ?? scopeLabel,
-        }
-      : {
-          id: verseRefKey(verse.reference),
-          label: formatVerseRef(verse.reference),
-        },
-  );
-}
-
-function verseOrderItem(verse: PracticeVerse) {
+/** A card in today's queue: its row, and what its place in the order needs. */
+function queueCard(verse: PracticeVerse, scopeLabel: string) {
+  const { reference, composite } = verse;
   return {
-    id: verse.composite
-      ? `unified:${verse.composite.packId}`
-      : verseRefKey(verse.reference),
-    reference: verse.reference,
-    composite: verse.composite
-      ? { members: verse.composite.members }
-      : undefined,
+    ...(composite
+      ? {
+          id: `unified:${composite.packId}`,
+          label: composite.packName ?? scopeLabel,
+        }
+      : { id: verseRefKey(reference), label: formatVerseRef(reference) }),
+    reference,
+    composite: composite && { members: composite.members },
   };
 }
 
@@ -481,13 +468,11 @@ function TodaySession({
   });
   // Verse boards run in Scripture order by default; the queue lists them so.
   const [queue] = useState(() => ({
-    learning: queueEntries(sortSessionVerses(data.learning), data.title),
-    reviews: queueEntries(data.reviews, data.title),
+    learning: sortSessionVerses(data.learning).map((verse) =>
+      queueCard(verse, data.title),
+    ),
+    reviews: data.reviews.map((verse) => queueCard(verse, data.title)),
   }));
-  const [learningItems] = useState(() =>
-    sortSessionVerses(data.learning.map(verseOrderItem)),
-  );
-  const [reviewItems] = useState(() => data.reviews.map(verseOrderItem));
   const [orderSeed, setOrderSeed] = useState(0);
   const [learningOrder, setLearningOrder] = useState<PracticeOrder>("in-order");
   const [reviewOrder, setReviewOrder] = useState<PracticeOrder>("in-order");
@@ -556,32 +541,24 @@ function TodaySession({
     const seed = next === "shuffle" ? orderSeed + 1 : orderSeed;
     const shown =
       shownVerseId ?? (step.kind === "segment" ? step.verseId : undefined);
-    const currentKind =
-      step.kind === "segment" ? segments[step.index]?.kind : undefined;
     if (next === "shuffle") setOrderSeed(seed);
-    if (currentKind === "learning") setLearningOrder(next);
-    if (currentKind === "review") setReviewOrder(next);
-    if (currentKind === "learning") {
-      setLearningIds(
-        orderRemainingSessionItems(
-          itemsInOrder(learningItems, learningIds),
-          next,
-          seed,
-          spent,
-          shown,
-        ).map((item) => item.id),
-      );
-    } else if (currentKind === "review") {
-      setReviewIds(
-        orderRemainingSessionItems(
-          itemsInOrder(reviewItems, reviewIds),
-          next,
-          seed,
-          spent,
-          shown,
-        ).map((item) => item.id),
-      );
-    }
+    const kind =
+      step.kind === "segment" ? segments[step.index]?.kind : undefined;
+    if (kind !== "learning" && kind !== "review") return;
+    const isReview = kind === "review";
+    (isReview ? setReviewOrder : setLearningOrder)(next);
+    (isReview ? setReviewIds : setLearningIds)(
+      orderRemainingSessionItems(
+        itemsInOrder(
+          isReview ? queue.reviews : queue.learning,
+          isReview ? reviewIds : learningIds,
+        ),
+        next,
+        seed,
+        spent,
+        shown,
+      ).map((item) => item.id),
+    );
   };
   const doneItems = todayDoneItems(progressInput);
 
@@ -626,12 +603,7 @@ function TodaySession({
       setStep(next === null ? { kind: "summary" } : { kind: "between", next });
       return;
     }
-    const entries =
-      segment.kind === "learning"
-        ? learning
-        : segment.kind === "review"
-          ? reviews
-          : [];
+    const entries = segmentEntries(segment, { learning, reviews });
     const resumeAt =
       runStates[index] === undefined
         ? undefined
@@ -1029,14 +1001,6 @@ function TodayShell({
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto max-w-6xl px-5 pt-6 pb-24">{children}</div>
       </ScrollArea>
-    </div>
-  );
-}
-
-function SessionLoading(): JSX.Element {
-  return (
-    <div className="flex h-full items-center justify-center bg-background">
-      <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
     </div>
   );
 }

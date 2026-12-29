@@ -230,10 +230,7 @@ export function nextStepCopy(
       ? "Memorized. We'll review it tomorrow to keep it fresh."
       : "Next review tomorrow";
   }
-  const due = new Date(schedule.dueAt);
-  return `Next review ${
-    daysAway < 7 ? formatWeekday(due, timeZone) : formatShortDate(due, timeZone)
-  }`;
+  return `Next review ${formatDueDay(schedule.dueAt, now, timeZone)}`;
 }
 
 /**

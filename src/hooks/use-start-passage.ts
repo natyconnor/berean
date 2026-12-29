@@ -1,12 +1,14 @@
 import { useAction, useMutation } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import type { EsvChapterData } from "../../shared/esv-api";
-import { toEsvQuery } from "../../shared/esv-query";
-import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
+import {
+  chapterKey,
+  loadChapters,
+  type FetchChaptersBatch,
+} from "@/lib/load-chapters";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 import {
   piecesAllowPassageMode,
@@ -22,63 +24,15 @@ import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { enumerateScopeChapters } from "@/lib/scope-chapter-count";
 import type { VerseScope } from "@/lib/verse-scope-match";
-
-function chapterKey(book: string, chapter: number): string {
-  return `${book}|${chapter}`;
-}
-
-function chaptersByBook(
-  chapters: readonly { book: string; chapter: number }[],
-): Map<string, number[]> {
-  const byBook = new Map<string, number[]>();
-  for (const { book, chapter } of chapters) {
-    const existing = byBook.get(book);
-    if (existing) {
-      existing.push(chapter);
-    } else {
-      byBook.set(book, [chapter]);
-    }
-  }
-  return byBook;
-}
-
-type ScopeChapterText = {
-  book: string;
-  chapter: number;
-  verses: EsvChapterData["verses"];
-};
-
-type FetchChaptersBatch = (args: {
-  book: string;
-  chapters: number[];
-}) => Promise<Array<{ chapter: number; data: EsvChapterData }>>;
+import { useSubmitLock } from "./use-submit-lock";
 
 /** ESV text for every chapter of the scope, from the passage cache when warm. */
 export async function loadChaptersForScope(
   fetchChaptersBatch: FetchChaptersBatch,
   scope: VerseScope,
-): Promise<ScopeChapterText[]> {
+): Promise<PassageChapterInput[]> {
   const chapters = enumerateScopeChapters(scope);
-  const byChapter = new Map<string, EsvChapterData>();
-
-  for (const [book, bookChapters] of chaptersByBook(chapters)) {
-    const missing: number[] = [];
-    for (const chapter of bookChapters) {
-      const cached = getCachedPassage(toEsvQuery(book, chapter));
-      if (cached) {
-        byChapter.set(chapterKey(book, chapter), cached);
-      } else {
-        missing.push(chapter);
-      }
-    }
-    if (missing.length === 0) continue;
-
-    const results = await fetchChaptersBatch({ book, chapters: missing });
-    for (const result of results) {
-      setCachedPassage(toEsvQuery(book, result.chapter), result.data);
-      byChapter.set(chapterKey(book, result.chapter), result.data);
-    }
-  }
+  const byChapter = await loadChapters(fetchChaptersBatch, chapters);
 
   return chapters.map(({ book, chapter }) => {
     const data = byChapter.get(chapterKey(book, chapter));
@@ -190,43 +144,36 @@ export function useStartPassage({
   now,
 }: {
   packId: Id<"packs">;
-  scope: VerseScope | undefined;
+  scope: VerseScope;
   range: PassageRange | null;
   now: number;
 }): {
-  start: () => Promise<void>;
+  start: () => void;
   pending: boolean;
   error: string | null;
 } {
   const fetchChaptersBatch = useAction(api.esv.getChaptersBatch);
   const startPassage = useMutation(api.passageMemory.start);
-  const [pending, setPending] = useState(false);
+  const { submit, pending } = useSubmitLock();
   const [error, setError] = useState<string | null>(null);
-  const inFlight = useRef(false);
 
-  const start = useCallback(async () => {
-    if (inFlight.current || scope === undefined) return;
-    inFlight.current = true;
-    setPending(true);
-    setError(null);
-    try {
-      await startPassageForPack(
-        { fetchChaptersBatch, startPassage },
-        { packId, scope, range, now },
-      );
-    } catch (caught) {
-      setError(
-        userFacingErrorMessage(
-          caught,
-          "Couldn't start passage learning. Please try again.",
-        ),
-      );
-      throw caught;
-    } finally {
-      inFlight.current = false;
-      setPending(false);
-    }
-  }, [fetchChaptersBatch, now, packId, range, scope, startPassage]);
+  const start = () =>
+    submit(async () => {
+      setError(null);
+      try {
+        await startPassageForPack(
+          { fetchChaptersBatch, startPassage },
+          { packId, scope, range, now },
+        );
+      } catch (caught) {
+        setError(
+          userFacingErrorMessage(
+            caught,
+            "Couldn't start passage learning. Please try again.",
+          ),
+        );
+      }
+    });
 
   return { start, pending, error };
 }

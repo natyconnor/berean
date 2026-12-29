@@ -12,7 +12,7 @@ import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import { refreshReturnState } from "@/components/memory/use-start-verse-refresh";
-import { hasReviewVerseScope } from "@/lib/memory-review-search";
+import { hasMemoryVerseScope } from "@/lib/memory-verse-search";
 import { remainingDueAfterQueue } from "@/lib/memory-session";
 import { sortSessionVerses } from "@/lib/memory-session-order";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
@@ -80,7 +80,7 @@ export function MemoryReviewPage() {
   const exitHref = exit.href;
   const now = useLiveNow();
   const leftoversReady = useLeftoverHeldAttemptsReady();
-  const hasScope = hasReviewVerseScope(search);
+  const hasScope = hasMemoryVerseScope(search);
   const refresh = hasScope && search.refresh === true;
   const onExit = refresh
     ? () => exit.goWith(refreshReturnState(search))

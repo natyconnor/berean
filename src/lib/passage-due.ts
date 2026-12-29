@@ -1,7 +1,6 @@
 import { isDueForReview } from "./memory-scheduler";
 import {
   coerceUnstartedLearningPieces,
-  isPassagePieceLocked,
   passagePieceLockedUntil,
   passageTodayKey,
   remainingIntroduces,
@@ -55,27 +54,12 @@ export function isPassageDueForLearning(
   tzOffsetMinutes: number,
   timeZone?: string,
 ): boolean {
-  if (row.status !== "building") return false;
-
-  const remaining = remainingIntroduces({
-    addsOnDay: row.addsOnDay,
-    addDayKey: row.addDayKey,
-    todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
-  });
-  if (
-    remaining > 0 &&
-    row.pieces.some((piece) => piece.attachment === "unreached")
-  ) {
-    return true;
-  }
-
-  for (const piece of row.pieces) {
-    if (piece.attachment !== "learning" && piece.attachment !== "attached") {
-      continue;
-    }
-    if (!isPassagePieceLocked(piece, now)) return true;
-  }
-  return false;
+  return isProjectedPassageDueForLearning(
+    projectPassageDue(row),
+    now,
+    tzOffsetMinutes,
+    timeZone,
+  );
 }
 
 export function countDuePassageReviews(
@@ -105,8 +89,7 @@ export function withoutDismissedPassages<T extends { packId: string }>(
 /**
  * Skinny cache of the piece facts due queries need. Convex cannot omit
  * `pieces` from a `passageMemory` read, so aggregations must not collect
- * those documents. Keep {@link isPassageDueForLearning} as the source of
- * truth; this projection is written on every passage insert/patch.
+ * those documents; this projection is written on every passage insert/patch.
  *
  * `minIntroducedDueAt` is when the first learning/attached piece opens, using
  * `0` for one that isn't done for the day. Omitted when there are no introduced
@@ -149,10 +132,7 @@ export function projectPassageDue(row: PassageDueRow): PassageDueProjection {
   };
 }
 
-/**
- * Same rules as {@link isPassageDueForLearning}, using the cached piece
- * facts instead of the piece array.
- */
+/** The {@link isPassageDueForLearning} rule, on the cached piece facts. */
 export function isProjectedPassageDueForLearning(
   row: PassageDueProjection,
   now: number,

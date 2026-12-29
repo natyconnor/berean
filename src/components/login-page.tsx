@@ -6,10 +6,7 @@ import { LoginPageAtmosphere } from "@/components/login-page-atmosphere";
 import { isBereanDesktop, isMacBrowser } from "@/lib/desktop-platform";
 import { startDesktopSignInAttempt } from "@/lib/desktop-sign-in-attempt";
 import { devLog, logInteraction } from "@/lib/dev-log";
-import {
-  heroBackgroundLayerStyle,
-  heroGradientOverlayLayerStyle,
-} from "@/lib/hero-backdrop";
+import { HeroBackdrop } from "@/components/hero-backdrop";
 import { cn } from "@/lib/utils";
 import { loadTabs } from "@/lib/tab-context-internal";
 import { markWebSignInStarted } from "@/lib/web-sign-in-return";
@@ -149,18 +146,7 @@ export function LoginPage({
       ref={parallaxRef}
       className="relative z-10 flex min-h-screen flex-1 flex-col items-center overflow-hidden px-6 py-12 text-center"
     >
-      <div
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-        style={heroBackgroundLayerStyle({
-          translate: "calc(var(--mx, 0) * 8px) calc(var(--my, 0) * 8px)",
-        })}
-      />
-      <div
-        className="absolute inset-0 bg-linear-to-b from-black/60 via-black/50 to-black/90"
-        style={heroGradientOverlayLayerStyle({
-          translate: "calc(var(--mx, 0) * 8px) calc(var(--my, 0) * 8px)",
-        })}
-      />
+      <HeroBackdrop translate="calc(var(--mx, 0) * 8px) calc(var(--my, 0) * 8px)" />
 
       {!isLoading && <LoginPageAtmosphere />}
 
@@ -314,13 +300,8 @@ export function LoginPage({
                         type="button"
                         onClick={handleGoogleSignIn}
                         disabled={isSigningIn}
-                        className="flex w-full items-center justify-center rounded-md border border-white/20 bg-white/10 px-6 py-3 text-white/90 backdrop-blur-sm transition-all hover:border-white/30 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
-                        style={{
-                          fontFamily: "'Cormorant Garamond', serif",
-                          fontWeight: 600,
-                          fontSize: "1.05rem",
-                          letterSpacing: "0.05em",
-                        }}
+                        className={HERO_BUTTON_CLASS}
+                        style={HERO_BUTTON_STYLE}
                       >
                         {isSigningIn
                           ? "Opening browser…"

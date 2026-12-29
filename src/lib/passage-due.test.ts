@@ -85,7 +85,7 @@ describe("isPassageDueForLearning", () => {
           addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
           addDayKey: Math.floor(NOW / DAY_MS),
           pieces: [
-            piece(0, "learning", { dueAt: undefined }),
+            piece(0, "learning", { dueAt: undefined, learnStage: 1 }),
             piece(1, "unreached"),
           ],
         },

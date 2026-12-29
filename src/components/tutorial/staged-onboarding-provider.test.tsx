@@ -61,6 +61,9 @@ function HintProbe({
   return (
     <section aria-label={label}>
       <div data-testid={`${label}-pending`}>{String(state.pending)}</div>
+      <button type="button" onClick={state.markShown}>
+        Mark {label} shown
+      </button>
       <button type="button" onClick={state.complete}>
         Complete {label}
       </button>
@@ -206,46 +209,24 @@ describe("StagedOnboardingProvider hint queue", () => {
   });
 
   it("keeps a display-queue hint pending after markShown", async () => {
-    function ShownProbe() {
-      const state = useFeatureHint(
-        FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY,
-        true,
-      );
-
-      return (
-        <section aria-label="search-reveal">
-          <div data-testid="search-reveal-pending">{String(state.pending)}</div>
-          <button type="button" onClick={state.markShown}>
-            Mark shown
-          </button>
-          <button type="button" onClick={state.complete}>
-            Complete
-          </button>
-        </section>
-      );
-    }
-
     render(
       <TestProvider>
-        <ShownProbe />
+        <HintProbe
+          hintId={FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY}
+          label="search"
+        />
       </TestProvider>,
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("search-reveal-pending")).toHaveTextContent(
-        "true",
-      );
+      expect(screen.getByTestId("search-pending")).toHaveTextContent("true");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark shown" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark search shown" }));
 
-    expect(screen.getByTestId("search-reveal-pending")).toHaveTextContent(
-      "true",
-    );
+    expect(screen.getByTestId("search-pending")).toHaveTextContent("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Complete" }));
-    expect(screen.getByTestId("search-reveal-pending")).toHaveTextContent(
-      "false",
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Complete search" }));
+    expect(screen.getByTestId("search-pending")).toHaveTextContent("false");
   });
 });

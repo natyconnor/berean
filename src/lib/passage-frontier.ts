@@ -443,36 +443,33 @@ export function progressPassagePiece(
 
   const required = requiredRepsFor(piece.learnStage, input.wordCount);
   const reps = piece.stageReps + 1;
+  const openDueAt = Math.min(piece.dueAt ?? input.now, input.now);
   if (reps < required) {
-    const dueAt =
-      piece.dueAt === undefined ? input.now : Math.min(piece.dueAt, input.now);
-    return { ...piece, stageReps: reps, dueAt };
+    return { ...piece, stageReps: reps, dueAt: openDueAt };
   }
 
+  const tomorrow = dueAtInCalendarDays(
+    input.now,
+    1,
+    input.tzOffsetMinutes,
+    input.timeZone,
+  );
   if (piece.learnStage >= MAX_LEARN_STAGE) {
     return {
       ...piece,
       attachment: "solid",
       learnStage: MAX_LEARN_STAGE,
       stageReps: 0,
-      dueAt: dueAtInCalendarDays(
-        input.now,
-        1,
-        input.tzOffsetMinutes,
-        input.timeZone,
-      ),
+      dueAt: tomorrow,
     };
   }
 
-  const sessionEnding = isLearningSessionEndingStage(piece.learnStage);
   const nextStage = piece.learnStage + 1;
   const attachment: PieceAttachment =
     nextStage >= 2 || piece.attachment === "attached" ? "attached" : "learning";
-  const dueAt = sessionEnding
-    ? dueAtInCalendarDays(input.now, 1, input.tzOffsetMinutes, input.timeZone)
-    : piece.dueAt === undefined
-      ? input.now
-      : Math.min(piece.dueAt, input.now);
+  const dueAt = isLearningSessionEndingStage(piece.learnStage)
+    ? tomorrow
+    : openDueAt;
 
   return {
     ...piece,

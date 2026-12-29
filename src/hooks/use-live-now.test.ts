@@ -29,15 +29,6 @@ function localMidnightUtc(timestamp: number, tzOffsetMinutes: number): number {
   return Math.floor((timestamp - offsetMs) / DAY_MS) * DAY_MS + offsetMs;
 }
 
-function nextLocalMidnightUtc(
-  timestamp: number,
-  tzOffsetMinutes: number,
-): number {
-  const offsetMs = tzOffsetMinutes * 60 * 1000;
-  const startOfLocalDay = Math.floor((timestamp - offsetMs) / DAY_MS) * DAY_MS;
-  return startOfLocalDay + DAY_MS + offsetMs;
-}
-
 describe("shouldAdvanceSessionNow", () => {
   it("stays frozen through a short tab switch on the same local day", () => {
     const nineAm = localMidnightUtc(1_700_000_000_000, TZ) + 9 * 60 * 60 * 1000;
@@ -285,7 +276,7 @@ describe("useLiveNow", () => {
     expect(result.current).toBe(afterLockFloor);
     const delays = setTimeoutSpy.mock.calls.map((call) => call[1]);
     const dayLateDelay =
-      nextLocalMidnightUtc(elevenPm, daylight) - afterLockFloor;
+      localMidnightUtc(elevenPm, daylight) + DAY_MS - afterLockFloor;
     // A current-offset midnight is still ~17h out. The frozen day has passed
     // both of its deadlines, so that delay must not be scheduled. What remains
     // is the minute recheck plus a timer aimed at the new instant's 6h floor.

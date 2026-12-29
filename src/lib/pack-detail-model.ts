@@ -8,6 +8,8 @@ import {
 import {
   goalLearnPace,
   type GoalCard,
+  type GoalPassageInput,
+  type GoalVerseInput,
   type PackGoalCard,
   type PassageGoalCard,
 } from "./memory-goals";
@@ -19,7 +21,6 @@ import {
   type MemoryStatus,
 } from "./memory-scheduler";
 import type { MemorySessionKind } from "./memory-session-path";
-import type { PassageStatus } from "./memory-status";
 import {
   calendarDaysBetween,
   estimateReviewDaysToMastery,
@@ -38,7 +39,6 @@ import {
   coerceUnstartedLearningPieces,
   isPassagePieceLocked,
 } from "./passage-frontier";
-import type { PassagePiece } from "./passage-pieces";
 import type { PassageRange } from "./passage-range";
 import type { VerseScope } from "./verse-scope-match";
 
@@ -60,34 +60,10 @@ export interface PackDetailPack {
 }
 
 /** A pack member in pack order (`packs.resolveMembers`). */
-export interface PackDetailMember {
-  verseRefId: string;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  status: MemoryStatus;
-  learnStage: number;
-  intervalDays: number;
-  stageReps: number;
-  ease: number;
-  dueAt: number;
-  lastReviewedAt?: number;
-}
+export type PackDetailMember = Omit<GoalVerseInput, "createdAt">;
 
 /** A started passage (`passageMemory.getForPack`). */
-export interface PackDetailPassage {
-  status: PassageStatus;
-  pieces: readonly PassagePiece[];
-  addsOnDay: number;
-  addDayKey?: number;
-  intervalDays: number;
-  stageReps: number;
-  ease: number;
-  dueAt: number;
-  lastSessionAt?: number;
-  createdAt: number;
-}
+export type PackDetailPassage = Omit<GoalPassageInput, "packId" | "title">;
 
 export type PackDetailGoal = PassageGoalCard | PackGoalCard;
 
@@ -299,7 +275,8 @@ export interface PackDetailProgress {
   masteryNote: string | null;
 }
 
-function percent(fraction: number): number {
+/** A 0–1 share as a whole percent. */
+export function percent(fraction: number): number {
   return Math.round(Math.min(Math.max(fraction, 0), 1) * 100);
 }
 

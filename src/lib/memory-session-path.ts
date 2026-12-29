@@ -1,3 +1,4 @@
+import type { VerseSpan } from "../../shared/verse-ref";
 import type { TodaySessionOnly } from "./memory-today-session";
 
 /**
@@ -25,12 +26,7 @@ export type MemorySessionKind = "learn" | "review" | "practice";
 /** A one-verse session, e.g. `/memory/review?book=Luke&chapter=9&startVerse=23&endVerse=24`. */
 export function memoryVerseSessionHref(
   kind: MemorySessionKind,
-  reference: {
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  },
+  reference: VerseSpan,
 ): string {
   const params = new URLSearchParams({
     book: reference.book,
@@ -48,12 +44,7 @@ export function memoryVerseSessionHref(
  */
 export function memoryVerseRefreshHref(
   due: boolean,
-  reference: {
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  },
+  reference: VerseSpan,
 ): string {
   return `${memoryVerseSessionHref(due ? "review" : "practice", reference)}&refresh=1`;
 }

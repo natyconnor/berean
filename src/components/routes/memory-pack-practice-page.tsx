@@ -1,13 +1,18 @@
-import { useMemo } from "react";
-import { Link } from "@tanstack/react-router";
+import { type ReactNode, useMemo, useState } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { ArrowLeft, Loader2, SearchX } from "lucide-react";
+import { ArrowLeft, SearchX, Sparkles } from "lucide-react";
 
-import { packLearningSessionVerses } from "@/components/memory/pack-session-verses";
+import {
+  packLearningSessionVerses,
+  packReviewSessionVerses,
+} from "@/components/memory/pack-session-verses";
 import { PassageSession } from "@/components/memory/passage/passage-session";
 import { MemorySessionRunner } from "@/components/memory/practice/memory-session-runner";
 import type { PracticeVerse } from "@/components/memory/practice/practice-board";
+import { SessionLoading } from "@/components/memory/session-empty-states";
 import { toPracticeVerse } from "@/components/memory/to-practice-verse";
+import { Button } from "@/components/ui/button";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLastLoaded } from "@/hooks/use-last-loaded";
@@ -54,7 +59,7 @@ export function MemoryPackSessionPage({
   packId: Id<"packs">;
   /** Where Done and Back go; else the pack page. */
   returnTo?: string;
-  /** A passage's ••• or summary Refresh, practice only (R39, R50, R51). */
+  /** A passage's ••• or summary Refresh (R39, R50, R51). */
   refresh?: boolean;
 }) {
   const now = useLiveNow();
@@ -63,6 +68,17 @@ export function MemoryPackSessionPage({
   const onExit = exit.go;
   const backLabel = exit.label;
   const refreshExit = usePassageRefreshExit(exit, typedPackId);
+  // Back from a Review's summary Refresh: the same summary, read once at mount.
+  const saved = useLocation({
+    select: (location) => location.state.sessionSummary,
+  });
+  const [restoredSummary] = useState(() =>
+    kind === "review" &&
+    saved?.kind === "passage" &&
+    saved.packId === typedPackId
+      ? saved
+      : undefined,
+  );
 
   const pack = useQuery(api.packs.get, { id: typedPackId });
   // A held miss left by a reload or closed tab counts first.
@@ -89,6 +105,7 @@ export function MemoryPackSessionPage({
   const sessionVerses = useMemo<PracticeVerse[]>(() => {
     if (members === undefined) return [];
     if (kind === "learning") return packLearningSessionVerses(members, now);
+    if (kind === "review") return packReviewSessionVerses(members);
     return sortSessionVerses(
       members
         .map((m) =>
@@ -119,11 +136,7 @@ export function MemoryPackSessionPage({
   );
 
   if (pack === undefined || passage === undefined) {
-    return (
-      <div className="flex h-full items-center justify-center bg-background">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <SessionLoading />;
   }
 
   if (pack === null) {
@@ -170,17 +183,17 @@ export function MemoryPackSessionPage({
         }
         backLabel={refresh ? refreshExit.label : backLabel}
         exitHref={exit.href}
-        refresh={refresh ? "practice" : undefined}
+        endsAfterReview={kind === "review"}
+        refresh={
+          refresh ? (kind === "review" ? "review" : "practice") : undefined
+        }
+        restoredSummary={restoredSummary}
       />
     );
   }
 
   if (members === undefined) {
-    return (
-      <div className="flex h-full items-center justify-center bg-background">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <SessionLoading />;
   }
 
   return (
@@ -191,31 +204,73 @@ export function MemoryPackSessionPage({
       backLabel={backLabel}
       exitHref={exit.href}
       returnTo={returnTo}
-      hasMemorized={hasMemorized}
+      hasMemorized={kind !== "review" && hasMemorized}
       onExit={onExit}
       emptyState={
-        <div className="flex h-full items-center justify-center bg-background px-6">
-          <div className="max-w-sm space-y-3 text-center">
-            <h1 className="text-base font-semibold tracking-tight">
-              {isLearning
-                ? "Nothing to learn right now"
-                : "Nothing to practice"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {isLearning
-                ? "None of this pack's verses are ready for their next step yet."
-                : "Practice opens once you've memorized a verse in this pack."}
-            </p>
-            <button
-              type="button"
-              onClick={onExit}
-              className="inline-flex text-sm font-medium text-primary hover:underline"
-            >
-              {backLabel}
-            </button>
-          </div>
-        </div>
+        kind === "review" ? (
+          <ReviewCaughtUp backLabel={backLabel} onExit={onExit} />
+        ) : (
+          <NothingToDo kind={kind} backLabel={backLabel} onExit={onExit} />
+        )
       }
     />
+  );
+}
+
+function NothingToDo({
+  kind,
+  backLabel,
+  onExit,
+}: {
+  kind: "learning" | "practice";
+  backLabel: string;
+  onExit: () => void;
+}): ReactNode {
+  const isLearning = kind === "learning";
+  return (
+    <div className="flex h-full items-center justify-center bg-background px-6">
+      <div className="max-w-sm space-y-3 text-center">
+        <h1 className="text-base font-semibold tracking-tight">
+          {isLearning ? "Nothing to learn right now" : "Nothing to practice"}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {isLearning
+            ? "None of this pack's verses are ready for their next step yet."
+            : "Practice opens once you've memorized a verse in this pack."}
+        </p>
+        <button
+          type="button"
+          onClick={onExit}
+          className="inline-flex text-sm font-medium text-primary hover:underline"
+        >
+          {backLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ReviewCaughtUp({
+  backLabel,
+  onExit,
+}: {
+  backLabel: string;
+  onExit: () => void;
+}): ReactNode {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 bg-background px-6 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+        <Sparkles className="h-6 w-6 text-primary" aria-hidden />
+      </div>
+      <div className="max-w-sm space-y-1">
+        <h1 className="text-xl font-semibold tracking-tight">All caught up</h1>
+        <p className="text-sm text-muted-foreground">
+          No verses in this pack are due for review right now.
+        </p>
+      </div>
+      <Button variant="outline" onClick={onExit}>
+        {backLabel}
+      </Button>
+    </div>
   );
 }

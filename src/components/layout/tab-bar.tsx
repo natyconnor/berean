@@ -142,6 +142,25 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [navigate, activeTabId, closeTab, isSettingsRoute, backPassageId]);
 
+  const passageNavigator = (
+    <PassageNavigator
+      open={passageNavigatorOpen}
+      onOpenChange={handlePassageNavigatorOpenChange}
+      trigger={
+        <TooltipButton
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          tooltip={`Open a new tab to a Bible chapter (${passageShortcutLabel})`}
+          aria-label="Open a new tab to a Bible chapter"
+          data-tour-id="app-book-selector"
+        >
+          <Plus className="h-4 w-4" />
+        </TooltipButton>
+      }
+    />
+  );
+
   return (
     <div
       className="flex items-center border-b bg-muted/30 h-10 shrink-0"
@@ -180,22 +199,7 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
           </AnimatePresence>
           {!tabsOverflow ? (
             <div className="flex h-10 items-center px-1">
-              <PassageNavigator
-                open={passageNavigatorOpen}
-                onOpenChange={handlePassageNavigatorOpenChange}
-                trigger={
-                  <TooltipButton
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    tooltip={`Open a new tab to a Bible chapter (${passageShortcutLabel})`}
-                    aria-label="Open a new tab to a Bible chapter"
-                    data-tour-id="app-book-selector"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </TooltipButton>
-                }
-              />
+              {passageNavigator}
             </div>
           ) : null}
         </Reorder.Group>
@@ -207,24 +211,7 @@ export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
         className="mx-1 flex shrink-0 items-center gap-1"
         data-tour-id="app-toolbar"
       >
-        {tabsOverflow ? (
-          <PassageNavigator
-            open={passageNavigatorOpen}
-            onOpenChange={handlePassageNavigatorOpenChange}
-            trigger={
-              <TooltipButton
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                tooltip={`Open a new tab to a Bible chapter (${passageShortcutLabel})`}
-                aria-label="Open a new tab to a Bible chapter"
-                data-tour-id="app-book-selector"
-              >
-                <Plus className="h-4 w-4" />
-              </TooltipButton>
-            }
-          />
-        ) : null}
+        {tabsOverflow ? passageNavigator : null}
         {showSearchButton ? (
           <FeatureCallout
             state={searchHint}

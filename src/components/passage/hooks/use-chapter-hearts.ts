@@ -9,7 +9,6 @@ import { formatSpanTitle } from "@/lib/memorize-target";
 import type { MemoryStatus } from "@/lib/memory-scheduler";
 import type { PassageHeartInfo } from "@/lib/passage-heart-info";
 import { passageRailSegments } from "@/lib/passage-rail";
-import { hasExactSavedSpan } from "@/lib/saved-verse-utils";
 import { countVerseWords } from "@/lib/verse-hint";
 import type { PassageRailMark } from "../passage-heart-rail";
 import { verseSpanOfItem, type VerseItem } from "../passage-verse-items";
@@ -82,6 +81,15 @@ export function useChapterHearts({
     [savedVersesForChapter],
   );
 
+  /** The heart on exactly this span, if there is one. */
+  const exactSpan = useCallback(
+    (startVerse: number, endVerse: number) =>
+      savedSpans.find(
+        (s) => s.startVerse === startVerse && s.endVerse === endVerse,
+      ),
+    [savedSpans],
+  );
+
   const now = useLiveNow();
 
   const wordsByVerse = useMemo(() => {
@@ -102,9 +110,7 @@ export function useChapterHearts({
       startVerse: number,
       endVerse: number,
     ): Pick<PassageHeartControl, "masteryFraction" | "memoryCopy"> => {
-      const memory = savedSpans.find(
-        (s) => s.startVerse === startVerse && s.endVerse === endVerse,
-      )?.memory;
+      const memory = exactSpan(startVerse, endVerse)?.memory;
       if (!memory?.inMemory) return { masteryFraction: 0 };
       let wordCount = 0;
       for (let verse = startVerse; verse <= endVerse; verse += 1) {
@@ -122,7 +128,7 @@ export function useChapterHearts({
         memoryCopy: verseHeartMemoryCopy(memory, now),
       };
     },
-    [now, savedSpans, wordsByVerse],
+    [exactSpan, now, wordsByVerse],
   );
 
   const { heartClicked, heartedClicked, nudge } = useHeartMemorizeNudge({
@@ -137,13 +143,8 @@ export function useChapterHearts({
 
   const stopsMemorizingSpan = useCallback(
     (startVerse: number, endVerse: number) =>
-      savedSpans.some(
-        (s) =>
-          s.startVerse === startVerse &&
-          s.endVerse === endVerse &&
-          s.stopsMemorizing === true,
-      ),
-    [savedSpans],
+      exactSpan(startVerse, endVerse)?.stopsMemorizing === true,
+    [exactSpan],
   );
 
   const toggleHeart = useCallback(
@@ -183,11 +184,7 @@ export function useChapterHearts({
   // mouseleave for an element that is gone.
   if (
     hoveredSavedPassage &&
-    !hasExactSavedSpan(
-      savedSpans,
-      hoveredSavedPassage.startVerse,
-      hoveredSavedPassage.endVerse,
-    )
+    !exactSpan(hoveredSavedPassage.startVerse, hoveredSavedPassage.endVerse)
   ) {
     setHoveredSavedPassage(null);
   }
@@ -328,7 +325,7 @@ export function useChapterHearts({
       startVerse: number,
       endVerse: number,
     ): PassageHeartControl => ({
-      filled: hasExactSavedSpan(savedSpans, startVerse, endVerse),
+      filled: exactSpan(startVerse, endVerse) !== undefined,
       onToggle: (anchor) => toggleHeart(startVerse, endVerse, anchor),
       ...spanHeartMemory(startVerse, endVerse),
       stopsMemorizing: stopsMemorizingSpan(startVerse, endVerse),
@@ -360,11 +357,11 @@ export function useChapterHearts({
     }
     return hearts;
   }, [
+    exactSpan,
     items,
     offerChoices,
     offersChoices,
     passageRail,
-    savedSpans,
     selectionEnd,
     selectionStart,
     spanHeartMemory,
@@ -403,7 +400,7 @@ export function useChapterHearts({
       const { startVerse, endVerse } = verseSpanOfItem(item);
       bars.set(item.anchorVerse, {
         reference: spanTitle(startVerse, endVerse),
-        hearted: hasExactSavedSpan(savedSpans, startVerse, endVerse),
+        hearted: exactSpan(startVerse, endVerse) !== undefined,
         stopsMemorizing: stopsMemorizingSpan(startVerse, endVerse),
         onToggleHeart: (anchor) =>
           void toggleHeart(startVerse, endVerse, anchor),
@@ -421,12 +418,12 @@ export function useChapterHearts({
     }
     return bars;
   }, [
+    exactSpan,
     items,
     offerChoices,
     offersChoices,
     onClearSelection,
     onToggleSaved,
-    savedSpans,
     selectedVerses,
     spanTitle,
     stopsMemorizingSpan,

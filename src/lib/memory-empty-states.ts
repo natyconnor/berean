@@ -6,11 +6,7 @@ import {
 } from "./memorize-plan";
 import type { GoalCard } from "./memory-goals";
 import { formatNextReviewDay } from "./memory-today";
-import {
-  isLearningLocked,
-  isReviewPhase,
-  type MemoryStatus,
-} from "./memory-scheduler";
+import { isLearningLocked, isReviewPhase } from "./memory-scheduler";
 
 /**
  * What an empty Memory screen says, so it always ends with a next step:
@@ -22,16 +18,9 @@ export interface EmptyStateCopy {
   body: string | null;
 }
 
-export interface ScheduledVerse {
-  status: MemoryStatus;
-  learnStage: number;
-  dueAt: number;
-  lastReviewedAt?: number;
-}
-
 /** When the soonest memorized verse or passage comes back after `now`, or `null`. */
 export function soonestReviewAt(
-  verses: readonly Pick<ScheduledVerse, "status" | "dueAt">[],
+  verses: readonly Pick<NextStepSchedule, "status" | "dueAt">[],
   now: number,
 ): number | null {
   let soonest: number | null = null;
@@ -44,10 +33,10 @@ export function soonestReviewAt(
 
 /** The learning verse whose next step opens soonest, or `null`. */
 export function soonestLearningUnlock(
-  verses: readonly ScheduledVerse[],
+  verses: readonly NextStepSchedule[],
   now: number,
-): ScheduledVerse | null {
-  let soonest: ScheduledVerse | null = null;
+): NextStepSchedule | null {
+  let soonest: NextStepSchedule | null = null;
   for (const verse of verses) {
     if (!isLearningLocked(verse, now)) continue;
     if (soonest === null || verse.dueAt < soonest.dueAt) soonest = verse;

@@ -6,9 +6,8 @@ import {
   spineHeightShare,
   type TestamentTotal,
 } from "@/lib/year-in-review/notes";
-import { monthStarts } from "@/lib/year-in-review/year-range";
+import { monthStarts, MONTHS_SHORT } from "@/lib/year-in-review/year-range";
 import {
-  MONTHS,
   dateLabel,
   fmt,
   plural,
@@ -421,7 +420,7 @@ export function HomeCard({ model }: CardProps) {
                       stroke="color-mix(in srgb,var(--i) 8%,transparent)"
                     />
                     <text x={X(m) + 4} y={rh * L.length + 20} fill="var(--m)">
-                      {MONTHS[i]}
+                      {MONTHS_SHORT[i]}
                     </text>
                   </g>
                 ))}

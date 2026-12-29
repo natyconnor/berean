@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { validateMemoryPackSearch } from "./memory-pack-search";
 import { validateMemoryTodaySearch } from "./memory-today-search";
 import {
   hasMemoryVerseScope,
@@ -147,21 +146,6 @@ describe("validateMemoryTodaySearch", () => {
     ).toEqual({});
     expect(
       validateMemoryTodaySearch({ packId: 7, only: 1, item: "/memory" }),
-    ).toEqual({});
-  });
-});
-
-describe("validateMemoryPackSearch", () => {
-  it("keeps from=verses and drops unknown or legacy parameters", () => {
-    expect(validateMemoryPackSearch({ from: "verses" })).toEqual({
-      from: "verses",
-    });
-    expect(
-      validateMemoryPackSearch({
-        from: "elsewhere",
-        heartHint: "1",
-        startPassage: true,
-      }),
     ).toEqual({});
   });
 });

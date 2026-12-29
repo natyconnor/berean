@@ -75,12 +75,13 @@ type SearchPassage =
 const CHAPTER_RANGE = /^(.+?)\s+(\d+)\s*-\s*(\d+)$/;
 const CROSS_CHAPTER_RANGE = /^(.+?)\s+(\d+):(\d+)\s*-\s*(\d+):(\d+)$/;
 
-function chaptersHavePreset(
+/** The preset that covers exactly these whole chapters, if there is one. */
+function wholeChapterPreset(
   book: string,
   startChapter: number,
   endChapter: number,
-): boolean {
-  return chapterPresets().some(
+) {
+  return chapterPresets().find(
     (preset) =>
       preset.book === book &&
       preset.startChapter === startChapter &&
@@ -114,7 +115,7 @@ function parseSearchPassages(
       endVerse: primary.endChapter,
     },
   };
-  return chaptersHavePreset(
+  return wholeChapterPreset(
     primary.book,
     primary.startChapter,
     primary.endChapter,
@@ -193,13 +194,7 @@ function chapterTarget(
   startChapter: number,
   endChapter: number,
 ): MemorizeTarget {
-  const preset = chapterPresets().find(
-    (candidate) =>
-      candidate.book === book &&
-      candidate.startChapter === startChapter &&
-      candidate.endChapter === endChapter &&
-      chapterPresetRange(candidate) === null,
-  );
+  const preset = wholeChapterPreset(book, startChapter, endChapter);
   return {
     kind: "chapters",
     book,

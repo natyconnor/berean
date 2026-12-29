@@ -389,14 +389,6 @@ export function TutorialProvider({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- external onboarding sync
       setPendingTour("main");
       setStepIndex(0);
-      if (!isPassageRoute) {
-        void navigate({
-          to: "/passage/$passageId",
-          params: { passageId: "John-1" },
-          search: {},
-          replace: true,
-        });
-      }
       return;
     }
 
@@ -420,7 +412,6 @@ export function TutorialProvider({
     isPassageRoute,
     isSearchComplete,
     isSearchRoute,
-    navigate,
     pendingTour,
     stagedOnboarding,
   ]);

@@ -2,7 +2,6 @@ import {
   isDueForLearning,
   isDueForReview,
   isLearningLocked,
-  isLearningPhase,
   isReviewPhase,
   requiredRepsFor,
   type MemoryStatus,
@@ -175,15 +174,5 @@ export function hasSessionWorkLeft(
   if (kind === "practice") return true;
   if (kind === "review") return isReviewSessionCandidate(progress, now);
   if (progress.status === undefined) return false;
-  return (
-    isLearningPhase(progress.status) &&
-    !isLearningLocked(
-      {
-        status: progress.status,
-        dueAt: progress.dueAt ?? now,
-        lastReviewedAt: progress.lastReviewedAt,
-      },
-      now,
-    )
-  );
+  return isLearningSessionCandidate(progress, now, true);
 }

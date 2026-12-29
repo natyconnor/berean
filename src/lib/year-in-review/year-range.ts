@@ -1,4 +1,4 @@
-import { HOUR_MS, normalizeTimeZone, zonedDateKey } from "../day-time";
+import { normalizeTimeZone, startOfZonedDate } from "../day-time";
 
 /**
  * Calendar-year bounds and local date parts for the Year in review. Pure and
@@ -6,34 +6,15 @@ import { HOUR_MS, normalizeTimeZone, zonedDateKey } from "../day-time";
  * index ranges, and the client builders use {@link localParts}.
  */
 
-/** UTC instant of local midnight at the start of `y-m-d` (month 1–12). */
-export function startOfZonedDate(
-  year: number,
-  month: number,
-  day: number,
-  timeZone: string,
-): number {
-  const tz = normalizeTimeZone(timeZone);
-  const key = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const utcGuess = Date.UTC(year, month - 1, day);
-  let lo = utcGuess - 15 * HOUR_MS;
-  let hi = utcGuess + 15 * HOUR_MS;
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (zonedDateKey(mid, tz) < key) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 /** `[start, end)` of the calendar year in `timeZone`. */
 export function zonedYearRange(
   year: number,
   timeZone: string,
 ): { start: number; end: number } {
+  const zone = normalizeTimeZone(timeZone);
   return {
-    start: startOfZonedDate(year, 1, 1, timeZone),
-    end: startOfZonedDate(year + 1, 1, 1, timeZone),
+    start: startOfZonedDate(`${year}-01-01`, zone),
+    end: startOfZonedDate(`${year + 1}-01-01`, zone),
   };
 }
 

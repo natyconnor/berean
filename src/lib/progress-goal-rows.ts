@@ -1,4 +1,4 @@
-import { statusLabel, stepLadderDay } from "./memory-copy";
+import { capitalize, statusLabel, stepLadderDay } from "./memory-copy";
 import { goalLearnPace, type GoalCard } from "./memory-goals";
 import {
   estimateReviewDaysToMastery,
@@ -6,6 +6,7 @@ import {
   formatMasteryDuration,
 } from "./memorize-plan";
 import { isReviewPhase } from "./memory-scheduler";
+import { percent } from "./pack-detail-model";
 
 /**
  * One row of "Learning and mastery by goal" in Your progress: the two tracks
@@ -20,14 +21,6 @@ export interface GoalProgressRow {
   /** "Today", "5 reviews today", "Tomorrow", "Thu", "Oct 20"; `null` when nothing is scheduled. */
   nextLabel: string | null;
   nextIsToday: boolean;
-}
-
-function percent(fraction: number): number {
-  return Math.round(Math.max(0, Math.min(1, fraction)) * 100);
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function masteryAfterLearningLabel(): string {

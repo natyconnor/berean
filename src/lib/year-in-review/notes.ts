@@ -238,18 +238,21 @@ export function wordsColumns(total: number): {
 }
 
 /**
- * Squares per row for a waffle so the tallest column fills the height:
- * try 4–12 per row and keep the one with the biggest cell.
+ * Squares per row for a waffle so the tallest column fills the height: try
+ * each count from `minPerRow` to `maxPerRow` and keep the one with the biggest
+ * cell.
  */
 export function waffleLayout(
   maxCells: number,
   columnWidth: number,
   height: number,
   gap = 2,
+  minPerRow = 4,
+  maxPerRow = 14,
 ): { perRow: number; cell: number } {
-  let perRow = 10;
+  let perRow = Math.min(10, maxPerRow);
   let cell = 0;
-  for (let k = 4; k <= 14; k++) {
+  for (let k = minPerRow; k <= maxPerRow; k++) {
     const rows = Math.ceil(maxCells / k);
     const z = Math.min((columnWidth - (k - 1) * gap) / k, height / rows - gap);
     if (z > cell) {

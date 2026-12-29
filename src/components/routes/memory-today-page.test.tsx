@@ -160,8 +160,6 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
     onShow?: (id: string) => void;
     onSessionOrderChange?: (order: "in-order" | "shuffle") => void;
   }) => {
-    // Grade the first `count` cards past today's work (graduated, or
-    // rescheduled days out) and report the run, as the board does.
     const ids =
       orderedIds ?? verses.map((verse) => verseRefKey(verse.reference));
     const byId = new Map(
@@ -175,22 +173,29 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
       onShow?.(id);
       onCurrentVerseId?.(id);
     };
-    const spend = (count: number) => {
-      const graded = orderedVerses.slice(0, count);
+    // Grade the cards past today's work (graduated, or rescheduled days out)
+    // and report the whole run, as the board does: earlier cards stay spent.
+    const spend = (graded: readonly StubVerse[]) => {
       const spentIds = graded.map((verse) => verseRefKey(verse.reference));
+      const earlier = (
+        runState as { progress?: Record<string, unknown> } | undefined
+      )?.progress;
       onRunStateChange?.(
         {
-          progress: Object.fromEntries(
-            spentIds.map((id) => [
-              id,
-              {
-                learnStage: 3,
-                stageReps: 0,
-                status: "reviewing",
-                dueAt: NOW + 3 * 24 * 60 * 60 * 1000,
-              },
-            ]),
-          ),
+          progress: {
+            ...earlier,
+            ...Object.fromEntries(
+              spentIds.map((id) => [
+                id,
+                {
+                  learnStage: 3,
+                  stageReps: 0,
+                  status: "reviewing",
+                  dueAt: NOW + 3 * 24 * 60 * 60 * 1000,
+                },
+              ]),
+            ),
+          },
           attempts: [],
           graded: spentIds,
         },
@@ -254,7 +259,7 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
         >
           Show the next card
         </button>
-        <button type="button" onClick={() => spend(1)}>
+        <button type="button" onClick={() => spend(orderedVerses.slice(0, 1))}>
           Spend the first {kind} card
         </button>
         <button
@@ -263,41 +268,12 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
             if (!currentId) return;
             const verse = byId.get(currentId);
             if (!verse) return;
-            // The board reports the whole run, so earlier cards stay spent.
-            const earlier =
-              (runState as { progress?: Record<string, unknown> } | undefined)
-                ?.progress ?? {};
-            onRunStateChange?.(
-              {
-                progress: {
-                  ...earlier,
-                  [currentId]: {
-                    learnStage: 3,
-                    stageReps: 0,
-                    status: "reviewing",
-                    dueAt: NOW + 3 * 24 * 60 * 60 * 1000,
-                  },
-                },
-                attempts: [],
-                graded: [currentId],
-              },
-              {
-                verses: [
-                  {
-                    id: currentId,
-                    reference: verse.reference,
-                    learnStage: 2,
-                    status: "learning",
-                  },
-                ],
-                attempts: [],
-              },
-            );
+            spend([verse]);
           }}
         >
           Spend the shown {kind} card
         </button>
-        <button type="button" onClick={() => spend(verses.length)}>
+        <button type="button" onClick={() => spend(orderedVerses)}>
           Spend every {kind} card
         </button>
         <button
@@ -663,18 +639,8 @@ describe("MemoryTodayPage", () => {
 
   it("reopens the card the runner was showing after a remount", async () => {
     setToday({ passages: [] });
-    const first = verseRefKey({
-      book: "John",
-      chapter: 15,
-      startVerse: 1,
-      endVerse: 1,
-    });
-    const second = verseRefKey({
-      book: "John",
-      chapter: 15,
-      startVerse: 2,
-      endVerse: 2,
-    });
+    const first = verseId("John", 15, 1);
+    const second = verseId("John", 15, 2);
     search.current = { return: "/memory", item: first };
     const { unmount } = renderToday();
 

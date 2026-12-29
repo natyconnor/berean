@@ -17,7 +17,6 @@ import {
   rememberModeLocation,
   resolveModeHref,
   readModeLastLocations,
-  modeNavigateTargetFromHref,
   type AppMode,
 } from "@/lib/mode-last-location";
 import { isMemorySessionPath } from "@/lib/memory-session-path";
@@ -117,11 +116,6 @@ export function ModeDock() {
     (mode: AppMode, trigger: string) => {
       const href = mode === "notes" ? notesHref : memoryHref;
       logInteraction("mode-dock", `${mode}-opened`, { trigger });
-      const target = modeNavigateTargetFromHref(href);
-      if (target) {
-        void navigate(target);
-        return;
-      }
       void navigate({ href });
     },
     [navigate, notesHref, memoryHref],

@@ -10,13 +10,13 @@ import {
   formatLearnDuration,
   formatShortDate,
 } from "./memorize-plan";
-import { startOfZonedDay } from "./day-time";
 import {
   DAY_MS,
   isDueForLearning,
   isDueForReview,
   isLearningPhase,
   isReviewPhase,
+  zonedCalendarDueAt,
   type MemoryStatus,
 } from "./memory-scheduler";
 import type { PassageStatus } from "./memory-status";
@@ -210,23 +210,6 @@ export function localDayStart(now: number, tzOffsetMinutes: number): number {
   );
 }
 
-/** Start of the next local day: IANA midnight when zoned, else offset + 24h. */
-function nextLocalMidnight(
-  now: number,
-  tzOffsetMinutes: number,
-  timeZone?: string,
-): number {
-  if (timeZone) {
-    try {
-      const todayStart = startOfZonedDay(now, timeZone);
-      return startOfZonedDay(todayStart + DAY_MS + DAY_MS / 2, timeZone);
-    } catch {
-      // invalid IANA name
-    }
-  }
-  return localDayStart(now, tzOffsetMinutes) + DAY_MS;
-}
-
 function masteryFor(row: {
   status: MemoryStatus | PassageStatus;
   intervalDays: number;
@@ -413,7 +396,8 @@ export function passageGoal<P extends string>(
         timeZone,
       )
     : isPassageDueForReview(passage, now);
-  const tomorrowStart = nextLocalMidnight(now, tzOffsetMinutes, timeZone);
+  const tomorrowStart =
+    zonedCalendarDueAt(now, 1, tzOffsetMinutes, timeZone) ?? now + DAY_MS;
   const todayIndex =
     building && hasWorkToday
       ? passageTodayPieceIndex(passage, pieces, now, tzOffsetMinutes, timeZone)

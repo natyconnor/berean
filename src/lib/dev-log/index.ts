@@ -12,5 +12,6 @@ export {
   formatDevLogEntriesForExport,
   formatDevLogEntryLine,
   formatRecentDevLogEntriesForExport,
+  truncateExportText,
 } from "./format-lines";
 export { serializeDevLogArg, serializeDevLogParts } from "./serialize";

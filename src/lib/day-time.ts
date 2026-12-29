@@ -64,15 +64,19 @@ const dayStartCache = new Map<string, number>();
 /** About five years of days in one zone; then the cache starts over. */
 const DAY_START_CACHE_LIMIT = 2_000;
 
+/** UTC instant of local midnight for the calendar day containing `ts`. */
+export function startOfZonedDay(ts: number, timeZone: string): number {
+  return startOfZonedDate(zonedDateKey(ts, timeZone), timeZone);
+}
+
 /**
- * UTC instant of local midnight for the calendar day containing `ts` in
+ * UTC instant of local midnight for the calendar day `key` (`YYYY-MM-DD`) in
  * `timeZone`. Binary-searches across the ±14h window around the UTC date so
  * DST gaps/overlaps still resolve to the true local midnight. The search steps
  * by whole minutes: every zone's offset has been a whole number of minutes
  * since 1972.
  */
-export function startOfZonedDay(ts: number, timeZone: string): number {
-  const key = zonedDateKey(ts, timeZone);
+export function startOfZonedDate(key: string, timeZone: string): number {
   const cacheKey = `${timeZone} ${key}`;
   const cached = dayStartCache.get(cacheKey);
   if (cached !== undefined) return cached;

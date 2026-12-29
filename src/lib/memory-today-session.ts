@@ -146,7 +146,7 @@ export interface TodayProgressInput {
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
-function segmentEntries(
+export function segmentEntries(
   segment: TodaySegment,
   { learning, reviews }: Pick<TodayProgressInput, "learning" | "reviews">,
 ): readonly TodayQueueEntry[] {
@@ -210,12 +210,7 @@ export function todayQueueItemStep(
     if (segment.kind === "passage" && segment.packId === item) {
       return { index };
     }
-    const entries =
-      segment.kind === "learning"
-        ? learning
-        : segment.kind === "review"
-          ? reviews
-          : [];
+    const entries = segmentEntries(segment, { learning, reviews });
     if (entries.some((entry) => entry.id === item)) {
       return { index, verseId: item };
     }

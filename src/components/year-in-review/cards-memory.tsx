@@ -5,9 +5,9 @@ import {
   monthOfDay,
   monthStarts,
   MONTHS_LONG,
+  MONTHS_SHORT,
 } from "@/lib/year-in-review/year-range";
 import {
-  MONTHS,
   dateLabel,
   fmt,
   plural,
@@ -510,7 +510,7 @@ export function ClimbCard({ model }: CardProps) {
               {starts.slice(0, 12).map((m, i) =>
                 i % 2 === 0 ? (
                   <text key={i} x={X(m)} y={H - 6} fill="var(--m)">
-                    {MONTHS[i]}
+                    {MONTHS_SHORT[i]}
                   </text>
                 ) : null,
               )}

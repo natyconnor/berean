@@ -7,9 +7,8 @@ import {
 } from "@/lib/year-in-review/highlights";
 import { verseLabel } from "@/lib/year-in-review/links";
 import { waffleLayout } from "@/lib/year-in-review/notes";
-import { MONTHS_LONG } from "@/lib/year-in-review/year-range";
+import { MONTHS_LONG, MONTHS_SHORT } from "@/lib/year-in-review/year-range";
 import {
-  MONTHS,
   dateLabel,
   fmt,
   plural,
@@ -434,16 +433,7 @@ export function ColorCard({ model }: CardProps) {
   const maxTiles = Math.max(1, ...months.map((m) => m.length));
   // Tiles per row (1–8) that give the biggest tile with the fullest month
   // still fitting the height, capped so a light year doesn't get slabs.
-  let perRow = 1;
-  let cell = 0;
-  for (let k2 = 1; k2 <= 8; k2++) {
-    const rows = Math.ceil(maxTiles / k2);
-    const z = Math.min((colW - (k2 - 1) * 3) / k2, (H - 26) / rows - 3);
-    if (z > cell) {
-      cell = z;
-      perRow = k2;
-    }
-  }
+  const { perRow, cell } = waffleLayout(maxTiles, colW, H - 26, 3, 1, 8);
   const size = Math.max(4, Math.min(cell, 40));
   let k = 0;
   return (
@@ -519,7 +509,7 @@ export function ColorCard({ model }: CardProps) {
                   );
                 })}
               </div>
-              <span>{MONTHS[mi]}</span>
+              <span>{MONTHS_SHORT[mi]}</span>
             </div>
           ))}
         </div>

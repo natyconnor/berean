@@ -572,9 +572,7 @@ function LearnAsPassageOffer({
           variant="link"
           className="h-auto p-0 font-semibold"
           loading={pending}
-          onClick={() => {
-            start().catch(() => {});
-          }}
+          onClick={start}
         >
           Learn it as a passage
         </Button>

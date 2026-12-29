@@ -3,6 +3,7 @@ import { useConvexAuth, useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppRefreshPrompt } from "@/components/app-refresh-prompt";
+import { HeroBackdrop } from "@/components/hero-backdrop";
 import { AppShell } from "@/components/layout/app-shell";
 import { ServerClockCheckIn } from "@/components/layout/server-clock-check-in";
 import { LoginPage } from "@/components/login-page";
@@ -18,10 +19,6 @@ import { usePreviewAutoSignIn } from "@/hooks/use-preview-auto-sign-in";
 import { devLog, logInteraction } from "@/lib/dev-log";
 import { isBereanDesktop } from "@/lib/desktop-platform";
 import { isYearInReviewSampleLocation } from "@/lib/year-in-review/search";
-import {
-  heroBackgroundLayerStyle,
-  heroGradientOverlayLayerStyle,
-} from "@/lib/hero-backdrop";
 import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
 import { TabProvider } from "@/lib/tab-context";
 import { ThemeProvider } from "@/lib/theme-provider";
@@ -277,14 +274,7 @@ function RootRouteShell() {
   } else if (tutorialStatus === undefined || !onboardingStatus) {
     content = (
       <div className="fixed inset-0">
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={heroBackgroundLayerStyle()}
-        />
-        <div
-          className="absolute inset-0 bg-linear-to-b from-black/60 via-black/50 to-black/90"
-          style={heroGradientOverlayLayerStyle()}
-        />
+        <HeroBackdrop />
       </div>
     );
   } else {
@@ -330,14 +320,7 @@ function RootRouteShell() {
           className="animate-splash-exit pointer-events-none fixed inset-0 z-50"
           onAnimationEnd={() => setSplashGone(true)}
         >
-          <div
-            className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-            style={heroBackgroundLayerStyle()}
-          />
-          <div
-            className="absolute inset-0 bg-linear-to-b from-black/60 via-black/50 to-black/90"
-            style={heroGradientOverlayLayerStyle()}
-          />
+          <HeroBackdrop />
         </div>
       )}
     </>
