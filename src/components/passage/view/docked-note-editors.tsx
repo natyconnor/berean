@@ -90,7 +90,6 @@ export function DockedNoteEditors({
             initialTags={composer.snapshot?.tags}
             variant={editorVariant(composer.verseRef)}
             dirtyAsNewDraft={false}
-            rangeDirty
             autosaveKey={editDraftClientKey(composer.noteId)}
             draftNoteId={composer.noteId}
             savedNote={composer.savedBaseline}

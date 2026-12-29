@@ -59,7 +59,8 @@ export interface EditComposerAtAnchor {
   verseRef: VerseRef;
   originalVerseRef: VerseRef;
   snapshot?: NewDraftSnapshot;
-  savedBaseline?: SavedNoteBaseline;
+  /** The saved note, range included, to tell whether the edit changed it. */
+  savedBaseline: SavedNoteBaseline;
 }
 
 export interface SavedEditOverride {

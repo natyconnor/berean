@@ -432,6 +432,11 @@ describe("VerseRowWithNotes – draft retarget", () => {
           verseRef: nextRef,
           originalVerseRef: originalRef,
           snapshot: { body: "Children of God", tags: [] },
+          savedBaseline: {
+            content: "Children of God",
+            tags: [],
+            verseRef: originalRef,
+          },
         },
       ],
     });
