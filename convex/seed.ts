@@ -403,7 +403,6 @@ export const seedDevChapterNotes = mutation({
     cleanup: v.object({
       notesDeleted: v.number(),
       linksDeleted: v.number(),
-      verseRefsDeleted: v.number(),
     }),
     usedTags: v.array(v.string()),
   }),
@@ -427,47 +426,20 @@ export const seedDevChapterNotes = mutation({
 
     let linksDeleted = 0;
     let notesDeleted = 0;
-    let verseRefsDeleted = 0;
-    const referencedVerseRefIds = new Set<Id<"verseRefs">>();
 
+    // Verse refs stay: hearts, Memory, packs and verse links share them.
     for (const note of notes) {
-      const links = await ctx.db
-        .query("noteVerseLinks")
-        .withIndex("by_noteId", (q) => q.eq("noteId", note._id))
-        .collect();
-      for (const link of links) {
-        referencedVerseRefIds.add(link.verseRefId);
-        await ctx.db.delete(link._id);
-        linksDeleted += 1;
+      for (const table of ["noteVerseLinks", "noteInlineVerseLinks"] as const) {
+        for (const link of await ctx.db
+          .query(table)
+          .withIndex("by_noteId", (q) => q.eq("noteId", note._id))
+          .collect()) {
+          await ctx.db.delete(link._id);
+          linksDeleted += 1;
+        }
       }
       await ctx.db.delete(note._id);
       notesDeleted += 1;
-    }
-
-    for (const verseRefId of referencedVerseRefIds) {
-      const ref = await ctx.db.get(verseRefId);
-      if (!ref || ref.userId !== userId) continue;
-
-      const stillLinkedToNote = await ctx.db
-        .query("noteVerseLinks")
-        .withIndex("by_verseRefId", (q) => q.eq("verseRefId", verseRefId))
-        .first();
-      if (stillLinkedToNote) continue;
-
-      const stillLinkedPrimary = await ctx.db
-        .query("verseLinks")
-        .withIndex("by_verseRefId1", (q) => q.eq("verseRefId1", verseRefId))
-        .first();
-      if (stillLinkedPrimary) continue;
-
-      const stillLinkedSecondary = await ctx.db
-        .query("verseLinks")
-        .withIndex("by_verseRefId2", (q) => q.eq("verseRefId2", verseRefId))
-        .first();
-      if (stillLinkedSecondary) continue;
-
-      await ctx.db.delete(verseRefId);
-      verseRefsDeleted += 1;
     }
 
     const pool = buildChapterPool();
@@ -580,7 +552,6 @@ export const seedDevChapterNotes = mutation({
       cleanup: {
         notesDeleted,
         linksDeleted,
-        verseRefsDeleted,
       },
       usedTags: Array.from(usedTags).sort(),
     };

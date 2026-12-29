@@ -12,7 +12,6 @@ interface SeedResultSummary {
   cleanup: {
     notesDeleted: number;
     linksDeleted: number;
-    verseRefsDeleted: number;
   };
   usedTags: string[];
 }
@@ -94,8 +93,7 @@ export function DevSeedSection({
               Cleanup removed:{" "}
               <span className="font-semibold">
                 {seedResult.cleanup.notesDeleted} notes,{" "}
-                {seedResult.cleanup.linksDeleted} links,{" "}
-                {seedResult.cleanup.verseRefsDeleted} verse refs
+                {seedResult.cleanup.linksDeleted} links
               </span>
             </p>
           </div>

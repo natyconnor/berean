@@ -113,7 +113,6 @@ describe("SettingsPage", () => {
       cleanup: {
         notesDeleted: 12,
         linksDeleted: 12,
-        verseRefsDeleted: 6,
       },
       usedTags: ["faith", "love"],
     });

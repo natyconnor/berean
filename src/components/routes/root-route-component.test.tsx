@@ -259,6 +259,30 @@ describe("RootRouteComponent home page", () => {
   });
 
   it.each([
+    ["the login page", "/"],
+    ["a legal page", "/privacy"],
+    ["a page that doesn't exist", "/no-such-page"],
+  ])(
+    "answers the Mac app's request to save drafts on %s",
+    (_page, pathname) => {
+      const stopAnswering = vi.fn();
+      const onFlushDrafts = vi.fn(() => stopAnswering);
+      window.bereanDesktop = {
+        isDesktop: true,
+        platform: "darwin",
+        onFlushDrafts,
+      };
+      locationState.pathname = pathname;
+      const { unmount } = render(<RootRouteComponent />);
+
+      expect(onFlushDrafts).toHaveBeenCalledTimes(1);
+      expect(stopAnswering).not.toHaveBeenCalled();
+      unmount();
+      expect(stopAnswering).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
     [
       "the sign-in marker",
       () =>

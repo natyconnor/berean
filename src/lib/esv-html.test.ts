@@ -158,4 +158,25 @@ describe("parsePassageHtmlIntoVerses", () => {
   it("returns an empty list for empty HTML", () => {
     expect(parsePassageHtmlIntoVerses("")).toEqual([]);
   });
+
+  it.each([
+    [
+      "punctuation touching a tag",
+      "saying, “<i>Eli, Eli</i>,” that is",
+      "saying, “Eli, Eli,” that is",
+    ],
+    [
+      "a tag inside a word",
+      "the L<span>ORD</span>’s house",
+      "the LORD’s house",
+    ],
+    ["spaces outside a tag", "he <i>is</i> good", "he is good"],
+    ["spaces inside a tag", "he<i> is </i>good", "he is good"],
+    ["only a space between tags", "<i>is</i> <i>good</i>", "is good"],
+  ])("keeps the spacing of the HTML with %s", (_case, html, text) => {
+    const verses = parsePassageHtmlIntoVerses(
+      `<p><b class="verse-num">46&nbsp;</b>${html}</p>`,
+    );
+    expect(verses.map((verse) => verse.text)).toEqual([text]);
+  });
 });

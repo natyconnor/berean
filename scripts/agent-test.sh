@@ -12,8 +12,8 @@ while IFS= read -r file; do
   [[ -f "$file" ]] && changed+=("$file")
 done < <(
   {
-    git diff --name-only HEAD -- src shared convex
-    git ls-files --others --exclude-standard -- src shared convex
+    git diff --name-only HEAD -- src shared convex electron middleware.ts
+    git ls-files --others --exclude-standard -- src shared convex electron middleware.ts
   } | grep -E '\.(ts|tsx)$' | grep -v '/_generated/' | sort -u
 )
 
