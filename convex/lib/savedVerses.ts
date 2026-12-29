@@ -8,23 +8,9 @@ import { findOrCreateVerseRefId } from "./verseRefs";
 import { deletePassageAndReviews } from "./passageMemory";
 import {
   findSavedVerse,
-  findVerseMemory,
   loadChapterInMemoryItems,
   stopMemorizingVerse,
 } from "./verseMemory";
-
-/** Keep the display-only `isHearted` flag in step with the exact heart row. */
-async function mirrorIsHearted(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  verseRefId: Id<"verseRefs">,
-  isHearted: boolean,
-): Promise<void> {
-  const memory = await findVerseMemory(ctx, userId, verseRefId);
-  if (memory && memory.isHearted !== isHearted) {
-    await ctx.db.patch(memory._id, { isHearted });
-  }
-}
 
 /**
  * Insert a heart for this exact span if the user does not already have one.
@@ -47,7 +33,6 @@ export async function heartSpanIfAbsent(
     chapter: span.chapter,
     createdAt: now,
   });
-  await mirrorIsHearted(ctx, userId, verseRefId, true);
 }
 
 /** The rows of a passage heart (one per chapter) when its passage is active. */
@@ -73,8 +58,7 @@ async function activePassageHeartRows(
 }
 
 /**
- * Remove-branch of `savedVerses.toggle`. Deletes the heart and clears
- * `isHearted`, then enforces that everything in Memory stays hearted: an
+ * Remove-branch of `savedVerses.toggle`. Deletes the heart, then enforces that everything in Memory stays hearted: an
  * active passage heart (all of its chapter rows) is removed together and its
  * passage is stopped, and every in-Memory verse that no remaining heart covers
  * stops memorizing. Review history and `packVerses` rows are kept so
@@ -100,7 +84,6 @@ export async function unheartByVerseRefId(
     const ref = await ctx.db.get(row.verseRefId);
     if (ref && ref.userId === userId) removed.push(ref);
     await ctx.db.delete(row._id);
-    await mirrorIsHearted(ctx, userId, row.verseRefId, false);
   }
 
   if (passageHeart) {

@@ -33,7 +33,6 @@ async function addRow(fake: Fake, overrides: Partial<Row> = {}): Promise<Row> {
       verseRefId: VERSE_REF,
       ...initialSchedule(NOW),
       status: "reviewing",
-      isHearted: true,
       inMemory: true,
       createdAt: NOW,
       ...overrides,

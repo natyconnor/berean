@@ -310,7 +310,6 @@ export const seedPreviewMemory = mutation({
           verseRefId,
           ...verse.schedule,
           lastReviewedAt: verse.lastReviewedAt,
-          isHearted: true,
           inMemory: verse.inMemory,
           createdAt: args.now,
         },
@@ -388,7 +387,7 @@ export const seedPreviewMemory = mutation({
       }
       const passageRow = await ctx.db.get(passageId);
       if (passageRow) {
-        await upsertPassageMemoryDue(ctx, passageRow, args.now);
+        await upsertPassageMemoryDue(ctx, passageRow);
         await ensurePassageHearts(ctx, userId, passageRow, args.now);
       }
     }

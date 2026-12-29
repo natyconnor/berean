@@ -509,7 +509,7 @@ describe("due counts after That's enough for today", () => {
   // The passage rows `dueCount` and `memoryStats` load (`passageMemoryDue`).
   const dueRows = passages.map((passage) => ({
     packId: passage.packId,
-    ...projectPassageDue(passage, NOW),
+    ...projectPassageDue(passage),
   }));
 
   /** Passage part of `dueCount` (`memoryStats.due + learningDue`). */

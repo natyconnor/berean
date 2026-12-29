@@ -236,15 +236,12 @@ export async function insertPassageMemory(
     lapses: args.plan.schedule.lapses,
     stageReps: args.plan.schedule.stageReps,
     earlyReviewApplied: args.plan.schedule.earlyReviewApplied,
-    migratedAt: args.now,
-    unheartedCount: 0,
-    keptHeartCount: 0,
     createdAt: args.now,
     updatedAt: args.now,
   });
   const row = await ctx.db.get(id);
   if (!row) throw new Error("Failed to create passage memory");
-  await upsertPassageMemoryDue(ctx, row, args.now);
+  await upsertPassageMemoryDue(ctx, row);
   return row;
 }
 
@@ -258,7 +255,7 @@ export async function patchPassageMemory(
   await ctx.db.patch(id, patch);
   const row = await ctx.db.get(id);
   if (!row) throw new Error("Failed to update passage memory");
-  await upsertPassageMemoryDue(ctx, row, patch.updatedAt ?? row.updatedAt);
+  await upsertPassageMemoryDue(ctx, row);
   return row;
 }
 
@@ -410,10 +407,6 @@ export function toPassageView(
     stageReps: row.stageReps,
     earlyReviewApplied: row.earlyReviewApplied,
     lastSessionAt: row.lastSessionAt,
-    migratedAt: row.migratedAt,
-    unheartedCount: row.unheartedCount,
-    keptHeartCount: row.keptHeartCount,
-    migrationBannerDismissed: row.migrationBannerDismissed,
     celebratedAt: row.celebratedAt,
     needsCelebration: needsCelebration(row),
     startedOverAt: row.startedOverAt,

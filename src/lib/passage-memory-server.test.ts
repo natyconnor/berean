@@ -105,9 +105,7 @@ describe("passageMemoryDue skinny cache", () => {
     expect(fake.rows("passageMemoryDue")[0]).toMatchObject({
       passageMemoryId: passage._id,
       status: "building",
-      solidCount: 1,
       hasUnreached: true,
-      pieceCount: 2,
     });
   });
 
@@ -125,7 +123,6 @@ describe("passageMemoryDue skinny cache", () => {
     expect(fake.rows("passageMemoryDue")).toHaveLength(1);
     expect(fake.rows("passageMemoryDue")[0]).toMatchObject({
       status: "reviewing",
-      solidCount: 2,
       hasUnreached: false,
       dueAt: NOW + 86_400_000,
     });
@@ -168,13 +165,9 @@ describe("passageMemoryDue backfill", () => {
       passageMemoryId,
       status: "building",
       dueAt: NOW,
-      learningDueAt: NOW,
       addsOnDay: 0,
       hasUnreached: true,
       hasIntroduced: false,
-      solidCount: 0,
-      attachedCount: 0,
-      pieceCount: 1,
     };
   }
 
@@ -213,7 +206,7 @@ describe("passageMemoryDue backfill", () => {
     const fake = createFakeConvexCtx();
     const passageId = await seedPreBackfill(fake);
 
-    const records = await loadPassageDueRecords(fake.ctx, USER, NOW);
+    const records = await loadPassageDueRecords(fake.ctx, USER);
 
     expect(records.map((record) => record.passageMemoryId)).toEqual([
       passageId,
@@ -232,7 +225,7 @@ describe("passageMemoryDue backfill", () => {
     expect(fake.rows("userPassageDueState")[0]).toMatchObject({
       backfilled: true,
     });
-    expect(await loadPassageDueRecords(fake.ctx, USER, NOW)).toHaveLength(1);
+    expect(await loadPassageDueRecords(fake.ctx, USER)).toHaveLength(1);
   });
 
   it("does nothing when backfill runs again", async () => {

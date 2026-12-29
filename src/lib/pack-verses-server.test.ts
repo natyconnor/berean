@@ -100,7 +100,6 @@ describe("packs.addVerse", () => {
     expect(await memoryOf(1)).toMatchObject({
       status: "new",
       inMemory: true,
-      isHearted: true,
     });
     expect(fake.rows("savedVerses")).toHaveLength(3);
     expect(fake.rows("userMemoryStats")[0]).toMatchObject({ new: 3, total: 3 });

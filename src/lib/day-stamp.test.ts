@@ -71,7 +71,6 @@ async function seedDueReviewMemory(
     lapses: 0,
     earlyReviewApplied: false,
     inMemory: true,
-    isHearted: true,
     createdAt: SAT_NIGHT_PDT - 30 * DAY_MS,
   });
   await fake.ctx.db.insert("userMemoryStats", {

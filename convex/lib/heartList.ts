@@ -79,7 +79,7 @@ export async function loadActivePassageHearts(
   const spans: VerseSpan[] = [];
 
   // `now` only feeds due projections, which are not read here.
-  for (const record of await loadPassageDueRecords(ctx, userId, 0)) {
+  for (const record of await loadPassageDueRecords(ctx, userId)) {
     const pack = await ctx.db.get(record.packId);
     if (!pack || pack.userId !== userId) continue;
 

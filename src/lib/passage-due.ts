@@ -6,7 +6,7 @@ import {
   remainingIntroduces,
 } from "./passage-frontier";
 import type { PassageStatus } from "./memory-status";
-import type { PassagePiece, PieceAttachment } from "./passage-pieces";
+import type { PassagePiece } from "./passage-pieces";
 
 export type PassageDueRow = {
   status: PassageStatus;
@@ -114,22 +114,15 @@ export function withoutDismissedPassages<T extends { packId: string }>(
 export type PassageDueProjection = {
   status: PassageStatus;
   dueAt: number;
-  learningDueAt: number;
   addsOnDay: number;
   addDayKey?: number;
   hasUnreached: boolean;
   hasIntroduced: boolean;
   minIntroducedDueAt?: number;
-  solidCount: number;
-  attachedCount: number;
-  pieceCount: number;
 };
 
 /** Project a passage row for due/forecast/list reads. Coerces freeze-time pieces. */
-export function projectPassageDue(
-  row: PassageDueRow,
-  now: number,
-): PassageDueProjection {
+export function projectPassageDue(row: PassageDueRow): PassageDueProjection {
   const pieces = coerceUnstartedLearningPieces(row.pieces);
   let hasUnreached = false;
   let hasIntroduced = false;
@@ -144,19 +137,14 @@ export function projectPassageDue(
       }
     }
   }
-  const rope = passageRopeCounts(pieces);
   return {
     status: row.status,
     dueAt: row.dueAt,
-    learningDueAt: passageLearningDueAt(pieces, now),
     addsOnDay: row.addsOnDay,
     addDayKey: row.addDayKey,
     hasUnreached,
     hasIntroduced,
     ...(hasIntroduced ? { minIntroducedDueAt } : {}),
-    solidCount: rope.solidCount,
-    attachedCount: rope.attachedCount,
-    pieceCount: rope.pieceCount,
   };
 }
 
@@ -198,23 +186,6 @@ export function countProjectedPassageLearning(
     }
   }
   return count;
-}
-
-/** Solid / still-attached (on rope, not yet solid) / total frozen pieces. */
-export function passageRopeCounts(
-  pieces: readonly { attachment: PieceAttachment }[],
-): {
-  solidCount: number;
-  attachedCount: number;
-  pieceCount: number;
-} {
-  let solidCount = 0;
-  let attachedCount = 0;
-  for (const piece of pieces) {
-    if (piece.attachment === "solid") solidCount += 1;
-    else if (piece.attachment === "attached") attachedCount += 1;
-  }
-  return { solidCount, attachedCount, pieceCount: pieces.length };
 }
 
 /** Soonest available introduced-piece due, or `now` when only introduces remain. */
