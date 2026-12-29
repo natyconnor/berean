@@ -1,6 +1,5 @@
-import { normalizeTimeZone } from "./day-time";
 import { formatReviewIntervalPhrase } from "./memory-due-label";
-import { calendarDaysBetween } from "./memorize-plan";
+import { calendarDaysBetween, dateFormatter } from "./memorize-plan";
 import {
   isLearningLocked,
   isReviewPhase,
@@ -26,25 +25,6 @@ export interface VerseFactInput {
   lastReviewedAt?: number;
 }
 
-const dayFormatters = new Map<string, Intl.DateTimeFormat>();
-
-/** "Thu, Oct 15". */
-function formatWeekdayDate(at: number, timeZone?: string): string {
-  const zone = timeZone === undefined ? undefined : normalizeTimeZone(timeZone);
-  const key = zone ?? "";
-  let formatter = dayFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      timeZone: zone,
-    });
-    dayFormatters.set(key, formatter);
-  }
-  return formatter.format(new Date(at));
-}
-
 /** "Today", "Tomorrow", or "Thu, Oct 15". */
 export function formatFactDay(
   at: number,
@@ -54,7 +34,7 @@ export function formatFactDay(
   const days = calendarDaysBetween(now, at, timeZone);
   if (at <= now || days <= 0) return "Today";
   if (days === 1) return "Tomorrow";
-  return formatWeekdayDate(at, timeZone);
+  return dateFormatter("weekdayDate", timeZone).format(new Date(at));
 }
 
 function learningNextStep(
