@@ -262,7 +262,8 @@ describe("primary action", () => {
         kind: "session",
         label: "Practice anytime",
         session: "practice",
-        tooltip: "Go over anything you've memorized, any time.",
+        tooltip:
+          "Go over what you've memorized, any time. Anything due waits in Review.",
       },
       practice: false,
       note: "Memorized · next review Thu",
@@ -333,7 +334,8 @@ describe("primary action", () => {
         kind: "session",
         label: "Practice anytime",
         session: "practice",
-        tooltip: "Go over anything you've memorized, any time.",
+        tooltip:
+          "Go over what you've memorized, any time. Anything due waits in Review.",
       },
       practice: false,
       note: "Next up tomorrow.",

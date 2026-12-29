@@ -4,6 +4,7 @@ import {
   nextStepCopy,
   type NextStepSchedule,
 } from "./memorize-plan";
+import { dueInReviewLine } from "./memory-copy";
 import type { GoalCard } from "./memory-goals";
 import { formatNextReviewDay } from "./memory-today";
 import { isLearningLocked, isReviewPhase } from "./memory-scheduler";
@@ -119,6 +120,22 @@ export function practiceEmptyCopy(scopeLabel?: string): EmptyStateCopy {
     body: scopeLabel
       ? `Practice opens once ${scopeLabel} is memorized.`
       : "Practice opens once you've memorized your first verse.",
+  };
+}
+
+/**
+ * Practice with nothing to run because everything is due. `scopeLabel` names
+ * one verse or passage.
+ */
+export function practiceAllDueCopy(
+  dueCount: number,
+  scopeLabel?: string,
+): EmptyStateCopy {
+  return {
+    title: "Due for review",
+    body: scopeLabel
+      ? `${scopeLabel} is due, so it's in Review.`
+      : dueInReviewLine(dueCount),
   };
 }
 

@@ -39,8 +39,6 @@ export interface CheckedTry {
   practiceOnly: boolean;
   /** Counted as today's review from memory. */
   counted: boolean;
-  /** A due Practice try saved as the review. */
-  practiceReview: boolean;
   /**
    * "First letters · N of M today" for the step just finished, while the
    * journey bar already shows the banked rep.
@@ -309,7 +307,7 @@ export function practiceCardView(input: PracticeCardViewInput) {
   // Once graduated, another strong recall is just another practice pass — offer
   // "Try again" instead of implying the learning journey still advances. Review
   // spends every graded due try (`advancesOnContinue`), so this path is Learn
-  // steps, passage frontier, not-due Practice, and Practice more.
+  // steps, passage frontier, Practice, and Practice more.
   const offerPracticeAgain =
     !input.advancesOnContinue &&
     (reviewPhase || practiceMore || !madeLearningProgress);

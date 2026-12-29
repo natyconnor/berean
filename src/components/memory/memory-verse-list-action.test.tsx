@@ -144,7 +144,7 @@ describe("MemoryVerseListAction", () => {
     });
     await userEvent.hover(practice);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Go over anything you've memorized, any time.",
+      "Go over what you've memorized, any time. Anything due waits in Review.",
     );
     await userEvent.click(practice);
     expect(onPractice).toHaveBeenCalledTimes(1);

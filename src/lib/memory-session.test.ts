@@ -69,12 +69,21 @@ describe("hasMemorizedVerses", () => {
 });
 
 describe("memory session membership", () => {
-  it("keeps Practice limited to graduated verses", () => {
-    expect(isPracticeSessionCandidate({ status: "new" })).toBe(false);
-    expect(isPracticeSessionCandidate({ status: "learning" })).toBe(false);
-    expect(isPracticeSessionCandidate({ status: "reviewing" })).toBe(true);
-    expect(isPracticeSessionCandidate({ status: "mastered" })).toBe(true);
-  });
+  it.each([
+    ["new", false],
+    ["learning", false],
+    ["reviewing", true],
+    ["mastered", true],
+  ] as const)(
+    "keeps Practice limited to graduated verses that aren't due: %s",
+    (status, practices) => {
+      const later = { status, dueAt: NOW + DAY_MS };
+      expect(isPracticeSessionCandidate(later, NOW)).toBe(practices);
+      expect(isPracticeSessionCandidate({ status, dueAt: NOW }, NOW)).toBe(
+        false,
+      );
+    },
+  );
 
   it("puts only available in-progress verses in an unscoped Learning session", () => {
     expect(

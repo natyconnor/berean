@@ -20,13 +20,17 @@ import {
   hasMemoryVerseScope,
   type MemoryVerseSearch,
 } from "@/lib/memory-verse-search";
+import { withReturn } from "@/lib/memory-return";
 import {
   hasMemorizedVerses,
   isMemorySessionCandidate,
+  isReviewSessionCandidate,
   offersPracticeMore,
+  type DueInReview,
   type MemorySessionKind,
 } from "@/lib/memory-session";
 import { sortSessionVerses } from "@/lib/memory-session-order";
+import { memoryVerseSessionHref } from "@/lib/memory-session-path";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { Route } from "@/routes/memory/practice";
 
@@ -107,10 +111,21 @@ export function MemoryAllSessionPage({
     );
   }
 
+  const reviewHref = hasMemoryVerseScope(search)
+    ? memoryVerseSessionHref("review", search)
+    : "/memory/review";
+  const dueInReview: DueInReview = {
+    count: inMemory.filter((verse) =>
+      isReviewSessionCandidate(verse.memory, now),
+    ).length,
+    reviewHref: returnTo ? withReturn(reviewHref, returnTo) : reviewHref,
+  };
+
   return (
     <MemorySessionRunner
       kind={kind}
       verses={verses}
+      dueInReview={kind === "practice" ? dueInReview : undefined}
       scopeLabel={scopeLabel}
       onExit={onExit}
       backLabel={backLabel}
@@ -130,6 +145,7 @@ export function MemoryAllSessionPage({
         ) : (
           <PracticeEmptyState
             scopeLabel={scoped ? scopeLabel : undefined}
+            dueInReview={dueInReview}
             onExit={onExit}
             backLabel={backLabel}
             exitHref={exit.href}
