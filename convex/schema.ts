@@ -224,8 +224,8 @@ export default defineSchema({
       "verse",
     ]),
 
-  // Study is gone. Its rows stay only until they are cleared from every
-  // deployment, so deleting an account still removes them.
+  // Study is gone. The table can go too once `migrations:clearStudySessions`
+  // has emptied it on production.
   studySessions: defineTable({
     userId: v.id("users"),
     name: v.optional(v.string()),

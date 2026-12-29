@@ -747,3 +747,29 @@ export const checkPracticeBackfill = internalQuery({
     };
   },
 });
+
+/**
+ * Delete every saved Study session, a batch at a time. Study was removed, and
+ * these rows hold only a name and which books and tags were picked. Once this
+ * has run on production, the table, its step in `lib/deleteAccount.ts` and
+ * this function can go.
+ */
+export const clearStudySessions = internalMutation({
+  args: {},
+  returns: v.object({ deleted: v.number(), isDone: v.boolean() }),
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query("studySessions")
+      .take(DEFAULT_BACKFILL_BATCH_SIZE);
+    for (const row of rows) await ctx.db.delete(row._id);
+    const isDone = rows.length < DEFAULT_BACKFILL_BATCH_SIZE;
+    if (!isDone) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.clearStudySessions,
+        {},
+      );
+    }
+    return { deleted: rows.length, isDone };
+  },
+});
