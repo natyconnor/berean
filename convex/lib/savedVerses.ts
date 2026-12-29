@@ -58,10 +58,10 @@ async function activePassageHeartRows(
 }
 
 /**
- * Remove-branch of `savedVerses.toggle`. Deletes the heart, then enforces that everything in Memory stays hearted: an
- * active passage heart (all of its chapter rows) is removed together and its
- * passage is stopped, and every in-Memory verse that no remaining heart covers
- * stops memorizing. Review history and `packVerses` rows are kept so
+ * Remove-branch of `savedVerses.toggle`. Deletes the heart, then enforces that
+ * everything in Memory stays hearted: an active passage heart (all of its
+ * chapter rows) is removed together and its passage is stopped, and every
+ * in-Memory verse that no remaining heart covers stops memorizing. Review history and `packVerses` rows are kept so
  * memorizing again restores them. No-ops when the verse is not hearted.
  */
 export async function unheartByVerseRefId(
