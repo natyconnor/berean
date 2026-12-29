@@ -127,19 +127,13 @@ export async function deleteAllDataForUser(
     .withIndex("userId", (q) => q.eq("userId", userId))
     .collect();
 
-  const sessionIds = new Set(sessions.map((s) => s._id));
-  if (sessionIds.size > 0) {
-    for (const verifier of await ctx.db.query("authVerifiers").collect()) {
-      if (
-        verifier.sessionId !== undefined &&
-        sessionIds.has(verifier.sessionId)
-      ) {
-        await ctx.db.delete(verifier._id);
-      }
-    }
-  }
-
   for (const session of sessions) {
+    for (const verifier of await ctx.db
+      .query("authVerifiers")
+      .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
+      .collect()) {
+      await ctx.db.delete(verifier._id);
+    }
     await ctx.db.delete(session._id);
     const refreshTokens = await ctx.db
       .query("authRefreshTokens")
