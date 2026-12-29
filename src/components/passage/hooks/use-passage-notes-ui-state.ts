@@ -749,35 +749,6 @@ export function usePassageNotesUiState({
     dispatchEditors({ type: "setDirty", key, dirty: isDirty });
   }, []);
 
-  const focusModeAdvanceToVerse = useCallback(
-    (verseNumber: number) => {
-      clearActiveEditorFocus();
-      markTargetActive(createVerseTarget(verseNumber));
-      addNewDraft({
-        book,
-        chapter,
-        startVerse: verseNumber,
-        endVerse: verseNumber,
-      });
-
-      const existingNotes = singleVerseNotes.get(verseNumber) ?? [];
-      setOpenVerseKeys(
-        existingNotes.length > 0 ? new Set([verseNumber]) : new Set(),
-      );
-      setOpenPassageKeys(new Set());
-      setViewSelectedVerses(new Set([verseNumber]));
-      setIsPassageSelection(false);
-    },
-    [
-      addNewDraft,
-      book,
-      chapter,
-      clearActiveEditorFocus,
-      markTargetActive,
-      singleVerseNotes,
-    ],
-  );
-
   const handleSaveNew = useCallback(
     async (verseRef: VerseRef, body: NoteBody, tags: string[]) => {
       await onSaveNewNote(verseRef, body, tags);
@@ -799,7 +770,7 @@ export function usePassageNotesUiState({
           const nextVerse = verseRef.startVerse + 1;
           const chapterVerseCount = getChapterVerseCount(book, chapter);
           if (chapterVerseCount !== null && nextVerse <= chapterVerseCount) {
-            focusModeAdvanceToVerse(nextVerse);
+            handleAddNote(nextVerse);
             return;
           }
           setOpenVerseKeys(new Set([verseRef.startVerse]));
@@ -819,7 +790,7 @@ export function usePassageNotesUiState({
       book,
       chapter,
       closePassagesIntersectingRange,
-      focusModeAdvanceToVerse,
+      handleAddNote,
       isFocusMode,
       onSaveNewNote,
       removeEditor,

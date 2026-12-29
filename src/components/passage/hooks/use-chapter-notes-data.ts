@@ -10,9 +10,8 @@ import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import {
   buildChapterScopedNotes,
-  buildPassageNotesByAnchor,
-  buildSingleVerseNotes,
-  buildVerseToPassageAnchor,
+  buildVerseNotes,
+  verseToPassageAnchorFromPassages,
 } from "@/components/notes/model/note-model";
 import {
   clearLocalDraft,
@@ -114,17 +113,13 @@ export function useChapterNotesData(book: string, chapter: number) {
     () => buildChapterScopedNotes(chapterNotes),
     [chapterNotes],
   );
-  const singleVerseNotes = useMemo(
-    () => buildSingleVerseNotes(chapterNotes),
-    [chapterNotes],
-  );
-  const passageNotesByAnchor = useMemo(
-    () => buildPassageNotesByAnchor(chapterNotes),
+  const { singleVerseNotes, passageNotesByAnchor } = useMemo(
+    () => buildVerseNotes(chapterNotes),
     [chapterNotes],
   );
   const verseToPassageAnchor = useMemo(
-    () => buildVerseToPassageAnchor(chapterNotes),
-    [chapterNotes],
+    () => verseToPassageAnchorFromPassages(passageNotesByAnchor),
+    [passageNotesByAnchor],
   );
 
   const saveNewNote = async (
@@ -132,14 +127,8 @@ export function useChapterNotesData(book: string, chapter: number) {
     body: NoteBody,
     tags: string[],
   ) => {
-    logInteraction("notes", "create-started", {
-      book: verseRef.book,
-      chapter: verseRef.chapter,
-      startVerse: verseRef.startVerse,
-      endVerse: verseRef.endVerse,
-      scope: verseRef.scope,
-      tagCount: tags.length,
-    });
+    const details = { ...verseRef, tagCount: tags.length };
+    logInteraction("notes", "create-started", details);
     try {
       // One save, so an interruption can't leave a note without its verse.
       const noteId = await createNote({
@@ -148,24 +137,11 @@ export function useChapterNotesData(book: string, chapter: number) {
         verseRef: verseRefFromDraft(verseRef),
         ...saveStamp(),
       });
-      logInteraction("notes", "created", {
-        noteId,
-        book: verseRef.book,
-        chapter: verseRef.chapter,
-        startVerse: verseRef.startVerse,
-        endVerse: verseRef.endVerse,
-        scope: verseRef.scope,
-        tagCount: tags.length,
-      });
+      logInteraction("notes", "created", { noteId, ...details });
     } catch (error) {
       logInteraction("notes", "create-failed", {
-        book: verseRef.book,
-        chapter: verseRef.chapter,
-        startVerse: verseRef.startVerse,
-        endVerse: verseRef.endVerse,
-        scope: verseRef.scope,
+        ...details,
         message: error instanceof Error ? error.message : "unknown-error",
-        tagCount: tags.length,
       });
       throw error;
     }
@@ -177,18 +153,8 @@ export function useChapterNotesData(book: string, chapter: number) {
     tags: string[],
     verseRef?: VerseRef,
   ) => {
-    logInteraction("notes", "update-started", {
-      noteId,
-      tagCount: tags.length,
-      ...(verseRef
-        ? {
-            book: verseRef.book,
-            chapter: verseRef.chapter,
-            startVerse: verseRef.startVerse,
-            endVerse: verseRef.endVerse,
-          }
-        : {}),
-    });
+    const details = { noteId, ...verseRef, tagCount: tags.length };
+    logInteraction("notes", "update-started", details);
     try {
       await updateNote({
         id: noteId,
@@ -196,23 +162,11 @@ export function useChapterNotesData(book: string, chapter: number) {
         tags,
         ...(verseRef ? { verseRef } : {}),
       });
-      logInteraction("notes", "updated", {
-        noteId,
-        tagCount: tags.length,
-        ...(verseRef
-          ? {
-              book: verseRef.book,
-              chapter: verseRef.chapter,
-              startVerse: verseRef.startVerse,
-              endVerse: verseRef.endVerse,
-            }
-          : {}),
-      });
+      logInteraction("notes", "updated", details);
     } catch (error) {
       logInteraction("notes", "update-failed", {
-        noteId,
+        ...details,
         message: error instanceof Error ? error.message : "unknown-error",
-        tagCount: tags.length,
       });
       throw error;
     }

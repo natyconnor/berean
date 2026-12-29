@@ -176,22 +176,10 @@ export function groupListPresenceMotion(
   ownsRetarget: boolean,
   reduceMotion: boolean,
 ): PresenceMotion {
-  if (!ownsRetarget) {
-    return {
-      initial: { opacity: 0 },
-      animate: { opacity: 1 },
-      exit: { opacity: 0 },
-      transition: CROSSFADE_TRANSITION,
-    };
-  }
-
-  return {
-    initial: false,
-    animate: { opacity: 1 },
-    exit: { opacity: reduceMotion ? 1 : 0 },
-    transition: retargetLayoutTransition(reduceMotion),
-    layout: true,
-  };
+  return singleVersePresenceMotion(
+    ownsRetarget ? "draft-host" : "reenter",
+    reduceMotion,
+  );
 }
 
 export function draftComposerMotionProps(

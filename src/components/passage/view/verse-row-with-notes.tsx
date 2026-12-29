@@ -12,6 +12,7 @@ import {
   type PersistableDraft,
 } from "@/lib/note-draft";
 import { cn } from "@/lib/utils";
+import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 import type {
   EditComposerAtAnchor,
   NewDraftAtAnchor,
@@ -25,6 +26,7 @@ import type {
 } from "@/lib/highlight-utils";
 import { LAYOUT_CORRECTION_TRANSITION } from "../note-animation-config";
 import { PASSAGE_COLUMNS_CLASS } from "../passage-columns";
+import { focusDimStyle } from "../focus-dim-style";
 import { sameRowProps } from "../passage-row-drafts";
 import { Heart } from "lucide-react";
 import { formatSpanTitle } from "@/lib/memorize-target";
@@ -105,11 +107,6 @@ const SavedPassagePill = memo(function SavedPassagePill({
     </>
   );
 });
-
-export interface CurrentChapter {
-  book: string;
-  chapter: number;
-}
 
 export interface VerseRowWithNotesProps {
   verseNumber: number;
@@ -258,16 +255,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
     actions,
   ]);
 
-  const focusDimStyle = useMemo(() => {
-    if (focusDistance === null) return undefined;
-    if (focusDistance === 0) return { opacity: 1, filter: "none" } as const;
-    if (focusDistance === 1)
-      return { opacity: 0.55, filter: "blur(0.4px)" } as const;
-    if (focusDistance === 2)
-      return { opacity: 0.3, filter: "blur(0.8px)" } as const;
-    return { opacity: 0.12, filter: "blur(1.2px)" } as const;
-  }, [focusDistance]);
-
   const isFocusDimmed = focusDistance !== null && focusDistance > 0;
 
   const passageNoteJsx =
@@ -348,7 +335,7 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
           isExpanded && "my-3",
           isFocusDimmed && "pointer-events-none",
         )}
-        style={focusDimStyle}
+        style={focusDimStyle(focusDistance)}
       >
         {passageRail ? <PassageRailGutter mark={passageRail} /> : null}
         {savedPassagesAtAnchor && savedPassagesAtAnchor.length > 0 && (

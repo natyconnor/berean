@@ -23,13 +23,11 @@ import {
 import { getVerseRefBoundsErrorMessage } from "../../../../shared/verse-ref-validation";
 import { useDebouncedEsvReferenceValidation } from "@/hooks/use-esv-reference";
 import { VerseRefPreviewCard } from "@/components/verse-ref/verse-ref-hover-preview";
-import { useVerseLinkNavigation } from "@/hooks/use-verse-link-navigation";
+import {
+  useVerseLinkNavigation,
+  type CurrentChapter,
+} from "@/hooks/use-verse-link-navigation";
 import { useTypedText } from "@/components/tutorial/use-typed-text";
-
-interface CurrentChapter {
-  book: string;
-  chapter: number;
-}
 
 interface InlineVerseEditorProps {
   initialBody: NoteBody;
@@ -305,6 +303,18 @@ function appendSegmentsToEditor(root: HTMLElement, body: NoteBody) {
   }
 }
 
+/** The verse a pill made by `createPillElement` points at. */
+function readPillRef(pill: HTMLElement): VerseRef {
+  const { book, chapter, startVerse, endVerse, scope } = pill.dataset;
+  return {
+    book: book ?? "",
+    chapter: Number(chapter),
+    startVerse: Number(startVerse),
+    endVerse: Number(endVerse),
+    ...(scope === "chapter" ? { scope } : {}),
+  };
+}
+
 function parseSegmentsFromNodeList(
   nodes: NodeListOf<ChildNode> | ChildNode[],
 ): NoteBodySegment[] {
@@ -313,11 +323,6 @@ function parseSegmentsFromNodeList(
 
   const pushText = (text: string) => {
     if (!text) return;
-    const previous = segments[segments.length - 1];
-    if (previous?.type === "text") {
-      previous.text += text;
-      return;
-    }
     segments.push({ type: "text", text });
   };
 
@@ -333,20 +338,6 @@ function parseSegmentsFromNodeList(
       if (index < lines.length - 1) {
         pushLineBreak();
       }
-    }
-  };
-
-  const appendSegments = (nextSegments: NoteBodySegment[]) => {
-    for (const segment of nextSegments) {
-      if (segment.type === "text") {
-        pushText(segment.text);
-        continue;
-      }
-      if (segment.type === "lineBreak") {
-        pushLineBreak();
-        continue;
-      }
-      segments.push(segment);
     }
   };
 
@@ -392,18 +383,7 @@ function parseSegmentsFromNodeList(
 
     if (node.dataset.noteVersePill === "true") {
       segments.push(
-        createVerseRefSegment(
-          {
-            book: node.dataset.book ?? "",
-            chapter: Number.parseInt(node.dataset.chapter ?? "0", 10),
-            startVerse: Number.parseInt(node.dataset.startVerse ?? "0", 10),
-            endVerse: Number.parseInt(node.dataset.endVerse ?? "0", 10),
-            ...(node.dataset.scope === "chapter"
-              ? { scope: "chapter" as const }
-              : {}),
-          },
-          node.dataset.label ?? "",
-        ),
+        createVerseRefSegment(readPillRef(node), node.dataset.label ?? ""),
       );
       continue;
     }
@@ -416,7 +396,7 @@ function parseSegmentsFromNodeList(
     const children = Array.from(node.childNodes);
     // A line break that ends a block isn't a line of its own.
     if (isBlock && children.at(-1)?.nodeName === "BR") children.pop();
-    appendSegments(parseSegmentsFromNodeList(children));
+    segments.push(...parseSegmentsFromNodeList(children));
   }
 
   return segments;
@@ -848,34 +828,13 @@ export function InlineVerseEditor({
     const container = wrapperRef.current;
     if (!container) return;
 
-    const book = pill.dataset.book;
-    const chapter = Number.parseInt(pill.dataset.chapter ?? "", 10);
-    const startVerse = Number.parseInt(pill.dataset.startVerse ?? "", 10);
-    const endVerse = Number.parseInt(pill.dataset.endVerse ?? "", 10);
-    if (
-      !book ||
-      Number.isNaN(chapter) ||
-      Number.isNaN(startVerse) ||
-      Number.isNaN(endVerse)
-    ) {
-      return;
-    }
-
     const containerRect = container.getBoundingClientRect();
     const pillRect = pill.getBoundingClientRect();
     const previewWidth = 320;
     const maxLeft = Math.max(containerRect.width - previewWidth - 8, 8);
 
     setHoverPreview({
-      refValue: {
-        book,
-        chapter,
-        startVerse,
-        endVerse,
-        ...(pill.dataset.scope === "chapter"
-          ? { scope: "chapter" as const }
-          : {}),
-      },
+      refValue: readPillRef(pill),
       left: Math.min(Math.max(pillRect.left - containerRect.left, 8), maxLeft),
       top: pillRect.bottom - containerRect.top + 8,
     });
@@ -994,31 +953,9 @@ export function InlineVerseEditor({
             "[data-note-verse-pill='true']",
           );
           if (pill && currentChapter) {
-            const book = pill.dataset.book;
-            const chapter = Number.parseInt(pill.dataset.chapter ?? "", 10);
-            const startVerse = Number.parseInt(
-              pill.dataset.startVerse ?? "",
-              10,
-            );
-            const endVerse = Number.parseInt(pill.dataset.endVerse ?? "", 10);
-            if (
-              book &&
-              !Number.isNaN(chapter) &&
-              !Number.isNaN(startVerse) &&
-              !Number.isNaN(endVerse)
-            ) {
-              event.preventDefault();
-              event.stopPropagation();
-              navigateToVerse({
-                book,
-                chapter,
-                startVerse,
-                endVerse,
-                ...(pill.dataset.scope === "chapter"
-                  ? { scope: "chapter" as const }
-                  : {}),
-              });
-            }
+            event.preventDefault();
+            event.stopPropagation();
+            navigateToVerse(readPillRef(pill));
           }
         }}
         onMouseOver={(event) => {

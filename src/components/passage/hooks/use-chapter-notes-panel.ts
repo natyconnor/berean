@@ -210,17 +210,7 @@ export function useChapterNotesPanel({
 
   const saveDraft = useCallback(
     async (body: NoteBody, tags: string[]) => {
-      await onSaveNew(
-        {
-          book,
-          chapter,
-          startVerse: 1,
-          endVerse: 1,
-          scope: "chapter",
-        },
-        body,
-        tags,
-      );
+      await onSaveNew(chapterScopeVerseRef(book, chapter), body, tags);
       setNewDraftSlot(null);
       setNewDraftDirty(false);
       setOpen(true);
