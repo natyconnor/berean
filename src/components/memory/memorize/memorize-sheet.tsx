@@ -319,6 +319,8 @@ function MemorizePanel({
   };
 
   const handleStart = () => {
+    // Enter still reaches the name field while the closed sheet animates out.
+    if (started) return;
     if (resolved.mode === "invalid" || status === undefined) return;
     if (
       resolved.mode === "verse" &&

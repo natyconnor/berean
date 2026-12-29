@@ -103,20 +103,24 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
 }
 
+/** `text` contains `query`, whatever the case, dashes or spacing. */
+export function matchesSearch(text: string, query: string): boolean {
+  return normalize(text).includes(normalize(query));
+}
+
 /** Goals whose title, or one of whose pack members, contains `query`. */
 export function searchGoals<G extends GoalCard>(
   goals: readonly G[],
   query: string,
 ): GoalSearchHit<G>[] {
-  const needle = normalize(query);
-  if (needle.length === 0) return [];
+  if (normalize(query).length === 0) return [];
   return goals.flatMap((goal): GoalSearchHit<G>[] => {
-    if (normalize(goal.title).includes(needle)) {
+    if (matchesSearch(goal.title, query)) {
       return [{ goal, matchedMember: null }];
     }
     if (goal.kind !== "pack") return [];
     const member = goal.memberLabels.find((label) =>
-      normalize(label).includes(needle),
+      matchesSearch(label, query),
     );
     return member === undefined ? [] : [{ goal, matchedMember: member }];
   });

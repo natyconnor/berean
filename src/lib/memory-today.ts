@@ -289,6 +289,7 @@ export function applyTodayDismissals<T extends TodayModel<string, string>>(
     ...model,
     goals,
     counts,
+    nextReviewAt: Math.min(model.nextReviewAt ?? Infinity, tomorrowStart),
     state:
       model.state === "firstRun"
         ? "firstRun"

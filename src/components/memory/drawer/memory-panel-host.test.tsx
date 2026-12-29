@@ -230,6 +230,34 @@ describe("MemoryPanelHost", () => {
     );
   });
 
+  it("counts a passage without saying there are 0 verses", () => {
+    today.mockReturnValue({
+      ...TODAY,
+      totalInMemory: 0,
+      statusCounts: { learning: 0, memorized: 0, mastered: 0 },
+      goals: TODAY.goals.filter((goal) => goal.kind === "passage"),
+    });
+    renderHost("verses");
+
+    const overview = screen.getByRole("region", { name: "Overview" });
+    expect(overview).toHaveTextContent(/^1 passage/);
+    expect(overview).not.toHaveTextContent(/0 (mastered|memorized|learning)/);
+  });
+
+  it("still lists a pack when nothing is in Memory", () => {
+    today.mockReturnValue(
+      todayModel({
+        emptyPacks: [
+          { packId: "idle" as Id<"packs">, title: "Idle", createdAt: 1 },
+        ],
+      }),
+    );
+    renderHost("verses");
+
+    expect(screen.queryByText(/Nothing here yet/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Idle/ })).toBeInTheDocument();
+  });
+
   it("swaps to a goal's detail with from=verses", async () => {
     renderHost("verses");
     const dialog = screen.getByRole("dialog", { name: "Your verses" });

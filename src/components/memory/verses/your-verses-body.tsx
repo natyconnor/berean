@@ -36,7 +36,8 @@ export function YourVersesBody({ controls }: { controls: boolean }) {
   const [query, setQuery] = useState("");
 
   if (today === undefined) return <YourVersesSkeleton />;
-  if (today.state === "firstRun") {
+  // A pack can outlive its last verse, and is still listed here.
+  if (today.state === "firstRun" && today.emptyPacks.length === 0) {
     return (
       <div className="rounded-xl border border-dashed bg-card/50 px-6 py-12 text-center">
         <p className="text-sm text-muted-foreground">

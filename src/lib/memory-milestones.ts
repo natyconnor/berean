@@ -31,18 +31,19 @@ export function passageMomentHeadline(title: string): string {
  * Calendar days from the passage's start through `now`, counting both ends:
  * started Monday, finished Wednesday is 3 days, the same count "Learn it in
  * about N days" promised. A Start over counts from the reset. Never less
- * than 1.
+ * than 1. `tzOffsetAt` gives each instant's own offset: the clocks can change
+ * between the two.
  */
 export function passageMomentDays(
   createdAt: number,
   now: number,
-  tzOffsetMinutes: number,
+  tzOffsetAt: (at: number) => number,
   startedOverAt?: number,
 ): number {
   const startedAt = startedOverAt ?? createdAt;
   const days =
-    localDayIndex(now, tzOffsetMinutes) -
-    localDayIndex(startedAt, tzOffsetMinutes) +
+    localDayIndex(now, tzOffsetAt(now)) -
+    localDayIndex(startedAt, tzOffsetAt(startedAt)) +
     1;
   return Math.max(1, days);
 }

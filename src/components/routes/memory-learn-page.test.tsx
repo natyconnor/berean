@@ -20,6 +20,7 @@ import {
   inMemoryVerse,
   memoryStats,
   passageView,
+  todayModel,
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 import {
@@ -141,6 +142,7 @@ function renderLearn(
   convexMock
     .query(api.verseMemory.listInMemory)
     .mockReturnValue(options?.inMemory ?? []);
+  convexMock.query(api.memoryHome.today).mockReturnValue(todayModel());
   convexMock
     .query(api.verseMemory.memoryStats)
     .mockReturnValue(options?.stats ?? memoryStats());

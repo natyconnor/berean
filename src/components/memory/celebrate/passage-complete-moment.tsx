@@ -68,7 +68,7 @@ export function PassageCompleteMoment({
   const days = passageMomentDays(
     createdAt,
     shownAt,
-    new Date(shownAt).getTimezoneOffset(),
+    (at) => new Date(at).getTimezoneOffset(),
     startedOverAt,
   );
   const multiChapter =

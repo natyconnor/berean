@@ -172,6 +172,8 @@ describe("buildTodayModel: state", () => {
       pieceStates: [{ verses: 1, state: "upNext", today: false }],
       nextDueAt: TOMORROW,
     });
+    // Nothing else is scheduled, so the passage is what comes next.
+    expect(next.nextReviewAt).toBe(TOMORROW);
   });
 
   it("lists packs with nothing in Memory apart from the goals", () => {

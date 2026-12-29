@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { loadTabs } from "@/lib/tab-context-internal";
 import { markWebSignInStarted } from "@/lib/web-sign-in-return";
 
+/** Share of the distance left that the parallax covers in 1/60 second. */
 const PARALLAX_DAMPING = 0.04;
 
 /** Frosted white button on the dark hero (Sign in with Google, Enter Berean). */
@@ -44,6 +45,7 @@ function useMouseParallax() {
     let targetY = 0;
     let currentX = 0;
     let currentY = 0;
+    let last: number | undefined;
     let raf: number;
 
     const onMouseMove = (e: MouseEvent) => {
@@ -57,9 +59,13 @@ function useMouseParallax() {
       targetY = 0;
     };
 
-    const tick = () => {
-      currentX += (targetX - currentX) * PARALLAX_DAMPING;
-      currentY += (targetY - currentY) * PARALLAX_DAMPING;
+    const tick = (time: number) => {
+      // By the clock, so it moves the same on any refresh rate.
+      const frames = ((time - (last ?? time)) / 1000) * 60;
+      last = time;
+      const share = 1 - (1 - PARALLAX_DAMPING) ** frames;
+      currentX += (targetX - currentX) * share;
+      currentY += (targetY - currentY) * share;
       node.style.setProperty("--mx", String(currentX));
       node.style.setProperty("--my", String(currentY));
       raf = requestAnimationFrame(tick);

@@ -260,7 +260,12 @@ function AddToPackMenu({
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
         </div>
       ) : options.length === 0 ? (
-        <p className="px-2 py-3 text-xs text-muted-foreground">No packs yet.</p>
+        // Packs that can't take this verse can fill the first pages.
+        status === "Exhausted" ? (
+          <p className="px-2 py-3 text-xs text-muted-foreground">
+            No packs yet.
+          </p>
+        ) : null
       ) : (
         <ScrollArea className="max-h-56">
           <ul className="space-y-0.5 pr-1">

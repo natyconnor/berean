@@ -15,7 +15,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { TodayModelResult } from "@/hooks/use-today-model";
 import { SUGGESTIONS_LABEL } from "@/lib/memory-copy";
-import { goalKey, goalPanel, searchGoals } from "@/lib/memory-verses-drawer";
+import {
+  goalKey,
+  goalPanel,
+  matchesSearch,
+  searchGoals,
+} from "@/lib/memory-verses-drawer";
 import {
   filterGoals,
   GOAL_KIND_FILTERS,
@@ -70,9 +75,7 @@ export function GoalCollection({
   const shown = sortGoals(filterGoals(searched, kind, stage), sort);
   const emptyPacks =
     kind !== "passage" && stage === null
-      ? today.emptyPacks.filter((pack) =>
-          pack.title.toLowerCase().includes(trimmed.toLowerCase()),
-        )
+      ? today.emptyPacks.filter((pack) => matchesSearch(pack.title, trimmed))
       : [];
   const filtered = kind !== "all" || stage !== null;
 

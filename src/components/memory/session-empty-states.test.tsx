@@ -1,13 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { TodayGoal } from "@/hooks/use-today-model";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { convexMock } from "@/test/convex-mock";
-import { inMemoryVerse } from "@/test/fixtures";
+import { inMemoryVerse, todayModel } from "@/test/fixtures";
 
 import { api } from "../../../convex/_generated/api";
 import {
+  AllLearnEmptyState,
   LearnEmptyState,
   PracticeEmptyState,
   ReviewEmptyState,
@@ -23,6 +25,26 @@ vi.mock("@/lib/viewer-timezone", () => ({
 }));
 
 const listInMemory = convexMock.query(api.verseMemory.listInMemory);
+const today = convexMock.query(api.memoryHome.today);
+
+/** Jude, whose next session or review is at `nextDueAt`. */
+function withPassage(status: "building" | "reviewing", nextDueAt: number) {
+  const goal = {
+    kind: "passage",
+    packId: "jude",
+    title: "Jude",
+    status,
+    hasWorkToday: false,
+    nextDueAt,
+  } as unknown as TodayGoal;
+  today.mockReturnValue(todayModel({ goals: [goal] }));
+}
+
+const EXIT = { onExit: vi.fn(), backLabel: "Back", exitHref: "/memory" };
+
+beforeEach(() => {
+  today.mockReturnValue(todayModel());
+});
 
 function memorized(dueAt: number) {
   return inMemoryVerse("John", 3, 16, {
@@ -85,6 +107,24 @@ describe("ReviewEmptyState", () => {
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 
+  it("counts a memorized passage's next review", () => {
+    listInMemory.mockReturnValue([memorized(NOW + 3 * DAY_MS)]);
+    withPassage("reviewing", NOW + DAY_MS);
+    render(<ReviewEmptyState now={NOW} {...EXIT} />);
+    expect(
+      screen.getByText("Your next review is tomorrow."),
+    ).toBeInTheDocument();
+  });
+
+  it("doesn't take a passage still being learned for a review", () => {
+    listInMemory.mockReturnValue([]);
+    withPassage("building", NOW + DAY_MS);
+    render(<ReviewEmptyState now={NOW} {...EXIT} />);
+    expect(
+      screen.getByRole("heading", { name: "Nothing to review yet" }),
+    ).toBeInTheDocument();
+  });
+
   it("says there is nothing to review before anything is memorized", () => {
     listInMemory.mockReturnValue([]);
     render(
@@ -145,6 +185,29 @@ describe("PracticeEmptyState", () => {
       "href",
       "/memory",
     );
+  });
+});
+
+describe("AllLearnEmptyState", () => {
+  it("names the next session on a passage being learned", () => {
+    listInMemory.mockReturnValue([]);
+    withPassage("building", NOW + DAY_MS);
+    render(<AllLearnEmptyState now={NOW} {...EXIT} />);
+    expect(
+      screen.getByText("Your next session on Jude is tomorrow."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Start something new" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers something new when only a review is ahead", () => {
+    listInMemory.mockReturnValue([]);
+    withPassage("reviewing", NOW + DAY_MS);
+    render(<AllLearnEmptyState now={NOW} {...EXIT} />);
+    expect(
+      screen.getByRole("link", { name: "Start something new" }),
+    ).toBeInTheDocument();
   });
 });
 

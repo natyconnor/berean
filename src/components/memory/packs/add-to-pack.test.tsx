@@ -101,6 +101,15 @@ beforeEach(() => {
 });
 
 describe("AddToPack", () => {
+  it("doesn't say there are no packs while more are unread", async () => {
+    listMine.mockReturnValue(pageOf([], false));
+    await openPopover();
+    expect(
+      screen.getByRole("button", { name: "Load more packs" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No packs yet.")).not.toBeInTheDocument();
+  });
+
   it("lists every pack it can join, and passages that already hold it as disabled", async () => {
     listMine.mockReturnValue(
       pageOf([

@@ -10,6 +10,7 @@ import {
 import type { TodayGoal, TodayModelResult } from "@/hooks/use-today-model";
 import { memoryPanelFullPagePath } from "@/lib/memory-panel";
 
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { GoalCollection } from "./goal-collection";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -90,9 +91,14 @@ function frame(): MemoryPanelFrameValue {
 }
 
 function renderCollection({
+  today = TODAY,
   query = "",
   controls = true,
-}: { query?: string; controls?: boolean } = {}): void {
+}: {
+  today?: TodayModelResult;
+  query?: string;
+  controls?: boolean;
+} = {}): void {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MemoryPanelFrameContext.Provider value={frame()}>
       {children}
@@ -100,7 +106,7 @@ function renderCollection({
   );
   render(
     <GoalCollection
-      today={TODAY}
+      today={today}
       now={NOW}
       timeZone="UTC"
       query={query}
@@ -184,6 +190,23 @@ describe("GoalCollection", () => {
   it("narrows to the search by title or pack verse", () => {
     renderCollection({ query: "john 1:1" });
     expect(rowTitles()).toEqual(["Mix"]);
+  });
+
+  it("finds a pack with nothing in Memory whatever dash its title has", () => {
+    renderCollection({
+      today: {
+        ...TODAY,
+        emptyPacks: [
+          {
+            packId: "romans" as Id<"packs">,
+            title: "Romans 8:1–4",
+            createdAt: NOW,
+          },
+        ],
+      },
+      query: "romans  8:1-4",
+    });
+    expect(screen.getByRole("link", { name: /Romans 8:1–4/ })).toBeVisible();
   });
 
   it("leaves the filters and sort to the page", () => {

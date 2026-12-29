@@ -918,7 +918,7 @@ function TodayPassageSegment({
   chrome: TodayChrome;
   /** "That's enough for today": this passage is done for the day. */
   onDone: () => void;
-  /** The passage is gone; move on without counting it. */
+  /** The passage is gone, so its part is over: move on, out of the summary. */
   onSkip: () => void;
 }): JSX.Element {
   const now = useLiveNow();
