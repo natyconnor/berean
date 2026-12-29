@@ -1,4 +1,5 @@
 import { validateMemoryReturnSearch } from "@/lib/memory-return";
+import type { VerseSpan } from "../../shared/verse-ref";
 
 export interface MemoryVerseSearch {
   book?: string;
@@ -11,21 +12,8 @@ export interface MemoryVerseSearch {
   return?: string;
 }
 
-export interface MemoryVerseScope {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}
-
-export interface MemoryVerseReference {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}
-
-function parsePositiveInt(value: unknown): number | undefined {
+/** A whole number above zero from a URL's search value, else `undefined`. */
+export function parsePositiveInt(value: unknown): number | undefined {
   const numeric =
     typeof value === "number"
       ? value
@@ -80,9 +68,10 @@ export function parseRefreshSearch(search: Record<string, unknown>): {
   return refresh ? { refresh: true } : {};
 }
 
+/** True when search fully identifies one verse reference. */
 export function hasMemoryVerseScope(
   search: MemoryVerseSearch,
-): search is MemoryVerseSearch & MemoryVerseScope {
+): search is MemoryVerseSearch & VerseSpan {
   return (
     typeof search.book === "string" &&
     search.book.length > 0 &&
@@ -92,9 +81,7 @@ export function hasMemoryVerseScope(
   );
 }
 
-export function memoryVerseSearch(
-  reference: MemoryVerseReference,
-): MemoryVerseScope {
+export function memoryVerseSearch(reference: VerseSpan): VerseSpan {
   return {
     book: reference.book,
     chapter: reference.chapter,

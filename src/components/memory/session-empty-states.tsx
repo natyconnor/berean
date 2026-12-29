@@ -20,8 +20,8 @@ import {
   soonestReviewAt,
   type EmptyStateCopy,
   type PassageSession,
-  type ScheduledVerse,
 } from "@/lib/memory-empty-states";
+import type { NextStepSchedule } from "@/lib/memorize-plan";
 import { useTodayModel, type TodayGoal } from "@/hooks/use-today-model";
 import { isMemoryHomeHref, MEMORY_HOME } from "@/lib/memory-exit";
 import { cn } from "@/lib/utils";
@@ -75,7 +75,8 @@ function SessionEmptyState({
   );
 }
 
-function EmptyStateLoading() {
+/** A spinner that fills the page while a session's queue loads. */
+export function SessionLoading() {
   return (
     <div className="flex h-full items-center justify-center bg-background">
       <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -111,7 +112,7 @@ function ExitActions({
 /** Every verse in Memory, and Today's goals, which hold the passages. */
 function useInMemorySchedules(
   now: number,
-): { verses: ScheduledVerse[]; goals: TodayGoal[] } | undefined {
+): { verses: NextStepSchedule[]; goals: TodayGoal[] } | undefined {
   const items = useQuery(api.verseMemory.listInMemory, {});
   const today = useTodayModel(now);
   if (!items || !today) return undefined;
@@ -126,7 +127,7 @@ export function ReviewEmptyState({
   exitHref,
 }: ExitProps & { now: number }) {
   const schedules = useInMemorySchedules(now);
-  if (schedules === undefined) return <EmptyStateLoading />;
+  if (schedules === undefined) return <SessionLoading />;
 
   const passages = schedules.goals.flatMap((goal) =>
     goal.kind === "passage" &&
@@ -159,7 +160,7 @@ export function LearnEmptyState({
   backLabel,
   exitHref,
 }: ExitProps & {
-  verses: readonly ScheduledVerse[];
+  verses: readonly NextStepSchedule[];
   passage?: PassageSession | null;
   now: number;
 }) {
@@ -194,7 +195,7 @@ export function AllLearnEmptyState({
   exitHref,
 }: ExitProps & { now: number }) {
   const schedules = useInMemorySchedules(now);
-  if (schedules === undefined) return <EmptyStateLoading />;
+  if (schedules === undefined) return <SessionLoading />;
   return (
     <LearnEmptyState
       verses={schedules.verses}

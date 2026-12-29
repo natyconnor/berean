@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { BOOK_STATS } from "@/lib/year-in-review/books";
-import { monthStarts, weekdayOfDay } from "@/lib/year-in-review/year-range";
 import {
-  MONTHS,
+  monthStarts,
+  MONTHS_SHORT,
+  weekdayOfDay,
+} from "@/lib/year-in-review/year-range";
+import {
   dateLabel,
   fmt,
   plural,
@@ -396,7 +399,7 @@ export function RhythmCard({ model }: CardProps) {
       }
       vis={
         <div className="cal" onMouseLeave={hideTip}>
-          {MONTHS.map((name, m) => {
+          {MONTHS_SHORT.map((name, m) => {
             const s = starts[m] ?? 0;
             const n = (starts[m + 1] ?? model.clock.days) - s;
             const off = weekdayOfDay(year, s);

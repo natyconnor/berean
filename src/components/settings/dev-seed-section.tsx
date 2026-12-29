@@ -1,20 +1,11 @@
+import type { FunctionReturnType } from "convex/server";
 import { FlaskConical, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { api } from "../../../convex/_generated/api";
 
-interface SeedResultSummary {
-  seed: number;
-  selectedChapters: number;
-  heavyChapters: number;
-  notesCreated: number;
-  verseRefsCreated: number;
-  linksCreated: number;
-  testamentDistribution: { ot: number; nt: number };
-  cleanup: {
-    notesDeleted: number;
-    linksDeleted: number;
-  };
-  usedTags: string[];
-}
+export type SeedResultSummary = FunctionReturnType<
+  typeof api.seed.seedDevChapterNotes
+>;
 
 interface DevSeedSectionProps {
   isDev: boolean;

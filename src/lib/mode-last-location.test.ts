@@ -6,7 +6,6 @@ import {
   isValidModeHref,
   MODE_LAST_LOCATION_STORAGE_KEY,
   modeForPathname,
-  modeNavigateTargetFromHref,
   readModeLastLocations,
   rememberModeLocation,
   resolveModeHref,
@@ -183,111 +182,5 @@ describe("mode-last-location", () => {
     expect(
       resolveModeHref("notes", { notes: "/settings" }, "/passage/John-1"),
     ).toBe("/passage/John-1");
-  });
-
-  it("parses stored hrefs into typed navigate targets", () => {
-    expect(modeNavigateTargetFromHref("/memory")).toEqual({ to: "/memory" });
-    expect(modeNavigateTargetFromHref("/memory/presets")).toEqual({
-      to: "/memory/presets",
-    });
-    expect(modeNavigateTargetFromHref("/memory/presets/psalm-23")).toEqual({
-      to: "/memory/presets/$presetId",
-      params: { presetId: "psalm-23" },
-    });
-    expect(modeNavigateTargetFromHref("/memory/pack-abc")).toEqual({
-      to: "/memory/$packId",
-      params: { packId: "pack-abc" },
-      search: {},
-    });
-    expect(
-      modeNavigateTargetFromHref(
-        "/passage/Romans-8?startVerse=28&mode=compose",
-      ),
-    ).toEqual({
-      to: "/passage/$passageId",
-      params: { passageId: "Romans-8" },
-      // The removed Compose/Read `mode` param is ignored.
-      search: {
-        startVerse: 28,
-        endVerse: 28,
-      },
-    });
-    expect(
-      modeNavigateTargetFromHref(
-        "/memory/review?book=John&chapter=3&startVerse=16",
-      ),
-    ).toEqual({
-      to: "/memory/review",
-      search: {
-        book: "John",
-        chapter: 3,
-        startVerse: 16,
-        endVerse: 16,
-      },
-    });
-    expect(modeNavigateTargetFromHref("/settings")).toBeNull();
-  });
-
-  it("keeps New pack's starting verse and a pack session's refresh", () => {
-    expect(
-      modeNavigateTargetFromHref(
-        "/memory/new?book=John&chapter=3&startVerse=16&return=%2Fmemory%2Fverses",
-      ),
-    ).toEqual({
-      to: "/memory/new",
-      search: {
-        book: "John",
-        chapter: 3,
-        startVerse: 16,
-        endVerse: 16,
-        return: "/memory/verses",
-      },
-    });
-    for (const page of ["review", "practice"] as const) {
-      expect(
-        modeNavigateTargetFromHref(`/memory/pack-abc/${page}?refresh=1`),
-      ).toEqual({
-        to: `/memory/$packId/${page}`,
-        params: { packId: "pack-abc" },
-        search: { refresh: true },
-      });
-      expect(
-        modeNavigateTargetFromHref(`/memory/pack-abc/${page}?refresh=true`),
-      ).toEqual({
-        to: `/memory/$packId/${page}`,
-        params: { packId: "pack-abc" },
-        search: { refresh: true },
-      });
-    }
-  });
-
-  it("drops a pack session refresher that is false, missing, or invalid", () => {
-    for (const page of ["review", "practice"] as const) {
-      expect(modeNavigateTargetFromHref(`/memory/pack-abc/${page}`)).toEqual({
-        to: `/memory/$packId/${page}`,
-        params: { packId: "pack-abc" },
-        search: {},
-      });
-      for (const refresh of ["false", "0", "yes", ""]) {
-        expect(
-          modeNavigateTargetFromHref(
-            `/memory/pack-abc/${page}?refresh=${refresh}`,
-          ),
-        ).toEqual({
-          to: `/memory/$packId/${page}`,
-          params: { packId: "pack-abc" },
-          search: {},
-        });
-      }
-    }
-  });
-
-  it("leaves static Memory pages to href navigation instead of pack ids", () => {
-    expect(
-      modeNavigateTargetFromHref("/memory/today?packId=p1&return=%2Fmemory"),
-    ).toBeNull();
-    expect(modeNavigateTargetFromHref("/memory/verses")).toBeNull();
-    expect(modeNavigateTargetFromHref("/memory/progress")).toBeNull();
-    expect(modeNavigateTargetFromHref("/memory/verse/v1")).toBeNull();
   });
 });

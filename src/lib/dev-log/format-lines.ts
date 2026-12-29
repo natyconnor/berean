@@ -1,7 +1,7 @@
 import type { DevLogEntry } from "./types";
 import { getRecentDevLogEntries } from "./store";
 
-function truncateExportText(text: string, maxChars?: number): string {
+export function truncateExportText(text: string, maxChars?: number): string {
   if (!maxChars || text.length <= maxChars) return text;
   const omittedChars = text.length - maxChars;
   return `[truncated ${omittedChars} chars]\n${text.slice(-maxChars)}`;

@@ -17,9 +17,9 @@ import {
   useSummaryRefreshExit,
 } from "@/components/memory/use-start-verse-refresh";
 import {
-  hasPracticeVerseScope,
-  type MemoryPracticeSearch,
-} from "@/lib/memory-practice-search";
+  hasMemoryVerseScope,
+  type MemoryVerseSearch,
+} from "@/lib/memory-verse-search";
 import {
   hasMemorizedVerses,
   isMemorySessionCandidate,
@@ -44,11 +44,11 @@ export function MemoryAllSessionPage({
   search,
 }: {
   kind: MemorySessionKind;
-  search: MemoryPracticeSearch;
+  search: MemoryVerseSearch;
 }) {
   const returnTo = search.return;
   const exit = useMemoryExit(returnTo);
-  const scoped = hasPracticeVerseScope(search);
+  const scoped = hasMemoryVerseScope(search);
   const refresh = scoped && search.refresh === true;
   const summaryExit = useSummaryRefreshExit();
   const toSummary = refresh ? summaryExit : null;
@@ -93,7 +93,7 @@ export function MemoryAllSessionPage({
     () => scopeMemorySessionVerses(inMemory, search, kind, now),
     [inMemory, search, kind, now],
   );
-  const scopeLabel = hasPracticeVerseScope(search)
+  const scopeLabel = hasMemoryVerseScope(search)
     ? formatVerseRef(search)
     : kind === "learning"
       ? "Today's learning"
@@ -162,13 +162,13 @@ function scopeMemorySessionVerses(
         } | null;
       }>
     | undefined,
-  search: MemoryPracticeSearch,
+  search: MemoryVerseSearch,
   kind: MemorySessionKind,
   now: number,
 ): PracticeVerse[] {
   if (inMemory === undefined) return [];
 
-  const scoped = hasPracticeVerseScope(search);
+  const scoped = hasMemoryVerseScope(search);
   const verses = inMemory.flatMap((verse) => {
     if (
       scoped &&

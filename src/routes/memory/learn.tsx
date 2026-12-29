@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { MemoryLearnPage } from "@/components/routes/memory-learn-page";
-import { validateMemoryLearnSearch } from "@/lib/memory-learn-search";
+import { validateMemoryVerseSearch } from "@/lib/memory-verse-search";
 
 export const Route = createFileRoute("/memory/learn")({
-  validateSearch: validateMemoryLearnSearch,
+  validateSearch: validateMemoryVerseSearch,
   component: MemoryLearnPage,
 });

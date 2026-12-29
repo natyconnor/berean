@@ -19,7 +19,10 @@ import {
 import { normalizeTag } from "@/lib/tag-utils";
 import { CustomTagsSection } from "@/components/settings/custom-tags-section";
 import { StarterTagsSection } from "@/components/settings/starter-tags-section";
-import { DevSeedSection } from "@/components/settings/dev-seed-section";
+import {
+  DevSeedSection,
+  type SeedResultSummary,
+} from "@/components/settings/dev-seed-section";
 import { TutorialActionsSection } from "@/components/settings/tutorial-actions-section";
 import { DeleteCustomTagDialog } from "@/components/settings/delete-custom-tag-dialog";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
@@ -27,21 +30,6 @@ import { DesktopUpdatesSection } from "@/components/settings/desktop-updates-sec
 import { YearInReviewEntry } from "@/components/settings/year-in-review-entry";
 import { logInteraction } from "@/lib/dev-log";
 import { userFacingErrorMessage } from "@/lib/user-facing-error";
-
-interface SeedResultSummary {
-  seed: number;
-  selectedChapters: number;
-  heavyChapters: number;
-  notesCreated: number;
-  verseRefsCreated: number;
-  linksCreated: number;
-  testamentDistribution: { ot: number; nt: number };
-  cleanup: {
-    notesDeleted: number;
-    linksDeleted: number;
-  };
-  usedTags: string[];
-}
 
 export function SettingsPage() {
   const catalog = useQuery(api.tags.listCatalog);
@@ -150,29 +138,33 @@ export function SettingsPage() {
   const isLoading = catalog === undefined || setupStatus === undefined;
   const isDev = import.meta.env.DEV;
 
-  const handleAddAll = async () => {
-    setBusyAction("add-all");
+  /** Shows `action` as busy until `work` settles. */
+  const runBusy = async (action: string, work: () => Promise<void>) => {
+    setBusyAction(action);
     try {
-      await addMany({ tags: ALL_STARTER_TAGS, source: "starter" });
-      logInteraction("settings", "starter-tags-added-all", {
-        tagCount: ALL_STARTER_TAGS.length,
-      });
+      await work();
     } finally {
       setBusyAction(null);
     }
   };
 
+  const handleAddAll = async () => {
+    await runBusy("add-all", async () => {
+      await addMany({ tags: ALL_STARTER_TAGS, source: "starter" });
+      logInteraction("settings", "starter-tags-added-all", {
+        tagCount: ALL_STARTER_TAGS.length,
+      });
+    });
+  };
+
   const handleAddCategory = async (categoryId: string, tags: string[]) => {
-    setBusyAction(`add-category:${categoryId}`);
-    try {
+    await runBusy(`add-category:${categoryId}`, async () => {
       await addMany({ tags, source: "starter" });
       logInteraction("settings", "starter-tag-category-added", {
         categoryId,
         tagCount: tags.length,
       });
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
   const handleToggleTag = async (tag: string) => {
@@ -182,8 +174,7 @@ export function SettingsPage() {
 
     if (isCustomTagInCatalog) return;
 
-    setBusyAction(`toggle:${tag}`);
-    try {
+    await runBusy(`toggle:${tag}`, async () => {
       if (isStarterTagInCatalog) {
         await removeMany({ tags: [tag] });
         logInteraction("settings", "starter-tag-removed");
@@ -191,9 +182,7 @@ export function SettingsPage() {
         await addMany({ tags: [tag], source: "starter" });
         logInteraction("settings", "starter-tag-added");
       }
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
   /** Colors picked but not sent yet, by category id. */
@@ -261,8 +250,7 @@ export function SettingsPage() {
     const tags = parsedCustomTagInput.tagsToAdd;
     if (tags.length === 0) return;
 
-    setBusyAction("add-custom");
-    try {
+    await runBusy("add-custom", async () => {
       await addMany({ tags, source: "custom" });
       logInteraction("settings", "custom-tags-added", {
         duplicateInCatalogCount:
@@ -271,54 +259,36 @@ export function SettingsPage() {
         tagCount: tags.length,
       });
       setCustomTagInput("");
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
   const handleConfirmDeleteCustomTag = async () => {
     if (!deleteTagCandidate) return;
 
-    setBusyAction(`delete-custom:${deleteTagCandidate}`);
-    try {
+    await runBusy(`delete-custom:${deleteTagCandidate}`, async () => {
       await removeCustomTagAndDetach({ tag: deleteTagCandidate });
       logInteraction("settings", "custom-tag-deleted");
       setDeleteTagCandidate(null);
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
   const handleRunDevSeed = async () => {
-    setBusyAction("seed-dev-notes");
     setSeedError(null);
-    try {
-      const result = await seedDevChapterNotes({
-        confirmReplace: true,
-      });
-      logInteraction("settings", "dev-seed-completed", {
-        chapters: result.selectedChapters,
-        linksCreated: result.linksCreated,
-        notesCreated: result.notesCreated,
-      });
-      setSeedResult({
-        seed: result.seed,
-        selectedChapters: result.selectedChapters,
-        heavyChapters: result.heavyChapters,
-        notesCreated: result.notesCreated,
-        verseRefsCreated: result.verseRefsCreated,
-        linksCreated: result.linksCreated,
-        testamentDistribution: result.testamentDistribution,
-        cleanup: result.cleanup,
-        usedTags: result.usedTags,
-      });
-    } catch (caught) {
-      setSeedError(
-        userFacingErrorMessage(caught, "Couldn't generate dev test notes."),
-      );
-    } finally {
-      setBusyAction(null);
-    }
+    await runBusy("seed-dev-notes", async () => {
+      try {
+        const result = await seedDevChapterNotes({ confirmReplace: true });
+        logInteraction("settings", "dev-seed-completed", {
+          chapters: result.selectedChapters,
+          linksCreated: result.linksCreated,
+          notesCreated: result.notesCreated,
+        });
+        setSeedResult(result);
+      } catch (caught) {
+        setSeedError(
+          userFacingErrorMessage(caught, "Couldn't generate dev test notes."),
+        );
+      }
+    });
   };
 
   if (isLoading) {

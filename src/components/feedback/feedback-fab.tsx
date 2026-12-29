@@ -25,6 +25,7 @@ import {
   devLog,
   formatRecentDevLogEntriesForExport,
   logInteraction,
+  truncateExportText,
 } from "@/lib/dev-log";
 import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
@@ -54,12 +55,6 @@ const BUG_REPORT_CAPTURE_LOG_MAX_CHARS = 40_000;
 const BUG_REPORT_NO_RECENT_LOGS =
   "(No recent app log entries captured in the last 60 seconds.)";
 
-function truncateText(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  const omittedChars = text.length - maxChars;
-  return `[truncated ${omittedChars} chars]\n${text.slice(-maxChars)}`;
-}
-
 function buildBugReportLogsText(captureDebugLines: readonly string[]): string {
   const recentAppLogs =
     formatRecentDevLogEntriesForExport(BUG_REPORT_LOG_WINDOW_MS, {
@@ -67,7 +62,7 @@ function buildBugReportLogsText(captureDebugLines: readonly string[]): string {
     }) || BUG_REPORT_NO_RECENT_LOGS;
   const captureLogs =
     captureDebugLines.length > 0
-      ? truncateText(
+      ? truncateExportText(
           captureDebugLines.join("\n"),
           BUG_REPORT_CAPTURE_LOG_MAX_CHARS,
         )

@@ -1,7 +1,8 @@
 import type { EsvVerse } from "../../shared/esv-api";
 import {
   DAY_MS,
-  EASE_START,
+  initialSchedule,
+  MAX_LEARN_STAGE,
   requiredRepsFor,
   type MemorySchedule,
 } from "./memory-scheduler";
@@ -534,31 +535,19 @@ function paintPieces(
   });
 }
 
-function buildingSchedule(now: number): MemorySchedule {
+/** The schedule of a memorized passage. */
+function memorizedSchedule(
+  dueAt: number,
+  intervalDays: number,
+  consecutiveCorrect: number,
+  status: "reviewing" | "mastered" = "reviewing",
+): MemorySchedule {
   return {
-    status: "new",
-    learnStage: 0,
-    stageReps: 0,
-    ease: EASE_START,
-    intervalDays: 0,
-    dueAt: now,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    earlyReviewApplied: false,
-  };
-}
-
-function reviewingDueSchedule(now: number): MemorySchedule {
-  return {
-    status: "reviewing",
-    learnStage: 3,
-    stageReps: 0,
-    ease: EASE_START,
-    intervalDays: 1,
-    dueAt: now,
-    consecutiveCorrect: 2,
-    lapses: 0,
-    earlyReviewApplied: false,
+    ...initialSchedule(dueAt),
+    status,
+    learnStage: MAX_LEARN_STAGE,
+    intervalDays,
+    consecutiveCorrect,
   };
 }
 
@@ -585,24 +574,18 @@ function maintenanceDuePsalm(
   verses: EsvVerse[],
   howToTry: string,
 ): PreviewPassageSeedPack {
-  const bases = buildPassagePieces([{ book: "Psalms", chapter, verses }]);
   return {
+    ...maintainedPsalm({
+      chapter,
+      verses,
+      role: "maintenanceDue",
+      label: "maintenance due",
+      description:
+        "Fully solid passage in reviewing status, due now for maintenance.",
+      howToTry,
+      schedule: memorizedSchedule(now, 1, 2),
+    }),
     id: `passage-review-psalm-${chapter}`,
-    role: "maintenanceDue",
-    name: `Sample · Psalm ${chapter} (maintenance due)`,
-    description:
-      "Fully solid passage in reviewing status, due now for maintenance.",
-    howToTry,
-    scope: scopeChapter("Psalms", chapter),
-    passage: {
-      status: "reviewing",
-      addsOnDay: 0,
-      schedule: reviewingDueSchedule(now),
-      pieces: paintPieces(
-        bases,
-        bases.map(() => ({ attachment: "solid" as const, learnStage: 3 })),
-      ),
-    },
   };
 }
 
@@ -655,8 +638,8 @@ function maintainedPsalm(args: {
   description: string;
   howToTry: string;
   schedule: MemorySchedule;
-  shakyVerses: number[];
-  reviews: PreviewPassageReview[];
+  shakyVerses?: number[];
+  reviews?: PreviewPassageReview[];
 }): PreviewPassageSeedPack {
   const bases = buildPassagePieces([
     { book: "Psalms", chapter: args.chapter, verses: args.verses },
@@ -676,7 +659,7 @@ function maintainedPsalm(args: {
         bases,
         bases.map(() => ({ attachment: "solid" as const, learnStage: 3 })),
       ),
-      shakyVerses: args.shakyVerses.map((verse) => ({
+      shakyVerses: args.shakyVerses?.map((verse) => ({
         chapter: args.chapter,
         verse,
       })),
@@ -690,17 +673,7 @@ function maintainedPsalm(args: {
  * review history for the stale check.
  */
 export function testerStalePacks(now: number): PreviewPassageSeedPack[] {
-  const memorized = (dueAt: number): MemorySchedule => ({
-    status: "reviewing",
-    learnStage: 3,
-    stageReps: 0,
-    ease: EASE_START,
-    intervalDays: 1,
-    dueAt,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    earlyReviewApplied: false,
-  });
+  const memorized = (dueAt: number) => memorizedSchedule(dueAt, 1, 0);
   return [
     maintainedPsalm({
       chapter: 131,
@@ -745,17 +718,7 @@ export function testerStalePacks(now: number): PreviewPassageSeedPack[] {
         "Mastered, not due, clean recent history. Verse 2 is still shaky.",
       howToTry:
         "Open the pack and tap Practice anytime. Only Need a refresher? shows, no Refresh it first. First letters hints only verse 2; an unhinted 85%+ on verse 2 clears it.",
-      schedule: {
-        status: "mastered",
-        learnStage: 3,
-        stageReps: 0,
-        ease: EASE_START,
-        intervalDays: 30,
-        dueAt: now + 20 * DAY_MS,
-        consecutiveCorrect: 6,
-        lapses: 0,
-        earlyReviewApplied: false,
-      },
+      schedule: memorizedSchedule(now + 20 * DAY_MS, 30, 6, "mastered"),
       shakyVerses: [2],
       reviews: [
         reviewTry(now, 70, 100),
@@ -807,7 +770,7 @@ export function testerSectionRecitalPacks(
       passage: {
         status: "building",
         addsOnDay: 0,
-        schedule: buildingSchedule(now),
+        schedule: initialSchedule(now),
         pieces,
       },
     },
@@ -829,17 +792,7 @@ export function testerRefreshPacks(now: number): PreviewPassageSeedPack[] {
         "Mastered passage, not due, with verse 2 remembered as shaky.",
       howToTry:
         "Open the pack → ••• → Refresh. First letters hints only verse 2. It's practice only: the next review date stays the same.",
-      schedule: {
-        status: "mastered",
-        learnStage: 3,
-        stageReps: 0,
-        ease: EASE_START,
-        intervalDays: 32,
-        dueAt: now + 20 * DAY_MS,
-        consecutiveCorrect: 8,
-        lapses: 0,
-        earlyReviewApplied: false,
-      },
+      schedule: memorizedSchedule(now + 20 * DAY_MS, 32, 8, "mastered"),
       shakyVerses: [2],
       reviews: [
         reviewTry(now, 76, 100),
@@ -876,7 +829,7 @@ export function testerLearningRefreshPacks(
       passage: {
         status: "building",
         addsOnDay: 0,
-        schedule: buildingSchedule(now),
+        schedule: initialSchedule(now),
         pieces: paintPieces(
           bases,
           bases.map((_, index) =>
@@ -989,7 +942,7 @@ export function buildPreviewPassageSeed(
         status: "building",
         addsOnDay: 2,
         addDayKey: todayKey,
-        schedule: buildingSchedule(now),
+        schedule: initialSchedule(now),
         pieces: paintPieces(judeBases, judePaint),
       },
     },
@@ -1006,7 +959,7 @@ export function buildPreviewPassageSeed(
         status: "building",
         addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
         addDayKey: todayKey,
-        schedule: buildingSchedule(now),
+        schedule: initialSchedule(now),
         pieces: paintPieces(thirdJohnBases, thirdJohnPaint),
       },
     },

@@ -89,18 +89,3 @@ export function plural(n: number, one: string, many = `${one}s`) {
 export function dateLabel(model: YearInReviewModel, day: number): string {
   return dayLabel(model.clock.year, day);
 }
-
-export const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];

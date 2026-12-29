@@ -26,7 +26,7 @@ import {
 import { formatDueDay } from "@/lib/memorize-plan";
 import { MEMORY_HOME } from "@/lib/memory-exit";
 import { REFRESH_MENU_LABEL } from "@/lib/memory-copy";
-import { memoryPracticeSearch } from "@/lib/memory-practice-search";
+import { memoryVerseSearch } from "@/lib/memory-verse-search";
 import {
   averageReviewAccuracy,
   groupReviewSessionAttempts,
@@ -400,7 +400,7 @@ export function ReviewResultRows({
                     void navigate({
                       to: "/memory/practice",
                       search: {
-                        ...memoryPracticeSearch(attempt.reference),
+                        ...memoryVerseSearch(attempt.reference),
                         ...(returnTo === undefined ? {} : { return: returnTo }),
                       },
                     });

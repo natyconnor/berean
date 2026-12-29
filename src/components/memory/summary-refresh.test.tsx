@@ -28,7 +28,7 @@ import {
   SUMMARY_REFRESH_BACK_LABEL,
   refresherHeader,
 } from "@/lib/memory-copy";
-import { memoryPracticeSearch } from "@/lib/memory-practice-search";
+import { memoryVerseSearch } from "@/lib/memory-verse-search";
 import {
   averageReviewAccuracy,
   type ReviewSessionAttempt,
@@ -420,7 +420,7 @@ describe("Summary Refresh (S9, R21)", () => {
     await openRefresher();
     expect(router.state.location.state.summaryRefresh).toBe(true);
     expect(router.state.location.search).toMatchObject({
-      ...memoryPracticeSearch(ref(1)),
+      ...memoryVerseSearch(ref(1)),
       return: "/memory",
     });
     await userEvent.click(

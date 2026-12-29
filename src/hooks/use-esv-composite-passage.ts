@@ -3,9 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../../convex/_generated/api";
 import type { EsvChapterData } from "../../shared/esv-api";
-import { toEsvQuery } from "../../shared/esv-query";
 import type { VerseSpan } from "../../shared/verse-ref";
-import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
+import {
+  chapterKey,
+  loadChapters,
+  type FetchChaptersBatch,
+} from "@/lib/load-chapters";
 
 /** One hearted span of the composite passage, with the text it covers. */
 export interface CompositePassageSegment {
@@ -45,10 +48,6 @@ const EMPTY_LOAD: LoadedChapters = {
 
 const REFERENCE_SEPARATOR = "\u0000";
 
-function chapterKey(book: string, chapter: number): string {
-  return `${book}|${chapter}`;
-}
-
 function referencesKey(references: readonly VerseSpan[]): string {
   return references
     .map((r) => `${r.book}|${r.chapter}|${r.startVerse}|${r.endVerse}`)
@@ -83,21 +82,6 @@ function uniqueChapters(
   return chapters;
 }
 
-function chaptersByBook(
-  chapters: readonly { book: string; chapter: number }[],
-): Map<string, number[]> {
-  const byBook = new Map<string, number[]>();
-  for (const { book, chapter } of chapters) {
-    const existing = byBook.get(book);
-    if (existing) {
-      existing.push(chapter);
-    } else {
-      byBook.set(book, [chapter]);
-    }
-  }
-  return byBook;
-}
-
 function spanVerses(
   data: EsvChapterData,
   reference: VerseSpan,
@@ -119,28 +103,12 @@ function spanVerses(
  */
 export async function prefetchCompositePassage(
   references: readonly VerseSpan[],
-  fetchChaptersBatch: (args: {
-    book: string;
-    chapters: number[];
-  }) => Promise<Array<{ chapter: number; data: EsvChapterData }>>,
+  fetchChaptersBatch: FetchChaptersBatch,
 ): Promise<void> {
-  const byChapter = new Map<string, EsvChapterData>();
-  for (const [book, chapters] of chaptersByBook(uniqueChapters(references))) {
-    const missing: number[] = [];
-    for (const chapter of chapters) {
-      const cached = getCachedPassage(toEsvQuery(book, chapter));
-      if (cached) byChapter.set(chapterKey(book, chapter), cached);
-      else missing.push(chapter);
-    }
-    if (missing.length === 0) continue;
-    for (const result of await fetchChaptersBatch({
-      book,
-      chapters: missing,
-    })) {
-      setCachedPassage(toEsvQuery(book, result.chapter), result.data);
-      byChapter.set(chapterKey(book, result.chapter), result.data);
-    }
-  }
+  const byChapter = await loadChapters(
+    fetchChaptersBatch,
+    uniqueChapters(references),
+  );
   const hasText = references.every((reference) => {
     const data = byChapter.get(chapterKey(reference.book, reference.chapter));
     return data !== undefined && spanVerses(data, reference).length > 0;
@@ -194,28 +162,8 @@ export function useEsvCompositePassage(
     if (!active) return;
 
     const load = async () => {
-      const byChapter = new Map<string, EsvChapterData>();
       try {
-        for (const [book, bookChapters] of chaptersByBook(chapters)) {
-          const missing: number[] = [];
-          for (const chapter of bookChapters) {
-            const cached = getCachedPassage(toEsvQuery(book, chapter));
-            if (cached) {
-              byChapter.set(chapterKey(book, chapter), cached);
-            } else {
-              missing.push(chapter);
-            }
-          }
-          if (missing.length === 0) continue;
-
-          const results = await fetchChaptersBatch({ book, chapters: missing });
-          if (requestVersion !== requestRef.current) return;
-          for (const result of results) {
-            setCachedPassage(toEsvQuery(book, result.chapter), result.data);
-            byChapter.set(chapterKey(book, result.chapter), result.data);
-          }
-        }
-
+        const byChapter = await loadChapters(fetchChaptersBatch, chapters);
         if (requestVersion !== requestRef.current) return;
         setLoaded({ key: chaptersKey, byChapter, error: null });
       } catch (error) {

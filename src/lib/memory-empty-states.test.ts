@@ -7,8 +7,8 @@ import {
   reviewEmptyCopy,
   soonestLearningUnlock,
   soonestReviewAt,
-  type ScheduledVerse,
 } from "./memory-empty-states";
+import type { NextStepSchedule } from "./memorize-plan";
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "./memory-scheduler";
 
 // Tue Oct 13 2026, 09:00 in Los Angeles.
@@ -16,10 +16,10 @@ const NOW = Date.UTC(2026, 9, 13, 16, 0);
 const TZ = "America/Los_Angeles";
 
 function verse(
-  status: ScheduledVerse["status"],
+  status: NextStepSchedule["status"],
   dueAt: number,
-  extra: Partial<ScheduledVerse> = {},
-): ScheduledVerse {
+  extra: Partial<NextStepSchedule> = {},
+): NextStepSchedule {
   return { status, learnStage: 3, dueAt, ...extra };
 }
 

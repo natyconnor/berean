@@ -99,11 +99,7 @@ describe("ModeDock last-mode restore", () => {
     expect(memoryLink).toHaveAttribute("href", "/memory/pack-abc");
 
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/$packId",
-      params: { packId: "pack-abc" },
-      search: {},
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/pack-abc" });
   });
 
   it("opens Today after a session that the reader sent into Memory", async () => {
@@ -125,7 +121,7 @@ describe("ModeDock last-mode restore", () => {
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/memory" });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory" });
   });
 
   it("restores the last Notes href, including search, after leaving Memory", async () => {
@@ -150,13 +146,7 @@ describe("ModeDock last-mode restore", () => {
 
     await user.click(notesLink);
     expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/passage/$passageId",
-      params: { passageId: "Romans-8" },
-      // A stored link from before Compose/Read was removed: mode is dropped.
-      search: {
-        startVerse: 28,
-        endVerse: 28,
-      },
+      href: "/passage/Romans-8?startVerse=28&mode=compose",
     });
   });
 
@@ -273,10 +263,7 @@ describe("ModeDock route visibility", () => {
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory/review");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/review",
-      search: {},
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/review" });
   });
 
   it("points the Memory tab at the current pack page, matching a click", async () => {
@@ -290,11 +277,7 @@ describe("ModeDock route visibility", () => {
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory/pack-abc");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/$packId",
-      params: { packId: "pack-abc" },
-      search: {},
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/pack-abc" });
   });
 
   it("keeps the Memory tab on a review after a pack visit, matching its href", () => {
@@ -327,7 +310,7 @@ describe("ModeDock route visibility", () => {
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/memory" });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory" });
   });
 
   it("closes a Memory drawer when the active Memory tab is clicked", async () => {
@@ -339,7 +322,7 @@ describe("ModeDock route visibility", () => {
     render(<ModeDock />);
 
     await user.click(screen.getByRole("link", { name: "Memory" }));
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/memory" });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory" });
   });
 
   it("still restores the last Memory screen when cycling with the keyboard", () => {
@@ -357,10 +340,7 @@ describe("ModeDock route visibility", () => {
     mocks.navigate.mockClear();
 
     fireEvent.keyDown(document, { key: "j", ctrlKey: true });
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/review",
-      search: {},
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/review" });
   });
 });
 

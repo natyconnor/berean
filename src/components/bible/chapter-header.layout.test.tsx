@@ -147,25 +147,28 @@ function layoutDocument(body: string): string {
   return `<!doctype html><html><head><style>${layoutCss}</style></head><body>${body}</body></html>`;
 }
 
+/** A page showing `markup`, once the header is laid out and its fonts loaded. */
+async function openHeaderPage(markup: string): Promise<Page> {
+  if (!browser) throw new Error("Chrome is not running");
+  const page = await browser.newPage({
+    viewport: { width: 1000, height: 400 },
+  });
+  await page.setContent(layoutDocument(markup), { waitUntil: "load" });
+  await page.waitForFunction(() => {
+    const well = document.querySelector("h1");
+    return !!well && getComputedStyle(well).display === "flex";
+  });
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+
 async function measureColumn(
   book: string,
   chapter: number,
   width: number,
 ): Promise<LayoutReport> {
-  if (!browser) throw new Error("Chrome is not running");
-  const page: Page = await browser.newPage({
-    viewport: { width: 900, height: 400 },
-  });
+  const page = await openHeaderPage(headerMarkup(book, chapter, width));
   try {
-    await page.setContent(layoutDocument(headerMarkup(book, chapter, width)), {
-      waitUntil: "load",
-    });
-    await page.waitForFunction(() => {
-      const well = document.querySelector("h1");
-      return !!well && getComputedStyle(well).display === "flex";
-    });
-    await page.evaluate(() => document.fonts.ready);
-
     return await page.evaluate(() => {
       function required(selector: string): Element {
         const element = document.querySelector(selector);
@@ -278,30 +281,17 @@ async function measureMemorizeWidths(
   { book, chapter, state }: MemorizeLayoutCase = PSALM_119,
   chapterScopedNoteCount = 0,
 ): Promise<MemorizeLayoutReport[]> {
-  if (!browser) throw new Error("Chrome is not running");
   const [firstWidth = 0] = widths;
-  const page: Page = await browser.newPage({
-    viewport: { width: 1000, height: 400 },
-  });
+  const page = await openHeaderPage(
+    headerMarkup(
+      book,
+      chapter,
+      firstWidth,
+      memorizeControl(state),
+      chapterScopedNoteCount,
+    ),
+  );
   try {
-    await page.setContent(
-      layoutDocument(
-        headerMarkup(
-          book,
-          chapter,
-          firstWidth,
-          memorizeControl(state),
-          chapterScopedNoteCount,
-        ),
-      ),
-      { waitUntil: "load" },
-    );
-    await page.waitForFunction(() => {
-      const well = document.querySelector("h1");
-      return !!well && getComputedStyle(well).display === "flex";
-    });
-    await page.evaluate(() => document.fonts.ready);
-
     const reports = await page.evaluate((columnWidths) => {
       function required(selector: string): HTMLElement {
         const element = document.querySelector(selector);
@@ -436,28 +426,15 @@ function hasVisibleFocusIndicator(style: FocusStyle): boolean {
 }
 
 async function measureNoteFocus(): Promise<FocusStyle> {
-  if (!browser) throw new Error("Chrome is not running");
-  const page: Page = await browser.newPage({
-    viewport: { width: 1000, height: 400 },
-  });
+  const page = await openHeaderPage(
+    headerMarkup(
+      "Galatians",
+      2,
+      860,
+      memorizeControl({ kind: "memorize", title: "Galatians 2" }),
+    ),
+  );
   try {
-    await page.setContent(
-      layoutDocument(
-        headerMarkup(
-          "Galatians",
-          2,
-          860,
-          memorizeControl({ kind: "memorize", title: "Galatians 2" }),
-        ),
-      ),
-      { waitUntil: "load" },
-    );
-    await page.waitForFunction(() => {
-      const well = document.querySelector("h1");
-      return !!well && getComputedStyle(well).display === "flex";
-    });
-    await page.evaluate(() => document.fonts.ready);
-
     for (let step = 0; step < 12; step += 1) {
       await page.keyboard.press("Tab");
       const focused = await page.evaluate(

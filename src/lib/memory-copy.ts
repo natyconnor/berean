@@ -112,7 +112,7 @@ const STEP_ACTIONS: Record<StepLadderDay, string> = {
   3: "say it from memory",
 };
 
-function capitalize(text: string): string {
+export function capitalize(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 

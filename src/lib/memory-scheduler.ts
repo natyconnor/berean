@@ -321,7 +321,7 @@ export function dueAtInCalendarDays(
   return Math.max(calendarDue, now + MIN_LEARNING_LOCK_MS);
 }
 
-function zonedCalendarDueAt(
+export function zonedCalendarDueAt(
   now: number,
   days: number,
   tzOffsetMinutes?: number,

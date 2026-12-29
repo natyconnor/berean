@@ -12,21 +12,13 @@ import {
   removeStorageItem,
   writeStorageItem,
 } from "@/lib/browser-storage";
-import {
-  validateMemoryPackSearch,
-  validateMemoryPackSessionSearch,
-} from "@/lib/memory-pack-search";
-import { validateMemoryReturnSearch } from "@/lib/memory-return";
 import { isMemorySessionPath } from "@/lib/memory-session-path";
-import { validateMemoryVerseSearch } from "@/lib/memory-verse-search";
 
 export type AppMode = "notes" | "memory";
 
 export type ModeLastLocations = Partial<Record<AppMode, string>>;
 
 export const MODE_LAST_LOCATION_STORAGE_KEY = "bible-notes-mode-last-location";
-
-const STATIC_MEMORY_PAGES = new Set(["today", "verses", "progress", "library"]);
 
 export const DEFAULT_MODE_HREFS: Record<AppMode, string> = {
   notes: "/passage/John-1",
@@ -168,156 +160,4 @@ export function resolveModeHref(
   if (href && isRememberedHref(mode, href)) return href;
   if (fallback && isRememberedHref(mode, fallback)) return fallback;
   return DEFAULT_MODE_HREFS[mode];
-}
-
-export type ModeNavigateTarget =
-  | {
-      to: "/passage/$passageId";
-      params: { passageId: string };
-      search: {
-        startVerse?: number;
-        endVerse?: number;
-        source?: "search";
-      };
-    }
-  | { to: "/memory" }
-  | { to: "/memory/presets" }
-  | {
-      to: "/memory/presets/$presetId";
-      params: { presetId: string };
-    }
-  | {
-      to:
-        "/memory/new" | "/memory/learn" | "/memory/practice" | "/memory/review";
-      search: ReturnType<typeof validateMemoryVerseSearch>;
-    }
-  | {
-      to: "/memory/$packId";
-      params: { packId: string };
-      search: ReturnType<typeof validateMemoryPackSearch>;
-    }
-  | {
-      to:
-        | "/memory/$packId/learn"
-        | "/memory/$packId/practice"
-        | "/memory/$packId/review";
-      params: { packId: string };
-      search: ReturnType<typeof validateMemoryPackSessionSearch>;
-    };
-
-function parsePositiveInt(value: string | null): number | undefined {
-  if (!value) return undefined;
-  const numeric = Number.parseInt(value, 10);
-  if (!Number.isFinite(numeric)) return undefined;
-  const rounded = Math.floor(numeric);
-  return rounded > 0 ? rounded : undefined;
-}
-
-function passageSearchFromParams(params: URLSearchParams): {
-  startVerse?: number;
-  endVerse?: number;
-  source?: "search";
-} {
-  const startVerse = parsePositiveInt(params.get("startVerse"));
-  const endVerseCandidate = parsePositiveInt(params.get("endVerse"));
-  const endVerse =
-    typeof startVerse === "number" && typeof endVerseCandidate === "number"
-      ? Math.max(startVerse, endVerseCandidate)
-      : startVerse;
-  const source = params.get("source") === "search" ? "search" : undefined;
-  return {
-    ...(startVerse !== undefined ? { startVerse, endVerse } : {}),
-    ...(source ? { source } : {}),
-  };
-}
-
-/**
- * Turn a stored mode href into a typed TanStack `navigate()` target so dock
- * switches use the same route table as in-app links (not a raw `href` string).
- */
-export function modeNavigateTargetFromHref(
-  href: string,
-): ModeNavigateTarget | null {
-  if (!href.startsWith("/") || href.startsWith("//") || href.includes("..")) {
-    return null;
-  }
-
-  let url: URL;
-  try {
-    url = new URL(href, "http://berean.local");
-  } catch {
-    return null;
-  }
-
-  const parts = url.pathname.split("/").filter(Boolean);
-  const searchRecord = Object.fromEntries(url.searchParams.entries());
-  const verseSearch = validateMemoryVerseSearch(searchRecord);
-
-  if (parts[0] === "passage" && parts.length === 2 && parts[1]) {
-    return {
-      to: "/passage/$passageId",
-      params: { passageId: decodeURIComponent(parts[1]) },
-      search: passageSearchFromParams(url.searchParams),
-    };
-  }
-
-  if (parts[0] === "memory") {
-    if (parts.length === 1) return { to: "/memory" };
-    if (parts.length === 2 && parts[1] === "new") {
-      return { to: "/memory/new", search: verseSearch };
-    }
-    if (parts.length === 2 && parts[1] === "presets") {
-      return { to: "/memory/presets" };
-    }
-    if (parts.length === 3 && parts[1] === "presets" && parts[2]) {
-      return {
-        to: "/memory/presets/$presetId",
-        params: { presetId: decodeURIComponent(parts[2]) },
-      };
-    }
-    if (parts.length === 2 && parts[1] === "learn") {
-      return { to: "/memory/learn", search: verseSearch };
-    }
-    if (parts.length === 2 && parts[1] === "practice") {
-      return { to: "/memory/practice", search: verseSearch };
-    }
-    if (parts.length === 2 && parts[1] === "review") {
-      return { to: "/memory/review", search: verseSearch };
-    }
-    // These static pages would otherwise parse as a pack id and lose their
-    // own search params; navigating by href keeps them intact.
-    if (parts.length === 2 && parts[1] && STATIC_MEMORY_PAGES.has(parts[1])) {
-      return null;
-    }
-    if (parts.length === 2 && parts[1]) {
-      return {
-        to: "/memory/$packId",
-        params: { packId: parts[1] },
-        search: validateMemoryPackSearch(searchRecord),
-      };
-    }
-    if (parts.length === 3 && parts[1] && parts[2] === "learn") {
-      return {
-        to: "/memory/$packId/learn",
-        params: { packId: parts[1] },
-        search: validateMemoryReturnSearch(searchRecord),
-      };
-    }
-    if (parts.length === 3 && parts[1] && parts[2] === "practice") {
-      return {
-        to: "/memory/$packId/practice",
-        params: { packId: parts[1] },
-        search: validateMemoryPackSessionSearch(searchRecord),
-      };
-    }
-    if (parts.length === 3 && parts[1] && parts[2] === "review") {
-      return {
-        to: "/memory/$packId/review",
-        params: { packId: parts[1] },
-        search: validateMemoryPackSessionSearch(searchRecord),
-      };
-    }
-  }
-
-  return null;
 }
