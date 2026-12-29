@@ -126,7 +126,7 @@ function progressStatText(summary: ProgressSummary): string {
 }
 
 function ProgressDoorway({ now }: { now: number }) {
-  const { activity } = useProgressActivity(now);
+  const activity = useProgressActivity(now);
   const summary = activity ? summarizeProgress(activity) : null;
 
   return (

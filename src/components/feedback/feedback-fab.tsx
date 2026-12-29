@@ -48,7 +48,6 @@ type FeedbackKind = "bug" | "feature";
 const MAX_CAPTURE_WIDTH = 1280;
 const MAX_CAPTURE_HEIGHT = 800;
 const TARGET_SCREENSHOT_BYTES = 100 * 1024;
-const MIN_SCREENSHOT_BYTES = 45 * 1024;
 const BUG_REPORT_LOG_WINDOW_MS = 60_000;
 const BUG_REPORT_APP_LOG_MAX_CHARS = 350_000;
 const BUG_REPORT_CAPTURE_LOG_MAX_CHARS = 40_000;
@@ -130,13 +129,6 @@ async function compressScreenshot(
       size: blob?.size ?? 0,
       type: blob?.type ?? null,
     });
-    if (
-      blob &&
-      (blob.size <= TARGET_SCREENSHOT_BYTES ||
-        blob.size <= MIN_SCREENSHOT_BYTES)
-    ) {
-      return blob;
-    }
     if (blob && blob.size <= TARGET_SCREENSHOT_BYTES * 1.25) {
       return blob;
     }

@@ -497,7 +497,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
             drafts={draftsForThisAnchor}
             editComposers={dockedEditComposers}
             retargetingEditorKey={retargetingEditorKey}
-            currentChapter={currentChapter}
             actions={actions}
           />
         </motion.div>

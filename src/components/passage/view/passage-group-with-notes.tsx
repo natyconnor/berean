@@ -660,7 +660,6 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
                           }
                           dirtyAsNewDraft={false}
                           rangeDirty
-                          currentChapter={currentChapter}
                           autosaveKey={editDraftClientKey(composer.noteId)}
                           draftNoteId={composer.noteId}
                           savedNote={composer.savedBaseline}

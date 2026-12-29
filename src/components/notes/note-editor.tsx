@@ -67,18 +67,12 @@ function canFinishNote(convex: {
   return convex.connectionState().isWebSocketConnected && navigator.onLine;
 }
 
-interface CurrentChapter {
-  book: string;
-  chapter: number;
-}
-
 interface NoteEditorProps {
   verseRef: VerseRef;
   initialContent?: string;
   initialBody?: NoteBody;
   initialTags?: string[];
   variant?: "default" | "passage" | "chapter";
-  currentChapter?: CurrentChapter;
   onSave: (body: NoteBody, tags: string[]) => void | Promise<void>;
   onCancel: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
@@ -112,7 +106,6 @@ export function NoteEditor({
   initialBody,
   initialTags = [],
   variant = "default",
-  currentChapter,
   onSave,
   onCancel,
   onDirtyChange,
@@ -412,9 +405,7 @@ export function NoteEditor({
         <InlineVerseEditor
           initialBody={initialEditorBody}
           verseRef={verseRef}
-          currentChapter={
-            currentChapter ?? { book: verseRef.book, chapter: verseRef.chapter }
-          }
+          currentChapter={verseRef}
           onChange={handleEditorChange}
           className={isChapter ? "min-h-[160px]" : "min-h-[96px]"}
           tourId={tour.bodyTourId}

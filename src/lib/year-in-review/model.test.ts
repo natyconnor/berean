@@ -116,8 +116,6 @@ describe("buildYearInReview", () => {
       status: "reviewing",
       learnStage: 3,
       intervalDays: 7,
-      lapses: 0,
-      createdAt: Date.UTC(2026, 0, 1),
       tries: [
         tryAt("2026-03-01", "learn", 0),
         tryAt("2026-03-10", "learn", 3),

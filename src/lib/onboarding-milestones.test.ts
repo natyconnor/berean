@@ -292,11 +292,9 @@ describe("getOnboardingStatus", () => {
         notesCount: 0,
         taggedNotesCount: 0,
         distinctTagCount: 0,
-        heartsCount: 0,
         hasInlineVerseLink: false,
         hasExplicitVerseLink: false,
         starterTagCount: 0,
-        customTagCount: 0,
       },
       hints: [],
     });
@@ -321,11 +319,9 @@ describe("getOnboardingStatus", () => {
         notesCount: 31,
         taggedNotesCount: 1,
         distinctTagCount: 1,
-        heartsCount: 2,
         hasInlineVerseLink: true,
         hasExplicitVerseLink: false,
         starterTagCount: 1,
-        customTagCount: 1,
       },
       hints: [{ hintId: "search", shownAt: 5 }],
     });

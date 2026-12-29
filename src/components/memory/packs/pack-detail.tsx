@@ -470,7 +470,7 @@ function PackDetailActionRow({
     const link = (
       <Button
         asChild
-        variant={main.emphasis === "primary" ? "default" : "outline"}
+        variant={main.session === "practice" ? "outline" : "default"}
         className="max-sm:h-11 max-sm:w-full"
       >
         <InternalLink href={sessionHref(main.session)}>

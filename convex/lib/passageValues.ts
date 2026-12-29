@@ -161,7 +161,6 @@ export const passageHeartInfoValidator = v.object({
   totalVerses: v.number(),
   chapterCount: v.number(),
   isFirstChapter: v.boolean(),
-  isLastChapter: v.boolean(),
   startVerse: v.number(),
   endVerse: v.number(),
   verseStates: v.array(

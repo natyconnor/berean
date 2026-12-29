@@ -36,8 +36,6 @@ function verse(
     status: "reviewing",
     learnStage: 3,
     intervalDays: 7,
-    lapses: 0,
-    createdAt: day(0),
     ...over,
   };
 }

@@ -13,15 +13,10 @@ it("counts the verses it's linked to, not the links", () => {
     startVerse,
     endVerse: startVerse,
   });
-  const link = (
-    id: string,
-    b: YearInReviewLink["b"],
-    source: YearInReviewLink["source"],
-  ): YearInReviewLink => ({
+  const link = (id: string, b: YearInReviewLink["b"]): YearInReviewLink => ({
     id,
     a: verse("Romans", 8, 28),
     b,
-    source,
     createdAt: Date.UTC(2026, 2, 1),
   });
   const john = verse("John", 3, 16);
@@ -39,9 +34,9 @@ it("counts the verses it's linked to, not the links", () => {
       highlights: [],
       hearts: [],
       links: [
-        link("l1", john, "link"),
-        link("l2", john, "inline"),
-        link("l3", verse("Genesis", 50, 20), "inline"),
+        link("l1", john),
+        link("l2", john),
+        link("l3", verse("Genesis", 50, 20)),
       ],
       memory: buildMemoryModel({ verses: [], passages: [] }, new Map(), clock),
     },

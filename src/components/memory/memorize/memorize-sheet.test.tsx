@@ -83,11 +83,9 @@ const milestones: OnboardingMilestones = {
   notesCount: 0,
   taggedNotesCount: 0,
   distinctTagCount: 0,
-  heartsCount: 0,
   hasInlineVerseLink: false,
   hasExplicitVerseLink: false,
   starterTagCount: 0,
-  customTagCount: 0,
 };
 
 const romans828 = { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 };

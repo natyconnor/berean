@@ -48,8 +48,6 @@ function verse(tries: YearInReviewTry[]): YearInReviewVerseMemory {
     status: "reviewing",
     learnStage: 3,
     intervalDays: 7,
-    lapses: 0,
-    createdAt: Date.UTC(2026, 0, 1),
     tries,
   };
 }
@@ -498,7 +496,6 @@ describe("year in review stamps", () => {
         createdAt: NYE_PST,
         localDate: "2026-12-31",
         timeZone: LA,
-        source: "link",
       }),
     ]);
     expect(hearts).toEqual([

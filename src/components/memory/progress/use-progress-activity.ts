@@ -11,7 +11,6 @@ import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 const HEATMAP_DAYS = 365; // up to a year; the chart clips to available width
 const TREND_DAYS = 30;
-const FORECAST_DAYS = 14;
 
 export type ReviewActivity = FunctionReturnType<
   typeof api.verseMemory.reviewActivity
@@ -27,14 +26,11 @@ export type MemoryStatusCounts = FunctionReturnType<
 >;
 
 /**
- * Practice history and the review forecast behind Your progress. Day buckets
- * use the viewer's IANA time zone so streaks and heatmaps follow local
- * midnights. Also asks Convex to backfill passage due rows.
+ * Practice history behind Your progress. Day buckets use the viewer's IANA time
+ * zone so streaks and heatmaps follow local midnights. Also asks Convex to
+ * backfill passage due rows.
  */
-export function useProgressActivity(now: number): {
-  activity: ReviewActivity | undefined;
-  forecast: ReviewForecastDays | undefined;
-} {
+export function useProgressActivity(now: number): ReviewActivity | undefined {
   const timeZone = getViewerTimeZone() ?? "UTC";
   const ensurePassageDueBackfill = useMutation(
     api.passageMemory.ensureDueBackfill,
@@ -43,18 +39,12 @@ export function useProgressActivity(now: number): {
     void ensurePassageDueBackfill({ now });
   }, [ensurePassageDueBackfill, now]);
 
-  const activity = useQuery(api.verseMemory.reviewActivity, {
+  return useQuery(api.verseMemory.reviewActivity, {
     now,
     timeZone,
     heatmapDays: HEATMAP_DAYS,
     trendDays: TREND_DAYS,
   });
-  const forecast = useQuery(api.verseMemory.reviewForecast, {
-    now,
-    timeZone,
-    days: FORECAST_DAYS,
-  });
-  return { activity, forecast };
 }
 
 /** The four KPI numbers; each stays `undefined` until its query loads. */

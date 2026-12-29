@@ -12,7 +12,6 @@ const link = (
   a: { book: a[0], chapter: a[1], startVerse: a[2], endVerse: a[2] },
   b: { book: b[0], chapter: b[1], startVerse: b[2], endVerse: b[2] },
   createdAt: i,
-  source: "link",
 });
 
 describe("buildLinkGraph", () => {

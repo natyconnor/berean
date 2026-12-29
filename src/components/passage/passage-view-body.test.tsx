@@ -37,7 +37,6 @@ function interaction(): PassageNotesInteraction {
     selectedVerses: new Set(),
     passageDraftVerses: new Set(),
     expandedPassageRanges: [],
-    hasDirtyEditors: false,
     notifyEditorDirty: vi.fn(),
     hoveredSingleBubble: null,
     hoveredPassageBubble: null,
@@ -122,7 +121,6 @@ function psalm16Passage(): PassageHeartInfo {
     totalVerses: 11,
     chapterCount: 1,
     isFirstChapter: true,
-    isLastChapter: true,
     startVerse: 1,
     endVerse: 11,
     verseStates: Array.from({ length: 11 }, (_, i) => ({
