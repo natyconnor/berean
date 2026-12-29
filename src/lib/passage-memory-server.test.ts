@@ -5,6 +5,7 @@ import {
   applyHeldAttempt,
   introduceNext,
   notePracticeRecital,
+  recordAttempt,
   startOver,
 } from "../../convex/passageMemory";
 import { freezeScopePacksForUser } from "../../convex/lib/freezeScopePacks";
@@ -25,7 +26,7 @@ import {
 } from "../../convex/lib/passageMemory";
 import { ensurePassageHearts, memorizeSpan } from "../../convex/lib/memorize";
 import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
-import { initialSchedule } from "./memory-scheduler";
+import { dueAtInCalendarDays, initialSchedule } from "./memory-scheduler";
 import {
   localDayIndex,
   PASSAGE_MAX_ADDS_PER_DAY,
@@ -409,6 +410,175 @@ describe("passageReviewTries", () => {
       { accuracy: 40, createdAt: 5 },
       { accuracy: 90, createdAt: 1 },
     ]);
+  });
+});
+
+describe("recording a try while learning a passage", () => {
+  const recordHandler = handlerOf(recordAttempt);
+  const TOMORROW = dueAtInCalendarDays(NOW, 1, 0);
+
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** On From memory (stage 3), which takes two passes, with one banked. */
+  function nearlySolid(index: number): PassagePiece {
+    return { ...makePiece(index, "attached"), learnStage: 3, stageReps: 1 };
+  }
+
+  /** A signed-in user's passage in learning, made of `pieces`. */
+  async function learningPassage(
+    pieces: PassagePiece[],
+    fields: Partial<Doc<"passageMemory">> = {},
+  ) {
+    const fake = createFakeConvexCtx();
+    fake.signIn(USER);
+    const packId = await insertPack(fake, "Psalm 23");
+    const { _id } = await insertPassageMemory(fake.ctx, {
+      userId: USER,
+      packId,
+      now: NOW - 86_400_000,
+      plan: { status: "building", pieces, schedule: initialSchedule(NOW) },
+    });
+    await fake.ctx.db.patch(_id, fields);
+    return {
+      fake,
+      /** The saved passage. */
+      passage: () => fake.get(_id) as unknown as Doc<"passageMemory">,
+      record: (args: object) =>
+        recordHandler(fake.ctx, {
+          packId,
+          kind: "frontier",
+          quality: "close",
+          accuracy: 85,
+          now: NOW,
+          tzOffsetMinutes: 0,
+          ...args,
+        }),
+    };
+  }
+
+  it("banks a pass on the piece that was tried, and only there", async () => {
+    const other = nearlySolid(0);
+    const { fake, passage, record } = await learningPassage([
+      other,
+      { ...makePiece(1, "attached"), learnStage: 3 },
+    ]);
+
+    await record({ pieceIndex: 1 });
+
+    expect(passage()).toMatchObject({
+      status: "building",
+      lastSessionAt: NOW,
+      pieces: [other, { learnStage: 3, stageReps: 1 }],
+    });
+    expect(fake.rows("passageReviews")).toMatchObject([
+      { kind: "frontier", pieceIndex: 1, accuracy: 85, createdAt: NOW },
+    ]);
+  });
+
+  it("logs a miss without moving the piece", async () => {
+    const piece = nearlySolid(0);
+    const { fake, passage, record } = await learningPassage([piece]);
+
+    await record({ pieceIndex: 0, accuracy: 84 });
+
+    expect(passage()).toMatchObject({ status: "building", pieces: [piece] });
+    expect(fake.rows("passageReviews")).toHaveLength(1);
+  });
+
+  it("logs a try on a piece that is done for today without banking it", async () => {
+    const locked = { ...nearlySolid(0), stageReps: 0, dueAt: TOMORROW };
+    const { fake, passage, record } = await learningPassage([locked]);
+
+    await record({ pieceIndex: 0, accuracy: 100 });
+
+    expect(passage()).toMatchObject({ status: "building", pieces: [locked] });
+    expect(fake.rows("passageReviews")).toHaveLength(1);
+  });
+
+  it("keeps learning when a piece turns solid but others are left", async () => {
+    const { passage, record } = await learningPassage([
+      nearlySolid(0),
+      makePiece(1, "unreached"),
+    ]);
+
+    await record({ pieceIndex: 0 });
+
+    expect(passage().status).toBe("building");
+    expect(passage().pieces.map((piece) => piece.attachment)).toEqual([
+      "solid",
+      "unreached",
+    ]);
+    expect(passage()).not.toHaveProperty("celebrationPendingAt");
+  });
+
+  it("moves the passage to Memorized when its last piece turns solid", async () => {
+    const { fake, passage, record } = await learningPassage([
+      makePiece(0, "solid"),
+      nearlySolid(1),
+    ]);
+
+    const view = await record({ pieceIndex: 1 });
+
+    expect(passage()).toMatchObject({
+      status: "reviewing",
+      intervalDays: 1,
+      dueAt: TOMORROW,
+      celebrationPendingAt: NOW,
+    });
+    expect(view).toMatchObject({ status: "reviewing", dueAt: TOMORROW });
+    // Today reads this copy of the due date.
+    expect(fake.rows("passageMemoryDue")).toMatchObject([
+      { status: "reviewing", dueAt: TOMORROW },
+    ]);
+  });
+
+  it("doesn't celebrate a passage memorized again after Start over", async () => {
+    const { passage, record } = await learningPassage([nearlySolid(0)], {
+      celebratedAt: 1,
+    });
+
+    await record({ pieceIndex: 0 });
+
+    expect(passage().status).toBe("reviewing");
+    expect(passage()).not.toHaveProperty("celebrationPendingAt");
+  });
+
+  it("logs a warm-up without moving any piece", async () => {
+    const pieces = [makePiece(0, "solid"), nearlySolid(1)];
+    const { fake, passage, record } = await learningPassage(pieces);
+
+    await record({ kind: "rope", accuracy: 100 });
+
+    expect(passage()).toMatchObject({
+      status: "building",
+      lastSessionAt: NOW,
+      pieces,
+    });
+    expect(fake.rows("passageReviews")).toMatchObject([{ kind: "rope" }]);
+  });
+
+  it.each([
+    ["no piece", {}, "pieceIndex is required"],
+    ["a piece that doesn't exist", { pieceIndex: 9 }, "Invalid pieceIndex"],
+    ["a piece not started yet", { pieceIndex: 1 }, "unreached piece"],
+  ])("refuses a try on %s", async (_case, args, message) => {
+    const { record } = await learningPassage([
+      nearlySolid(0),
+      makePiece(1, "unreached"),
+    ]);
+    await expect(record(args)).rejects.toThrow(message);
+  });
+
+  it("refuses a try on another user's passage", async () => {
+    const { fake, record } = await learningPassage([nearlySolid(0)]);
+    fake.signIn("users:u2");
+    await expect(record({ pieceIndex: 0 })).rejects.toThrow("Pack not found");
+    expect(fake.rows("passageReviews")).toHaveLength(0);
   });
 });
 
