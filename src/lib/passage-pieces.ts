@@ -34,9 +34,7 @@ export type PassageChapterInput = {
 };
 
 /**
- * Derive frozen piece spans from chapter text. Always groups with empty
- * existing hearts so user hearts never fragment the list. With a `range`,
- * verses outside it are dropped first, so the pieces cover exactly the
+ * Derive frozen piece spans from chapter text. With a `range`, verses outside it are dropped first, so the pieces cover exactly the
  * range's verses that the text has.
  *
  * Learning sections are packed to about 5–8 verses (see
@@ -57,7 +55,6 @@ export function buildPassagePieces(
       chapter.book,
       chapter.chapter,
       chapter.verses,
-      [],
     );
 
     for (const group of groups) {

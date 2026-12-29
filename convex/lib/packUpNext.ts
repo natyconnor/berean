@@ -47,7 +47,6 @@ export async function loadPackUpNext(
         const rows = await loadPackVerseRows(ctx, userId, pack._id);
         return {
           packId: pack._id,
-          kind: "custom",
           members: rows.flatMap((row) => {
             const member = memberByRef.get(row.verseRefId);
             return member ? [member] : [];

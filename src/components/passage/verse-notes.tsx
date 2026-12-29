@@ -275,7 +275,6 @@ export const VerseNotes = memo(function VerseNotes({
                         savedEditOverrides?.get(note.noteId)?.snapshot?.tags ??
                         note.tags
                       }
-                      currentChapter={currentChapter}
                       dirtyAsNewDraft={false}
                       rangeDirty={
                         savedEditOverrides?.get(note.noteId)?.rangeDirty ??

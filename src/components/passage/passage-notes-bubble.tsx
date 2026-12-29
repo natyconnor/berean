@@ -263,7 +263,6 @@ export const PassageNotesBubble = memo(function PassageNotesBubble({
                         note.tags
                       }
                       variant="passage"
-                      currentChapter={currentChapter}
                       dirtyAsNewDraft={false}
                       rangeDirty={
                         savedEditOverrides?.get(note.noteId)?.rangeDirty ??

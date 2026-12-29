@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   HEATMAP_CELL_PX,
   HEATMAP_GAP_PX,
-  heatmapGridWidthPx,
   toWeeks,
   visibleWeeksFromEnd,
   weeksThatFit,
@@ -47,20 +46,13 @@ describe("toWeeks", () => {
   });
 });
 
-describe("heatmapGridWidthPx / weeksThatFit", () => {
-  it("uses fixed cell size plus gaps, never stretching", () => {
-    expect(heatmapGridWidthPx(0)).toBe(0);
-    expect(heatmapGridWidthPx(1)).toBe(HEATMAP_CELL_PX);
-    expect(heatmapGridWidthPx(3)).toBe(
-      3 * HEATMAP_CELL_PX + 2 * HEATMAP_GAP_PX,
-    );
-  });
-
+describe("weeksThatFit", () => {
   it("counts how many week columns fit in a width", () => {
     expect(weeksThatFit(0)).toBe(0);
     expect(weeksThatFit(HEATMAP_CELL_PX)).toBe(1);
-    expect(weeksThatFit(heatmapGridWidthPx(12))).toBe(12);
-    expect(weeksThatFit(heatmapGridWidthPx(12) + HEATMAP_CELL_PX - 1)).toBe(12);
+    const twelveWeeks = 12 * HEATMAP_CELL_PX + 11 * HEATMAP_GAP_PX;
+    expect(weeksThatFit(twelveWeeks)).toBe(12);
+    expect(weeksThatFit(twelveWeeks + HEATMAP_CELL_PX - 1)).toBe(12);
   });
 });
 

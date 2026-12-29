@@ -70,8 +70,6 @@ function judeYear(over: Partial<YearInReviewInput> = {}) {
           status: "reviewing",
           learnStage: 3,
           intervalDays: 7,
-          lapses: 0,
-          createdAt: Date.UTC(2026, 0, 2),
           tries,
         },
       ],
@@ -212,8 +210,6 @@ describe("card tips for items stamped in another zone", () => {
             status: "reviewing",
             learnStage: 3,
             intervalDays: 7,
-            lapses: 3,
-            createdAt: Date.UTC(2025, 0, 2),
             firstReviewBeforeYearAt: Date.UTC(2025, 5, 1),
             lastTryBeforeYearAt: Date.UTC(2025, 11, 1),
             // Three slips, the first of them on the year's first try.
@@ -258,8 +254,6 @@ describe("card tips for items stamped in another zone", () => {
             status: "reviewing",
             learnStage: 3,
             intervalDays: 7,
-            lapses: 0,
-            createdAt: Date.UTC(2026, 0, 2),
             tries: [
               {
                 t,

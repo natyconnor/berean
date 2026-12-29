@@ -118,9 +118,7 @@ function todayFor(
   passageRow: PackDetailPassage | null,
   now: number = NOW,
 ) {
-  const upNext = packUpNextAcrossPacks([
-    { packId: pack.packId, kind: pack.kind, members },
-  ]);
+  const upNext = packUpNextAcrossPacks([{ packId: pack.packId, members }]);
   return buildTodayModel({
     now,
     tzOffsetMinutes: 0,
@@ -195,7 +193,6 @@ describe("primary action", () => {
     expect(passageDetailActions(passageGoal(), NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "primary",
         label: "Continue · about 7 min",
         session: "learn",
       },
@@ -214,7 +211,6 @@ describe("primary action", () => {
     });
     expect(passageDetailActions(goal, NOW, TZ).main).toEqual({
       kind: "session",
-      emphasis: "primary",
       label: "Start · about 7 min",
       session: "learn",
     });
@@ -249,7 +245,6 @@ describe("primary action", () => {
     });
     expect(passageDetailActions(goal, NOW, TZ).main).toEqual({
       kind: "session",
-      emphasis: "primary",
       label: "Review Psalm 16",
       session: "review",
     });
@@ -265,7 +260,6 @@ describe("primary action", () => {
     expect(passageDetailActions(goal, NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "secondary",
         label: "Practice anytime",
         session: "practice",
         tooltip: "Go over anything you've memorized, any time.",
@@ -280,7 +274,6 @@ describe("primary action", () => {
     expect(packDetailActions(goal, NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "primary",
         // Two reviews plus Isaiah, the Up-next verse joining today: the
         // blended pack session runs all three.
         label: "Continue · 3 verses today",
@@ -338,7 +331,6 @@ describe("primary action", () => {
     expect(packDetailActions(packGoal(members), NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "secondary",
         label: "Practice anytime",
         session: "practice",
         tooltip: "Go over anything you've memorized, any time.",
@@ -496,7 +488,6 @@ describe("matches Today's goal card", () => {
       /^Continue · /,
     );
     expect(packDetailActions(goal, NOW, TZ).main).toMatchObject({
-      emphasis: "primary",
       label: "Continue · 3 verses today",
     });
   });
@@ -513,7 +504,6 @@ describe("matches Today's goal card", () => {
     expect(card.chip).toEqual({ tone: "done", label: "Done today" });
     expect(card.action).toBeNull();
     expect(packDetailActions(goal, NOW, TZ).main).toMatchObject({
-      emphasis: "secondary",
       session: "practice",
     });
   });

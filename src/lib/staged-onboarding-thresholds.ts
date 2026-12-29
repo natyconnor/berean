@@ -44,11 +44,9 @@ export interface OnboardingMilestones {
   notesCount: number;
   taggedNotesCount: number;
   distinctTagCount: number;
-  heartsCount: number;
   hasInlineVerseLink: boolean;
   hasExplicitVerseLink: boolean;
   starterTagCount: number;
-  customTagCount: number;
 }
 
 /** Was Wave 1 (verse-link education) reached based on library state? */

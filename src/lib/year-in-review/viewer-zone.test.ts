@@ -74,8 +74,6 @@ const verse = (
   status: "reviewing",
   learnStage: 3,
   intervalDays: 7,
-  lapses: 0,
-  createdAt: Date.UTC(2026, 0, 2),
   tries: [review()],
   ...over,
 });

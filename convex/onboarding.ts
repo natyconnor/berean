@@ -17,11 +17,9 @@ const milestonesValue = v.object({
   notesCount: v.number(),
   taggedNotesCount: v.number(),
   distinctTagCount: v.number(),
-  heartsCount: v.number(),
   hasInlineVerseLink: v.boolean(),
   hasExplicitVerseLink: v.boolean(),
   starterTagCount: v.number(),
-  customTagCount: v.number(),
 });
 
 const hintRecordValue = v.object({

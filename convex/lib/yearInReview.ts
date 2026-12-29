@@ -196,7 +196,6 @@ export async function toYearInReviewVerseLinks(
         a,
         b,
         createdAt: l._creationTime,
-        source: "link",
         localDate: stamp.localDate,
         timeZone: stamp.timeZone,
       });
@@ -239,7 +238,6 @@ export async function toYearInReviewInlineLinks(
       a,
       b: to,
       createdAt: l._creationTime,
-      source: "inline",
       localDate: stamp.localDate,
       timeZone: stamp.timeZone,
     });
@@ -616,11 +614,6 @@ export async function toYearInReviewVerses(
       status: vm.status,
       learnStage: vm.learnStage,
       intervalDays: vm.intervalDays,
-      lapses: vm.lapses,
-      createdAt: vm.createdAt,
-      ...(vm.startedOverAt !== undefined
-        ? { startedOverAt: vm.startedOverAt }
-        : {}),
       ...(before.firstReview
         ? {
             firstReviewBeforeYearAt: before.firstReview.createdAt,
@@ -682,8 +675,6 @@ export async function toYearInReviewPassages(
       name: pack.name,
       status: p.status,
       pieces: passagePiecesAsMembers(p.pieces),
-      intervalDays: p.intervalDays,
-      createdAt: p.createdAt,
       ...(memorized && memorizedStamp
         ? {
             memorizedAt: memorized.createdAt,

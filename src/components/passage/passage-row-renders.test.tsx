@@ -148,7 +148,6 @@ const MEMORIZED_17_19: SavedVerses[number]["passage"] = {
   totalVerses: 3,
   chapterCount: 1,
   isFirstChapter: true,
-  isLastChapter: true,
   startVerse: 17,
   endVerse: 19,
   verseStates: [

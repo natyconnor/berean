@@ -967,27 +967,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .year-in-review .wall.anim i,
-  .year-in-review .reveal span,
-  .year-in-review .months.anim .stack i,
-  .year-in-review .sheet.anim mark,
-  .year-in-review .lad.anim i,
-  .year-in-review .rank .rows.anim i,
-  .year-in-review .learn-title,
-  .year-in-review .learn,
-  .year-in-review .learn-sq,
-  .year-in-review .learn-ring,
-  .year-in-review .learn-day1,
-  .year-in-review .learn-cal-gutter {
+  .year-in-review .reveal span {
     animation: none;
     opacity: 1;
     transform: none;
-  }
-  .year-in-review .learn-sq.memo {
-    background: var(--memo);
-  }
-  .year-in-review .learn-sq.mast {
-    background: var(--mast);
   }
   .year-in-review .vol i,
   .year-in-review .dow span {

@@ -346,8 +346,6 @@ export const recordAttempt = mutation({
         verseScores: args.verseScores,
         refresherUsed: args.refresherUsed,
         heldMissAccuracy: held?.accuracy,
-        doneAt: args.doneAt,
-        deviceId: args.deviceId,
         stamp,
         clientNow: args.now,
       });
@@ -365,8 +363,6 @@ export const recordAttempt = mutation({
       timeZone: args.timeZone,
       durationMs: args.durationMs,
       pieceIndex: args.pieceIndex,
-      doneAt: args.doneAt,
-      deviceId: args.deviceId,
       stamp,
       clientNow: args.now,
     });
@@ -471,9 +467,6 @@ export const holdAttempt = mutation({
         attemptedAt: stamp.at,
         tzOffsetMinutes: args.tzOffsetMinutes,
         stamp,
-        ...(args.timeZone !== undefined ? { timeZone: args.timeZone } : {}),
-        ...(args.doneAt !== undefined ? { doneAt: args.doneAt } : {}),
-        ...(args.deviceId !== undefined ? { deviceId: args.deviceId } : {}),
         ...(args.durationMs !== undefined
           ? { durationMs: args.durationMs }
           : {}),

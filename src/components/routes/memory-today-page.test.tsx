@@ -311,8 +311,8 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
         </button>
         <button
           type="button"
-          onClick={() =>
-            onComplete?.({
+          onClick={() => {
+            const result = {
               verses: verses.map((verse) => ({
                 id: verse.verseRefId,
                 reference: verse.reference,
@@ -326,8 +326,11 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
                       accuracy: 100,
                     }))
                   : [],
-            })
-          }
+            };
+            // The board reports its last result, then finishes.
+            onRunStateChange?.(runState, result);
+            onComplete?.(result);
+          }}
         >
           Finish {kind}
         </button>

@@ -23,14 +23,12 @@ import {
 } from "./use-passage-notes-ui-state";
 import type { ExpandedPassageRange, VerseSpan } from "./passage-note-groups";
 
-const CHAPTER_NOTES_DIRTY_KEY = "chapter-notes";
 const EMPTY_CHAPTER_DRAFTS: PersistableDraft[] = [];
 
 export interface PassageNotesInteraction {
   selectedVerses: Set<number>;
   passageDraftVerses: Set<number>;
   expandedPassageRanges: ExpandedPassageRange[];
-  hasDirtyEditors: boolean;
   notifyEditorDirty: (key: string, isDirty: boolean) => void;
   hoveredSingleBubble: number | null;
   hoveredPassageBubble: number | null;
@@ -194,7 +192,7 @@ export function usePassageNotesInteraction(
     userId,
   });
 
-  const { notifyEditorDirty, handleClickAway: baseClickAway } = uiState;
+  const { handleClickAway: baseClickAway } = uiState;
   const {
     dirty: chapterNotesDirty,
     overlayOpen: chapterOverlayOpen,
@@ -204,11 +202,6 @@ export function usePassageNotesInteraction(
     cancelDraft: cancelChapterDraft,
     cancelEdit: cancelChapterEdit,
   } = chapterNotesPanel;
-
-  // Fold chapter-note editor dirtiness into the shared dirty set.
-  useEffect(() => {
-    notifyEditorDirty(CHAPTER_NOTES_DIRTY_KEY, chapterNotesDirty);
-  }, [chapterNotesDirty, notifyEditorDirty]);
 
   const handleClickAway = useCallback(() => {
     closeChapterPanel();
@@ -285,9 +278,6 @@ export function usePassageNotesInteraction(
         cancelChapterDraft();
         return;
       }
-      if (chapterEditingId) {
-        cancelChapterEdit();
-      }
       closeChapterPanel();
     }
 
@@ -295,19 +285,14 @@ export function usePassageNotesInteraction(
     return () => document.removeEventListener("click", handleOutsideClick);
   }, [
     cancelChapterDraft,
-    cancelChapterEdit,
     chapterDrafting,
-    chapterEditingId,
     chapterNotesDirty,
     chapterOverlayOpen,
     closeChapterPanel,
   ]);
 
-  const hasDirtyEditors = uiState.hasDirtyEditors || chapterNotesDirty;
-
   return {
     ...uiState,
-    hasDirtyEditors,
     handleClickAway,
     chapterNotesReady,
     chapterScopedNotes,

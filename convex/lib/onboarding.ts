@@ -6,11 +6,9 @@ export interface OnboardingMilestonesSnapshot {
   notesCount: number;
   taggedNotesCount: number;
   distinctTagCount: number;
-  heartsCount: number;
   hasInlineVerseLink: boolean;
   hasExplicitVerseLink: boolean;
   starterTagCount: number;
-  customTagCount: number;
 }
 
 export interface UserHintRecord {
@@ -24,11 +22,9 @@ export const EMPTY_MILESTONES: OnboardingMilestonesSnapshot = {
   notesCount: 0,
   taggedNotesCount: 0,
   distinctTagCount: 0,
-  heartsCount: 0,
   hasInlineVerseLink: false,
   hasExplicitVerseLink: false,
   starterTagCount: 0,
-  customTagCount: 0,
 };
 
 /** Note totals stored on `userOnboardingMilestones`. */
@@ -197,7 +193,7 @@ function sameTags(a: readonly string[], b: readonly string[]): boolean {
 /**
  * Snapshot of the user's library for milestone gating. Note and tag totals
  * come from one `userOnboardingMilestones` row, never from note documents;
- * links/hearts stay bounded via `.first()` because we only need comparisons
+ * links stay bounded via `.first()` because we only need comparisons
  * against thresholds. Returns null until `ensureNoteMilestones` has built the
  * row, so callers wait instead of showing a library as empty.
  */
@@ -216,40 +212,18 @@ export async function computeOnboardingMilestones(
     .query("noteVerseLinks")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .first();
-  const firstHeart = await ctx.db
-    .query("savedVerses")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .first();
-
-  let heartsCount = 0;
-  if (firstHeart) {
-    const recentHearts = await ctx.db
-      .query("savedVerses")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .take(2);
-    heartsCount = recentHearts.length;
-  }
-
   const userTags = await ctx.db
     .query("userTags")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect();
-  let starterTagCount = 0;
-  let customTagCount = 0;
-  for (const row of userTags) {
-    if (row.source === "starter") starterTagCount += 1;
-    else if (row.source === "custom") customTagCount += 1;
-  }
 
   return {
     notesCount: noteCounts.notesCount,
     taggedNotesCount: noteCounts.taggedNotesCount,
     distinctTagCount: noteCounts.tagCounts.length,
-    heartsCount,
     hasInlineVerseLink: inlineLink !== null,
     hasExplicitVerseLink: explicitLink !== null,
-    starterTagCount,
-    customTagCount,
+    starterTagCount: userTags.filter((row) => row.source === "starter").length,
   };
 }
 

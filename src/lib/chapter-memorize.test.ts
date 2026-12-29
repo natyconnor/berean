@@ -19,7 +19,6 @@ function passage(overrides: Partial<PassageHeartInfo> = {}): PassageHeartInfo {
     totalVerses: 6,
     chapterCount: 1,
     isFirstChapter: true,
-    isLastChapter: true,
     startVerse: 1,
     endVerse: 6,
     verseStates: [],

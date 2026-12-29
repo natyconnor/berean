@@ -85,11 +85,13 @@ function pass(state: PassageSessionState, extra?: { now?: number }) {
 function fail(
   state: PassageSessionState,
   tokens = diffWords("wrong", "one two three"),
+  pieceIndexes = [0, 1, 2],
 ) {
   return reducePassageSession(state, {
     type: "attempt",
     accuracy: 40,
     tokens,
+    pieceIndexes,
   });
 }
 
@@ -342,13 +344,14 @@ describe("reducePassageSession", () => {
         { phase: "rope" },
       );
 
-    it("keeps the missed window and blanks only the missed spot", () => {
+    it("blanks only the missed spot of the verses recited", () => {
       const stalled = fail(
         warmup(),
         diffWords("a b c d e f g h WRONG j k l", "a b c d e f g h i j k l"),
+        [1, 2],
       );
       expect(stalled.phase).toBe("stall-repair");
-      expect(stalled.rehearsalRopeIndexes).toEqual([0, 1, 2]);
+      expect(stalled.rehearsalRopeIndexes).toEqual([1, 2]);
       expect(stalled.repair?.blanks).toEqual([[2, 9]]);
       expect(stalled.interruptedPhase).toBe("offer-introduce");
       expect(stalled.pendingMutation).toEqual({
@@ -356,16 +359,6 @@ describe("reducePassageSession", () => {
         kind: "rope",
         accuracy: 40,
       });
-    });
-
-    it("keeps the window the screen recited", () => {
-      const stalled = reducePassageSession(warmup(), {
-        type: "attempt",
-        accuracy: 40,
-        tokens: diffWords("wrong", "one two three"),
-        pieceIndexes: [1, 2],
-      });
-      expect(stalled.rehearsalRopeIndexes).toEqual([1, 2]);
     });
 
     it.each([
@@ -435,35 +428,13 @@ describe("reducePassageSession", () => {
         ],
         { phase: "connect", rehearsalRopeIndexes: [1, 2] },
       );
-      const stalled = fail(connect);
+      const stalled = fail(connect, undefined, [1, 2]);
       expect(stalled.phase).toBe("stall-repair");
       expect(stalled.rehearsalRopeIndexes).toEqual([1, 2]);
       const next = fail(stalled);
       expect(next.phase).toBe("offer-introduce");
       expect(next.pendingMutation).toMatchObject({ kind: "repair" });
     });
-  });
-
-  it("does not recitation-warmup across unreached verses to a later rope piece", () => {
-    const start = session(
-      [
-        piece(0, "solid", { learnStage: 3 }),
-        piece(1, "unreached"),
-        piece(2, "attached", { learnStage: 2 }),
-      ],
-      {
-        phase: "rope",
-        pieceWordCounts: [3, 3, 3],
-      },
-    );
-    const tokens = diffWords("WRONG two three", "one two three");
-    const stalled = reducePassageSession(start, {
-      type: "attempt",
-      accuracy: 40,
-      tokens,
-    });
-    expect(stalled.rehearsalRopeIndexes).toEqual([0]);
-    expect(stalled.repair?.blanks).toEqual([[0, 1]]);
   });
 
   it("enters section-complete when the last piece in a section becomes solid", () => {

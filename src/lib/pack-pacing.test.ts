@@ -23,10 +23,6 @@ function verse(
 ): PacingMember {
   return {
     verseRefId: `${book} ${chapter}:${startVerse}`,
-    book,
-    chapter,
-    startVerse,
-    endVerse: startVerse,
     status,
   };
 }
@@ -135,12 +131,10 @@ describe("packUpNextAcrossPacks", () => {
     const result = packUpNextAcrossPacks([
       {
         packId: "a",
-        kind: "custom",
         members: [verse("John", 3, 16), shared, verse("John", 1, 1)],
       },
       {
         packId: "b",
-        kind: "custom",
         members: [shared, verse("Psalms", 23, 1)],
       },
     ]);
@@ -164,7 +158,6 @@ describe("packUpNextAcrossPacks", () => {
     const result = packUpNextAcrossPacks([
       {
         packId: "a",
-        kind: "custom",
         members: [
           shared,
           verse("John", 3, 16, "learning"),
@@ -174,7 +167,6 @@ describe("packUpNextAcrossPacks", () => {
       },
       {
         packId: "b",
-        kind: "custom",
         members: [shared, verse("Psalms", 23, 1), verse("Psalms", 23, 2)],
       },
     ]);
@@ -187,7 +179,6 @@ describe("packUpNextAcrossPacks", () => {
     const result = packUpNextAcrossPacks([
       {
         packId: "a",
-        kind: "custom",
         members: [
           verse("Romans", 8, 28),
           verse("Genesis", 1, 1),
@@ -200,27 +191,6 @@ describe("packUpNextAcrossPacks", () => {
     expect(ids(result.members)).toEqual([
       "Romans 8:28",
       "Genesis 1:1",
-      "John 3:16",
-    ]);
-  });
-
-  it("paces a scope pack in Bible order", () => {
-    const result = packUpNextAcrossPacks([
-      {
-        packId: "scope",
-        kind: "scope",
-        members: [
-          verse("Romans", 8, 28),
-          verse("John", 3, 16),
-          verse("Genesis", 1, 2),
-          verse("Genesis", 1, 1),
-        ],
-      },
-    ]);
-
-    expect(ids(result.members)).toEqual([
-      "Genesis 1:1",
-      "Genesis 1:2",
       "John 3:16",
     ]);
   });
