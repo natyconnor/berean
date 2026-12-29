@@ -93,6 +93,14 @@ function reviewing(overrides: Partial<MemorySchedule> = {}): MemorySchedule {
   };
 }
 
+/** An exact review on the day it is due. */
+function exactAtDue(s: MemorySchedule): MemorySchedule {
+  return scheduleNext(
+    s,
+    review({ quality: "exact", accuracy: 100, mode: "review", now: s.dueAt }),
+  );
+}
+
 /** UTC timestamp of local midnight on the day containing `t`. */
 function localMidnightUtc(t: number, tzOffsetMinutes: number): number {
   const offsetMs = tzOffsetMinutes * 60 * 1000;
@@ -450,10 +458,6 @@ describe("reviewGradeOutcome", () => {
 });
 
 describe("post-graduation review ladder", () => {
-  function exactAt(s: MemorySchedule, now: number): MemorySchedule {
-    return scheduleNext(s, review({ quality: "exact", now, mode: "review" }));
-  }
-
   it("keeps a newly graduated verse daily for REVIEW_DAILY_REPS exacts", () => {
     let s = reviewing({
       intervalDays: REVIEW_DAILY_INTERVAL_DAYS,
@@ -462,13 +466,13 @@ describe("post-graduation review ladder", () => {
       stageReps: 0,
     });
     for (let i = 1; i < REVIEW_DAILY_REPS; i += 1) {
-      s = exactAt(s, s.dueAt);
+      s = exactAtDue(s);
       expect(s.intervalDays).toBe(REVIEW_DAILY_INTERVAL_DAYS);
       expect(s.stageReps).toBe(i);
       expect(s.ease).toBe(EASE_START);
       expect(s.status).toBe("reviewing");
     }
-    s = exactAt(s, s.dueAt);
+    s = exactAtDue(s);
     expect(s.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
     expect(s.stageReps).toBe(0);
     expect(s.ease).toBe(EASE_START);
@@ -482,12 +486,12 @@ describe("post-graduation review ladder", () => {
       stageReps: 0,
     });
     for (let i = 1; i < REVIEW_EVERY_OTHER_REPS; i += 1) {
-      s = exactAt(s, s.dueAt);
+      s = exactAtDue(s);
       expect(s.intervalDays).toBe(REVIEW_EVERY_OTHER_INTERVAL_DAYS);
       expect(s.stageReps).toBe(i);
       expect(s.ease).toBe(EASE_START);
     }
-    s = exactAt(s, s.dueAt);
+    s = exactAtDue(s);
     expect(s.intervalDays).toBeCloseTo(
       REVIEW_EVERY_OTHER_INTERVAL_DAYS * EASE_START,
       5,
@@ -527,7 +531,7 @@ describe("post-graduation review ladder", () => {
     let s = fresh;
     expect(exactReviewsUntilMastered(s)).toBe(fromStart);
     for (let left = fromStart; left > 0; left -= 1) {
-      s = exactAt(s, s.dueAt);
+      s = exactAtDue(s);
       expect(exactReviewsUntilMastered(s)).toBe(left - 1);
     }
     expect(s.status).toBe("mastered");
@@ -1118,15 +1122,7 @@ describe("counted misses on the exact review path", () => {
       steps.filter((step) => step.status === "mastered").length < 3 &&
       steps.length < 40
     ) {
-      current = scheduleNext(
-        current,
-        review({
-          quality: "exact",
-          accuracy: 100,
-          mode: "review",
-          now: current.dueAt,
-        }),
-      );
+      current = exactAtDue(current);
       steps.push(current);
     }
     return steps;
@@ -1216,15 +1212,7 @@ describe("counted misses on the exact review path", () => {
     for (let guard = 0; guard < 40; guard += 1) {
       if (current.status === "mastered") break;
       previous = current;
-      current = scheduleNext(
-        current,
-        review({
-          quality: "exact",
-          accuracy: 100,
-          mode: "review",
-          now: current.dueAt,
-        }),
-      );
+      current = exactAtDue(current);
     }
     expect(current.status).toBe("mastered");
     expect(current.intervalDays).toBe(MAX_INTERVAL_DAYS);
@@ -1244,15 +1232,7 @@ describe("counted misses on the exact review path", () => {
 
     let past = current;
     for (let extra = 0; extra < 2; extra += 1) {
-      past = scheduleNext(
-        past,
-        review({
-          quality: "exact",
-          accuracy: 100,
-          mode: "review",
-          now: past.dueAt,
-        }),
-      );
+      past = exactAtDue(past);
     }
     expect(past.status).toBe("mastered");
     expect(past.intervalDays).toBe(MAX_INTERVAL_DAYS);
@@ -1577,13 +1557,6 @@ describe("isDueForLearning / isLearningLocked", () => {
 });
 
 describe("reviewingPathStartEase", () => {
-  function exactAtDue(s: MemorySchedule): MemorySchedule {
-    return scheduleNext(
-      s,
-      review({ quality: "exact", accuracy: 100, mode: "review", now: s.dueAt }),
-    );
-  }
-
   it("recovers the path's starting ease on every growth step", () => {
     for (const startEase of [1.3, EASE_START, 2.0]) {
       let s = reviewing({
@@ -1638,13 +1611,6 @@ describe("reviewingPathStartEase", () => {
 });
 
 describe("2+2 early reps, gentler ease, and 30-day cap (#541)", () => {
-  function exactAtDue(s: MemorySchedule): MemorySchedule {
-    return scheduleNext(
-      s,
-      review({ quality: "exact", accuracy: 100, mode: "review", now: s.dueAt }),
-    );
-  }
-
   function closeAtDue(s: MemorySchedule, item?: ReviewInput["item"]) {
     return scheduleNext(
       s,

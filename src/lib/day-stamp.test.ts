@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import { create as createHighlight } from "../../convex/highlights";
 import {
   applyHeldRow,
@@ -24,26 +23,22 @@ import {
 import { insertPassageReview } from "../../convex/lib/passageMemory";
 import { create as createNote, update as updateNote } from "../../convex/notes";
 import { checkIn } from "../../convex/serverClock";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import {
+  SAT_NIGHT_PDT,
+  seedDueReviewMemory,
+  USER,
+  VERSE_REF,
+} from "@/test/due-review-memory";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import { createPlainTextNoteBody } from "../../convex/lib/noteContent";
 import { zonedDateKey } from "./day-time";
 import { DAY_MS } from "./memory-scheduler";
 
-const USER = "users:u1" as Id<"users">;
-const VERSE_REF = "verseRefs:v1" as Id<"verseRefs">;
 const TZ = "America/Los_Angeles";
 const DEVICE = "device-1";
-// 2026-07-12 04:30 UTC = Saturday 2026-07-11 21:30 PDT.
-const SAT_NIGHT_PDT = Date.parse("2026-07-12T04:30:00.000Z");
 const SUN_PDT = SAT_NIGHT_PDT + DAY_MS;
 const CHECK_IN_AT = SAT_NIGHT_PDT - 60_000;
 const SERVER_NOW = SAT_NIGHT_PDT + 10_000;
-
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-
-function handlerOf(fn: unknown): Handler {
-  return (fn as { _handler: Handler })._handler;
-}
 
 const checkInHandler = handlerOf(checkIn);
 const createNoteHandler = handlerOf(createNote);
@@ -53,36 +48,6 @@ const createHighlightHandler = handlerOf(createHighlight);
 function withAuth(fake: ReturnType<typeof createFakeConvexCtx>) {
   fake.signIn(USER);
   return fake;
-}
-
-async function seedDueReviewMemory(
-  fake: ReturnType<typeof createFakeConvexCtx>,
-): Promise<Doc<"verseMemory">> {
-  const id = await fake.ctx.db.insert("verseMemory", {
-    userId: USER,
-    verseRefId: VERSE_REF,
-    status: "reviewing",
-    learnStage: 3,
-    stageReps: 0,
-    ease: 2.3,
-    intervalDays: 7,
-    dueAt: SAT_NIGHT_PDT - DAY_MS,
-    consecutiveCorrect: 4,
-    lapses: 0,
-    earlyReviewApplied: false,
-    inMemory: true,
-    createdAt: SAT_NIGHT_PDT - 30 * DAY_MS,
-  });
-  await fake.ctx.db.insert("userMemoryStats", {
-    userId: USER,
-    new: 0,
-    learning: 0,
-    reviewing: 1,
-    mastered: 0,
-    total: 1,
-    updatedAt: SAT_NIGHT_PDT - DAY_MS,
-  });
-  return (await fake.ctx.db.get(id)) as Doc<"verseMemory">;
 }
 
 const BACKSTOP = "backstop" as never;

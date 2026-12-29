@@ -9,10 +9,11 @@ import type { PassageView } from "@/components/memory/passage/passage-session-ty
 import { getSessionNow } from "@/hooks/use-live-now";
 import { DAY_MS } from "@/lib/memory-scheduler";
 import { emptyTodayModel } from "@/lib/memory-today";
+import type { PassagePiece } from "@/lib/passage-pieces";
 
 import type { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import type { EsvChapterData } from "../../shared/esv-api";
+import type { EsvChapterData, EsvVerse } from "../../shared/esv-api";
 
 type InMemoryVerse = FunctionReturnType<
   typeof api.verseMemory.listInMemory
@@ -265,6 +266,26 @@ export function packGoal(now: number, extra: Partial<PackGoal> = {}): PackGoal {
   };
 }
 
+/** One verse of Psalm 23 as a passage piece. */
+export function piece(
+  index: number,
+  attachment: PassagePiece["attachment"],
+  extra?: Partial<PassagePiece>,
+): PassagePiece {
+  return {
+    index,
+    book: "Psalms",
+    chapter: 23,
+    startVerse: index + 1,
+    endVerse: index + 1,
+    sectionIndex: extra?.sectionIndex ?? 0,
+    attachment,
+    learnStage: extra?.learnStage ?? 0,
+    stageReps: extra?.stageReps ?? 0,
+    ...extra,
+  };
+}
+
 /** A passage being learned, as `passageMemory.getForPack` returns it. */
 export function passageView(
   pieces: PassageView["pieces"],
@@ -304,4 +325,25 @@ export function esvChapter(
     copyright: "ESV",
     verses: verseTexts.map((text, index) => ({ number: index + 1, text })),
   };
+}
+
+/** One verse of ESV text. */
+export function esvVerse(
+  number: number,
+  text: string,
+  extra?: Pick<EsvVerse, "heading" | "subheading">,
+): EsvVerse {
+  return { number, text, ...extra };
+}
+
+/** Eleven words in one sentence, long enough to be a learning step alone. */
+export const ELEVEN_WORDS =
+  "one two three four five six seven eight nine ten eleven.";
+
+/** Verses 1 to `endVerse`, each made by `verseFor`. */
+export function sequentialVerses(
+  endVerse: number,
+  verseFor: (number: number) => EsvVerse,
+): EsvVerse[] {
+  return Array.from({ length: endVerse }, (_, index) => verseFor(index + 1));
 }

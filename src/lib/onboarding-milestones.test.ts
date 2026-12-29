@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { getFunctionName, type FunctionReference } from "convex/server";
 
 import type { Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../../convex/_generated/server";
 import {
   NOTE_RECOUNT_PAGE_SIZE,
   applyNoteChange,
@@ -20,7 +19,11 @@ import {
 } from "../../convex/onboarding";
 import { update as updateNote } from "../../convex/notes";
 import { resolveTutorialStatus } from "../../convex/lib/tutorial";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import {
+  createFakeConvexCtx,
+  type Handler,
+  handlerOf,
+} from "@/test/fake-convex-ctx";
 import {
   EXPAND_NOTES_MIN_TOTAL_NOTES,
   SEARCH_MIN_DISTINCT_TAGS,
@@ -35,12 +38,6 @@ import {
 } from "./staged-onboarding-thresholds";
 
 const USER_ID = "users:u1" as Id<"users">;
-
-type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-
-function handlerOf(fn: unknown): Handler {
-  return (fn as { _handler: Handler })._handler;
-}
 
 const HANDLERS: Record<string, Handler> = {
   "onboarding:recountNoteMilestones": handlerOf(recountNoteMilestones),
@@ -173,11 +170,7 @@ function bigLibrary() {
   }));
 }
 
-const getOnboardingStatusHandler = (
-  getOnboardingStatus as unknown as {
-    _handler: (ctx: QueryCtx, args: object) => Promise<unknown>;
-  }
-)._handler;
+const getOnboardingStatusHandler = handlerOf(getOnboardingStatus);
 const ensureHandler = handlerOf(ensureNoteMilestones);
 const backfillHandler = HANDLERS["migrations:backfillNoteMilestones"];
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { piece } from "@/test/fixtures";
 import {
   getDueBadgeSessionDelta,
   noteDueBadgeItem,
@@ -22,7 +23,6 @@ import {
 } from "./memory-scheduler";
 import { PASSAGE_MAX_ADDS_PER_DAY } from "./passage-frontier";
 import type { PassageDueRow } from "./passage-due";
-import type { PassagePiece } from "./passage-pieces";
 
 const NOW = 1_700_000_000_000;
 const TZ = 0;
@@ -58,25 +58,6 @@ function reviewing(overrides: Partial<MemorySchedule> = {}): MemorySchedule {
     lapses: 0,
     earlyReviewApplied: false,
     ...overrides,
-  };
-}
-
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "John",
-    chapter: 3,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: 0,
-    stageReps: 0,
-    ...extra,
   };
 }
 

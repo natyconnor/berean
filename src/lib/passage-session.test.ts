@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { piece } from "@/test/fixtures";
 import { diffWords } from "./diff-words";
 import { DAY_MS, requiredRepsFor } from "./memory-scheduler";
 import {
@@ -18,25 +19,6 @@ import {
 const NOW = 1_700_000_000_000;
 const TZ = 0;
 
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "John",
-    chapter: 3,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: extra?.sectionIndex ?? 0,
-    attachment,
-    learnStage: 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
-
 function session(
   pieces: readonly PassagePiece[],
   extra?: Partial<PassageSessionState> & {
@@ -45,31 +27,20 @@ function session(
   },
 ): PassageSessionState {
   const addsOnDay = extra?.addsOnDay ?? 0;
-  const addDayKey = extra?.addDayKey;
   const now = extra?.now ?? NOW;
-  const remaining = remainingIntroduces({
-    addsOnDay,
-    addDayKey,
-    todayKey: extra?.addDayKey === undefined ? 0 : extra.addDayKey,
-  });
   return {
-    phase:
-      extra?.phase ??
-      initialPassageSessionPhase({
-        pieces,
-        remainingIntroduces:
-          extra?.addDayKey === undefined
-            ? PASSAGE_MAX_ADDS_PER_DAY - addsOnDay
-            : remaining,
-        now,
-        resume: extra?.resume,
-      }),
+    phase: initialPassageSessionPhase({
+      pieces,
+      remainingIntroduces: PASSAGE_MAX_ADDS_PER_DAY - addsOnDay,
+      now,
+      resume: extra?.resume,
+    }),
     pieces,
     addsOnDay,
-    addDayKey,
+    addDayKey: undefined,
     now,
     tzOffsetMinutes: TZ,
-    pieceWordCounts: extra?.pieceWordCounts ?? pieces.map(() => 10),
+    pieceWordCounts: pieces.map(() => 10),
     ...extra,
   };
 }
@@ -623,38 +594,14 @@ describe("reducePassageSession", () => {
 
 describe("reconcilePassagePhase stale checkpoints", () => {
   it("drops a stale connect when no connect pair remains", () => {
-    const pieces = [
-      {
-        index: 0,
-        book: "Psalms",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-        sectionIndex: 0,
-        attachment: "learning" as const,
-        learnStage: 0,
-        stageReps: 0,
-      },
-    ];
+    const pieces = [piece(0, "learning")];
     expect(reconcilePassagePhase("connect", pieces, 1, Date.now())).not.toBe(
       "connect",
     );
   });
 
   it("drops section-complete when the rope is too short", () => {
-    const pieces = [
-      {
-        index: 0,
-        book: "Psalms",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-        sectionIndex: 0,
-        attachment: "solid" as const,
-        learnStage: 4,
-        stageReps: 0,
-      },
-    ];
+    const pieces = [piece(0, "solid", { learnStage: 4 })];
     expect(
       reconcilePassagePhase("section-complete", pieces, 0, Date.now()),
     ).not.toBe("section-complete");

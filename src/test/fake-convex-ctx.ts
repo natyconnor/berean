@@ -11,6 +11,13 @@ import schema from "../../convex/schema";
 type Row = Record<string, unknown> & { _id: string; _creationTime: number };
 type SortKey = (Value | undefined)[];
 
+/** A Convex function's own code, to call with `fake.ctx`. */
+export type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
+
+export function handlerOf(fn: unknown): Handler {
+  return (fn as { _handler: Handler })._handler;
+}
+
 export interface FakeConvexCtx {
   ctx: MutationCtx;
   /** Copies of a table's rows, in insert order. */

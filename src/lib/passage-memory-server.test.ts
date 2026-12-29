@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import type { MutationCtx } from "../../convex/_generated/server";
 import {
   applyHeldAttempt,
   introduceNext,
@@ -25,7 +24,7 @@ import {
   patchPassageMemory,
 } from "../../convex/lib/passageMemory";
 import { ensurePassageHearts, memorizeSpan } from "../../convex/lib/memorize";
-import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
+import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import { initialSchedule } from "./memory-scheduler";
 import {
   localDayIndex,
@@ -415,8 +414,6 @@ describe("passageReviewTries", () => {
 
 describe("passage saves use server arrival time", () => {
   const DEVICE_NOW = NOW + 86_400_000;
-  type Handler = (ctx: MutationCtx, args: object) => Promise<unknown>;
-  const handlerOf = (fn: unknown) => (fn as { _handler: Handler })._handler;
   const introduceHandler = handlerOf(introduceNext);
   const startOverHandler = handlerOf(startOver);
   const applyHeldHandler = handlerOf(applyHeldAttempt);

@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+  memorizedVerse,
+  ROMANS_8_28,
+  yearInReviewInput,
+} from "@/test/year-in-review-input";
 import { MEMORY_ACT } from "./cards";
 import { buildSampleInput } from "./fixture";
 import { buildYearInReview, isEmptyYear } from "./model";
@@ -6,9 +11,7 @@ import type {
   YearInReviewHighlight,
   YearInReviewInput,
   YearInReviewNote,
-  YearInReviewRef,
   YearInReviewTry,
-  YearInReviewVerseMemory,
 } from "./types";
 
 const shown = (input: YearInReviewInput) =>
@@ -110,29 +113,18 @@ describe("buildYearInReview", () => {
       localDate: date,
       timeZone: "UTC",
     });
-    const v: YearInReviewVerseMemory = {
-      id: "only-memo",
-      ref: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
-      status: "reviewing",
-      learnStage: 3,
-      intervalDays: 7,
+    const v = memorizedVerse({
       tries: [
         tryAt("2026-03-01", "learn", 0),
         tryAt("2026-03-10", "learn", 3),
         tryAt("2026-03-12", "review", 3),
       ],
-    };
-    const model = buildYearInReview({
-      year: 2026,
-      timeZone: "UTC",
-      now: Date.UTC(2026, 11, 10),
-      notes: [],
-      links: [],
-      highlights: [],
-      hearts: [],
-      memory: { verses: [v], passages: [] },
-      texts: new Map(),
     });
+    const model = buildYearInReview(
+      yearInReviewInput({
+        memory: { verses: [v], passages: [] },
+      }),
+    );
     expect(model.timeToLearn.memorizedDays).toBe(9);
     expect(model.timeToLearn.masteredDays).toBeNull();
     expect(model.cards.find((c) => c.id === "strength")?.shown).toBe(true);
@@ -151,18 +143,12 @@ describe("buildYearInReview", () => {
 
   it("spaces home-chapter hover labels around the middle dots", () => {
     const t = Date.UTC(2026, 2, 9, 12);
-    const romans8: YearInReviewRef = {
-      book: "Romans",
-      chapter: 8,
-      startVerse: 28,
-      endVerse: 28,
-    };
     const homeNote = (id: string): YearInReviewNote => ({
       id,
       createdAt: t,
       updatedAt: t,
       text: "one two three",
-      refs: [romans8],
+      refs: [ROMANS_8_28],
       localDate: "2026-03-09",
       timeZone: "UTC",
     });
@@ -178,17 +164,12 @@ describe("buildYearInReview", () => {
       localDate: "2026-03-09",
       timeZone: "UTC",
     };
-    const model = buildYearInReview({
-      year: 2026,
-      timeZone: "UTC",
-      now: Date.UTC(2026, 11, 10),
-      notes: [homeNote("n1"), homeNote("n2"), homeNote("n3")],
-      links: [],
-      highlights: [highlight],
-      hearts: [],
-      memory: { verses: [], passages: [] },
-      texts: new Map(),
-    });
+    const model = buildYearInReview(
+      yearInReviewInput({
+        notes: [homeNote("n1"), homeNote("n2"), homeNote("n3")],
+        highlights: [highlight],
+      }),
+    );
     expect(model.home?.lanes.find((l) => l.name === "Notes")?.events).toEqual([
       { day: 67, label: "Note · Mar 9 · 3 words" },
       { day: 67, label: "Note · Mar 9 · 3 words" },
