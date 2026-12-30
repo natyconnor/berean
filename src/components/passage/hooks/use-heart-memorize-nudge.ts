@@ -25,10 +25,11 @@ type OfferBase = {
 /**
  * `saved`: the heart was just clicked on, and clicking any of its span's
  * hearts again while it shows unhearts it. `hearted`: a heart already on was
- * clicked, so the popover offers Unheart in place of Not now.
+ * clicked, so the popover offers Unheart in place of Not now. `failed`: the
+ * heart just clicked on could not be saved, so the popover offers Try again.
  */
 export type HeartNudgeOffer =
-  | (OfferBase & { kind: "saved" })
+  | (OfferBase & { kind: "saved" | "failed" })
   | (OfferBase & { kind: "hearted"; unheart: () => void });
 
 /** Marks the nudge's own content, which may still be animating closed. */
@@ -120,13 +121,20 @@ export function useHeartMemorizeNudge({
   /**
    * Call before toggling the heart on `span` (with the hearts as they are
    * now). Offers the nudge when this click hearts something not being
-   * memorized.
+   * memorized, and then returns what to call if the heart can't be saved: it
+   * says so in the popover, or returns false when that offer is gone.
    */
   const heartClicked = useCallback(
-    (span: VerseSpan, anchor: HTMLElement, hearts: readonly NudgeHeart[]) => {
+    (
+      span: VerseSpan,
+      anchor: HTMLElement,
+      hearts: readonly NudgeHeart[],
+    ): (() => boolean) | undefined => {
       // Its offer still shows, so this toggle unhearts it, even when `hearts`
       // doesn't have it yet.
       if (closeSavedOffer(span)) return;
+      // This click is another try, so what went wrong before no longer matters.
+      if (offerRef.current?.kind === "failed") setOffer(null);
       const wasHearted = hearts.some(
         (heart) =>
           heart.startVerse === span.startVerse &&
@@ -135,13 +143,19 @@ export function useHeartMemorizeNudge({
       if (wasHearted || suppressed) return;
       if (isSpanMemorizing(span.startVerse, span.endVerse, hearts)) return;
       if (anotherOverlayOpen()) return;
-      setOffer({
+      const saved: HeartNudgeOffer = {
         kind: "saved",
         id: nextOfferId.current++,
         span,
         title: formatSpanTitle(span),
         anchor,
-      });
+      };
+      setOffer(saved);
+      return () => {
+        if (offerRef.current !== saved || !anchor.isConnected) return false;
+        setOffer({ ...saved, kind: "failed" });
+        return true;
+      };
     },
     [closeSavedOffer, setOffer, suppressed],
   );
@@ -199,6 +213,15 @@ export function useHeartMemorizeNudge({
     offer.unheart();
   }, [offer, setOffer]);
 
+  /** The same as clicking the heart again, so it fills and saves as usual. */
+  const tryAgain = useCallback(() => {
+    if (offer?.kind !== "failed") return;
+    logInteraction("reader", "heart-nudge-try-again", { ...offer.span });
+    setOffer(null);
+    offer.anchor.focus();
+    offer.anchor.click();
+  }, [offer, setOffer]);
+
   return {
     heartClicked,
     heartedClicked,
@@ -207,6 +230,7 @@ export function useHeartMemorizeNudge({
       onClose: close,
       onMemorize: memorize,
       onUnheart: unheart,
+      onTryAgain: tryAgain,
     },
   };
 }

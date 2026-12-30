@@ -6,6 +6,7 @@ import { ChapterPager } from "@/components/bible/chapter-pager";
 import { CopyrightNotice } from "@/components/bible/copyright-notice";
 import { ChapterNotesChrome } from "./chapter-notes-chrome";
 import { useKeepVerseInPlace } from "./hooks/use-keep-verse-in-place";
+import type { ToggleSavedVerses } from "./hooks/use-toggle-saved-verses";
 import { useVerseRowActions } from "./hooks/use-verse-row-actions";
 import type { VerseItem } from "./passage-verse-items";
 import type { PassageNotesInteraction } from "./hooks/use-passage-notes-interaction";
@@ -46,11 +47,7 @@ interface PassageViewBodyProps {
   onDeleteHighlight: (highlightId: string) => void;
   onRecolorHighlight: (highlightId: string, color: string) => void;
   savedVersesForChapter: SavedSpan[] | undefined;
-  /** Resolves to false when the change could not be saved. */
-  onToggleSaved: (
-    startVerse: number,
-    endVerse: number,
-  ) => Promise<boolean> | void;
+  onToggleSaved: ToggleSavedVerses;
   /** A tour is running: no selection bar and no heart nudge. */
   tourActive: boolean;
 }

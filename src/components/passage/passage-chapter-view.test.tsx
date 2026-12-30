@@ -26,6 +26,7 @@ import {
 } from "@/lib/note-inline-content";
 import { newDraftClientKey, type PersistableDraft } from "@/lib/note-draft";
 import type { VerseRef } from "@/lib/verse-ref-utils";
+import { setDesktopViewport } from "@/test/viewport-size";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 import { PassageChapterView } from "./passage-chapter-view";
@@ -295,29 +296,75 @@ beforeEach(() => {
   };
 });
 
-it("takes a heart back and says so when it can't be saved", async () => {
-  const user = userEvent.setup();
-  const { container } = renderChapter([]);
-  const firstVerse = container.querySelector<HTMLElement>(
-    '[data-verse-number="1"]',
-  );
-  if (!firstVerse) throw new Error("Expected verse 1");
-  const heart = within(firstVerse).getByRole("button", { name: "Heart Verse" });
-  let failSave: (error: Error) => void = () => {};
-  mutation.mockReturnValue(
-    new Promise((_resolve, reject) => {
-      failSave = reject;
-    }),
-  );
+describe("PassageChapterView when a heart can't be saved", () => {
+  const BANNER = "Couldn't update heart. Please try again.";
 
-  await user.click(heart);
-  expect(heart).toHaveAttribute("aria-pressed", "true");
+  beforeAll(setDesktopViewport);
 
-  failSave(new Error("server error"));
-  expect(
-    await screen.findByText("Couldn't update heart. Please try again."),
-  ).toBeInTheDocument();
-  await waitFor(() => expect(heart).toHaveAttribute("aria-pressed", "false"));
+  /** Hearts verse 1. The save stays open until `failSave`. */
+  async function heartFirstVerse() {
+    const user = userEvent.setup();
+    const { container } = renderChapter([]);
+    const firstVerse = container.querySelector<HTMLElement>(
+      '[data-verse-number="1"]',
+    );
+    if (!firstVerse) throw new Error("Expected verse 1");
+    const heart = within(firstVerse).getByRole("button", {
+      name: "Heart Verse",
+    });
+    // jsdom lays nothing out; a zero rect reads as scrolled out of view.
+    heart.getBoundingClientRect = () => new DOMRect(300, 200, 36, 36);
+    let failSave: (error: Error) => void = () => {};
+    mutation.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failSave = reject;
+      }),
+    );
+    await user.click(heart);
+    expect(heart).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("dialog", { name: "Saved to your hearts" }),
+    ).toBeInTheDocument();
+    return { user, heart, failSave: () => failSave(new Error("server error")) };
+  }
+
+  it("takes the heart back and says so in its popover", async () => {
+    const { user, heart, failSave } = await heartFirstVerse();
+
+    failSave();
+    const failed = await screen.findByRole("dialog", {
+      name: "Couldn't save heart",
+    });
+    expect(failed).toHaveAccessibleDescription(
+      "Romans 8:1 isn't in your hearts.",
+    );
+    expect(within(failed).getByRole("alert")).toBeInTheDocument();
+    expect(
+      within(failed).queryByRole("button", { name: "Memorize" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(BANNER)).not.toBeInTheDocument();
+    expect(heart).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(within(failed).getByRole("button", { name: "Try again" }));
+    expect(mutation).toHaveBeenCalledTimes(2);
+    expect(heart).toHaveAttribute("aria-pressed", "true");
+    expect(heart).toHaveFocus();
+    expect(
+      screen.getByRole("dialog", { name: "Saved to your hearts" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says so in the banner once its popover is closed", async () => {
+    const { user, heart, failSave } = await heartFirstVerse();
+    await user.click(screen.getByRole("button", { name: "Not now" }));
+
+    failSave();
+    expect(await screen.findByText(BANNER)).toBeInTheDocument();
+    await waitFor(() => expect(heart).toHaveAttribute("aria-pressed", "false"));
+    expect(
+      screen.queryByRole("dialog", { name: "Couldn't save heart" }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("PassageChapterView with overlapping passage notes", () => {

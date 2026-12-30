@@ -79,7 +79,10 @@ export interface PassageHeartControl {
   onOfferChoices?: (anchor: HTMLElement, unheart: () => void) => void;
   /** Set while the verse is in Memory: replaces "Heart Verse" / "Unheart". */
   memoryCopy?: HeartMemoryCopy;
-  /** True while this heart's memorize popover is open. Keeps the tooltip closed. */
+  /**
+   * True while this heart's memorize popover is open. Keeps the heart in view
+   * and its tooltip closed.
+   */
   nudgeOpen?: boolean;
 }
 
@@ -281,7 +284,10 @@ export const PassageHeartAnimatedButton = memo(
       <div
         className={cn(
           "relative flex w-full min-h-8 items-center justify-center overflow-visible transition-opacity",
-          alwaysVisible || passageHeart.alwaysVisible || optimisticFilled
+          alwaysVisible ||
+            passageHeart.alwaysVisible ||
+            passageHeart.nudgeOpen ||
+            optimisticFilled
             ? "opacity-100"
             : "opacity-0 group-hover:opacity-100",
         )}

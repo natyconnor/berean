@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Heart } from "lucide-react";
+import { AlertCircle, Heart } from "lucide-react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -50,25 +50,36 @@ export interface HeartMemorizeNudgeProps {
   onMemorize: () => void;
   /** Unhearts a `hearted` offer's span. */
   onUnheart: () => void;
+  /** Hearts a `failed` offer's span again. */
+  onTryAgain: () => void;
 }
+
+const TITLES: Record<HeartNudgeOffer["kind"], string> = {
+  saved: "Saved to your hearts",
+  hearted: "In your hearts",
+  failed: "Couldn't save heart",
+};
 
 /**
  * "Memorize Psalm 1:5?" pointing at the heart that was clicked. Just hearted:
  * Memorize or Not now; it never takes focus and closes after 6 s (paused
- * while hovered or focused). Already hearted: Memorize or Unheart; it takes
- * focus and stays until used. Both close on Esc or a click elsewhere.
+ * while hovered or focused). If that heart can't be saved, it says so in place
+ * and stays: Try again or Not now. Already hearted: Memorize or Unheart; it
+ * takes focus and stays until used. All close on Esc or a click elsewhere.
  */
 export function HeartMemorizeNudge({
   offer,
   onClose,
   onMemorize,
   onUnheart,
+  onTryAgain,
 }: HeartMemorizeNudgeProps) {
   const titleId = useId();
   const questionId = useId();
   // Keep the last offer so the text stays while the popover animates closed.
   const [shown, setShown] = useState(offer);
   if (offer && offer !== shown) setShown(offer);
+  const failed = shown?.kind === "failed";
   const [hoveredOffer, setHoveredOffer] = useState<HeartNudgeOffer | null>(
     null,
   );
@@ -135,7 +146,7 @@ export function HeartMemorizeNudge({
           aria-labelledby={titleId}
           aria-describedby={questionId}
           onOpenAutoFocus={(event) => {
-            if (shown.kind === "saved") event.preventDefault();
+            if (shown.kind !== "hearted") event.preventDefault();
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -179,36 +190,47 @@ export function HeartMemorizeNudge({
             height={6}
           />
           <p
+            // A new element, so screen readers announce a failure in place.
+            key={shown.kind}
             id={titleId}
+            role={failed ? "alert" : undefined}
             className="flex items-center gap-1.5 text-[13px] font-semibold"
           >
-            <Heart
-              aria-hidden
-              className="size-3.5 fill-current text-red-500 dark:text-red-400"
-            />
-            {shown.kind === "saved" ? "Saved to your hearts" : "In your hearts"}
+            {failed ? (
+              <AlertCircle aria-hidden className="size-3.5 text-destructive" />
+            ) : (
+              <Heart
+                aria-hidden
+                className="size-3.5 fill-current text-red-500 dark:text-red-400"
+              />
+            )}
+            {TITLES[shown.kind]}
           </p>
           <p
             id={questionId}
             className="mt-0.5 ml-5 text-[12.5px] text-muted-foreground"
           >
-            {MEMORIZE_LABEL}{" "}
-            <span className="whitespace-nowrap">{shown.title}?</span>
+            {failed ? (
+              <>
+                <span className="whitespace-nowrap">{shown.title}</span>{" "}
+                isn&apos;t in your hearts.
+              </>
+            ) : (
+              <>
+                {MEMORIZE_LABEL}{" "}
+                <span className="whitespace-nowrap">{shown.title}?</span>
+              </>
+            )}
           </p>
           <div className="mt-2.5 ml-4 flex gap-1">
-            <Button type="button" size="xs" onClick={onMemorize}>
-              {MEMORIZE_LABEL}
+            <Button
+              type="button"
+              size="xs"
+              onClick={failed ? onTryAgain : onMemorize}
+            >
+              {failed ? "Try again" : MEMORIZE_LABEL}
             </Button>
-            {shown.kind === "saved" ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => closeKeepingFocus(onClose)}
-              >
-                Not now
-              </Button>
-            ) : (
+            {shown.kind === "hearted" ? (
               <Button
                 type="button"
                 size="xs"
@@ -216,6 +238,15 @@ export function HeartMemorizeNudge({
                 onClick={() => closeKeepingFocus(onUnheart)}
               >
                 Unheart
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => closeKeepingFocus(onClose)}
+              >
+                Not now
               </Button>
             )}
           </div>
