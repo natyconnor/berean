@@ -86,8 +86,10 @@ export function DeleteAccountSection() {
             Delete account
           </h2>
           <p className="text-sm text-muted-foreground">
-            Permanently delete your account, Google sign-in link, and all notes,
-            tags, highlights, and settings. This can&apos;t be undone.
+            Permanently delete your account, Google sign-in link, and everything
+            saved to it, including notes, drafts, tags, highlights, hearts,
+            packs, memory progress, feedback, and settings. This can&apos;t be
+            undone.
           </p>
         </div>
         <Button
@@ -109,9 +111,10 @@ export function DeleteAccountSection() {
           <DialogHeader>
             <DialogTitle>Delete account permanently?</DialogTitle>
             <DialogDescription>
-              This removes your profile, OAuth connection, and every note, tag,
-              link, highlight, and setting tied to this account. You will be
-              signed out.
+              This removes your profile, Google sign-in link, and everything
+              saved to this account: notes, drafts, tags, links, highlights,
+              hearts, packs, memory progress, practice history, feedback, and
+              settings. You will be signed out.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-1">
