@@ -1,3 +1,5 @@
+import { isIpad } from "@/lib/desktop-platform";
+
 /**
  * When to suggest "Add to Home Screen" (installing Berean as a PWA).
  *
@@ -18,7 +20,8 @@ export type AddToHomeScreenContext = {
   isDismissed: boolean;
 };
 
-export const ADD_TO_HOME_SCREEN_DISMISSED_KEY = "berean:a2hsHintDismissed";
+export const ADD_TO_HOME_SCREEN_DISMISSED_KEY =
+  "berean:add-to-home-screen-dismissed";
 
 /**
  * Browsers on iPadOS that are not Safari but share its engine, and in-app
@@ -27,16 +30,6 @@ export const ADD_TO_HOME_SCREEN_DISMISSED_KEY = "berean:a2hsHintDismissed";
  */
 const NOT_SAFARI =
   /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Twitter|LinkedInApp|Electron/i;
-
-/**
- * iPad, either by name (older iPadOS, or "Request Mobile Website") or as the
- * desktop-class Safari iPadOS uses by default: a "Macintosh" user agent on a
- * touch screen. Real Macs report no touch points.
- */
-function isIpad(userAgent: string, maxTouchPoints: number): boolean {
-  if (/\biPad\b/.test(userAgent)) return true;
-  return /\bMacintosh\b/.test(userAgent) && maxTouchPoints > 1;
-}
 
 function isSafari(userAgent: string): boolean {
   return (

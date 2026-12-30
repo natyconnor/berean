@@ -36,7 +36,7 @@ describe("AddToHomeScreenHint", () => {
   it("shows on iPad Safari and stays dismissed", async () => {
     pretendToBe(IPAD_SAFARI, 5);
     const user = userEvent.setup();
-    const { unmount } = render(<AddToHomeScreenHint />);
+    const { unmount } = render(<AddToHomeScreenHint className="bottom-4" />);
 
     expect(screen.getByText(TITLE)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
@@ -47,21 +47,21 @@ describe("AddToHomeScreenHint", () => {
     ).not.toBeNull();
 
     unmount();
-    render(<AddToHomeScreenHint />);
+    render(<AddToHomeScreenHint className="bottom-4" />);
     expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });
 
   it("never shows in the desktop app", () => {
     pretendToBe(IPAD_SAFARI, 5);
     window.bereanDesktop = { isDesktop: true, platform: "darwin" };
-    render(<AddToHomeScreenHint />);
+    render(<AddToHomeScreenHint className="bottom-4" />);
 
     expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });
 
   it("does not show on a Mac", () => {
     pretendToBe(IPAD_SAFARI, 0);
-    render(<AddToHomeScreenHint />);
+    render(<AddToHomeScreenHint className="bottom-4" />);
 
     expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });

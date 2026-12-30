@@ -67,6 +67,14 @@ describe("isMacBrowser", () => {
     expect(isMacBrowser()).toBe(false);
   });
 
+  it("is false on an iPad, whose Safari calls itself a Mac", () => {
+    vi.stubGlobal("navigator", {
+      userAgent: MAC_SAFARI_UA,
+      maxTouchPoints: 5,
+    });
+    expect(isMacBrowser()).toBe(false);
+  });
+
   it("is false when the platform can't be read", () => {
     vi.stubGlobal("navigator", undefined);
     expect(isMacBrowser()).toBe(false);
