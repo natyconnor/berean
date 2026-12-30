@@ -5,16 +5,18 @@ import { ArrowLeft, CheckCircle2, Loader2, SearchX } from "lucide-react";
 
 import {
   packLearningSessionVerses,
-  packReviewSession,
+  packReviewSessionVerses,
 } from "@/components/memory/pack-session-verses";
 import { PassageSession } from "@/components/memory/passage/passage-session";
 import { ExtraPracticeLink } from "@/components/memory/practice/extra-practice-link";
 import { MemorySessionRunner } from "@/components/memory/practice/memory-session-runner";
 import type {
+  PracticeRailApi,
   PracticeRunState,
   PracticeSessionResult,
   PracticeVerse,
 } from "@/components/memory/practice/practice-board";
+import { SessionLoading } from "@/components/memory/session-empty-states";
 import { SessionColumns } from "@/components/memory/practice/session-columns";
 import {
   SessionHeaderProgress,
@@ -24,7 +26,8 @@ import { TodayQueueRail } from "@/components/memory/practice/today-queue-rail";
 import {
   hasTodayCarry,
   mergeTodayCarry,
-  readTodayCarry,
+  useTodayCarry,
+  useTodayWorkDay,
   writeTodayCarry,
   type TodaySessionCarry,
 } from "@/components/memory/practice/today-session-carry";
@@ -44,7 +47,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
-import { useLiveNow } from "@/hooks/use-live-now";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
+import { useLiveNow, withViewerTimeZone } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import {
   dismissLearnPackForToday,
@@ -62,6 +66,7 @@ import type { PracticeOrder } from "@/lib/practice-order";
 import {
   carryTodayProgress,
   planTodaySession,
+  segmentEntries,
   todayDoneItems,
   todayFinishedSegments,
   todayGroupDone,
@@ -180,7 +185,7 @@ function GlobalTodayLoader({
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const passages = useFrozenQuery(
     api.passageMemory.dueForLearning,
-    leftoversReady ? { now, tzOffsetMinutes } : "skip",
+    leftoversReady ? withViewerTimeZone({ now, tzOffsetMinutes }) : "skip",
   );
   const learnQueue = useFrozenQuery(
     api.verseMemory.learnQueue,
@@ -243,6 +248,7 @@ function PackTodayLoader({
   const now = useLiveNow();
   const leftoversReady = useLeftoverHeldAttemptsReady();
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
+  const day = withViewerTimeZone({ now, tzOffsetMinutes });
   const pack = useFrozenQuery(
     api.packs.get,
     leftoversReady ? { id: packId } : "skip",
@@ -253,11 +259,11 @@ function PackTodayLoader({
   );
   const passage = useFrozenQuery(
     api.passageMemory.getForPack,
-    leftoversReady ? { packId, now, tzOffsetMinutes } : "skip",
+    leftoversReady ? { packId, ...day } : "skip",
   );
   const duePassages = useFrozenQuery(
     api.passageMemory.dueForLearning,
-    leftoversReady ? { now, tzOffsetMinutes } : "skip",
+    leftoversReady ? day : "skip",
   );
   const stats = useFrozenQuery(
     api.verseMemory.memoryStats,
@@ -305,15 +311,7 @@ function PackTodayLoader({
       ? duePassages.filter((item) => item.packId === packId)
       : [],
     learning: isPassage ? [] : packLearningSessionVerses(members, now),
-    reviews: isPassage
-      ? []
-      : packReviewSession({
-          packId,
-          packName: pack.name,
-          unifiedReviewEnabled: pack.unifiedReviewEnabled === true,
-          members,
-          now,
-        }).verses,
+    reviews: isPassage ? [] : packReviewSessionVerses(members),
     hasMemorized:
       hasMemorizedVerses(stats) ||
       members.some((member) => isReviewPhase(member.status)),
@@ -388,33 +386,18 @@ function dayCarry(
   });
 }
 
-/** A verse card's row in today's queue: its reference, or a unified pack's name. */
-function queueEntries(
-  verses: readonly PracticeVerse[],
-  scopeLabel: string,
-): TodayQueueEntry[] {
-  return verses.map((verse) =>
-    verse.composite
-      ? {
-          id: `unified:${verse.composite.packId}`,
-          label: verse.composite.packName ?? scopeLabel,
-        }
-      : {
-          id: verseRefKey(verse.reference),
-          label: formatVerseRef(verse.reference),
-        },
-  );
-}
-
-function verseOrderItem(verse: PracticeVerse) {
+/** A card in today's queue: its row, and what its place in the order needs. */
+function queueCard(verse: PracticeVerse, scopeLabel: string) {
+  const { reference, composite } = verse;
   return {
-    id: verse.composite
-      ? `unified:${verse.composite.packId}`
-      : verseRefKey(verse.reference),
-    reference: verse.reference,
-    composite: verse.composite
-      ? { members: verse.composite.members }
-      : undefined,
+    ...(composite
+      ? {
+          id: `unified:${composite.packId}`,
+          label: composite.packName ?? scopeLabel,
+        }
+      : { id: verseRefKey(reference), label: formatVerseRef(reference) }),
+    reference,
+    composite: composite && { members: composite.members },
   };
 }
 
@@ -469,6 +452,7 @@ function TodaySession({
   chrome: TodayChrome;
 }): JSX.Element {
   const now = useLiveNow();
+  const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const navigate = useNavigate();
   const search = Route.useSearch();
   // Planned once at mount. A passage set aside earlier today ("That's enough
@@ -484,13 +468,11 @@ function TodaySession({
   });
   // Verse boards run in Scripture order by default; the queue lists them so.
   const [queue] = useState(() => ({
-    learning: queueEntries(sortSessionVerses(data.learning), data.title),
-    reviews: queueEntries(data.reviews, data.title),
+    learning: sortSessionVerses(data.learning).map((verse) =>
+      queueCard(verse, data.title),
+    ),
+    reviews: data.reviews.map((verse) => queueCard(verse, data.title)),
   }));
-  const [learningItems] = useState(() =>
-    sortSessionVerses(data.learning.map(verseOrderItem)),
-  );
-  const [reviewItems] = useState(() => data.reviews.map(verseOrderItem));
   const [orderSeed, setOrderSeed] = useState(0);
   const [learningOrder, setLearningOrder] = useState<PracticeOrder>("in-order");
   const [reviewOrder, setReviewOrder] = useState<PracticeOrder>("in-order");
@@ -530,14 +512,11 @@ function TodaySession({
     Readonly<Record<number, PracticeRunState>>
   >({});
   const [tally, setTally] = useState<TodayTally>({ passages: [], runs: {} });
-  const [earlier] = useState(() => readTodayCarry(carryScope, dayKey));
 
   const hasPassages = segments.some((segment) => segment.kind === "passage");
   const livePassages = useQuery(
     api.passageMemory.dueForLearning,
-    hasPassages
-      ? { now, tzOffsetMinutes: new Date(now).getTimezoneOffset() }
-      : "skip",
+    hasPassages ? withViewerTimeZone({ now, tzOffsetMinutes }) : "skip",
   );
   // A finished passage that still has work today can be opened again.
   const reopenable = new Set(livePassages?.map((item) => item.packId));
@@ -562,34 +541,34 @@ function TodaySession({
     const seed = next === "shuffle" ? orderSeed + 1 : orderSeed;
     const shown =
       shownVerseId ?? (step.kind === "segment" ? step.verseId : undefined);
-    const currentKind =
-      step.kind === "segment" ? segments[step.index]?.kind : undefined;
     if (next === "shuffle") setOrderSeed(seed);
-    if (currentKind === "learning") setLearningOrder(next);
-    if (currentKind === "review") setReviewOrder(next);
-    if (currentKind === "learning") {
-      setLearningIds(
-        orderRemainingSessionItems(
-          itemsInOrder(learningItems, learningIds),
-          next,
-          seed,
-          spent,
-          shown,
-        ).map((item) => item.id),
-      );
-    } else if (currentKind === "review") {
-      setReviewIds(
-        orderRemainingSessionItems(
-          itemsInOrder(reviewItems, reviewIds),
-          next,
-          seed,
-          spent,
-          shown,
-        ).map((item) => item.id),
-      );
-    }
+    const kind =
+      step.kind === "segment" ? segments[step.index]?.kind : undefined;
+    if (kind !== "learning" && kind !== "review") return;
+    const isReview = kind === "review";
+    (isReview ? setReviewOrder : setLearningOrder)(next);
+    (isReview ? setReviewIds : setLearningIds)(
+      orderRemainingSessionItems(
+        itemsInOrder(
+          isReview ? queue.reviews : queue.learning,
+          isReview ? reviewIds : learningIds,
+        ),
+        next,
+        seed,
+        spent,
+        shown,
+      ).map((item) => item.id),
+    );
   };
   const doneItems = todayDoneItems(progressInput);
+
+  const workDay = useTodayWorkDay(
+    dayKey,
+    tally.passages.length > 0 ||
+      doneItems.some((count) => count > 0) ||
+      Object.values(tally.runs).some((run) => run.attempts.length > 0),
+  );
+  const earlier = useTodayCarry(carryScope, workDay);
 
   const finishSegment = (index: number) => {
     const nextDone = new Set(done).add(index);
@@ -612,13 +591,6 @@ function TodaySession({
       runs: { ...current.runs, [index]: result },
     }));
   };
-  const recordRun = (index: number, result: PracticeSessionResult) => {
-    setTally((current) => ({
-      ...current,
-      runs: { ...current.runs, [index]: result },
-    }));
-    finishSegment(index);
-  };
   /** Opens a segment; a verse run picked back up starts at its next card. */
   const openSegment = (index: number, verseId?: string) => {
     const segment = segments[index];
@@ -631,12 +603,7 @@ function TodaySession({
       setStep(next === null ? { kind: "summary" } : { kind: "between", next });
       return;
     }
-    const entries =
-      segment.kind === "learning"
-        ? learning
-        : segment.kind === "review"
-          ? reviews
-          : [];
+    const entries = segmentEntries(segment, { learning, reviews });
     const resumeAt =
       runStates[index] === undefined
         ? undefined
@@ -686,7 +653,7 @@ function TodaySession({
   useEffect(() => {
     writeTodayCarry(
       carryScope,
-      dayKey,
+      workDay,
       dayCarry(segments, tally, earlier, {
         passage,
         learning: learningDone,
@@ -695,7 +662,7 @@ function TodaySession({
     );
   }, [
     carryScope,
-    dayKey,
+    workDay,
     segments,
     tally,
     earlier,
@@ -781,7 +748,8 @@ function TodaySession({
     });
   const showQueue =
     segments.length > 1 || queue.learning.length + queue.reviews.length > 1;
-  const queueRail = (current: number | null) =>
+  /** `board` is the verse run on screen, which must settle its try first. */
+  const queueRail = (current: number | null, board?: PracticeRailApi) =>
     showQueue ? (
       <TodayQueueRail
         groups={queueGroups(current)}
@@ -792,7 +760,11 @@ function TodaySession({
             earlier.doneItems,
           ).counts
         }
-        onSelect={openQueueItem}
+        onSelect={(item) => {
+          if (!board) openQueueItem(item);
+          else if (item.segment === current) setShownVerseId(item.id);
+          else board.leaveBoard(() => openQueueItem(item));
+        }}
         order={
           current === null
             ? "in-order"
@@ -800,7 +772,7 @@ function TodaySession({
               ? reviewOrder
               : learningOrder
         }
-        onOrderChange={applySessionOrder}
+        onOrderChange={board?.changeOrder ?? applySessionOrder}
         open={queueOpen}
         onOpenChange={setQueueOpen}
       />
@@ -876,31 +848,7 @@ function TodaySession({
           doneItems.map((count, item) => (item === index ? run.done : count)),
         )
       }
-      rail={
-        showQueue
-          ? (api) => (
-              <TodayQueueRail
-                groups={queueGroups(index)}
-                counts={
-                  carryTodayProgress(
-                    todaySessionCounts(segments, doneItems),
-                    0,
-                    earlier.doneItems,
-                  ).counts
-                }
-                onSelect={openQueueItem}
-                order={
-                  segments[index]?.kind === "review"
-                    ? reviewOrder
-                    : learningOrder
-                }
-                onOrderChange={api.changeOrder}
-                open={queueOpen}
-                onOpenChange={setQueueOpen}
-              />
-            )
-          : undefined
-      }
+      rail={showQueue ? (board) => queueRail(index, board) : undefined}
       initialVerseId={step.verseId}
       orderedIds={segment.kind === "learning" ? learningIds : reviewIds}
       shownId={shownVerseId ?? step.verseId}
@@ -909,7 +857,7 @@ function TodaySession({
       onCurrentVerseId={setShownVerseId}
       runState={runStates[index]}
       onRunStateChange={(state, result) => saveRun(index, state, result)}
-      onComplete={(result) => recordRun(index, result)}
+      onComplete={() => finishSegment(index)}
       emptyState={<SessionLoading />}
     />
   );
@@ -935,15 +883,14 @@ function TodayPassageSegment({
   chrome: TodayChrome;
   /** "That's enough for today": this passage is done for the day. */
   onDone: () => void;
-  /** The passage is gone; move on without counting it. */
+  /** The passage is gone, so its part is over: move on, out of the summary. */
   onSkip: () => void;
 }): JSX.Element {
   const now = useLiveNow();
-  const view = useQuery(api.passageMemory.getForPack, {
-    packId,
-    now,
-    tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-  });
+  // prettier-ignore
+  const view = useLastLoaded(useQuery(api.passageMemory.getForPack, withViewerTimeZone({
+    packId, now, tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+  })), packId);
 
   const skipped = useRef(false);
   useEffect(() => {
@@ -1054,14 +1001,6 @@ function TodayShell({
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto max-w-6xl px-5 pt-6 pb-24">{children}</div>
       </ScrollArea>
-    </div>
-  );
-}
-
-function SessionLoading(): JSX.Element {
-  return (
-    <div className="flex h-full items-center justify-center bg-background">
-      <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
     </div>
   );
 }

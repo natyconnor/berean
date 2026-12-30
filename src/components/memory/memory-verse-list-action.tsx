@@ -6,9 +6,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { EXTRA_PRACTICE_TOOLTIP, learnActionLabel } from "@/lib/memory-copy";
-import { libraryRowAction } from "@/lib/memory-library-row";
-import type { MemoryStatus } from "@/lib/memory-scheduler";
+import {
+  EXTRA_PRACTICE_TOOLTIP,
+  learnActionLabel,
+  PRACTICE_MORE_LABEL,
+} from "@/lib/memory-copy";
+import type { LibraryRowAction } from "@/lib/memory-library-row";
 import { cn } from "@/lib/utils";
 import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
 
@@ -18,54 +21,45 @@ const ROW_BUTTON_CLASS = "shrink-0 max-sm:h-11 max-sm:px-3";
 
 /**
  * A Library row's one quiet session control so a specific verse can be
- * picked without opening its detail: an outline Learn or Review, or a ghost
- * Practice on memorized verses. A verse whose step for today is done shows
- * nothing; its status line says when it opens.
+ * picked without opening its detail: an outline Learn or Review, a ghost
+ * Practice on memorized verses, or a ghost Practice more once a learning
+ * verse's step for today is done (its status line says when it opens).
  */
 export function MemoryVerseListAction({
-  status,
+  action,
   verse,
-  now,
   onLearn,
   onReview,
   onPractice,
 }: {
-  status: MemoryStatus;
+  /** What `libraryRow` offers for this verse. */
+  action: LibraryRowAction;
   verse: PracticeVerse;
-  now: number;
   onLearn: (verse: PracticeVerse) => void;
   onReview: (verse: PracticeVerse) => void;
   onPractice: (verse: PracticeVerse) => void;
 }) {
-  const action = libraryRowAction(
-    {
-      status,
-      learnStage: verse.learnStage,
-      dueAt: verse.dueAt ?? now,
-      lastReviewedAt: verse.lastReviewedAt,
-    },
-    now,
-  );
-  if (action === null) return null;
-
   const reference = formatVerseRefTitle(verse.reference);
 
-  if (action === "practice") {
+  if (action === "practice" || action === "practice-more") {
+    const label = action === "practice" ? "Practice" : PRACTICE_MORE_LABEL;
+    const button = (
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className={cn(ROW_BUTTON_CLASS, "text-muted-foreground")}
+        aria-label={`${label} ${reference}`}
+        onClick={() => onPractice(verse)}
+      >
+        <Dumbbell aria-hidden />
+        {label}
+      </Button>
+    );
+    if (action === "practice-more") return button;
     return (
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className={cn(ROW_BUTTON_CLASS, "text-muted-foreground")}
-            aria-label={`Practice ${reference}`}
-            onClick={() => onPractice(verse)}
-          >
-            <Dumbbell aria-hidden />
-            Practice
-          </Button>
-        </TooltipTrigger>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
         <TooltipContent className="max-w-xs">
           {EXTRA_PRACTICE_TOOLTIP}
         </TooltipContent>

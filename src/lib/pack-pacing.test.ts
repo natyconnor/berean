@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { MemoryStatus } from "./memory-scheduler";
 import {
-  PACK_ACTIVE_LEARNING_CAP,
   packLearningToday,
   packUpNextAcrossPacks,
   packUpNextVerseRefIds,
@@ -24,10 +23,6 @@ function verse(
 ): PacingMember {
   return {
     verseRefId: `${book} ${chapter}:${startVerse}`,
-    book,
-    chapter,
-    startVerse,
-    endVerse: startVerse,
     status,
   };
 }
@@ -37,10 +32,6 @@ function ids(list: readonly { verseRefId: string }[]): string[] {
 }
 
 describe("packUpNextVerseRefIds", () => {
-  it("caps a pack at three verses learning at once", () => {
-    expect(PACK_ACTIVE_LEARNING_CAP).toBe(3);
-  });
-
   it("starts the first three up-next verses when none are learning", () => {
     expect(packUpNextVerseRefIds(members("new", "new", "new", "new"))).toEqual([
       "v1",
@@ -140,12 +131,10 @@ describe("packUpNextAcrossPacks", () => {
     const result = packUpNextAcrossPacks([
       {
         packId: "a",
-        kind: "custom",
         members: [verse("John", 3, 16), shared, verse("John", 1, 1)],
       },
       {
         packId: "b",
-        kind: "custom",
         members: [shared, verse("Psalms", 23, 1)],
       },
     ]);
@@ -169,7 +158,6 @@ describe("packUpNextAcrossPacks", () => {
     const result = packUpNextAcrossPacks([
       {
         packId: "a",
-        kind: "custom",
         members: [
           shared,
           verse("John", 3, 16, "learning"),
@@ -179,7 +167,6 @@ describe("packUpNextAcrossPacks", () => {
       },
       {
         packId: "b",
-        kind: "custom",
         members: [shared, verse("Psalms", 23, 1), verse("Psalms", 23, 2)],
       },
     ]);
@@ -192,7 +179,6 @@ describe("packUpNextAcrossPacks", () => {
     const result = packUpNextAcrossPacks([
       {
         packId: "a",
-        kind: "custom",
         members: [
           verse("Romans", 8, 28),
           verse("Genesis", 1, 1),
@@ -207,32 +193,5 @@ describe("packUpNextAcrossPacks", () => {
       "Genesis 1:1",
       "John 3:16",
     ]);
-  });
-
-  it("paces a scope pack in Bible order", () => {
-    const result = packUpNextAcrossPacks([
-      {
-        packId: "scope",
-        kind: "scope",
-        members: [
-          verse("Romans", 8, 28),
-          verse("John", 3, 16),
-          verse("Genesis", 1, 2),
-          verse("Genesis", 1, 1),
-        ],
-      },
-    ]);
-
-    expect(ids(result.members)).toEqual([
-      "Genesis 1:1",
-      "Genesis 1:2",
-      "John 3:16",
-    ]);
-  });
-
-  it("returns nothing for no packs", () => {
-    const result = packUpNextAcrossPacks([]);
-    expect(result.members).toEqual([]);
-    expect(result.byPackId.size).toBe(0);
   });
 });

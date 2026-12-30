@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { piece } from "@/test/fixtures";
 import { DAY_MS, MAX_LEARN_STAGE } from "./memory-scheduler";
 import {
-  countDuePassageLearning,
   countDuePassageReviews,
   countProjectedPassageLearning,
   isPassageDueForLearning,
   isPassageDueForReview,
   isProjectedPassageDueForLearning,
   passageLearningDueAt,
-  passageRopeCounts,
   projectPassageDue,
   type PassageDueRow,
 } from "./passage-due";
@@ -17,29 +16,9 @@ import {
   coerceUnstartedLearningPieces,
   PASSAGE_MAX_ADDS_PER_DAY,
 } from "./passage-frontier";
-import type { PassagePiece } from "./passage-pieces";
 
 const NOW = DAY_MS * 10;
 const TZ = 0;
-
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "John",
-    chapter: 3,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
 
 describe("isPassageDueForReview", () => {
   it("counts a reviewing passage as one due card when dueAt has arrived", () => {
@@ -87,7 +66,7 @@ describe("isPassageDueForLearning", () => {
           addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
           addDayKey: Math.floor(NOW / DAY_MS),
           pieces: [
-            piece(0, "learning", { dueAt: undefined }),
+            piece(0, "learning", { dueAt: undefined, learnStage: 1 }),
             piece(1, "unreached"),
           ],
         },
@@ -109,6 +88,43 @@ describe("isPassageDueForLearning", () => {
       ),
     ).toBe(true);
   });
+
+  it("counts a piece just started on a clock a little ahead of the caller's", () => {
+    const row: PassageDueRow = {
+      status: "building",
+      dueAt: NOW,
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(NOW / DAY_MS),
+      pieces: [piece(0, "learning", { dueAt: NOW + 500 })],
+    };
+    expect(isPassageDueForLearning(row, NOW, TZ)).toBe(true);
+    expect(
+      isProjectedPassageDueForLearning(projectPassageDue(row), NOW, TZ),
+    ).toBe(true);
+  });
+
+  it.each([
+    { cleared: "Guided", learnStage: 2 },
+    { cleared: "Challenge", learnStage: 3 },
+  ])(
+    "keeps a piece that cleared $cleared closed right up to its day",
+    ({ learnStage }) => {
+      const opensAt = NOW + DAY_MS;
+      const row: PassageDueRow = {
+        status: "building",
+        dueAt: NOW,
+        addsOnDay: 0,
+        pieces: [piece(0, "attached", { dueAt: opensAt, learnStage })],
+      };
+      const projected = projectPassageDue(row);
+      const isDueAt = (now: number) => [
+        isPassageDueForLearning(row, now, TZ),
+        isProjectedPassageDueForLearning(projected, now, TZ),
+      ];
+      expect(isDueAt(opensAt - 60_000)).toEqual([false, false]);
+      expect(isDueAt(opensAt)).toEqual([true, true]);
+    },
+  );
 
   it("does not inflate learningDue when the frontier is soft-locked and introduces are spent", () => {
     expect(
@@ -160,49 +176,9 @@ describe("passage due counts", () => {
       ),
     ).toBe(1);
   });
-
-  it("counts each building passage with a session today as 1", () => {
-    expect(
-      countDuePassageLearning(
-        [
-          {
-            status: "building",
-            dueAt: NOW,
-            addsOnDay: 0,
-            addDayKey: undefined,
-            pieces: [piece(0, "unreached")],
-          },
-          {
-            status: "building",
-            dueAt: NOW,
-            addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
-            addDayKey: Math.floor(NOW / DAY_MS),
-            pieces: [
-              piece(0, "learning", { dueAt: NOW + DAY_MS }),
-              piece(1, "unreached"),
-            ],
-          },
-        ],
-        NOW,
-        TZ,
-      ),
-    ).toBe(1);
-  });
 });
 
-describe("passageRopeCounts / passageLearningDueAt", () => {
-  it("reports solid, attached-on-rope, and total pieces", () => {
-    expect(
-      passageRopeCounts([
-        piece(0, "solid"),
-        piece(1, "solid"),
-        piece(2, "attached"),
-        piece(3, "learning"),
-        piece(4, "unreached"),
-      ]),
-    ).toEqual({ solidCount: 2, attachedCount: 1, pieceCount: 5 });
-  });
-
+describe("passageLearningDueAt", () => {
   it("uses the soonest introduced dueAt for the learning card", () => {
     expect(
       passageLearningDueAt(
@@ -219,7 +195,7 @@ describe("passageRopeCounts / passageLearningDueAt", () => {
 });
 
 function expectProjectionMatches(row: PassageDueRow, now = NOW, tz = TZ) {
-  const projected = projectPassageDue(row, now);
+  const projected = projectPassageDue(row);
   const coerced: PassageDueRow = {
     ...row,
     pieces: coerceUnstartedLearningPieces(row.pieces),
@@ -292,7 +268,7 @@ describe("projectPassageDue", () => {
     for (const row of rows) expectProjectionMatches(row);
   });
 
-  it("counts projected learning dues the same as piece-array counts", () => {
+  it("counts each building passage with a session today as 1", () => {
     const rows: PassageDueRow[] = [
       {
         status: "building",
@@ -307,18 +283,12 @@ describe("projectPassageDue", () => {
         addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
         addDayKey: Math.floor(NOW / DAY_MS),
         pieces: [
-          piece(0, "learning", { dueAt: NOW + DAY_MS }),
+          piece(0, "attached", { dueAt: NOW + DAY_MS, learnStage: 2 }),
           piece(1, "unreached"),
         ],
       },
     ];
-    const projected = rows.map((row) => projectPassageDue(row, NOW));
-    const coerced = rows.map((row) => ({
-      ...row,
-      pieces: coerceUnstartedLearningPieces(row.pieces),
-    }));
-    expect(countProjectedPassageLearning(projected, NOW, TZ)).toBe(
-      countDuePassageLearning(coerced, NOW, TZ),
-    );
+    const projected = rows.map((row) => projectPassageDue(row));
+    expect(countProjectedPassageLearning(projected, NOW, TZ)).toBe(1);
   });
 });

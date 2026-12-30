@@ -45,6 +45,13 @@ updates:
       semver-major-days: 14
     open-pull-requests-limit: 3
     versioning-strategy: "increase-if-necessary"
+    # "fix(deps-dev): …" rather than the default "chore(deps-dev): …", so that
+    # release-please cuts a desktop release for each merged update. Everything
+    # here changes the shipped app (runtime, bundler or packager), and the
+    # group below keeps it to about one release a week.
+    commit-message:
+      prefix: "fix"
+      include: "scope"
     groups:
       desktop-dependencies:
         update-types:
@@ -65,3 +72,25 @@ updates:
       - dependency-name: "typescript"
         update-types:
           - "version-update:semver-major"
+
+  # Actions used by the workflows in .github/workflows.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    # Dependabot has no per-semver cooldowns for actions. The workflows pin
+    # major tags (@v7), so updates here are majors and wait as long as npm ones.
+    cooldown:
+      default-days: 14
+    # "ci: …" so that release-please doesn't cut an app release.
+    commit-message:
+      prefix: "ci"
+    # Majors are deliberately not ignored: with major tags, they are the only
+    # updates there are.
+    groups:
+      github-actions:
+        patterns:
+          - "*"

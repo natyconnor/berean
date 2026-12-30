@@ -1,14 +1,29 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useQuery } from "convex-helpers/react/cache";
+import { useConvex } from "convex/react";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import { Badge } from "@/components/ui/badge";
-import { BookOpen, X } from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { PassageViewDialogs } from "@/components/passage/passage-view-dialogs";
+import { X } from "lucide-react";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { cn } from "@/lib/utils";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
 import { normalizeTags } from "@/lib/tag-utils";
 import type { VerseRef } from "@/lib/verse-ref-utils";
-import { formatVerseRef } from "@/lib/verse-ref-utils";
 import {
   nudgeVerseRange,
   type VerseRangeEnd,
@@ -36,14 +51,21 @@ import {
   formatCommandOrControlShortcut,
   isApplePlatform,
 } from "@/lib/keyboard-shortcuts";
+import {
+  NOTE_DRAFT_SAVE_ERROR,
+  editDraftHasChanges,
+  type SavedNoteBaseline,
+} from "@/lib/note-draft";
+import { useNoteDraftAutosave } from "@/hooks/use-note-draft-autosave";
+import { api } from "../../../convex/_generated/api";
 
 const kbdShortcutChipClassName =
   "rounded border bg-muted px-1 py-0 text-[10px] font-medium leading-none text-muted-foreground";
-import { api } from "../../../convex/_generated/api";
 
-interface CurrentChapter {
-  book: string;
-  chapter: number;
+function canFinishNote(convex: {
+  connectionState: () => { isWebSocketConnected: boolean };
+}): boolean {
+  return convex.connectionState().isWebSocketConnected && navigator.onLine;
 }
 
 interface NoteEditorProps {
@@ -52,24 +74,31 @@ interface NoteEditorProps {
   initialBody?: NoteBody;
   initialTags?: string[];
   variant?: "default" | "passage" | "chapter";
-  currentChapter?: CurrentChapter;
   onSave: (body: NoteBody, tags: string[]) => void | Promise<void>;
   onCancel: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
   onFocusWithin?: () => void;
   /**
-   * When set, the verse badge becomes the range overlay. New drafts and
-   * saved-note edits on the passage both pass this. Dirty tracking for
-   * snapshot remounts is `dirtyAsNewDraft`; saved edits use `rangeDirty`.
+   * Called when the verse range is nudged. Everything but chapter notes
+   * passes this. Dirty tracking for snapshot remounts is `dirtyAsNewDraft`;
+   * saved edits use `rangeDirty`.
    */
   onRetargetVerse?: (
     nextRef: VerseRef,
-    snapshot: { body: string; tags: string[] },
+    /** `noteBody` keeps verse links when the editor remounts from this. */
+    snapshot: { body: string; tags: string[]; noteBody: NoteBody },
   ) => void;
   /** Force create-draft dirty tracking (has content) even after a snapshot remount. */
   dirtyAsNewDraft?: boolean;
   /** Verse-range change on a saved note that the body/tags diff cannot see. */
   rangeDirty?: boolean;
+  /** When set, typing autosaves a draft under this key. */
+  autosaveKey?: string;
+  /** Saved note this editor is changing. Omit for a new note. */
+  savedNote?: SavedNoteBaseline;
+  draftNoteId?: Id<"notes">;
+  /** False for auto-opened drafts so they do not steal the cursor (F24). */
+  autoFocus?: boolean;
 }
 
 export function NoteEditor({
@@ -78,7 +107,6 @@ export function NoteEditor({
   initialBody,
   initialTags = [],
   variant = "default",
-  currentChapter,
   onSave,
   onCancel,
   onDirtyChange,
@@ -86,6 +114,10 @@ export function NoteEditor({
   onRetargetVerse,
   dirtyAsNewDraft,
   rangeDirty = false,
+  autosaveKey,
+  savedNote,
+  draftNoteId,
+  autoFocus = true,
 }: NoteEditorProps) {
   const [initialEditorBody] = useState<NoteBody>(() =>
     normalizeNoteBody(initialBody, initialContent),
@@ -95,6 +127,8 @@ export function NoteEditor({
   const [tags, setTags] = useState<string[]>(() => normalizeTags(initialTags));
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const saveInFlightRef = useRef(false);
+  const convex = useConvex();
 
   const catalog = useQuery(api.tags.listCatalog);
   const resolveTagStyle = useStarterTagBadgeStyle();
@@ -132,6 +166,43 @@ export function NoteEditor({
     setTags((prev) => prev.filter((t) => t !== tag));
   }, []);
 
+  function clearSaveErrorIfIdleAndOnline() {
+    if (!canFinishNote(convex) || hasUnsavedDraft()) return;
+    setSaveError(null);
+  }
+
+  const { saveFailed, hasUnsavedDraft, discardOnUnmount, flush } =
+    useNoteDraftAutosave({
+      enabled: Boolean(autosaveKey),
+      clientKey: autosaveKey ?? "",
+      noteId: draftNoteId,
+      body,
+      tags,
+      verseRef,
+      savedNote,
+      onDraftSaveSuccess: clearSaveErrorIfIdleAndOnline,
+    });
+
+  const onConnectionChange = useEffectEvent(clearSaveErrorIfIdleAndOnline);
+  useEffect(() => {
+    const handleChange = () => onConnectionChange();
+    window.addEventListener("online", handleChange);
+    const unsubscribe = convex.subscribeToConnectionState(handleChange);
+    return () => {
+      window.removeEventListener("online", handleChange);
+      unsubscribe();
+    };
+  }, [convex]);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const bodyRef = useRef(body);
+  const tagsRef = useRef(tags);
+  const editorAreaRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    bodyRef.current = body;
+    tagsRef.current = tags;
+  }, [body, tags]);
+
   const handleEditorChange = useCallback((nextBody: NoteBody) => {
     setBody(nextBody);
     setSaveError(null);
@@ -141,45 +212,77 @@ export function NoteEditor({
     dirtyAsNewDraft ??
     (onRetargetVerse !== undefined || (!initialContent && !initialBody));
 
-  useEffect(() => {
-    if (!onDirtyChange) return;
-    if (isNewNote) {
-      onDirtyChange(noteBodyHasSubstantiveContent(body));
-    } else {
-      const bodyChanged =
-        noteBodyToPlainText(body) !== noteBodyToPlainText(initialEditorBody);
-      const tagsChanged =
-        tags.length !== normalizedInitialTags.length ||
-        tags.some((t, i) => t !== normalizedInitialTags[i]);
-      onDirtyChange(bodyChanged || tagsChanged || rangeDirty);
+  function hasUnsavedChanges(): boolean {
+    if (isNewNote) return noteBodyHasSubstantiveContent(body);
+    if (rangeDirty) return true;
+    if (savedNote) {
+      return editDraftHasChanges({ body, tags, verseRef }, savedNote);
     }
-  }, [
-    body,
-    tags,
-    onDirtyChange,
-    isNewNote,
-    initialEditorBody,
-    normalizedInitialTags,
-    rangeDirty,
-  ]);
+    return (
+      noteBodyToPlainText(body) !== noteBodyToPlainText(initialEditorBody) ||
+      tags.length !== normalizedInitialTags.length ||
+      tags.some((tag, index) => tag !== normalizedInitialTags[index])
+    );
+  }
+  const isDirty = hasUnsavedChanges();
+
+  // Only when the answer changes. Reporting on every key makes the reader
+  // render again after each one, and fast typing adds those up to React's
+  // limit ("Maximum update depth exceeded").
+  const reportDirty = useEffectEvent(() => onDirtyChange?.(isDirty));
+  useEffect(() => {
+    reportDirty();
+  }, [isDirty]);
 
   const handleSave = useCallback(async () => {
-    if (!noteBodyHasSubstantiveContent(body) || isSaving) {
+    if (
+      !noteBodyHasSubstantiveContent(bodyRef.current) ||
+      saveInFlightRef.current
+    ) {
       return;
     }
 
-    setIsSaving(true);
-    setSaveError(null);
-    try {
-      await onSave(body, tags);
-    } catch (error) {
-      setSaveError(
-        error instanceof Error ? error.message : "Couldn't save note",
-      );
-    } finally {
-      setIsSaving(false);
+    if (!canFinishNote(convex)) {
+      setSaveError(NOTE_DRAFT_SAVE_ERROR);
+      void flush();
+      return;
     }
-  }, [body, isSaving, onSave, tags]);
+
+    saveInFlightRef.current = true;
+    setSaveError(null);
+    setIsSaving(true);
+    const endSave = () => {
+      saveInFlightRef.current = false;
+      setIsSaving(false);
+    };
+    try {
+      const flushed = await flush();
+      if (!flushed) {
+        endSave();
+        return;
+      }
+      if (!canFinishNote(convex)) {
+        setSaveError(NOTE_DRAFT_SAVE_ERROR);
+        endSave();
+        return;
+      }
+      const latestBody = bodyRef.current;
+      const latestTags = tagsRef.current;
+      if (!noteBodyHasSubstantiveContent(latestBody)) {
+        endSave();
+        return;
+      }
+      await onSave(latestBody, latestTags);
+      const committedStillLatest =
+        JSON.stringify(bodyRef.current) === JSON.stringify(latestBody) &&
+        tagsRef.current.join("\0") === latestTags.join("\0");
+      if (committedStillLatest) discardOnUnmount();
+      setSaveError(null);
+    } catch {
+      setSaveError(NOTE_DRAFT_SAVE_ERROR);
+      endSave();
+    }
+  }, [convex, discardOnUnmount, flush, onSave]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -201,6 +304,7 @@ export function NoteEditor({
       onRetargetVerse(nextRef, {
         body: noteBodyToPlainText(body),
         tags,
+        noteBody: body,
       });
     },
     [body, isSaving, onRetargetVerse, tags, verseRef],
@@ -209,6 +313,41 @@ export function NoteEditor({
   const isPassage = variant === "passage";
   const isChapter = variant === "chapter";
   const canSave = noteBodyHasSubstantiveContent(body);
+  const showSaving = isSaving && !saveFailed && !saveError;
+  const shouldConfirmClose = savedNote
+    ? editDraftHasChanges({ body, tags, verseRef }, savedNote) || rangeDirty
+    : noteBodyHasSubstantiveContent(body);
+
+  const handleRequestClose = useCallback(() => {
+    if (shouldConfirmClose) {
+      setConfirmOpen(true);
+      return;
+    }
+    onCancel();
+  }, [onCancel, shouldConfirmClose]);
+
+  const handleConfirmClose = useCallback(() => {
+    discardOnUnmount();
+    setConfirmOpen(false);
+    onCancel();
+  }, [discardOnUnmount, onCancel]);
+
+  const restoreEditorFocus = useCallback(() => {
+    const root = editorAreaRef.current;
+    if (!root) return;
+    const editor = root.querySelector<HTMLElement>(
+      'textarea, [contenteditable="true"], [contenteditable=""]',
+    );
+    if (!editor) return;
+    editor.focus();
+    const selection = window.getSelection();
+    if (!selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }, []);
 
   return (
     <div
@@ -218,7 +357,7 @@ export function NoteEditor({
         isPassage
           ? "bg-amber-50/90 dark:bg-[var(--cl-passage-surface)] cl-depth-3-passage cl-transition cl-editor-lift-passage cl-focus-bloom"
           : isChapter
-            ? "border border-[oklch(0.72_0.06_200)] bg-[oklch(0.96_0.02_200)] dark:border-[oklch(0.55_0.07_200)/50] dark:bg-[oklch(0.28_0.035_200)] cl-depth-3 cl-transition cl-editor-lift cl-focus-bloom"
+            ? "border border-[oklch(0.72_0.06_200)] bg-[oklch(0.96_0.02_200)] dark:border-[oklch(0.55_0.07_200)]/50 dark:bg-[oklch(0.28_0.035_200)] cl-depth-3 cl-transition cl-editor-lift cl-focus-bloom"
             : "bg-card cl-depth-3 cl-transition cl-editor-lift cl-focus-bloom",
       )}
       onKeyDown={handleKeyDown}
@@ -227,29 +366,21 @@ export function NoteEditor({
       <div
         className={cn(
           "flex items-center",
-          isChapter ? "justify-end" : "justify-between",
-          onRetargetVerse && "overflow-visible",
+          isChapter ? "justify-end" : "justify-between overflow-visible",
         )}
       >
-        {!isChapter ? (
-          onRetargetVerse ? (
-            <VerseRangeOverlayChip
-              verseRef={verseRef}
-              disabled={isSaving}
-              onNudge={handleVerseNudge}
-            />
-          ) : (
-            <Badge variant="secondary" className="text-xs">
-              {isPassage ? <BookOpen className="h-3 w-3 shrink-0" /> : null}
-              {formatVerseRef(verseRef)}
-            </Badge>
-          )
-        ) : null}
+        {isChapter ? null : (
+          <VerseRangeOverlayChip
+            verseRef={verseRef}
+            disabled={isSaving}
+            onNudge={handleVerseNudge}
+          />
+        )}
         <TooltipButton
           variant="ghost"
           size="icon"
           className="h-6 w-6"
-          onClick={onCancel}
+          onClick={handleRequestClose}
           tooltip="Cancel"
           aria-label="Cancel"
         >
@@ -263,23 +394,23 @@ export function NoteEditor({
         description="Type @ followed by a chapter like Genesis 1, or a verse like Genesis 1:1, to drop in a clickable link inside your note."
       />
 
-      <InlineVerseEditor
-        initialBody={initialEditorBody}
-        verseRef={verseRef}
-        currentChapter={
-          currentChapter ?? { book: verseRef.book, chapter: verseRef.chapter }
-        }
-        onChange={handleEditorChange}
-        className={isChapter ? "min-h-[160px]" : "min-h-[96px]"}
-        editorChrome="candlelight"
-        tourId={tour.bodyTourId}
-        tutorialPreviewText={tour.tutorialPreviewText}
-        tutorialAnimateText={tour.tutorialAnimateText}
-        tutorialPreviewQuery={tour.tutorialPreviewQuery}
-      />
+      <div ref={editorAreaRef}>
+        <InlineVerseEditor
+          initialBody={initialEditorBody}
+          verseRef={verseRef}
+          currentChapter={verseRef}
+          onChange={handleEditorChange}
+          className={isChapter ? "min-h-[160px]" : "min-h-[96px]"}
+          tourId={tour.bodyTourId}
+          tutorialPreviewText={tour.tutorialPreviewText}
+          autoFocus={autoFocus}
+        />
+      </div>
 
-      {saveError ? (
-        <p className="text-xs text-destructive">{saveError}</p>
+      {saveError || saveFailed ? (
+        <p className="text-xs text-destructive" role="status">
+          {NOTE_DRAFT_SAVE_ERROR}
+        </p>
       ) : null}
 
       <div className="space-y-2">
@@ -297,7 +428,7 @@ export function NoteEditor({
             isPassage &&
               "border-amber-300 dark:border-[var(--cl-passage-line)]",
             isChapter &&
-              "border-[oklch(0.72_0.06_200)] dark:border-[oklch(0.55_0.07_200)/50]",
+              "border-[oklch(0.72_0.06_200)] dark:border-[oklch(0.55_0.07_200)]/50",
           )}
           inputClassName={cn(
             "border-0 border-b rounded-none bg-transparent px-0 h-7",
@@ -307,38 +438,41 @@ export function NoteEditor({
             isPassage &&
               "border-amber-300/60 focus:border-amber-400/70 dark:border-[var(--cl-passage-line)] dark:focus:border-[var(--cl-passage-ink-dim)]",
             isChapter &&
-              "border-[oklch(0.72_0.06_200)/60] focus:border-[oklch(0.55_0.07_200)] dark:border-[oklch(0.55_0.07_200)/50]",
+              "border-[oklch(0.72_0.06_200)]/60 focus:border-[oklch(0.55_0.07_200)] dark:border-[oklch(0.55_0.07_200)]/50",
           )}
-          tourId={tour.tagsTourId}
-          tutorialPreviewTags={tour.tutorialPreviewTags}
-          tutorialAnimatePreview={tour.tutorialAnimateTagPreview}
           trailingSlot={
             <>
-              <TooltipButton
-                variant="ghost"
-                size="sm"
-                onClick={onCancel}
-                tooltip="Cancel (Esc)"
-              >
+              <Button variant="ghost" size="sm" onClick={handleRequestClose}>
                 Cancel
-              </TooltipButton>
-              <TooltipButton
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  void handleSave();
-                }}
-                disabled={!canSave || isSaving}
-                tooltip={
-                  !canSave
-                    ? "Enter content to save"
-                    : isSaving
+              </Button>
+              {canSave ? (
+                <TooltipButton
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    void handleSave();
+                  }}
+                  disabled={showSaving}
+                  tooltip={
+                    showSaving
                       ? "Saving note…"
-                      : `Save note (${formatCommandOrControlShortcut("Enter")})`
-                }
-              >
-                {isSaving ? "Saving…" : "Save"}
-              </TooltipButton>
+                      : `Done (${formatCommandOrControlShortcut("Enter")})`
+                  }
+                >
+                  {showSaving ? "Saving…" : "Done"}
+                </TooltipButton>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex" tabIndex={0}>
+                      <Button variant="default" size="sm" disabled>
+                        Done
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>Type a note first</TooltipContent>
+                </Tooltip>
+              )}
             </>
           }
         />
@@ -370,8 +504,17 @@ export function NoteEditor({
             <kbd className={kbdShortcutChipClassName}>Enter</kbd>
           </>
         )}
-        <span>to save</span>
+        <span>to finish</span>
       </p>
+      <PassageViewDialogs
+        open={confirmOpen}
+        title={savedNote ? "Discard your changes?" : "Delete this draft?"}
+        confirmLabel={savedNote ? "Discard" : "Delete"}
+        onKeepEditing={() => setConfirmOpen(false)}
+        onConfirm={handleConfirmClose}
+        restoreFocus={restoreEditorFocus}
+        dismissExempt
+      />
     </div>
   );
 }

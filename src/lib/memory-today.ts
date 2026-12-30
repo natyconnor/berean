@@ -1,4 +1,3 @@
-import { normalizeTimeZone } from "./dashboard-buckets";
 import {
   buildGoalCards,
   localDayStart,
@@ -8,6 +7,7 @@ import {
 } from "./memory-goals";
 import {
   calendarDaysBetween,
+  dateFormatter,
   estimateSessionMinutes,
   formatShortDate,
 } from "./memorize-plan";
@@ -26,7 +26,7 @@ export interface TodayCounts {
   learningVerses: number;
   /** Building passages with a learning session today. */
   passageSessions: number;
-  /** Due reviews: verses, packs reviewed together, and passages (`memoryStats.due`). */
+  /** Due reviews: verses and passages (`memoryStats.due`). */
   reviews: number;
 }
 
@@ -188,21 +188,13 @@ export function buildTodayModel<P extends string, V extends string>(
 
   for (const verse of verses) {
     if (isDueForLearning(verse, now)) learningOpen += 1;
-    if (
-      isDueForReview(verse, now) &&
-      !input.reviewTogetherVerseRefIds.has(verse.verseRefId)
-    ) {
-      verseReviews += 1;
-    }
+    if (isDueForReview(verse, now)) verseReviews += 1;
     if (verse.status === "reviewing") statusCounts.memorized += 1;
     else if (verse.status === "mastered") statusCounts.mastered += 1;
     else statusCounts.learning += 1;
     if (verse.status !== "new") scheduled.push(verse.dueAt);
   }
 
-  const togetherReviews = [...input.reviewTogether.values()].filter(
-    (dueAt) => dueAt !== null,
-  ).length;
   const counts: TodayCounts = {
     learningVerses: learningOpen + input.upNextVerseRefIds.length,
     passageSessions: passageGoals.filter(
@@ -210,7 +202,6 @@ export function buildTodayModel<P extends string, V extends string>(
     ).length,
     reviews:
       verseReviews +
-      togetherReviews +
       passageGoals.filter(
         (goal) => goal.status !== "building" && goal.hasWorkToday,
       ).length,
@@ -298,6 +289,7 @@ export function applyTodayDismissals<T extends TodayModel<string, string>>(
     ...model,
     goals,
     counts,
+    nextReviewAt: Math.min(model.nextReviewAt ?? Infinity, tomorrowStart),
     state:
       model.state === "firstRun"
         ? "firstRun"
@@ -346,22 +338,6 @@ export function todayDoneLine(done: TodayDone): string | null {
   return parts.length === 0 ? null : `${parts.join(" and ")} done today.`;
 }
 
-const weekdayFormatters = new Map<string, Intl.DateTimeFormat>();
-
-function formatLongWeekday(at: number, timeZone?: string): string {
-  const zone = timeZone === undefined ? undefined : normalizeTimeZone(timeZone);
-  const key = zone ?? "";
-  let formatter = weekdayFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      weekday: "long",
-      timeZone: zone,
-    });
-    weekdayFormatters.set(key, formatter);
-  }
-  return formatter.format(new Date(at));
-}
-
 /**
  * When the next session is, for "next review {day}": "later today",
  * "tomorrow", a weekday within the week ("Sunday"), else "Oct 20". `null`
@@ -376,6 +352,8 @@ export function formatNextReviewDay(
   const days = calendarDaysBetween(now, nextReviewAt, timeZone);
   if (days <= 0) return "later today";
   if (days === 1) return "tomorrow";
-  if (days < 7) return formatLongWeekday(nextReviewAt, timeZone);
-  return formatShortDate(new Date(nextReviewAt), timeZone);
+  const date = new Date(nextReviewAt);
+  return days < 7
+    ? dateFormatter("longWeekday", timeZone).format(date)
+    : formatShortDate(date, timeZone);
 }

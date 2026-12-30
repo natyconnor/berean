@@ -1,4 +1,6 @@
-import { formatVerseRef, type VerseRef } from "@/lib/verse-ref-utils";
+// Relative imports: convex/lib/noteContent.ts bundles this module for the
+// server, so the note-body rules stay identical on both sides.
+import { formatVerseRef, type VerseRef } from "./verse-ref-utils";
 import { verseRefKey } from "../../shared/verse-ref-key";
 
 export interface NoteTextSegment {
@@ -71,15 +73,6 @@ export function createPlainTextNoteBody(text: string): NoteBody {
   });
 }
 
-export function isNoteBody(value: unknown): value is NoteBody {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const candidate = value as Partial<NoteBody>;
-  return candidate.version === 1 && Array.isArray(candidate.segments);
-}
-
 export function normalizeNoteBody(
   body: NoteBody | null | undefined,
   fallbackText = "",
@@ -94,13 +87,15 @@ export function normalizeNoteBody(
       continue;
     }
 
-    if (segment.type === "text") {
-      if (segment.text.length === 0) continue;
+    if (segment.type === "text" || segment.type === "verseQuote") {
+      if (!segment.text) continue;
+      const text =
+        segment.type === "verseQuote" ? `> ${segment.text}` : segment.text;
       const previous = normalizedSegments[normalizedSegments.length - 1];
       if (previous?.type === "text") {
-        previous.text += segment.text;
+        previous.text += text;
       } else {
-        normalizedSegments.push({ type: "text", text: segment.text });
+        normalizedSegments.push({ type: "text", text });
       }
       continue;
     }
@@ -132,20 +127,6 @@ export function normalizeNoteBody(
         label: formatVerseRef(ref),
         ref,
       });
-    }
-
-    if (
-      segment.type === "verseQuote" &&
-      typeof (segment as { text?: string }).text === "string" &&
-      (segment as { text: string }).text.length > 0
-    ) {
-      const previous = normalizedSegments[normalizedSegments.length - 1];
-      const quoteText = `> ${(segment as { text: string }).text}`;
-      if (previous?.type === "text") {
-        previous.text += quoteText;
-      } else {
-        normalizedSegments.push({ type: "text", text: quoteText });
-      }
     }
   }
 

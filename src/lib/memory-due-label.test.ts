@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   formatMemoryDueLabel,
   formatMemoryStatusCaption,
-  formatMemoryStatusSubtitle,
   formatNextReviewPhrase,
   formatReviewIntervalPhrase,
 } from "./memory-due-label";
@@ -21,12 +20,6 @@ describe("formatMemoryDueLabel", () => {
   it("omits due labels for available learning-phase verses", () => {
     expect(formatMemoryDueLabel("new", NOW, NOW)).toBeNull();
     expect(formatMemoryDueLabel("learning", NOW, NOW)).toBeNull();
-  });
-
-  it("shows Tomorrow for soft-locked learning verses", () => {
-    expect(formatMemoryDueLabel("learning", NOW + DAY_MS, NOW)).toBe(
-      "Tomorrow",
-    );
   });
 
   it("says Later today when a lock unlocks later the same local day", () => {
@@ -211,83 +204,26 @@ describe("formatReviewIntervalPhrase", () => {
   });
 });
 
-describe("formatMemoryStatusSubtitle", () => {
-  it("returns only the status label when the due label is hidden", () => {
+describe("formatMemoryStatusCaption", () => {
+  it("omits the due label when hidden and joins it when present", () => {
     expect(
-      formatMemoryStatusSubtitle({
+      formatMemoryStatusCaption({
         status: "learning",
         statusLabel: "Learning",
         dueAt: NOW,
         now: NOW,
       }),
-    ).toBe("Learning");
+    ).toEqual({ text: "Learning" });
     expect(
-      formatMemoryStatusSubtitle({
-        status: "new",
-        statusLabel: "New",
-        dueAt: NOW + 5 * 60 * 1000,
-        now: NOW,
-      }),
-    ).toBe("New");
-  });
-
-  it("joins learning status and Tomorrow when soft-locked", () => {
-    expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: NOW + DAY_MS,
-        now: NOW,
-      }),
-    ).toBe("Learning · Tomorrow");
-  });
-
-  it("joins Learning · Later today without the unlock clock time", () => {
-    expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: new Date(2026, 5, 15, 5, 57).getTime(),
-        now: new Date(2026, 5, 15, 0, 30).getTime(),
-      }),
-    ).toBe("Learning · Later today");
-  });
-
-  it("joins Learning · In 3 days without the unlock clock time", () => {
-    expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: new Date(2026, 5, 18, 5, 57).getTime(),
-        now: new Date(2026, 5, 15, 12, 30).getTime(),
-      }),
-    ).toBe("Learning · In 3 days");
-  });
-
-  it("returns only Learning once the same-day unlock has passed", () => {
-    expect(
-      formatMemoryStatusSubtitle({
-        status: "learning",
-        statusLabel: "Learning",
-        dueAt: new Date(2026, 5, 15, 5, 57).getTime(),
-        now: new Date(2026, 5, 15, 6, 10).getTime(),
-      }),
-    ).toBe("Learning");
-  });
-
-  it("joins review status and due label", () => {
-    expect(
-      formatMemoryStatusSubtitle({
+      formatMemoryStatusCaption({
         status: "reviewing",
         statusLabel: "Reviewing",
         dueAt: NOW,
         now: NOW,
       }),
-    ).toBe("Reviewing · Due now");
+    ).toEqual({ text: "Reviewing · Due now" });
   });
-});
 
-describe("formatMemoryStatusCaption", () => {
   it("puts later-today unlock time only in title and accessible name", () => {
     expect(
       formatMemoryStatusCaption({

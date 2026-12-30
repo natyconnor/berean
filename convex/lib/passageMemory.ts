@@ -1,9 +1,10 @@
+import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
   coerceUnstartedLearningPieces,
   frontierIndex,
-  localDayIndex,
+  passageTodayKey,
   rehearsalStartIndex,
   remainingIntroduces,
   ropePieceIndexes,
@@ -12,7 +13,6 @@ import {
 import type { PlanStartResult } from "../../src/lib/passage-start";
 import {
   MAX_LEARN_STAGE,
-  type MemorySchedule,
   type MemoryStatus,
 } from "../../src/lib/memory-scheduler";
 import { passageLearningDueAt } from "../../src/lib/passage-due";
@@ -24,31 +24,21 @@ import {
 } from "./packs";
 import { needsCelebration } from "./passageCelebration";
 import { deletePassageMemoryDue, upsertPassageMemoryDue } from "./passageDue";
-import type { PassageHeartInfoValue, PassageView } from "./passageValues";
+import { passageLog } from "./reviewActivityDays";
+import {
+  countPracticeDay,
+  stampFor,
+  type DayStamp,
+  type StampArgs,
+} from "./dayStamp";
+import type {
+  dueQueuePackItemValidator,
+  PassageHeartInfoValue,
+  PassageView,
+} from "./passageValues";
 
 /** Pack card for global Learn / Review. Members are frozen pieces, not hearts. */
-export type DueQueuePassagePackItem = {
-  kind: "pack";
-  packId: Id<"packs">;
-  packName: string;
-  dueAt: number;
-  status: MemoryStatus;
-  learnStage: number;
-  stageReps: number;
-  ease: number;
-  intervalDays: number;
-  consecutiveCorrect: number;
-  lapses: number;
-  earlyReviewApplied?: boolean;
-  lastReviewedAt?: number;
-  members: Array<{
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  }>;
-  passageStatus: Doc<"passageMemory">["status"];
-};
+export type DueQueuePassagePackItem = Infer<typeof dueQueuePackItemValidator>;
 
 export function toDueQueuePassagePackItem(
   pack: Doc<"packs">,
@@ -195,34 +185,6 @@ export function memberToHeart(member: PackMember): HeartedMemorySpan {
   };
 }
 
-export function memberToSchedule(member: PackMember): MemorySchedule {
-  return {
-    status: member.status,
-    learnStage: member.learnStage,
-    stageReps: member.stageReps,
-    ease: member.ease,
-    intervalDays: member.intervalDays,
-    dueAt: member.dueAt,
-    consecutiveCorrect: member.consecutiveCorrect,
-    lapses: member.lapses,
-    earlyReviewApplied: member.earlyReviewApplied ?? false,
-  };
-}
-
-export function toPassageSchedule(row: Doc<"passageMemory">): MemorySchedule {
-  return {
-    status: row.status === "mastered" ? "mastered" : "reviewing",
-    learnStage: MAX_LEARN_STAGE,
-    stageReps: row.stageReps,
-    ease: row.ease,
-    intervalDays: row.intervalDays,
-    dueAt: row.dueAt,
-    consecutiveCorrect: row.consecutiveCorrect,
-    lapses: row.lapses,
-    earlyReviewApplied: row.earlyReviewApplied ?? false,
-  };
-}
-
 export async function insertPassageMemory(
   ctx: MutationCtx,
   args: {
@@ -245,15 +207,12 @@ export async function insertPassageMemory(
     lapses: args.plan.schedule.lapses,
     stageReps: args.plan.schedule.stageReps,
     earlyReviewApplied: args.plan.schedule.earlyReviewApplied,
-    migratedAt: args.now,
-    unheartedCount: 0,
-    keptHeartCount: 0,
     createdAt: args.now,
     updatedAt: args.now,
   });
   const row = await ctx.db.get(id);
   if (!row) throw new Error("Failed to create passage memory");
-  await upsertPassageMemoryDue(ctx, row, args.now);
+  await upsertPassageMemoryDue(ctx, row);
   return row;
 }
 
@@ -267,7 +226,7 @@ export async function patchPassageMemory(
   await ctx.db.patch(id, patch);
   const row = await ctx.db.get(id);
   if (!row) throw new Error("Failed to update passage memory");
-  await upsertPassageMemoryDue(ctx, row, patch.updatedAt ?? row.updatedAt);
+  await upsertPassageMemoryDue(ctx, row);
   return row;
 }
 
@@ -338,6 +297,11 @@ export function passageReviewTries(
     .map(({ accuracy, createdAt }) => ({ accuracy, createdAt }));
 }
 
+/**
+ * Insert one `passageReviews` row and count it as practice on its local day
+ * (activity only, never accuracy). Every passage review insert goes through
+ * here.
+ */
 export async function insertPassageReview(
   ctx: MutationCtx,
   args: {
@@ -348,10 +312,21 @@ export async function insertPassageReview(
     quality: Doc<"passageReviews">["quality"];
     accuracy: number;
     now: number;
+    timeZone: string | undefined;
     durationMs?: number;
     pieceIndex?: number;
-  },
+    stamp?: DayStamp;
+    clientNow?: number;
+  } & StampArgs,
 ): Promise<void> {
+  const stamp =
+    args.stamp ??
+    (await stampFor(ctx, args.userId, {
+      timeZone: args.timeZone,
+      doneAt: args.doneAt,
+      deviceId: args.deviceId,
+    }));
+  const log = passageLog({ createdAt: args.now, accuracy: args.accuracy });
   await ctx.db.insert("passageReviews", {
     userId: args.userId,
     packId: args.packId,
@@ -360,9 +335,13 @@ export async function insertPassageReview(
     quality: args.quality,
     accuracy: args.accuracy,
     createdAt: args.now,
+    ...(args.clientNow !== undefined ? { clientNow: args.clientNow } : {}),
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
     ...(args.durationMs !== undefined ? { durationMs: args.durationMs } : {}),
     ...(args.pieceIndex !== undefined ? { pieceIndex: args.pieceIndex } : {}),
   });
+  await countPracticeDay(ctx, args.userId, stamp.localDate, log);
 }
 
 /** Heal freeze-time "learning" pieces that were never introduced or read. */
@@ -381,6 +360,7 @@ export function toPassageView(
   row: Doc<"passageMemory">,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): PassageView {
   const pieces = coerceUnstartedLearningPieces(row.pieces);
   return {
@@ -398,10 +378,6 @@ export function toPassageView(
     stageReps: row.stageReps,
     earlyReviewApplied: row.earlyReviewApplied,
     lastSessionAt: row.lastSessionAt,
-    migratedAt: row.migratedAt,
-    unheartedCount: row.unheartedCount,
-    keptHeartCount: row.keptHeartCount,
-    migrationBannerDismissed: row.migrationBannerDismissed,
     celebratedAt: row.celebratedAt,
     needsCelebration: needsCelebration(row),
     startedOverAt: row.startedOverAt,
@@ -411,7 +387,7 @@ export function toPassageView(
     remainingIntroduces: remainingIntroduces({
       addsOnDay: row.addsOnDay,
       addDayKey: row.addDayKey,
-      todayKey: localDayIndex(now, tzOffsetMinutes),
+      todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
     }),
     frontierIndex: frontierIndex(pieces),
     rehearsalStartIndex: rehearsalStartIndex(pieces),

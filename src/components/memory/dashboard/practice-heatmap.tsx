@@ -6,26 +6,15 @@ import {
 } from "@/components/ui/tooltip";
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 import {
-  heatmapGridWidthPx,
   toWeeks,
   visibleWeeksFromEnd,
   weeksThatFit,
   type DayCount,
 } from "@/lib/practice-heatmap";
 import { chartCardClassName } from "./chart-card";
-import { practiceCellStyle } from "./svg-chart-helpers";
-
-export type { DayCount };
+import { formatDay, practiceCellStyle } from "./svg-chart-helpers";
 
 const WEEKDAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""]; // rows Sun..Sat
-
-function formatDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function monthLabel(dayStart: number): string {
   return new Date(dayStart).toLocaleDateString(undefined, {
@@ -66,7 +55,6 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
   }, [weeks.length]);
 
   const visibleWeeks = visibleWeeksFromEnd(weeks, fitCount);
-  const gridWidthPx = heatmapGridWidthPx(visibleWeeks.length);
 
   // Recomputed on the visible slice so the leftmost on-screen week still gets
   // a month label after older columns are clipped.
@@ -81,11 +69,6 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
     const prevMonth = prev ? new Date(prev.dayStart).getMonth() : -1;
     return month !== prevMonth ? monthLabel(firstReal.dayStart) : "";
   });
-
-  const label =
-    total === 0
-      ? "Practice heatmap: no practice in this window."
-      : `Practice heatmap: ${total} practices over the last ${data.length} days.`;
 
   return (
     <MemoryDashboardCard className={chartCardClassName}>
@@ -103,7 +86,7 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
       ) : (
         <div
           role="img"
-          aria-label={label}
+          aria-label={`Practice heatmap: ${total} practices over the last ${data.length} days.`}
           className="mt-3 flex min-h-0 flex-1 flex-col"
         >
           <div className="flex min-h-0 flex-1 gap-1">
@@ -124,7 +107,7 @@ export function PracticeHeatmap({ data }: { data: DayCount[] }) {
               ref={scrollerRef}
               className="flex min-h-0 min-w-0 flex-1 justify-end overflow-hidden"
             >
-              <div className="shrink-0" style={{ width: gridWidthPx }}>
+              <div className="shrink-0">
                 <div className="mb-1 flex gap-1" aria-hidden>
                   {monthByWeek.map((m, i) => (
                     <span

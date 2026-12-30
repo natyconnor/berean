@@ -73,6 +73,8 @@ function getDustParticleStyle(particle: DustParticle): CSSProperties {
   } as CSSProperties;
 }
 
+const FLICKER_PER_SECOND = 1.08;
+
 function useCandleFlicker() {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -85,6 +87,7 @@ function useCandleFlicker() {
 
     let raf: number;
     let t = 0;
+    let last: number | undefined;
     let baseCx = 0;
     let baseCy = 0;
 
@@ -105,8 +108,11 @@ function useCandleFlicker() {
       Math.sin(v * 2.3 + 1.2) * 0.3 +
       Math.sin(v * 5.1 + 2.4) * 0.2;
 
-    const tick = () => {
-      t += 0.018;
+    const tick = (time: number) => {
+      // By the clock, so a 120 Hz screen doesn't flicker twice as fast. Capped
+      // so a tab coming back doesn't jump.
+      t += Math.min((time - (last ?? time)) / 1000, 0.1) * FLICKER_PER_SECOND;
+      last = time;
       const intensity = 0.75 + noise(t * 0.8) * 0.25;
       const xOff = noise(t * 1.2) * 4;
       const scale = 1 + noise(t * 1.5 + 0.7) * 0.12;

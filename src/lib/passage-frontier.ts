@@ -1,13 +1,12 @@
 import {
-  exactSpanMatch,
   overlappingSpans,
   spanCoversVerse,
   type VerseSpan,
 } from "./hearted-verse-coverage";
+import { zonedDateKey } from "./day-time";
 import {
   DAY_MS,
   dueAtInCalendarDays,
-  isLearningLocked,
   isLearningPhase,
   isLearningSessionEndingStage,
   isReviewPhase,
@@ -21,9 +20,7 @@ import type {
   PassagePieceBase,
   PieceAttachment,
 } from "./passage-pieces";
-import { scopeCoverageComplete } from "./scope-verse-coverage";
 import { countVerseWords, hintForProgress, maskVerseText } from "./verse-hint";
-import type { VerseScope } from "./verse-scope-match";
 
 export const PASSAGE_MAX_ADDS_PER_DAY = 5;
 export const PASSAGE_REHEARSAL_MAX_PIECES = 3;
@@ -42,7 +39,7 @@ function isRopeAttachment(attachment: PieceAttachment): boolean {
   return attachment === "attached" || attachment === "solid";
 }
 
-function pieceSpan(piece: PassagePieceBase): VerseSpan {
+export function pieceSpan(piece: PassagePieceBase): VerseSpan {
   return {
     book: piece.book,
     chapter: piece.chapter,
@@ -74,6 +71,29 @@ function versesFullyCovered(
 export function localDayIndex(now: number, tzOffsetMinutes: number): number {
   const offsetMs = tzOffsetMinutes * 60 * 1000;
   return Math.floor((now - offsetMs) / DAY_MS);
+}
+
+/**
+ * Same numbering as {@link localDayIndex} (UTC day of the local calendar
+ * date), so stored `addDayKey` values need no migration. A valid IANA zone
+ * uses that local date; otherwise the offset fallback.
+ */
+export function passageTodayKey(
+  now: number,
+  tzOffsetMinutes: number,
+  timeZone?: string,
+): number {
+  if (timeZone) {
+    try {
+      const [year, month, day] = zonedDateKey(now, timeZone)
+        .split("-")
+        .map(Number);
+      return Date.UTC(year, month - 1, day) / DAY_MS;
+    } catch {
+      // invalid IANA name
+    }
+  }
+  return localDayIndex(now, tzOffsetMinutes);
 }
 
 export function remainingIntroduces(args: {
@@ -360,41 +380,26 @@ export function inferPieceLearningState(
 }
 
 /**
- * True when hearts look like an auto-heart of these canonical pieces: full
- * scope coverage and a 1:1 span bijection with the piece list.
+ * When a piece done for the day opens again, or null when it isn't locked.
+ * Only clearing Guided or Challenge locks one, which leaves it at the start of
+ * the next stage. Any other `dueAt` is when the piece was opened, perhaps on a
+ * clock ahead of the caller's.
  */
-export function looksLikeAutoHeartedPassage(
-  pieces: readonly PassagePieceBase[],
-  hearts: readonly VerseSpan[],
-  scope: VerseScope,
-): boolean {
-  if (pieces.length === 0 || hearts.length !== pieces.length) return false;
-  if (!scopeCoverageComplete(scope, hearts)) return false;
-  return matchingAutoHeartSpans(pieces, hearts).length === pieces.length;
-}
-
-/** Hearts whose span exactly matches a canonical piece. */
-export function matchingAutoHeartSpans(
-  pieces: readonly PassagePieceBase[],
-  hearts: readonly VerseSpan[],
-): VerseSpan[] {
-  const matched: VerseSpan[] = [];
-  for (const piece of pieces) {
-    const hit = exactSpanMatch(pieceSpan(piece), hearts);
-    if (hit) matched.push(hit);
+export function passagePieceLockedUntil(piece: PassagePiece): number | null {
+  if (piece.attachment !== "learning" && piece.attachment !== "attached") {
+    return null;
   }
-  return matched;
+  const clearedToday =
+    piece.stageReps === 0 && isLearningSessionEndingStage(piece.learnStage - 1);
+  return clearedToday ? (piece.dueAt ?? null) : null;
 }
 
 export function isPassagePieceLocked(
   piece: PassagePiece,
   now: number,
 ): boolean {
-  if (piece.attachment !== "learning" && piece.attachment !== "attached") {
-    return false;
-  }
-  if (piece.dueAt === undefined) return false;
-  return isLearningLocked({ status: "learning", dueAt: piece.dueAt }, now);
+  const lockedUntil = passagePieceLockedUntil(piece);
+  return lockedUntil !== null && lockedUntil > now;
 }
 
 /**
@@ -438,36 +443,33 @@ export function progressPassagePiece(
 
   const required = requiredRepsFor(piece.learnStage, input.wordCount);
   const reps = piece.stageReps + 1;
+  const openDueAt = Math.min(piece.dueAt ?? input.now, input.now);
   if (reps < required) {
-    const dueAt =
-      piece.dueAt === undefined ? input.now : Math.min(piece.dueAt, input.now);
-    return { ...piece, stageReps: reps, dueAt };
+    return { ...piece, stageReps: reps, dueAt: openDueAt };
   }
 
+  const tomorrow = dueAtInCalendarDays(
+    input.now,
+    1,
+    input.tzOffsetMinutes,
+    input.timeZone,
+  );
   if (piece.learnStage >= MAX_LEARN_STAGE) {
     return {
       ...piece,
       attachment: "solid",
       learnStage: MAX_LEARN_STAGE,
       stageReps: 0,
-      dueAt: dueAtInCalendarDays(
-        input.now,
-        1,
-        input.tzOffsetMinutes,
-        input.timeZone,
-      ),
+      dueAt: tomorrow,
     };
   }
 
-  const sessionEnding = isLearningSessionEndingStage(piece.learnStage);
   const nextStage = piece.learnStage + 1;
   const attachment: PieceAttachment =
     nextStage >= 2 || piece.attachment === "attached" ? "attached" : "learning";
-  const dueAt = sessionEnding
-    ? dueAtInCalendarDays(input.now, 1, input.tzOffsetMinutes, input.timeZone)
-    : piece.dueAt === undefined
-      ? input.now
-      : Math.min(piece.dueAt, input.now);
+  const dueAt = isLearningSessionEndingStage(piece.learnStage)
+    ? tomorrow
+    : openDueAt;
 
   return {
     ...piece,

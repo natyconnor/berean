@@ -1,14 +1,6 @@
+import type { PassagePieceBase } from "./passage-pieces";
 import { rangeCoversChapter, type PassageRange } from "./passage-range";
 import { formatBookChapter, formatVerseRef } from "./verse-ref-utils";
-
-type SectionablePiece = {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  sectionIndex: number;
-  sectionLabel?: string;
-};
 
 /** Shortest recitation chunk we aim for. Shorter only when a chapter is small. */
 export const MIN_SECTION_VERSES = 5;
@@ -19,13 +11,13 @@ const SHORT_SECTION_WEIGHT = 3;
 const UNPACKABLE = 1_000_000;
 
 export function pieceVerseCount(
-  piece: Pick<SectionablePiece, "startVerse" | "endVerse">,
+  piece: Pick<PassagePieceBase, "startVerse" | "endVerse">,
 ): number {
   return piece.endVerse - piece.startVerse + 1;
 }
 
 export function sectionVerseCount(
-  pieces: readonly Pick<SectionablePiece, "startVerse" | "endVerse">[],
+  pieces: readonly Pick<PassagePieceBase, "startVerse" | "endVerse">[],
 ): number {
   return pieces.reduce((sum, piece) => sum + pieceVerseCount(piece), 0);
 }
@@ -94,7 +86,7 @@ type Section<T> = { pieces: T[]; chapterPieces: readonly T[] };
  * only partly covers is never labelled as the whole chapter.
  */
 function sectionLabel(
-  { pieces: section, chapterPieces }: Section<SectionablePiece>,
+  { pieces: section, chapterPieces }: Section<PassagePieceBase>,
   range: PassageRange | null,
 ): string {
   const first = section[0];
@@ -122,7 +114,7 @@ function sectionLabel(
  * mid-chapter (Romans 7:24–25). A stub shorter than
  * {@link MIN_SECTION_VERSES} joins the neighboring chapter's section.
  */
-function joinShortEdgeSections<T extends SectionablePiece>(
+function joinShortEdgeSections<T extends PassagePieceBase>(
   sections: Section<T>[],
   range: PassageRange,
 ): Section<T>[] {
@@ -172,7 +164,7 @@ function joinShortEdgeSections<T extends SectionablePiece>(
  * a short mid-chapter edge join its neighbor. Without a range the pieces are
  * whole chapters.
  */
-export function applyLearningSections<T extends SectionablePiece>(
+export function applyLearningSections<T extends PassagePieceBase>(
   pieces: readonly T[],
   range: PassageRange | null = null,
 ): T[] {

@@ -5,22 +5,9 @@ import {
   noteBodyHasSubstantiveContent,
   noteBodyToPlainText,
 } from "./note-inline-content";
+import { noteBodyToPlainText as serverNoteBodyToPlainText } from "../../convex/lib/noteContent";
 
 describe("normalizeNoteBody", () => {
-  it("preserves internal consecutive line breaks", () => {
-    const body = normalizeNoteBody({
-      version: 1,
-      segments: [
-        { type: "text", text: "line one" },
-        { type: "lineBreak" },
-        { type: "lineBreak" },
-        { type: "text", text: "line two" },
-      ],
-    });
-
-    expect(noteBodyToPlainText(body)).toBe("line one\n\nline two");
-  });
-
   it("preserves leading and trailing whitespace and blank lines", () => {
     const body = normalizeNoteBody({
       version: 1,
@@ -124,9 +111,9 @@ describe("normalizeNoteBody", () => {
 
     expect(body.segments[0]).toMatchObject({
       type: "verseRef",
-      label: "Jude 1:2",
+      label: "Jude 2",
     });
-    expect(noteBodyToPlainText(body)).toBe("Jude 1:2");
+    expect(noteBodyToPlainText(body)).toBe("Jude 2");
   });
 });
 
@@ -182,5 +169,25 @@ describe("noteBodyHasSubstantiveContent", () => {
         segments: [{ type: "text", text: "  hi  " }],
       }),
     ).toBe(true);
+  });
+});
+
+describe("server note content", () => {
+  it("flattens a legacy verse quote the same way the editor does", () => {
+    const ref = { book: "John", chapter: 3, startVerse: 16, endVerse: 16 };
+    const body = {
+      version: 1 as const,
+      segments: [
+        { type: "text" as const, text: "See " },
+        { type: "verseRef" as const, label: "John 3:16", ref },
+        { type: "lineBreak" as const },
+        { type: "verseQuote" as const, text: "For God so loved", ref },
+      ],
+    };
+
+    expect(serverNoteBodyToPlainText(body)).toBe(
+      "See John 3:16\n> For God so loved",
+    );
+    expect(serverNoteBodyToPlainText(body)).toBe(noteBodyToPlainText(body));
   });
 });

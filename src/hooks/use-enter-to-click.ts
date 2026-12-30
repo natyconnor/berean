@@ -11,7 +11,9 @@ import { type RefObject, useEffect } from "react";
 export function useEnterToClick(
   target: RefObject<HTMLElement | null>,
   enabled: boolean,
+  options?: { swallowKey?: (event: KeyboardEvent) => boolean },
 ) {
+  const swallowKey = options?.swallowKey;
   useEffect(() => {
     if (!enabled) return;
     function handleEnter(event: KeyboardEvent) {
@@ -44,10 +46,14 @@ export function useEnterToClick(
           role === "link";
         if (isInteractive && active !== target.current) return;
       }
+      if (swallowKey?.(event)) {
+        event.preventDefault();
+        return;
+      }
       event.preventDefault();
       target.current?.click();
     }
     window.addEventListener("keydown", handleEnter);
     return () => window.removeEventListener("keydown", handleEnter);
-  }, [enabled, target]);
+  }, [enabled, target, swallowKey]);
 }

@@ -1,21 +1,12 @@
 import { useId } from "react";
-import { Check, Dumbbell, GraduationCap, Play, RotateCcw } from "lucide-react";
+import { Check, GraduationCap, Play, RotateCcw } from "lucide-react";
 
 import { InternalLink } from "@/components/memory/internal-link";
+import { ExtraPracticeLink } from "@/components/memory/practice/extra-practice-link";
 import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import type { TodayModelResult } from "@/hooks/use-today-model";
-import { normalizeTimeZone } from "@/lib/dashboard-buckets";
-import {
-  EXTRA_PRACTICE_LABEL,
-  EXTRA_PRACTICE_TOOLTIP,
-  START_TODAY_LABEL,
-  TODAY_LABEL,
-} from "@/lib/memory-copy";
+import { dateFormatter } from "@/lib/memorize-plan";
+import { START_TODAY_LABEL, TODAY_LABEL } from "@/lib/memory-copy";
 import { withReturn } from "@/lib/memory-return";
 import { memoryTodaySessionHref } from "@/lib/memory-session-path";
 import {
@@ -40,23 +31,9 @@ const EXTRA_PRACTICE_HREF = withReturn("/memory/practice", TODAY_RETURN);
 const eyebrowClassName =
   "text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase";
 
-const dateFormatters = new Map<string, Intl.DateTimeFormat>();
-
 /** "Friday, Oct 9" */
 function formatTodayDate(now: number, timeZone?: string): string {
-  const zone = timeZone === undefined ? undefined : normalizeTimeZone(timeZone);
-  const key = zone ?? "";
-  let formatter = dateFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      weekday: "long",
-      month: "short",
-      day: "numeric",
-      timeZone: zone,
-    });
-    dateFormatters.set(key, formatter);
-  }
-  return formatter.format(new Date(now));
+  return dateFormatter("todayDate", timeZone).format(new Date(now));
 }
 
 /**
@@ -161,10 +138,7 @@ function WorkBody({
             </>
           ) : null}
           {today.hasAnythingMemorized ? (
-            <ExtraPracticeLink
-              variant="ghost"
-              className="text-muted-foreground max-sm:h-11"
-            />
+            <ExtraPracticeLink href={EXTRA_PRACTICE_HREF} size="sm" />
           ) : null}
         </div>
       ) : null}
@@ -209,33 +183,13 @@ function CaughtUpBody({
       </div>
       {today.hasAnythingMemorized ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <ExtraPracticeLink variant="outline" className="max-sm:h-11" />
+          <ExtraPracticeLink
+            href={EXTRA_PRACTICE_HREF}
+            variant="outline"
+            size="sm"
+          />
         </div>
       ) : null}
     </>
-  );
-}
-
-function ExtraPracticeLink({
-  variant,
-  className,
-}: {
-  variant: "ghost" | "outline";
-  className?: string;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button asChild variant={variant} size="sm" className={className}>
-          <InternalLink href={EXTRA_PRACTICE_HREF}>
-            <Dumbbell aria-hidden />
-            {EXTRA_PRACTICE_LABEL}
-          </InternalLink>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs">
-        {EXTRA_PRACTICE_TOOLTIP}
-      </TooltipContent>
-    </Tooltip>
   );
 }

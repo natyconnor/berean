@@ -5,6 +5,7 @@ import {
   buildGoalCards,
   goalLearnDaysLeft,
   localDayStart,
+  passageGoal,
   type GoalCard,
   type GoalPackInput,
   type GoalPassageInput,
@@ -15,7 +16,7 @@ import {
   type VerseGoalCard,
 } from "./memory-goals";
 import { DAY_MS, EASE_START } from "./memory-scheduler";
-import { localDayIndex } from "./passage-frontier";
+import { localDayIndex, passageTodayKey } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -118,8 +119,6 @@ function input(extra: Partial<GoalsInput> = {}): GoalsInput {
     packs: [],
     passages: [],
     upNextByPackId: new Map(),
-    reviewTogether: new Map(),
-    reviewTogetherVerseRefIds: new Set(),
     ...extra,
   };
 }
@@ -461,7 +460,6 @@ describe("buildGoalCards: packs", () => {
       masteryFraction: 0,
       reviewsDue: [],
       learningToday: 2,
-      reviewTogether: false,
       hasWorkToday: true,
       nextDueAt: NOW - HOUR_MS,
       memberLabels: ["Romans 8:28", "Romans 12:1–2", "Romans 5:8"],
@@ -551,55 +549,6 @@ describe("buildGoalCards: packs", () => {
     ]);
   });
 
-  it("reviews a pack recited together only when the recitation is due", () => {
-    const members = [
-      verse(
-        "a",
-        { chapter: 8, startVerse: 1 },
-        { status: "reviewing", intervalDays: 2, dueAt: NOW - HOUR_MS },
-      ),
-      verse(
-        "b",
-        { chapter: 8, startVerse: 2 },
-        { status: "reviewing", intervalDays: 2, dueAt: NOW + DAY_MS },
-      ),
-    ];
-    const base = input({
-      verses: members,
-      packs: [customPack("together", ["a", "b"]), customPack("plain", ["a"])],
-      reviewTogetherVerseRefIds: new Set(["a", "b"]),
-    });
-
-    const due = buildGoalCards({
-      ...base,
-      reviewTogether: new Map([["together", NOW - HOUR_MS]]),
-    });
-    const together = due.find(
-      (goal): goal is PackGoalCard =>
-        goal.kind === "pack" && goal.packId === "together",
-    );
-    const plain = due.find(
-      (goal): goal is PackGoalCard =>
-        goal.kind === "pack" && goal.packId === "plain",
-    );
-    expect(together?.reviewTogether).toBe(true);
-    expect(together?.reviewsDue.map((review) => review.verseRefId)).toEqual([
-      "a",
-    ]);
-    expect(plain?.reviewsDue).toEqual([]);
-
-    const notDue = buildGoalCards({
-      ...base,
-      reviewTogether: new Map([["together", null]]),
-    });
-    const waiting = notDue.find(
-      (goal): goal is PackGoalCard =>
-        goal.kind === "pack" && goal.packId === "together",
-    );
-    expect(waiting?.reviewsDue).toEqual([]);
-    expect(waiting?.hasWorkToday).toBe(false);
-  });
-
   it("skips packs with no verses in Memory and passage packs", () => {
     const goals = buildGoalCards(
       input({
@@ -659,5 +608,47 @@ describe("buildGoalCards: order", () => {
       "big",
     ]);
     expect(goals.map(goalLearnDaysLeft)).toEqual([1, 3, 4, 3, 3]);
+  });
+});
+
+describe("passageGoal nextDueAt across DST", () => {
+  const pacific = "America/Los_Angeles";
+
+  function lockedBuilding(now: number, offset: number) {
+    const todayKey = passageTodayKey(now, offset, pacific);
+    return passage(
+      "dst",
+      [
+        piece(0, 8, 1, 1, "attached", {
+          learnStage: 2,
+          dueAt: now + 2 * DAY_MS,
+        }),
+        piece(1, 8, 2, 2, "unreached"),
+      ],
+      { addsOnDay: 5, addDayKey: todayKey },
+    );
+  }
+
+  it("lands on the next local midnight across spring-forward", () => {
+    const now = Date.parse("2026-03-08T09:00:00.000Z");
+    const offset = 480;
+    const goal = passageGoal(lockedBuilding(now, offset), now, offset, pacific);
+    expect(goal.hasWorkToday).toBe(false);
+    expect(goal.nextDueAt).toBe(Date.parse("2026-03-09T07:00:00.000Z"));
+  });
+
+  it("lands on the next local midnight across fall-back", () => {
+    const now = Date.parse("2026-11-01T08:00:00.000Z");
+    const offset = 420;
+    const goal = passageGoal(lockedBuilding(now, offset), now, offset, pacific);
+    expect(goal.hasWorkToday).toBe(false);
+    expect(goal.nextDueAt).toBe(Date.parse("2026-11-02T08:00:00.000Z"));
+  });
+
+  it("keeps the offset midnight when timeZone is omitted", () => {
+    const now = Date.parse("2026-03-08T09:00:00.000Z");
+    const offset = 480;
+    const goal = passageGoal(lockedBuilding(now, offset), now, offset);
+    expect(goal.nextDueAt).toBe(Date.parse("2026-03-09T08:00:00.000Z"));
   });
 });

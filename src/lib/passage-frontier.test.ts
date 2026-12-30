@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { VerseSpan } from "./hearted-verse-coverage";
-import {
-  DAY_MS,
-  LEARN_PROGRESS_ACCURACY,
-  requiredRepsFor,
-} from "./memory-scheduler";
+import { DAY_MS, requiredRepsFor } from "./memory-scheduler";
 import {
   clearedRopeBand,
   compositeHintForWindow,
@@ -16,10 +11,8 @@ import {
   frontierIndex,
   inferPieceLearningState,
   localDayIndex,
-  looksLikeAutoHeartedPassage,
-  matchingAutoHeartSpans,
+  passageTodayKey,
   PASSAGE_MAX_ADDS_PER_DAY,
-  PASSAGE_PASS_ACCURACY,
   PASSAGE_REHEARSAL_MAX_PIECES,
   PASSAGE_REHEARSAL_MAX_WORDS,
   progressPassagePiece,
@@ -30,8 +23,6 @@ import {
   type HeartedMemorySpan,
 } from "./passage-frontier";
 import type { PassagePiece, PassagePieceBase } from "./passage-pieces";
-import { countVerseWords, hintForProgress, maskVerseText } from "./verse-hint";
-import type { VerseScope } from "./verse-scope-match";
 
 function base(
   index: number,
@@ -62,17 +53,7 @@ function piece(
   };
 }
 
-const PSALM_1: VerseScope = {
-  books: ["Psalms"],
-  chapterRanges: [{ book: "Psalms", startChapter: 1, endChapter: 1 }],
-};
-
 describe("passage introduce budget", () => {
-  it("exports the 85% pass threshold from LEARN_PROGRESS_ACCURACY", () => {
-    expect(PASSAGE_PASS_ACCURACY).toBe(LEARN_PROGRESS_ACCURACY);
-    expect(PASSAGE_PASS_ACCURACY).toBe(85);
-  });
-
   it("resets remaining introduces on a new localDayIndex", () => {
     expect(localDayIndex(DAY_MS * 10, 0)).toBe(10);
     expect(
@@ -96,6 +77,23 @@ describe("passage introduce budget", () => {
         todayKey: 11,
       }),
     ).toBe(PASSAGE_MAX_ADDS_PER_DAY);
+  });
+
+  it("matches localDayIndex numbering with a zone, including DST dates", () => {
+    const pacific = "America/Los_Angeles";
+    const samples: Array<[number, number]> = [
+      [Date.parse("2026-01-15T20:00:00.000Z"), 480],
+      [Date.parse("2026-03-08T09:00:00.000Z"), 480],
+      [Date.parse("2026-03-08T10:30:00.000Z"), 420],
+      [Date.parse("2026-07-15T20:00:00.000Z"), 420],
+      [Date.parse("2026-11-01T08:00:00.000Z"), 420],
+      [Date.parse("2026-11-01T10:00:00.000Z"), 480],
+    ];
+    for (const [now, offset] of samples) {
+      expect(passageTodayKey(now, offset, pacific)).toBe(
+        localDayIndex(now, offset),
+      );
+    }
   });
 });
 
@@ -365,69 +363,22 @@ describe("coerceUnstartedLearningPieces", () => {
   });
 });
 
-describe("auto-heart helpers", () => {
-  it("treats a 1:1 piece/heart bijection with full coverage as auto-hearted", () => {
-    const pieces = [
-      base(0, { startVerse: 1, endVerse: 2 }),
-      base(1, { startVerse: 3, endVerse: 4 }),
-      base(2, { startVerse: 5, endVerse: 6 }),
-    ];
-    const hearts: VerseSpan[] = pieces.map((p) => ({
-      book: p.book,
-      chapter: p.chapter,
-      startVerse: p.startVerse,
-      endVerse: p.endVerse,
-    }));
-    expect(looksLikeAutoHeartedPassage(pieces, hearts, PSALM_1)).toBe(true);
-    expect(matchingAutoHeartSpans(pieces, hearts)).toEqual(hearts);
-
-    const userShaped: VerseSpan[] = [
-      { book: "Psalms", chapter: 1, startVerse: 1, endVerse: 6 },
-    ];
-    expect(looksLikeAutoHeartedPassage(pieces, userShaped, PSALM_1)).toBe(
-      false,
-    );
-    expect(matchingAutoHeartSpans(pieces, userShaped)).toEqual([]);
-
-    const withExtra = [
-      ...hearts,
-      { book: "Psalms", chapter: 1, startVerse: 1, endVerse: 1 },
-    ];
-    expect(looksLikeAutoHeartedPassage(pieces, withExtra, PSALM_1)).toBe(false);
-    expect(matchingAutoHeartSpans(pieces, withExtra)).toEqual(hearts);
-  });
-});
-
 describe("compositeHintForWindow", () => {
   it("uses per-piece stages: solid is blank, attached uses learnStage", () => {
-    const solidText = "Blessed is the man";
-    const attachedText = "who walks not in the counsel of the wicked";
     const pieces = [
       piece(0, "solid", { learnStage: 3 }),
       piece(1, "attached", { learnStage: 2, stageReps: 0 }),
       piece(2, "learning", { learnStage: 0 }),
     ];
-    const texts = [solidText, attachedText, "unused learning"];
-    const hint = compositeHintForWindow(pieces, 0, 3, texts);
+    const texts = [
+      "Blessed is the man",
+      "who walks not in the counsel of the wicked",
+      "unused learning",
+    ];
 
-    const solidHint = maskVerseText(solidText, "hidden")
-      .map((token) => token.text)
-      .join("");
-    const attachedProgress = hintForProgress(
-      2,
-      0,
-      countVerseWords(attachedText),
+    expect(compositeHintForWindow(pieces, 0, 3, texts)).toBe(
+      "_______ __ ___ ___ w__ w____ ___ i_ ___ c______ __ t__ w_____",
     );
-    const attachedHint = maskVerseText(attachedText, attachedProgress.stage, {
-      density: attachedProgress.density,
-      seed: attachedProgress.seed,
-    })
-      .map((token) => token.text)
-      .join("");
-
-    expect(hint).toBe(`${solidHint} ${attachedHint}`);
-    expect(hint).not.toContain("Blessed");
-    expect(hint.includes("unused")).toBe(false);
   });
 });
 

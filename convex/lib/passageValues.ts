@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { MEMORY_STATUSES, PASSAGE_STATUSES } from "../../src/lib/memory-status";
 
 export const pieceAttachmentValidator = v.union(
   v.literal("unreached"),
@@ -7,10 +8,14 @@ export const pieceAttachmentValidator = v.union(
   v.literal("solid"),
 );
 
+/** A verse's stored status, from the list in `src/lib/memory-status.ts`. */
+export const memoryStatusValidator = v.union(
+  ...MEMORY_STATUSES.map((status) => v.literal(status)),
+);
+
+/** A passage's stored status, from the list in `src/lib/memory-status.ts`. */
 export const passageStatusValidator = v.union(
-  v.literal("building"),
-  v.literal("reviewing"),
-  v.literal("mastered"),
+  ...PASSAGE_STATUSES.map((status) => v.literal(status)),
 );
 
 export const qualityValidator = v.union(
@@ -18,6 +23,51 @@ export const qualityValidator = v.union(
   v.literal("close"),
   v.literal("off"),
 );
+
+/** Where a verse try was made. */
+export const verseAttemptModeValidator = v.union(
+  v.literal("learn"),
+  v.literal("review"),
+  v.literal("deck"),
+  v.literal("practice"),
+);
+
+/** The schedule returned by the pure scheduler (`MemorySchedule`). */
+export const memoryScheduleValidator = v.object({
+  status: memoryStatusValidator,
+  learnStage: v.number(),
+  stageReps: v.number(),
+  ease: v.number(),
+  intervalDays: v.number(),
+  dueAt: v.number(),
+  consecutiveCorrect: v.number(),
+  lapses: v.number(),
+  earlyReviewApplied: v.boolean(),
+});
+
+/** Verses in one chapter. */
+export const verseSpanValidator = v.object({
+  book: v.string(),
+  chapter: v.number(),
+  startVerse: v.number(),
+  endVerse: v.number(),
+});
+
+/** The passages and tags a scope pack covers. */
+export const scopeValidator = v.object({
+  books: v.array(v.string()),
+  chapterRanges: v.optional(
+    v.array(
+      v.object({
+        book: v.string(),
+        startChapter: v.number(),
+        endChapter: v.number(),
+      }),
+    ),
+  ),
+  tags: v.array(v.string()),
+  tagMatchMode: v.union(v.literal("any"), v.literal("all")),
+});
 
 export const passageAttemptKindValidator = v.union(
   v.literal("rope"),
@@ -37,22 +87,13 @@ export const passageRangeValidator = v.object({
 
 export const pieceBaseValidator = v.object({
   index: v.number(),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
+  ...verseSpanValidator.fields,
   sectionIndex: v.number(),
   sectionLabel: v.optional(v.string()),
 });
 
 export const passagePieceValidator = v.object({
-  index: v.number(),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-  sectionIndex: v.number(),
-  sectionLabel: v.optional(v.string()),
+  ...pieceBaseValidator.fields,
   attachment: pieceAttachmentValidator,
   learnStage: v.number(),
   stageReps: v.number(),
@@ -93,10 +134,6 @@ export const passageViewValidator = v.object({
   stageReps: v.number(),
   earlyReviewApplied: v.optional(v.boolean()),
   lastSessionAt: v.optional(v.number()),
-  migratedAt: v.optional(v.number()),
-  unheartedCount: v.optional(v.number()),
-  keptHeartCount: v.optional(v.number()),
-  migrationBannerDismissed: v.optional(v.boolean()),
   celebratedAt: v.optional(v.number()),
   needsCelebration: v.boolean(),
   startedOverAt: v.optional(v.number()),
@@ -124,7 +161,6 @@ export const passageHeartInfoValidator = v.object({
   totalVerses: v.number(),
   chapterCount: v.number(),
   isFirstChapter: v.boolean(),
-  isLastChapter: v.boolean(),
   startVerse: v.number(),
   endVerse: v.number(),
   verseStates: v.array(
@@ -140,20 +176,9 @@ export const passageHeartInfoValidator = v.object({
 });
 
 export type PassageHeartInfoValue = Infer<typeof passageHeartInfoValidator>;
-export type PieceBase = Infer<typeof pieceBaseValidator>;
-export type PassagePieceValue = Infer<typeof passagePieceValidator>;
 export type PassageView = Infer<typeof passageViewValidator>;
-export type PassageAttemptQuality = Infer<typeof qualityValidator>;
-export type PassageAttemptKind = Infer<typeof passageAttemptKindValidator>;
 
-const memoryStatusValidator = v.union(
-  v.literal("new"),
-  v.literal("learning"),
-  v.literal("reviewing"),
-  v.literal("mastered"),
-);
-
-/** Unified or passage pack card in the global Learn / Review queues. */
+/** Passage pack card in the global Learn / Review queues. */
 export const dueQueuePackItemValidator = v.object({
   kind: v.literal("pack"),
   packId: v.id("packs"),
@@ -168,13 +193,6 @@ export const dueQueuePackItemValidator = v.object({
   lapses: v.number(),
   earlyReviewApplied: v.optional(v.boolean()),
   lastReviewedAt: v.optional(v.number()),
-  members: v.array(
-    v.object({
-      book: v.string(),
-      chapter: v.number(),
-      startVerse: v.number(),
-      endVerse: v.number(),
-    }),
-  ),
-  passageStatus: v.optional(passageStatusValidator),
+  members: v.array(verseSpanValidator),
+  passageStatus: passageStatusValidator,
 });

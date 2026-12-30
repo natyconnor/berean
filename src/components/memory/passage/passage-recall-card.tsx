@@ -18,7 +18,6 @@ import {
 import { LearningJourneyBar } from "@/components/memory/practice/learning-journey-bar";
 import {
   currentStageStep,
-  PRACTICE_STAGES,
   practiceChromeFor,
 } from "@/components/memory/practice/practice-stages";
 import { revealStepHeader } from "@/components/memory/practice/reveal-step-header";
@@ -27,8 +26,8 @@ import {
   classifyVerseAttempt,
   verseAttemptAccuracy,
   type VerseAttemptQuality,
-} from "@/components/study/study-attempt-quality";
-import { VerseAttemptResult } from "@/components/study/verse-attempt-result";
+} from "@/components/memory/attempt/verse-attempt-quality";
+import { VerseAttemptResult } from "@/components/memory/attempt/verse-attempt-result";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -39,8 +38,10 @@ import {
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useEnterToClick } from "@/hooks/use-enter-to-click";
+import { useFreshPressActivation } from "@/hooks/use-fresh-press-activation";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { diffWords, type DiffToken } from "@/lib/diff-words";
+import { stepShortLabel } from "@/lib/memory-copy";
 import { requiredRepsFor, type MemoryStatus } from "@/lib/memory-scheduler";
 import { PASSAGE_PASS_ACCURACY } from "@/lib/passage-frontier";
 import {
@@ -157,7 +158,9 @@ export function PassageRecallCard({
   // Snapshot of "First letters · N of M today" at Check so the step label stays
   // on the step just finished while the journey bar adopts banked progress early.
   const [heldGoalLabel, setHeldGoalLabel] = useState<string | null>(null);
-  const [startedAt] = useState(() => Date.now());
+  // When the time to save with the next try began. Each try at a new verse is
+  // saved, so it restarts there; a review saves one time for its whole card.
+  const [startedAt, setStartedAt] = useState(() => Date.now());
   const answerInputRef = useRef<HTMLTextAreaElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
   const offerRef = useRef<HTMLButtonElement>(null);
@@ -175,7 +178,6 @@ export function PassageRecallCard({
   const showStaleCue =
     staleCue === "shown" || (staleCue === "pending" && stale);
 
-  const stageInfo = PRACTICE_STAGES[learnStage] ?? PRACTICE_STAGES[0];
   const stageColor = practiceChromeFor(learnStage, status);
   const wordCount = countVerseWords(versePlainText);
   const isReadPrime = readContinue;
@@ -184,7 +186,7 @@ export function PassageRecallCard({
   const requiredToday = requiredRepsFor(learnStage, wordCount);
   const liveGoalLabel =
     showJourneyBar && status !== "reviewing" && status !== "mastered"
-      ? `${stageInfo.label} · ${currentStageStep(stageReps, requiredToday)} of ${requiredToday} today`
+      ? `${stepShortLabel(learnStage)} · ${currentStageStep(stageReps, requiredToday)} of ${requiredToday} today`
       : null;
   const sessionGoalLabel = heldGoalLabel ?? liveGoalLabel;
 
@@ -235,19 +237,21 @@ export function PassageRecallCard({
     if (!canContinueRead) return;
     submit(async () => {
       const tokens = diffWords(versePlainText, versePlainText);
-      await onSubmit({
+      const saved = await onSubmit({
         tokens,
         accuracy: 100,
         quality: "exact",
         durationMs: Math.max(0, Date.now() - startedAt),
         via: "read",
       });
+      if (saved !== false) setStartedAt(Date.now());
     });
   }
 
   function continueAttempt() {
     submit(async () => {
       if ((await onContinueAfterResult?.()) === false) return;
+      if (mode === "frontier") setStartedAt(Date.now());
       setChecked(false);
       setHeldGoalLabel(null);
       setTypedAnswer("");
@@ -258,7 +262,12 @@ export function PassageRecallCard({
 
   const saveError = resultView?.saveError ?? null;
   const defaultActionRef = focusOffer && !saveError ? offerRef : actionRef;
-  useEnterToClick(defaultActionRef, !checked ? isReadPrime : true);
+  const resultPress = useFreshPressActivation(checked);
+  useEnterToClick(
+    defaultActionRef,
+    !checked ? isReadPrime : true,
+    checked ? { swallowKey: resultPress.shouldSwallowKey } : undefined,
+  );
 
   useEffect(() => {
     if (!checked && !isReadPrime) return;
@@ -417,6 +426,8 @@ export function PassageRecallCard({
                 <Textarea
                   ref={answerInputRef}
                   value={typedAnswer}
+                  // The result compares this text, so it must stay as graded.
+                  readOnly={submitPending}
                   onChange={(event) => {
                     if (staleCue === "pending") {
                       setStaleCue(stale ? "shown" : "off");
@@ -505,7 +516,10 @@ export function PassageRecallCard({
                 type="button"
                 variant="default"
                 className="flex-1 sm:flex-none"
-                onClick={continueAttempt}
+                onClick={(event) => {
+                  if (resultPress.allowClick(event.nativeEvent))
+                    continueAttempt();
+                }}
                 loading={submitPending}
                 aria-describedby={
                   saveError ? `${bannerId} ${errorId}` : bannerId
@@ -584,7 +598,8 @@ function StallCue({
   );
 }
 
-function HintTokenText({
+/** A hint's words, with the masked ones in a quieter monospace. */
+export function HintTokenText({
   tokens,
   label,
 }: {

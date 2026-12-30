@@ -10,9 +10,8 @@ export type ScopeChapter = {
 };
 
 /**
- * Every chapter a scope includes. Empty `books` is the whole corpus: returns
- * `[]` so {@link countScopeChapters} can signal Infinity instead of 0.
- * A listed book with no range expands via {@link getBookInfo}.
+ * Every chapter a scope includes. Empty `books` is the whole corpus, which
+ * returns `[]`. A listed book with no range expands via {@link getBookInfo}.
  */
 export function enumerateScopeChapters(scope: VerseScope): ScopeChapter[] {
   if (scope.books.length === 0) return [];
@@ -38,15 +37,4 @@ export function enumerateScopeChapters(scope: VerseScope): ScopeChapter[] {
     }
   }
   return chapters;
-}
-
-/** Chapter count for the cap. Empty `books` → `Infinity`, not 0. */
-export function countScopeChapters(scope: VerseScope): number {
-  if (scope.books.length === 0) return Infinity;
-  return enumerateScopeChapters(scope).length;
-}
-
-export function autoHeartAllowed(scope: VerseScope): boolean {
-  const count = countScopeChapters(scope);
-  return count > 0 && count <= AUTO_HEART_MAX_CHAPTERS;
 }

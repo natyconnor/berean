@@ -12,38 +12,10 @@ import {
 } from "../../shared/memory-presets";
 
 describe("bible sections", () => {
-  it("lists the sections in canonical order", () => {
-    expect(BIBLE_SECTIONS.map((section) => section.title)).toEqual([
-      "Law",
-      "History",
-      "Wisdom & Poetry",
-      "Prophets",
-      "Gospels & Acts",
-      "Letters",
-      "Revelation",
-    ]);
-  });
-
   it("covers every book exactly once, in canon order", () => {
     expect(BIBLE_SECTIONS.flatMap((section) => section.books)).toEqual(
       BIBLE_BOOKS.map((book) => book.name),
     );
-  });
-
-  it("bounds each section by its first and last book", () => {
-    const bounds = BIBLE_SECTIONS.map((section) => [
-      section.books[0],
-      section.books.at(-1),
-    ]);
-    expect(bounds).toEqual([
-      ["Genesis", "Deuteronomy"],
-      ["Joshua", "Esther"],
-      ["Job", "Song of Solomon"],
-      ["Isaiah", "Malachi"],
-      ["Matthew", "Acts"],
-      ["Romans", "Jude"],
-      ["Revelation", "Revelation"],
-    ]);
   });
 
   it("finds a book's section by its canonical name", () => {

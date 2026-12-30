@@ -1,21 +1,19 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   NOT_FOUND_DOCUMENT_TITLE,
   NotFoundPage,
 } from "@/components/routes/not-found-page";
+import { useConvexAuth } from "@/test/convex-mock";
 
-const { authState, routerState } = vi.hoisted(() => ({
-  authState: { isAuthenticated: false, isLoading: false },
+const { routerState } = vi.hoisted(() => ({
   routerState: {
     pathname: "/this-page-does-not-exist-123",
     canGoBack: false,
   },
 }));
 
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => authState,
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", async () => {
   const React = await import("react");
@@ -24,10 +22,14 @@ vi.mock("@tanstack/react-router", async () => {
     useCanGoBack: () => routerState.canGoBack,
     Link: React.forwardRef<
       HTMLAnchorElement,
-      React.AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }
-    >(function Link({ to, children, ...props }, ref) {
+      React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+        to: string;
+        params?: { passageId: string };
+      }
+    >(function Link({ to, params, children, ...props }, ref) {
+      const href = params ? to.replace("$passageId", params.passageId) : to;
       return (
-        <a ref={ref} href={to} {...props}>
+        <a ref={ref} href={href} {...props}>
           {children}
         </a>
       );
@@ -35,9 +37,11 @@ vi.mock("@tanstack/react-router", async () => {
   };
 });
 
+beforeEach(() => {
+  useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
+});
+
 afterEach(() => {
-  authState.isAuthenticated = false;
-  authState.isLoading = false;
   routerState.pathname = "/this-page-does-not-exist-123";
   routerState.canGoBack = false;
   document.title = "";
@@ -85,16 +89,17 @@ describe("NotFoundPage", () => {
   });
 
   it("offers notes and history when the reader is signed in and can go back", () => {
-    authState.isAuthenticated = true;
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     routerState.canGoBack = true;
     routerState.pathname = "/missing-note";
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
 
     render(<NotFoundPage />);
 
+    // Straight into the app (first open tab), not the landing page.
     expect(
       screen.getByRole("link", { name: "Back to your notes" }),
-    ).toHaveAttribute("href", "/");
+    ).toHaveAttribute("href", "/passage/John-1");
     fireEvent.click(screen.getByRole("button", { name: "Go back" }));
     expect(back).toHaveBeenCalledOnce();
     back.mockRestore();

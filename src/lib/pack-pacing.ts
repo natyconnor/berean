@@ -1,6 +1,3 @@
-import { sortByVerseRef } from "../../shared/compare-verse-refs";
-import type { VerseRefKeyInput } from "../../shared/verse-ref-key";
-
 import {
   isDueForLearning,
   type MemoryAvailability,
@@ -57,19 +54,15 @@ export function packLearningToday<
   );
 }
 
-/** A pack member as pacing sees it: its verse and its place on the ladder. */
-export type PacingMember = VerseRefKeyInput & {
+/** A pack member as pacing sees it: its place on the ladder. */
+export type PacingMember = {
   verseRefId: string;
   status: MemoryStatus;
 };
 
-/**
- * One pack's in-Memory members. Custom packs pace in their saved order. Scope
- * packs have no saved order, so they pace in Bible order.
- */
+/** One custom pack's in-Memory members, in their saved order. */
 export interface PacingPack<PackId, T extends PacingMember> {
   packId: PackId;
-  kind: "custom" | "scope";
   members: readonly T[];
 }
 
@@ -94,11 +87,9 @@ export function packUpNextAcrossPacks<PackId, T extends PacingMember>(
   const byPackId = new Map<PackId, T["verseRefId"][]>();
 
   for (const pack of packs) {
-    const ordered =
-      pack.kind === "scope" ? sortByVerseRef(pack.members) : pack.members;
-    const upNext = new Set(packUpNextVerseRefIds(ordered, cap));
+    const upNext = new Set(packUpNextVerseRefIds(pack.members, cap));
     byPackId.set(pack.packId, [...upNext]);
-    for (const member of ordered) {
+    for (const member of pack.members) {
       if (!upNext.has(member.verseRefId) || seen.has(member.verseRefId)) {
         continue;
       }

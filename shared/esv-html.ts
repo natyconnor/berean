@@ -56,12 +56,8 @@ function hasClass(el: HTMLElement, className: string): boolean {
   return raw.split(/\s+/).includes(className);
 }
 
-function joinOptional(
-  a: string | null | undefined,
-  b: string | null | undefined,
-): string | null {
-  const parts = [a, b].filter((part): part is string => !!part);
-  return parts.length > 0 ? parts.join("\n") : null;
+function appendLine(lines: string | null, line: string): string {
+  return lines ? `${lines}\n${line}` : line;
 }
 
 function parseVerseNumberLabel(raw: string): number | null {
@@ -130,10 +126,6 @@ function walkNodes(node: Node, emit: (event: WalkEvent) => void): void {
     // like `&nbsp;` in verse bodies. Map real NBSPs to spaces so poetry
     // indent from Crossway still works after soft breaks.
     const value = (node.text ?? "").replace(/\u00a0/g, " ");
-    // Inter-tag whitespace from pretty-printed HTML is noise; intentional
-    // poetry indent is non-empty after trim only when it has content nearby —
-    // pure whitespace/newline text nodes are skipped.
-    if (value.trim().length === 0) return;
     emit({ kind: "text", value });
     return;
   }
@@ -164,16 +156,16 @@ interface OpenVerse {
   midHeadings: EsvVerseHeading[];
   pendingSections: string[];
   pendingSubs: string[];
-  leadingSubs: string[];
-  seenText: boolean;
   needsParagraphBreak: boolean;
+  /** The HTML had whitespace after the text added so far. */
+  hasSpaceAfter: boolean;
 }
 
 function flushPendingsIntoMid(verse: OpenVerse): void {
   if (verse.pendingSections.length === 0 && verse.pendingSubs.length === 0) {
     return;
   }
-  if (verse.text.length > 0 && !verse.text.endsWith("\n\n")) {
+  if (!verse.text.endsWith("\n\n")) {
     verse.text = verse.text.replace(/\s+$/, "") + "\n\n";
   }
   verse.needsParagraphBreak = false;
@@ -206,23 +198,15 @@ function expandHtmlPoetryIndent(part: string): string {
 }
 
 function appendText(verse: OpenVerse, raw: string): void {
-  const hasContent = raw.trim().length > 0;
-  if (!hasContent) return;
-
-  if (verse.seenText) {
-    flushPendingsIntoMid(verse);
-  } else if (verse.pendingSections.length > 0) {
-    for (const heading of verse.pendingSections) {
-      verse.midHeadings.push({
-        text: heading,
-        offset: 0,
-        variant: "section",
-      });
-    }
-    verse.pendingSections = [];
+  if (raw.trim().length === 0) {
+    // Whitespace between tags is never text, but it can separate two words.
+    verse.hasSpaceAfter = true;
+    return;
   }
 
-  if (verse.needsParagraphBreak && verse.text.length > 0) {
+  flushPendingsIntoMid(verse);
+
+  if (verse.needsParagraphBreak) {
     if (!verse.text.endsWith("\n\n")) {
       verse.text = verse.text.replace(/\s+$/, "") + "\n\n";
     }
@@ -238,69 +222,14 @@ function appendText(verse: OpenVerse, raw: string): void {
     // Keep poetry indentation after soft breaks; drop only blank lead-ins.
     part = part.replace(/^(?:[ \t]*\n)+/, "");
     part = expandHtmlPoetryIndent(part);
-  } else if (!verse.needsParagraphBreak) {
-    // Soft-join when text continues after a heading flush already added \n\n.
-  }
-
-  if (
-    !isFirstPart &&
-    !verse.text.endsWith("\n") &&
-    !verse.text.endsWith("\n\n")
-  ) {
-    // Adjacent text nodes without an explicit break — keep a single space if
-    // neither side supplies separation (rare in Crossway HTML).
-    if (!/\s$/.test(verse.text) && !/^\s/.test(part)) {
-      verse.text += " ";
-    }
+  } else if (verse.hasSpaceAfter && !/^\s/.test(part)) {
+    // Inline tags split a line into parts. Only put back a space the HTML had,
+    // so `“<i>Eli</i>,”` stays in one piece.
+    verse.text += " ";
   }
 
   verse.text += part;
-  verse.seenText = true;
-}
-
-function finalizeOpenVerse(
-  verse: OpenVerse,
-  pendingHeading: string | null,
-  pendingSubheading: string | null,
-): {
-  verse: EsvVerse;
-  trailingHeading: string | null;
-  trailingSubheading: string | null;
-} {
-  const trailingHeading =
-    verse.pendingSections.length > 0 ? verse.pendingSections.join("\n") : null;
-  const trailingSubheading =
-    verse.pendingSubs.length > 0 ? verse.pendingSubs.join("\n") : null;
-
-  const atStart = verse.midHeadings.filter(
-    (heading) => heading.offset === 0 && heading.variant !== "sub",
-  );
-  const midOnly = verse.midHeadings.filter(
-    (heading) => heading.offset > 0 || heading.variant === "sub",
-  );
-
-  const heading = joinOptional(
-    pendingHeading,
-    atStart.length > 0 ? atStart.map((h) => h.text).join("\n") : null,
-  );
-  const subheading = joinOptional(
-    pendingSubheading,
-    verse.leadingSubs.length > 0 ? verse.leadingSubs.join("\n") : null,
-  );
-
-  const result: EsvVerse = {
-    number: verse.number,
-    text: verse.text.replace(/\s+$/, ""),
-  };
-  if (heading) result.heading = heading;
-  if (subheading) result.subheading = subheading;
-  if (midOnly.length > 0) result.midHeadings = midOnly;
-
-  return {
-    verse: result,
-    trailingHeading,
-    trailingSubheading,
-  };
+  verse.hasSpaceAfter = /\s$/.test(raw);
 }
 
 /**
@@ -316,14 +245,17 @@ export function parsePassageHtmlIntoVerses(html: string): EsvVerse[] {
 
   const closeCurrent = () => {
     if (!current) return;
-    const closed = finalizeOpenVerse(
-      current,
-      pendingHeading,
-      pendingSubheading,
-    );
-    verses.push(closed.verse);
-    pendingHeading = closed.trailingHeading;
-    pendingSubheading = closed.trailingSubheading;
+    const verse: EsvVerse = {
+      number: current.number,
+      text: current.text.replace(/\s+$/, ""),
+    };
+    if (pendingHeading) verse.heading = pendingHeading;
+    if (pendingSubheading) verse.subheading = pendingSubheading;
+    if (current.midHeadings.length > 0) verse.midHeadings = current.midHeadings;
+    verses.push(verse);
+    // Headings after the last text belong to the next verse.
+    pendingHeading = current.pendingSections.join("\n") || null;
+    pendingSubheading = current.pendingSubs.join("\n") || null;
     current = null;
   };
 
@@ -335,12 +267,11 @@ export function parsePassageHtmlIntoVerses(html: string): EsvVerse[] {
       midHeadings: [],
       pendingSections: [],
       pendingSubs: [],
-      leadingSubs: [],
-      seenText: false,
       needsParagraphBreak: false,
+      hasSpaceAfter: false,
     };
-    // Pending labels collected before this verse number belong on it.
-    // They stay in pendingHeading/Sub until finalize reads them.
+    // Pending labels collected before this verse number belong on it. They stay
+    // in pendingHeading / pendingSubheading until closeCurrent reads them.
   };
 
   walkNodes(root, (event) => {
@@ -349,22 +280,18 @@ export function parsePassageHtmlIntoVerses(html: string): EsvVerse[] {
         startVerse(event.number);
         return;
       case "section": {
-        if (current?.seenText) {
+        if (current?.text) {
           current.pendingSections.push(event.text);
-        } else if (current && !current.seenText) {
-          pendingHeading = joinOptional(pendingHeading, event.text);
         } else {
-          pendingHeading = joinOptional(pendingHeading, event.text);
+          pendingHeading = appendLine(pendingHeading, event.text);
         }
         return;
       }
       case "sub": {
-        if (current?.seenText) {
+        if (current?.text) {
           current.pendingSubs.push(event.text);
-        } else if (current && !current.seenText) {
-          current.leadingSubs.push(event.text);
         } else {
-          pendingSubheading = joinOptional(pendingSubheading, event.text);
+          pendingSubheading = appendLine(pendingSubheading, event.text);
         }
         return;
       }
@@ -373,14 +300,12 @@ export function parsePassageHtmlIntoVerses(html: string): EsvVerse[] {
         appendText(current, event.value);
         return;
       case "soft-break":
-        if (!current || !current.seenText) return;
-        if (!current.text.endsWith("\n")) {
+        if (current?.text && !current.text.endsWith("\n")) {
           current.text += "\n";
         }
         return;
       case "block-break":
-        if (!current || !current.seenText) return;
-        current.needsParagraphBreak = true;
+        if (current?.text) current.needsParagraphBreak = true;
         return;
     }
   });

@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { getVerseRefBoundsErrorMessage } from "../../shared/verse-ref-validation";
@@ -25,12 +26,13 @@ import {
 } from "../../src/lib/memorize-transition";
 import { loadPackMembers, loadPackMembershipIndex } from "./packs";
 import { deletePassageAndReviews, findPassageByPackId } from "./passageMemory";
-import { loadChapterHeartSpans } from "./savedVerses";
+import { loadChapterHearts } from "./savedVerses";
 import {
-  adjustUserMemoryStats,
   findSavedVerse,
   findVerseMemory,
+  insertVerseMemory,
   isInMemory,
+  patchVerseMemory,
   stopMemorizingVerse,
 } from "./verseMemory";
 import { findOrCreateVerseRefId, findVerseRefId } from "./verseRefs";
@@ -53,7 +55,7 @@ export async function stopMemorizingPack(
     await deletePassageAndReviews(ctx, passage);
   } else {
     const [members, membership] = await Promise.all([
-      loadPackMembers(ctx, userId, pack),
+      loadPackMembers(ctx, userId, pack._id),
       loadPackMembershipIndex(ctx, userId),
     ]);
     for (const member of members) {
@@ -120,13 +122,8 @@ export async function ensureHeartCoverage(
   span: VerseSpan,
   now: number,
 ): Promise<"added" | "covered"> {
-  const hearts = await loadChapterHeartSpans(
-    ctx,
-    userId,
-    span.book,
-    span.chapter,
-  );
-  if (spanCoveredBy(span, hearts)) return "covered";
+  const hearts = await loadChapterHearts(ctx, userId, span.book, span.chapter);
+  if (spanCoveredBy(span, hearts.spans)) return "covered";
 
   const verseRefId = await findOrCreateVerseRefId(ctx, userId, span);
   await ctx.db.insert("savedVerses", {
@@ -141,8 +138,7 @@ export async function ensureHeartCoverage(
 
 /**
  * Put one span in Memory (see `planMemorizeTransition`) and make sure a heart
- * covers it. Keeps `userMemoryStats` in step with the in-Memory set and
- * mirrors `isHearted` from the exact heart row.
+ * covers it. Keeps `userMemoryStats` in step with the in-Memory set.
  */
 export async function memorizeSpan(
   ctx: MutationCtx,
@@ -153,47 +149,50 @@ export async function memorizeSpan(
 ): Promise<{ verseRefId: Id<"verseRefs">; result: MemorizeSpanResult }> {
   const boundsError = getVerseRefBoundsErrorMessage(span);
   if (boundsError) {
-    throw new Error(boundsError);
+    throw new ConvexError(boundsError);
   }
 
   const verseRefId = await findOrCreateVerseRefId(ctx, userId, span);
   await ensureHeartCoverage(ctx, userId, span, now);
-  const isHearted = (await findSavedVerse(ctx, userId, verseRefId)) !== null;
 
   const existing = await findVerseMemory(ctx, userId, verseRefId);
   const plan = planMemorizeTransition(existing, opts.upNext);
 
   if (!existing) {
     const schedule = initialSchedule(now);
-    await ctx.db.insert("verseMemory", {
-      userId,
-      verseRefId,
-      status: plan.status,
-      learnStage: schedule.learnStage,
-      stageReps: schedule.stageReps,
-      ease: schedule.ease,
-      intervalDays: schedule.intervalDays,
-      dueAt: schedule.dueAt,
-      consecutiveCorrect: schedule.consecutiveCorrect,
-      lapses: schedule.lapses,
-      earlyReviewApplied: schedule.earlyReviewApplied,
-      isHearted,
-      inMemory: true,
-      createdAt: now,
-    });
+    await insertVerseMemory(
+      ctx,
+      {
+        userId,
+        verseRefId,
+        status: plan.status,
+        learnStage: schedule.learnStage,
+        stageReps: schedule.stageReps,
+        ease: schedule.ease,
+        intervalDays: schedule.intervalDays,
+        dueAt: schedule.dueAt,
+        consecutiveCorrect: schedule.consecutiveCorrect,
+        lapses: schedule.lapses,
+        earlyReviewApplied: schedule.earlyReviewApplied,
+        inMemory: true,
+        createdAt: now,
+      },
+      now,
+    );
   } else if (plan.result !== "already") {
-    await ctx.db.patch(existing._id, {
-      inMemory: true,
-      isHearted,
-      ...(plan.status !== existing.status
-        ? { status: plan.status, dueAt: now }
-        : {}),
-    });
-  } else if (existing.isHearted !== isHearted) {
-    await ctx.db.patch(existing._id, { isHearted });
+    await patchVerseMemory(
+      ctx,
+      existing,
+      {
+        inMemory: true,
+        ...(plan.status !== existing.status
+          ? { status: plan.status, dueAt: now }
+          : {}),
+      },
+      now,
+    );
   }
 
-  await adjustUserMemoryStats(ctx, userId, now, plan.statsFrom, plan.status);
   return { verseRefId, result: plan.result };
 }
 
@@ -263,7 +262,7 @@ export type MemorizeStatus = {
 /** Packs checked when looking for a custom pack made of exactly these spans. */
 const MAX_CANDIDATE_PACKS = 50;
 
-type ChapterHearts = { spans: VerseSpan[]; passageIds: Id<"passageMemory">[] };
+type ChapterHearts = Awaited<ReturnType<typeof loadChapterHearts>>;
 
 /** A passage the user memorizes: its pack and one span per chapter. */
 type MemorizedPassage = { pack: Doc<"packs">; spans: VerseSpan[] };
@@ -403,7 +402,7 @@ async function loadMemorizedPassage(
   return { pack, spans: passageHeartSpans(passage.pieces) };
 }
 
-async function loadInMemoryVerse(
+export async function loadInMemoryVerse(
   ctx: QueryCtx,
   userId: Id<"users">,
   span: VerseSpan,
@@ -412,35 +411,6 @@ async function loadInMemoryVerse(
   if (!verseRefId) return null;
   const memory = await findVerseMemory(ctx, userId, verseRefId);
   return memory && isInMemory(memory) ? { verseRefId, memory } : null;
-}
-
-/** Heart spans in one chapter and the passages whose hearts are among them. */
-async function loadChapterHearts(
-  ctx: QueryCtx,
-  userId: Id<"users">,
-  book: string,
-  chapter: number,
-): Promise<ChapterHearts> {
-  const rows = await ctx.db
-    .query("savedVerses")
-    .withIndex("by_userId_book_chapter", (q) =>
-      q.eq("userId", userId).eq("book", book).eq("chapter", chapter),
-    )
-    .collect();
-  const spans: VerseSpan[] = [];
-  const passageIds: Id<"passageMemory">[] = [];
-  for (const row of rows) {
-    if (row.passageMemoryId !== undefined) passageIds.push(row.passageMemoryId);
-    const ref = await ctx.db.get(row.verseRefId);
-    if (!ref || ref.userId !== userId) continue;
-    spans.push({
-      book: ref.book,
-      chapter: ref.chapter,
-      startVerse: ref.startVerse,
-      endVerse: ref.endVerse,
-    });
-  }
-  return { spans, passageIds };
 }
 
 /** A custom pack whose in-Memory members are exactly `spans`, if any. */

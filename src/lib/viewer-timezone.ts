@@ -9,3 +9,11 @@ export function getViewerTimeZone(): string | undefined {
     return undefined;
   }
 }
+
+/** Add `timeZone` only when the runtime can name the viewer's IANA zone. */
+export function withViewerTimeZone<T extends object>(
+  args: T,
+): T & { timeZone?: string } {
+  const timeZone = getViewerTimeZone();
+  return timeZone === undefined ? args : { ...args, timeZone };
+}

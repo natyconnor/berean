@@ -13,6 +13,8 @@ export interface MemorizeSheetOpenOptions {
 
 export interface MemorizeSheetApi {
   open: (target: MemorizeTarget, options?: MemorizeSheetOpenOptions) => void;
+  /** Target while the sheet is showing; `null` when closed. */
+  openTarget: MemorizeTarget | null;
 }
 
 export const MemorizeSheetContext = createContext<MemorizeSheetApi | null>(

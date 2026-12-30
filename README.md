@@ -5,12 +5,20 @@ Berean is a scripture notes app focused on verse by verse note taking, emphasizi
 **Features**
 
 - Passage reader with chapter navigation and tabbed workspaces
-- Compose and read modes for verse-linked notes, including multi-verse ranges
+- Verse-linked notes, including multi-verse ranges: open one, drag across several, or use Expand all
 - Tag notes for later search and categorization, as well as link notes to other verses.
 - Full-text note search with tag filters and scripture context
 - Tag catalog with starter tags, custom tags, and category colors
-- Import notes from `.xlsx` or `.zip` workbooks (export UI is present but currently disabled)
+- Import notes from `.xlsx` or `.zip` workbooks
 - Guided tutorial tours for the main workflow and advanced search
+
+**Berean for Mac**
+
+All of Berean, in its own app on your Mac. Download the latest version from [berean.nathanconnor.dev/download](https://berean.nathanconnor.dev/download), or directly at:
+
+https://github.com/natyconnor/berean-desktop/releases/latest/download/Berean.dmg
+
+Open `Berean.dmg`, drag Berean into Applications, then open it and sign in with Google.
 
 **Integrations And Keys**
 
@@ -35,7 +43,15 @@ Berean is a scripture notes app focused on verse by verse note taking, emphasizi
    VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
    ```
 1. Configure Convex environment variables (Dashboard or CLI).
-   Set `ESV_API_KEY` (from api.esv.org), `CONVEX_SITE_URL` (your app base URL; use `http://localhost:5173` in dev), and your Google OAuth Client ID/Secret (for Convex Auth).
+   - `ESV_API_KEY`: from api.esv.org.
+   - `SITE_URL`: your app base URL; `http://localhost:5173` in dev.
+   - `JWT_PRIVATE_KEY` and `JWKS`: the keys that sign sessions. `npx @convex-dev/auth` generates and sets them, and asks for `SITE_URL`.
+   - `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`: your Google OAuth client ID and secret.
+
+   Convex sets `CONVEX_SITE_URL` itself; don't set it.
+   On a local deployment with no Convex account, `node scripts/setup-convex-auth.mjs` sets everything but the Google values (`ESV_API_KEY` only when your shell has it).
+   To use the sample data buttons in dev, also run `pnpm exec convex env set BEREAN_ALLOW_PREVIEW_SEED 1` (previews get it automatically; never set it on production).
+
 1. Run the app.
    ```bash
    pnpm dev

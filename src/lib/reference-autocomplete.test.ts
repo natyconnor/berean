@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { parseVerseRef } from "./verse-ref-utils";
 import { buildReferenceSuggestions } from "./reference-autocomplete";
+import { memorizeSearch } from "./memorize-search";
 
 function labels(input: string): string[] {
   return buildReferenceSuggestions(input).map((item) => item.label);
@@ -114,5 +116,50 @@ describe("buildReferenceSuggestions", () => {
     expect(labels("Nowhere 99")).toEqual([]);
     expect(labels("love one another")).toEqual([]);
     expect(labels("2 2")).toEqual([]);
+  });
+
+  it("drops 1: from one-chapter book verse suggestions", () => {
+    expect(labels("Philemon 1:")).toEqual([
+      "Philemon 1",
+      "Philemon 2",
+      "Philemon 3",
+      "Philemon 4",
+      "Philemon 5",
+      "Philemon 6",
+    ]);
+    const five = buildReferenceSuggestions("Philemon 1:").find(
+      (item) => item.label === "Philemon 5",
+    );
+    expect(five?.text).toBe("Philemon 5");
+    expect(parseVerseRef(five?.text ?? "")).toEqual({
+      book: "Philemon",
+      chapter: 1,
+      startVerse: 5,
+      endVerse: 5,
+    });
+    expect(memorizeSearch(five?.text ?? "")).toMatchObject({
+      kind: "match",
+      title: "Philemon 5",
+    });
+  });
+
+  it("drops 1: from one-chapter book range suggestions", () => {
+    expect(buildReferenceSuggestions("Philemon 1:3-")[0]).toEqual({
+      key: "range:Philemon 3–4",
+      label: "Philemon 3–4",
+      description: "2 verses",
+      text: "Philemon 3–4",
+    });
+    const range = buildReferenceSuggestions("Philemon 1:3-")[0];
+    expect(parseVerseRef((range?.text ?? "").replace(/[–—]/g, "-"))).toEqual({
+      book: "Philemon",
+      chapter: 1,
+      startVerse: 3,
+      endVerse: 4,
+    });
+    expect(memorizeSearch(range?.text ?? "")).toMatchObject({
+      kind: "match",
+      title: "Philemon 3–4",
+    });
   });
 });

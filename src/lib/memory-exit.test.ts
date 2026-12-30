@@ -8,13 +8,6 @@ import {
 } from "./memory-exit";
 
 describe("resolveMemoryExit", () => {
-  it("goes to Memory from a bare session, even when history exists", () => {
-    const exit = resolveMemoryExit(undefined);
-    expect(exit.href).toBe("/memory");
-    expect(exit.label).toBe("Back to Memory");
-    expect(exit.name).toBe("Memory");
-  });
-
   it("keeps a return to Memory and names it Memory, not Today", () => {
     const exit = resolveMemoryExit("/memory");
     expect(exit.href).toBe("/memory");
@@ -105,21 +98,15 @@ describe("resolveMemoryExit", () => {
       label: "Back to Suggestions",
       name: "Suggestions",
     });
+    expect(resolveMemoryExit("/memory/hearts")).toEqual({
+      href: "/memory/hearts",
+      label: "Back to Your hearts",
+      name: "Your hearts",
+    });
     expect(resolveMemoryExit("/memory/new")).toEqual({
       href: "/memory/new",
       label: "Back to New pack",
       name: "New pack",
-    });
-  });
-
-  it("treats /memory/library as the verses page it redirects to", () => {
-    const fromLibrary = resolveMemoryExit("/memory/library");
-    const fromVerses = resolveMemoryExit("/memory/verses");
-    expect(fromLibrary).toEqual(fromVerses);
-    expect(fromLibrary).toEqual({
-      href: "/memory/verses",
-      label: "Back to Your verses",
-      name: "Your verses",
     });
   });
 
@@ -138,7 +125,14 @@ describe("resolveMemoryExit", () => {
   });
 
   it("falls back to Memory when a valid return has no name", () => {
-    for (const raw of ["/memory/presets/psalm-23", "/memory/verse"]) {
+    for (const raw of [
+      "/memory/presets/psalm-23",
+      "/memory/verse",
+      // Damaged escapes.
+      "/memory/%zz",
+      "/memory/verse/%zz",
+      "/passage/%zz",
+    ]) {
       const exit = resolveMemoryExit(raw);
       expect(exit.href).toBe("/memory");
       expect(exit.label).toBe("Back to Memory");

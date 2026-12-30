@@ -1,16 +1,17 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import type { ComponentProps } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { NoteWithRef } from "@/components/notes/model/note-model";
+import { convexMock } from "@/test/convex-mock";
+import { signedInUser } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { PassageNotesBubble } from "./passage-notes-bubble";
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
-}));
-
-vi.mock("convex/react", () => ({
-  useAction: () => vi.fn(),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
@@ -19,8 +20,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/notes/editor/inline-verse-editor", () => ({
   InlineVerseEditor: () => <textarea aria-label="Note" />,
 }));
-import type { Id } from "../../../convex/_generated/dataModel";
-import type { NoteWithRef } from "@/components/notes/model/note-model";
 
 vi.mock("@/lib/tag-color-styles", () => ({
   useStarterTagBadgeStyle: () => () => undefined,
@@ -61,26 +60,32 @@ const overlappingNotes: NoteWithRef[] = [
   }),
 ];
 
-function renderBubble(isOpen: boolean) {
-  return render(
-    <TooltipProvider>
-      <PassageNotesBubble
-        notes={overlappingNotes}
-        isOpen={isOpen}
-        isGlowing={false}
-        onOpen={vi.fn()}
-        onClose={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={vi.fn().mockResolvedValue(undefined)}
-        onAddNote={vi.fn()}
-      />
-    </TooltipProvider>,
+function renderBubble(
+  props: Partial<ComponentProps<typeof PassageNotesBubble>> = {},
+) {
+  return renderWithProviders(
+    <PassageNotesBubble
+      notes={overlappingNotes}
+      isOpen
+      isGlowing={false}
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+      onEdit={vi.fn()}
+      onDelete={vi.fn().mockResolvedValue(undefined)}
+      onAddNote={vi.fn()}
+      {...props}
+    />,
   );
 }
 
+beforeEach(() => {
+  convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
+  convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+});
+
 describe("PassageNotesBubble overlapping ranges", () => {
   it("labels a collapsed group with the union range", () => {
-    renderBubble(false);
+    renderBubble({ isOpen: false });
 
     expect(screen.getByText("2 Samuel 23:9-12")).toBeInTheDocument();
     expect(screen.queryByText("2 Samuel 23:9-11")).not.toBeInTheDocument();
@@ -88,7 +93,7 @@ describe("PassageNotesBubble overlapping ranges", () => {
   });
 
   it("labels an expanded group with the union, and each note with its own range", () => {
-    renderBubble(true);
+    renderBubble();
 
     expect(screen.getByText("2 Samuel 23:9-12")).toBeInTheDocument();
     expect(screen.getByText("9-11")).toBeInTheDocument();
@@ -96,55 +101,20 @@ describe("PassageNotesBubble overlapping ranges", () => {
   });
 
   it("does not label each card when every note shares the same range", () => {
-    render(
-      <TooltipProvider>
-        <PassageNotesBubble
-          notes={[
-            overlappingNotes[0],
-            passageNote({
-              noteId: "note-9-11-b" as Id<"notes">,
-              content: "A second note on the same span.",
-              verseRef: overlappingNotes[0].verseRef,
-              createdAt: 2,
-            }),
-          ]}
-          isOpen={true}
-          isGlowing={false}
-          onOpen={vi.fn()}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
-    );
+    renderBubble({
+      notes: [
+        overlappingNotes[0],
+        passageNote({
+          noteId: "note-9-11-b" as Id<"notes">,
+          content: "A second note on the same span.",
+          verseRef: overlappingNotes[0].verseRef,
+          createdAt: 2,
+        }),
+      ],
+    });
 
     expect(screen.getByText("2 Samuel 23:9-11")).toBeInTheDocument();
     expect(screen.queryByText("9-11")).not.toBeInTheDocument();
-  });
-
-  it("keeps a static badge while editing a saved passage note without overlay wiring", () => {
-    render(
-      <TooltipProvider>
-        <PassageNotesBubble
-          notes={overlappingNotes}
-          isOpen
-          isGlowing={false}
-          editingNoteIds={new Set([overlappingNotes[0].noteId])}
-          onSaveEdit={vi.fn()}
-          onCancelEdit={vi.fn()}
-          onOpen={vi.fn()}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
-    );
-
-    expect(screen.getByText("2 Samuel 23:9-11")).toBeInTheDocument();
-    expect(document.querySelector("[data-verse-range-chip]")).toBeNull();
-    expect(document.querySelector("[data-verse-nudge]")).toBeNull();
   });
 
   it("shows the range overlay while editing a saved passage note", async () => {
@@ -152,29 +122,15 @@ describe("PassageNotesBubble overlapping ranges", () => {
     const onRetargetVerse = vi.fn();
     const note = overlappingNotes[0];
 
-    render(
-      <TooltipProvider>
-        <PassageNotesBubble
-          notes={overlappingNotes}
-          isOpen
-          isGlowing={false}
-          editingNoteIds={new Set([note.noteId])}
-          onSaveEdit={vi.fn()}
-          onCancelEdit={vi.fn()}
-          onRetargetVerse={onRetargetVerse}
-          savedEditOverrides={
-            new Map([
-              [note.noteId, { verseRef: note.verseRef, rangeDirty: false }],
-            ])
-          }
-          onOpen={vi.fn()}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-          onDelete={vi.fn().mockResolvedValue(undefined)}
-          onAddNote={vi.fn()}
-        />
-      </TooltipProvider>,
-    );
+    renderBubble({
+      editingNoteIds: new Set([note.noteId]),
+      onSaveEdit: vi.fn(),
+      onCancelEdit: vi.fn(),
+      onRetargetVerse,
+      savedEditOverrides: new Map([
+        [note.noteId, { verseRef: note.verseRef, rangeDirty: false }],
+      ]),
+    });
 
     const chip = document.querySelector("[data-verse-range-chip]");
     expect(chip).not.toBeNull();
@@ -191,5 +147,13 @@ describe("PassageNotesBubble overlapping ranges", () => {
         body: "When people withdraw, the mighty are revealed.",
       }),
     );
+  });
+
+  it("labels the Edit pencil as Edit draft when that note has an edit draft", () => {
+    renderBubble({ editDraftNoteIds: new Set([overlappingNotes[0].noteId]) });
+
+    expect(
+      screen.getByRole("button", { name: "Edit draft" }),
+    ).toBeInTheDocument();
   });
 });

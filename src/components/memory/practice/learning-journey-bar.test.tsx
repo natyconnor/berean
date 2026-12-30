@@ -79,7 +79,8 @@ describe("LearningJourneyBar", () => {
     ).toBeInTheDocument();
     const fill = container.querySelector(".h-full");
     expect(fill?.className).toContain("bg-sky-500");
-    expect(fill).toHaveStyle({ width: "0%", minWidth: "0.375rem" });
+    // Computed styles resolve rem to px: 0.375rem is 6px.
+    expect(fill).toHaveStyle({ width: "0%", minWidth: "6px" });
     expect(screen.getByText("0% to mastered")).toBeInTheDocument();
   });
 
@@ -169,6 +170,48 @@ describe("LearningJourneyBar", () => {
       "pulse",
     );
     expect(container.querySelector(".animate-journey-dot-pulse")).toBeTruthy();
+  });
+
+  it("starts a second fade on the same bar from the old level", () => {
+    vi.useFakeTimers();
+    const learning = {
+      learnStage: 2,
+      stageReps: 0,
+      status: "learning",
+    } as const;
+    const memorized = {
+      learnStage: 3,
+      stageReps: 0,
+      status: "reviewing",
+      intervalDays: 1,
+    } as const;
+    const { rerender } = render(
+      <LearningJourneyBar
+        wordCount={undefined}
+        {...learning}
+        from={memorized}
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    const face = (text: string) =>
+      screen.getByText(text).closest(".transition-opacity");
+    expect(face("Fill in the blanks")).toHaveStyle({ opacity: 1 });
+
+    rerender(
+      <LearningJourneyBar
+        wordCount={undefined}
+        {...memorized}
+        from={learning}
+      />,
+    );
+    expect(face("Fill in the blanks")).toHaveStyle({ opacity: 1 });
+    expect(face("Memorized")).toHaveStyle({ opacity: 0 });
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(face("Memorized")).toHaveStyle({ opacity: 1 });
   });
 
   it("fills the mastery bar when a daily reviewing streak banks a rep", () => {

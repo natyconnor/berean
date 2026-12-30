@@ -1,6 +1,10 @@
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { loadInMemoryMembers, type PackMember } from "./packs";
+import {
+  loadInMemoryMembers,
+  loadPackVerseRows,
+  type PackMember,
+} from "./packs";
 import { loadPassagePackIds } from "./passageDue";
 import {
   packUpNextAcrossPacks,
@@ -40,16 +44,9 @@ export async function loadPackUpNext(
   const pacing = await Promise.all(
     pacedPacks.map(
       async (pack): Promise<PacingPack<Id<"packs">, PackMember>> => {
-        const rows = await ctx.db
-          .query("packVerses")
-          .withIndex("by_userId_packId_order", (q) =>
-            q.eq("userId", userId).eq("packId", pack._id),
-          )
-          .order("asc")
-          .collect();
+        const rows = await loadPackVerseRows(ctx, userId, pack._id);
         return {
           packId: pack._id,
-          kind: "custom",
           members: rows.flatMap((row) => {
             const member = memberByRef.get(row.verseRefId);
             return member ? [member] : [];

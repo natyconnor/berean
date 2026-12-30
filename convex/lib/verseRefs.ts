@@ -20,13 +20,6 @@ function normalizeVerseRefInput(ref: VerseRefInput): VerseRefInput {
   };
 }
 
-function sameScope(
-  stored: { scope?: "chapter" } | null | undefined,
-  wanted: VerseRefInput,
-): boolean {
-  return (stored?.scope === "chapter") === (wanted.scope === "chapter");
-}
-
 /** Look up an existing verse ref for the user; does not create. */
 export async function findVerseRefId(
   ctx: QueryCtx | MutationCtx,
@@ -45,7 +38,7 @@ export async function findVerseRefId(
         .eq("endVerse", normalized.endVerse),
     )
     .collect();
-  const existing = matches.find((row) => sameScope(row, normalized));
+  const existing = matches.find((row) => row.scope === normalized.scope);
   return existing?._id ?? null;
 }
 
@@ -66,6 +59,6 @@ export async function findOrCreateVerseRefId(
     chapter: normalized.chapter,
     startVerse: normalized.startVerse,
     endVerse: normalized.endVerse,
-    ...(normalized.scope === "chapter" ? { scope: "chapter" as const } : {}),
+    ...(normalized.scope ? { scope: normalized.scope } : {}),
   });
 }

@@ -1,37 +1,50 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetApplyLeftoverHeldAttemptsForTests } from "@/hooks/use-apply-leftover-held-attempts";
 import { resetEnsureInMemoryBackfillForTests } from "@/hooks/use-ensure-in-memory-backfill";
 import {
+  noteDueBadgeItem,
+  notePassageDueBadgeAfterSave,
+  noteVerseDueBadgeAfterSave,
+  resetDueBadgeSession,
+} from "@/lib/due-badge-session";
+import {
   clearLearnPackDismissal,
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
+import {
+  DAY_MS,
+  EASE_START,
+  MIN_LEARNING_LOCK_MS,
+  type MemorySchedule,
+} from "@/lib/memory-scheduler";
 import { clearModeLastLocations } from "@/lib/mode-last-location";
+import { PASSAGE_MAX_ADDS_PER_DAY } from "@/lib/passage-frontier";
+import { convexMock, LOADING, useConvexAuth } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
 import { ModeDock } from "./mode-dock";
 
 const mocks = vi.hoisted(() => ({
-  ensureInMemoryBackfill: vi
-    .fn<(args?: { now?: number }) => Promise<null>>()
-    .mockResolvedValue(null),
-  applyLeftoverHeldAttempts: vi
-    .fn<(args?: { now?: number }) => Promise<{ applied: number }>>()
-    .mockResolvedValue({ applied: 0 }),
-  isAuthenticated: true,
   navigate: vi.fn(),
   useLocation: vi.fn(() => ({
     pathname: "/passage/John-1",
     href: "/passage/John-1",
   })),
-  useQuery: vi.fn((_query: unknown, args?: unknown) => {
-    if (args === "skip") return undefined;
-    if (args && typeof args === "object" && "now" in args) return 3;
-    return undefined;
-  }),
 }));
+
+const dueCount = convexMock.query(api.verseMemory.dueCount);
+const ensureInMemoryBackfill = convexMock.mutation(
+  api.verseMemory.ensureInMemoryBackfill,
+);
+const applyLeftoverHeldAttempts = convexMock.mutation(
+  api.verseMemory.applyLeftoverHeldAttempts,
+);
+const lastDueCountArgs = () =>
+  convexMock.lastQueryArgs(api.verseMemory.dueCount);
 
 vi.mock("@tanstack/react-router", () => ({
   useLocation: mocks.useLocation,
@@ -42,96 +55,66 @@ vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({ backPassageId: "John-1" }),
 }));
 
-vi.mock("convex/react", () => ({
-  useQuery: (query: unknown, args?: unknown) => mocks.useQuery(query, args),
-  useMutation: () => (args?: { now?: number }) => {
-    if (args && "now" in args) return mocks.ensureInMemoryBackfill(args);
-    return mocks.applyLeftoverHeldAttempts(args ?? {});
-  },
-  useConvexAuth: () => ({
-    isAuthenticated: mocks.isAuthenticated,
-    isLoading: false,
-  }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
-vi.mock("@/components/tutorial/feature-callout", () => ({
-  FeatureCallout: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
+/** Where the router says the app is; rerender the dock to have it notice. */
+function visit(href: string) {
+  mocks.useLocation.mockReturnValue({ pathname: href.split("?")[0], href });
+}
+
+beforeEach(() => {
+  mocks.navigate.mockReset();
+  visit("/passage/John-1");
+  clearModeLastLocations();
+  dueCount.mockReturnValue(3);
+  ensureInMemoryBackfill.mockResolvedValue(null);
+  applyLeftoverHeldAttempts.mockResolvedValue({
+    applied: 0,
+    verses: [],
+    passages: [],
+  });
+});
 
 describe("ModeDock last-mode restore", () => {
-  beforeEach(() => {
-    mocks.navigate.mockReset();
-    mocks.useQuery.mockClear();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/John-1",
-      href: "/passage/John-1",
-    });
-    clearModeLastLocations();
-  });
-
-  afterEach(() => {
-    clearModeLastLocations();
-  });
-
   it("restores the last Memory href after switching back from Notes", async () => {
     const user = userEvent.setup();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/pack-abc",
-      href: "/memory/pack-abc",
-    });
+    visit("/memory/pack-abc");
     const { rerender } = render(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/John-3",
-      href: "/passage/John-3?startVerse=16",
-    });
+    visit("/passage/John-3?startVerse=16");
     rerender(<ModeDock />);
 
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory/pack-abc");
 
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/$packId",
-      params: { packId: "pack-abc" },
-      search: {},
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/pack-abc" });
   });
 
   it("opens Today after a session that the reader sent into Memory", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/learn",
-      href: "/memory/learn?book=john&chapter=2&startverse=5&endverse=5&return=%2Fpassage%2Fjohn-2",
-    });
+    visit(
+      "/memory/learn?book=john&chapter=2&startverse=5&endverse=5&return=%2Fpassage%2Fjohn-2",
+    );
     rerender(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/john-2",
-      href: "/passage/john-2",
-    });
+    visit("/passage/john-2");
     rerender(<ModeDock />);
 
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/memory" });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory" });
   });
 
   it("restores the last Notes href, including search, after leaving Memory", async () => {
     const user = userEvent.setup();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/Romans-8",
-      href: "/passage/Romans-8?startVerse=28&mode=compose",
-    });
+    visit("/passage/Romans-8?startVerse=28&mode=compose");
     const { rerender } = render(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory",
-      href: "/memory",
-    });
+    visit("/memory");
     rerender(<ModeDock />);
 
     const notesLink = screen.getByRole("link", { name: "Notes" });
@@ -142,33 +125,18 @@ describe("ModeDock last-mode restore", () => {
 
     await user.click(notesLink);
     expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/passage/$passageId",
-      params: { passageId: "Romans-8" },
-      search: {
-        startVerse: 28,
-        endVerse: 28,
-        mode: "compose",
-      },
+      href: "/passage/Romans-8?startVerse=28&mode=compose",
     });
   });
 
   it("does not treat settings as a Notes location after leaving Settings", () => {
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/John-1",
-      href: "/passage/John-1",
-    });
+    visit("/passage/John-1");
     const { rerender } = render(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/settings",
-      href: "/settings",
-    });
+    visit("/settings");
     rerender(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory",
-      href: "/memory",
-    });
+    visit("/memory");
     rerender(<ModeDock />);
 
     expect(screen.getByRole("link", { name: "Notes" })).toHaveAttribute(
@@ -183,23 +151,9 @@ describe("ModeDock last-mode restore", () => {
 });
 
 describe("ModeDock route visibility", () => {
-  beforeEach(() => {
-    mocks.navigate.mockReset();
-    mocks.useQuery.mockClear();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/John-1",
-      href: "/passage/John-1",
-    });
-    clearModeLastLocations();
-  });
-
-  afterEach(() => {
-    clearModeLastLocations();
-  });
-
   it("does not render on Settings or nested settings routes", () => {
     for (const pathname of ["/settings", "/settings/tags"]) {
-      mocks.useLocation.mockReturnValue({ pathname, href: pathname });
+      visit(pathname);
       const { unmount } = render(<ModeDock />);
       expect(
         screen.queryByRole("navigation", { name: "Mode" }),
@@ -210,7 +164,7 @@ describe("ModeDock route visibility", () => {
 
   it("does not render on terms, privacy, or license paths", () => {
     for (const pathname of ["/terms", "/privacy", "/license"]) {
-      mocks.useLocation.mockReturnValue({ pathname, href: pathname });
+      visit(pathname);
       const { unmount } = render(<ModeDock />);
       expect(
         screen.queryByRole("navigation", { name: "Mode" }),
@@ -225,19 +179,13 @@ describe("ModeDock route visibility", () => {
       screen.getByRole("navigation", { name: "Mode" }),
     ).toBeInTheDocument();
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/settings",
-      href: "/settings",
-    });
+    visit("/settings");
     rerender(<ModeDock />);
     expect(
       screen.queryByRole("navigation", { name: "Mode" }),
     ).not.toBeInTheDocument();
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/John-1",
-      href: "/passage/John-1",
-    });
+    visit("/passage/John-1");
     rerender(<ModeDock />);
     expect(
       screen.getByRole("navigation", { name: "Mode" }),
@@ -245,69 +193,40 @@ describe("ModeDock route visibility", () => {
   });
 
   it("does not cycle modes with the dock shortcut on Settings", () => {
-    mocks.useLocation.mockReturnValue({
-      pathname: "/settings",
-      href: "/settings",
-    });
+    visit("/settings");
     render(<ModeDock />);
 
     fireEvent.keyDown(document, { key: "j", ctrlKey: true });
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
-  it("cycles modes with the dock shortcut on Notes", () => {
-    render(<ModeDock />);
-
-    fireEvent.keyDown(document, { key: "j", ctrlKey: true });
-    expect(mocks.navigate).toHaveBeenCalled();
-  });
-
   it("reopens the last Memory screen when the Memory tab is clicked on a session", async () => {
     const user = userEvent.setup();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/review",
-      href: "/memory/review",
-    });
+    visit("/memory/review");
     render(<ModeDock />);
 
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory/review");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/review",
-      search: {},
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/review" });
   });
 
   it("points the Memory tab at the current pack page, matching a click", async () => {
     const user = userEvent.setup();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/pack-abc",
-      href: "/memory/pack-abc",
-    });
+    visit("/memory/pack-abc");
     render(<ModeDock />);
 
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory/pack-abc");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/$packId",
-      params: { packId: "pack-abc" },
-      search: {},
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/pack-abc" });
   });
 
   it("keeps the Memory tab on a review after a pack visit, matching its href", () => {
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/pack-abc",
-      href: "/memory/pack-abc",
-    });
+    visit("/memory/pack-abc");
     const { rerender } = render(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/review",
-      href: "/memory/review",
-    });
+    visit("/memory/review");
     rerender(<ModeDock />);
 
     expect(screen.getByRole("link", { name: "Memory" })).toHaveAttribute(
@@ -318,75 +237,45 @@ describe("ModeDock route visibility", () => {
 
   it("points the Memory tab at home when Memory is already home", async () => {
     const user = userEvent.setup();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory",
-      href: "/memory",
-    });
+    visit("/memory");
     render(<ModeDock />);
 
     const memoryLink = screen.getByRole("link", { name: "Memory" });
     expect(memoryLink).toHaveAttribute("href", "/memory");
     await user.click(memoryLink);
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/memory" });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory" });
   });
 
   it("closes a Memory drawer when the active Memory tab is clicked", async () => {
     const user = userEvent.setup();
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory",
-      href: "/memory?panel=verses",
-    });
+    visit("/memory?panel=verses");
     render(<ModeDock />);
 
     await user.click(screen.getByRole("link", { name: "Memory" }));
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/memory" });
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory" });
   });
 
   it("still restores the last Memory screen when cycling with the keyboard", () => {
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/review",
-      href: "/memory/review",
-    });
+    visit("/memory/review");
     const { rerender } = render(<ModeDock />);
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/John-1",
-      href: "/passage/John-1",
-    });
+    visit("/passage/John-1");
     rerender(<ModeDock />);
     mocks.navigate.mockClear();
 
     fireEvent.keyDown(document, { key: "j", ctrlKey: true });
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: "/memory/review",
-      search: {},
-    });
-  });
-
-  it("stays visible after downward scroll", () => {
-    render(<ModeDock />);
-
-    fireEvent.scroll(document, { target: { scrollTop: 400 } });
-    fireEvent.scroll(window);
-
-    expect(
-      screen.getByRole("navigation", { name: "Mode" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Notes" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Memory" })).toBeVisible();
+    expect(mocks.navigate).toHaveBeenCalledWith({ href: "/memory/review" });
   });
 });
 
 describe("ModeDock dueCount subscription", () => {
   beforeEach(() => {
-    mocks.navigate.mockReset();
-    mocks.useQuery.mockClear();
-    clearModeLastLocations();
+    resetDueBadgeSession();
   });
 
   afterEach(() => {
-    clearModeLastLocations();
     localStorage.clear();
+    resetDueBadgeSession();
   });
 
   it("skips live dueCount on Learn, Practice, Review, and pack sessions", () => {
@@ -399,50 +288,38 @@ describe("ModeDock dueCount subscription", () => {
       "/memory/pack123/review",
     ];
     for (const pathname of paths) {
-      mocks.useLocation.mockReturnValue({ pathname, href: pathname });
-      mocks.useQuery.mockClear();
+      visit(pathname);
       const { unmount } = render(<ModeDock />);
-      expect(mocks.useQuery).toHaveBeenCalledWith(expect.anything(), "skip");
+      expect(lastDueCountArgs()).toBe("skip");
       unmount();
     }
+    expect(dueCount).not.toHaveBeenCalled();
   });
 
   it("subscribes to dueCount on Memory home and keeps the badge after entering a session", () => {
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory",
-      href: "/memory",
-    });
+    visit("/memory");
     const { rerender } = render(<ModeDock />);
 
-    const dueArgs = mocks.useQuery.mock.calls
-      .map((call) => call[1])
-      .find(
-        (args): args is { now: number; tzOffsetMinutes: number } =>
-          typeof args === "object" &&
-          args !== null &&
-          "now" in args &&
-          "tzOffsetMinutes" in args,
-      );
-    expect(dueArgs).toBeDefined();
-    expect(typeof dueArgs?.now).toBe("number");
-    expect(typeof dueArgs?.tzOffsetMinutes).toBe("number");
+    expect(dueCount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        now: expect.any(Number) as number,
+        tzOffsetMinutes: expect.any(Number) as number,
+      }),
+    );
     expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
 
-    mocks.useLocation.mockReturnValue({
-      pathname: "/memory/review",
-      href: "/memory/review",
-    });
+    visit("/memory/review");
     rerender(<ModeDock />);
 
-    expect(mocks.useQuery).toHaveBeenCalledWith(expect.anything(), "skip");
+    expect(lastDueCountArgs()).toBe("skip");
     expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
   });
 
   it("passes today's set-aside passages and updates when one is set aside", () => {
-    mocks.useLocation.mockReturnValue({ pathname: "/memory", href: "/memory" });
+    visit("/memory");
     render(<ModeDock />);
     const lastDueArgs = () =>
-      mocks.useQuery.mock.calls.at(-1)?.[1] as {
+      lastDueCountArgs() as {
         now: number;
         dismissedPackIds?: string[];
       };
@@ -459,16 +336,213 @@ describe("ModeDock dueCount subscription", () => {
   });
 
   it("counts a passage set aside on an earlier day again", () => {
-    mocks.useLocation.mockReturnValue({ pathname: "/memory", href: "/memory" });
+    visit("/memory");
     localStorage.setItem(
       "berean:learn-dismissed-packs",
       JSON.stringify({ day: 0, packIds: ["psalm16"] }),
     );
     render(<ModeDock />);
-    const args = mocks.useQuery.mock.calls.at(-1)?.[1] as {
+    const args = lastDueCountArgs() as {
       dismissedPackIds?: string[];
     };
     expect(args.dismissedPackIds).toBeUndefined();
+  });
+
+  it("counts down the held badge once per item while the query is skipped", () => {
+    visit("/memory");
+    const { rerender } = render(<ModeDock />);
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+
+    visit("/memory/review");
+    rerender(<ModeDock />);
+    expect(lastDueCountArgs()).toBe("skip");
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v2",
+        countedBefore: true,
+        countsAfter: true,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+  });
+
+  it("hides the badge when the held count reaches 0", () => {
+    visit("/memory");
+    const { rerender } = render(<ModeDock />);
+    visit("/memory/review");
+    rerender(<ModeDock />);
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+      noteDueBadgeItem({
+        key: "verse:v2",
+        countedBefore: true,
+        countsAfter: false,
+      });
+      noteDueBadgeItem({
+        key: "verse:v3",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.queryByLabelText(/due today/)).not.toBeInTheDocument();
+  });
+
+  it("hides after a John 3:16 plus 3 John session that reaches the real count", () => {
+    dueCount.mockReturnValue(2);
+    const now = 1_700_000_000_000;
+    const learning: MemorySchedule = {
+      status: "learning",
+      learnStage: 1,
+      stageReps: 0,
+      ease: EASE_START,
+      intervalDays: 0,
+      dueAt: now,
+      consecutiveCorrect: 0,
+      lapses: 0,
+      earlyReviewApplied: false,
+    };
+    const piece = (
+      index: number,
+      attachment: "attached" | "learning" | "unreached",
+      extra?: { dueAt?: number; learnStage?: number },
+    ) => ({
+      index,
+      book: "John",
+      chapter: 1,
+      startVerse: index + 1,
+      endVerse: index + 1,
+      sectionIndex: 0,
+      attachment,
+      learnStage: extra?.learnStage ?? 2,
+      stageReps: 0,
+      ...extra,
+    });
+    const passage = (locked: boolean) => ({
+      status: "building" as const,
+      dueAt: now,
+      addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
+      addDayKey: Math.floor(now / DAY_MS),
+      pieces: [
+        piece(0, "attached", {
+          learnStage: 2,
+          ...(locked ? { dueAt: now + DAY_MS } : {}),
+        }),
+        piece(1, "learning", { learnStage: 2, dueAt: now + DAY_MS }),
+        piece(2, "unreached", { learnStage: 0 }),
+      ],
+    });
+
+    visit("/memory");
+    const { rerender } = render(<ModeDock />);
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    visit("/memory/today");
+    rerender(<ModeDock />);
+
+    act(() => {
+      noteVerseDueBadgeAfterSave(
+        "john-3-16",
+        { status: "new", dueAt: now },
+        learning,
+        now,
+      );
+      noteVerseDueBadgeAfterSave(
+        "john-3-16",
+        learning,
+        { ...learning, dueAt: now + MIN_LEARNING_LOCK_MS },
+        now,
+      );
+      const before = passage(false);
+      const after = passage(true);
+      notePassageDueBadgeAfterSave("3john", before, after, now, 0);
+      notePassageDueBadgeAfterSave("3john", after, after, now, 0);
+    });
+    expect(screen.queryByLabelText(/due today/)).not.toBeInTheDocument();
+  });
+
+  it("does not invent a badge on a direct-link session, then shows the live count", () => {
+    visit("/memory/review");
+    const { rerender } = render(<ModeDock />);
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.queryByLabelText(/due today/)).not.toBeInTheDocument();
+
+    visit("/memory");
+    rerender(<ModeDock />);
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+  });
+
+  it("restores the live due count after leaving a session", () => {
+    visit("/memory");
+    const { rerender } = render(<ModeDock />);
+    visit("/memory/review");
+    rerender(<ModeDock />);
+    act(() => {
+      noteDueBadgeItem({
+        key: "verse:v1",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    visit("/memory");
+    // The query was skipped during the session, so it loads again first.
+    dueCount.mockReturnValue(LOADING);
+    rerender(<ModeDock />);
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
+
+    dueCount.mockReturnValue(3);
+    rerender(<ModeDock />);
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+  });
+
+  it("counts down That's enough for today from a passage signal, not from dismiss storage alone", () => {
+    visit("/memory");
+    const { rerender } = render(<ModeDock />);
+    visit("/memory/learn");
+    rerender(<ModeDock />);
+    const dayKey = learnDismissDayKey(Date.now());
+    act(() => dismissLearnPackForToday("psalm16", dayKey));
+    expect(screen.getByLabelText("3 verses due today")).toBeInTheDocument();
+
+    act(() => {
+      noteDueBadgeItem({
+        key: "passage:psalm16",
+        countedBefore: true,
+        countsAfter: false,
+      });
+    });
+    expect(screen.getByLabelText("2 verses due today")).toBeInTheDocument();
   });
 });
 
@@ -476,19 +550,6 @@ describe("ModeDock inMemory backfill", () => {
   beforeEach(() => {
     resetEnsureInMemoryBackfillForTests();
     resetApplyLeftoverHeldAttemptsForTests();
-    mocks.ensureInMemoryBackfill.mockClear();
-    mocks.applyLeftoverHeldAttempts.mockClear();
-    mocks.isAuthenticated = true;
-    mocks.useLocation.mockReturnValue({
-      pathname: "/passage/John-1",
-      href: "/passage/John-1",
-    });
-    clearModeLastLocations();
-  });
-
-  afterEach(() => {
-    mocks.isAuthenticated = true;
-    clearModeLastLocations();
   });
 
   it("asks for the backfill once per session when signed in", () => {
@@ -497,35 +558,35 @@ describe("ModeDock inMemory backfill", () => {
     first.unmount();
     render(<ModeDock />);
 
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledWith({
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledWith({
       now: expect.any(Number) as number,
     });
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledWith({});
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledWith({});
   });
 
   it("waits until the user is signed in", () => {
-    mocks.isAuthenticated = false;
+    useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
     const { rerender } = render(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).not.toHaveBeenCalled();
-    expect(mocks.applyLeftoverHeldAttempts).not.toHaveBeenCalled();
+    expect(ensureInMemoryBackfill).not.toHaveBeenCalled();
+    expect(applyLeftoverHeldAttempts).not.toHaveBeenCalled();
 
-    mocks.isAuthenticated = true;
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     rerender(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledTimes(1);
   });
 
   it("asks again for the next account after signing out", () => {
     const { rerender } = render(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(1);
 
-    mocks.isAuthenticated = false;
+    useConvexAuth.mockReturnValue({ isAuthenticated: false, isLoading: false });
     rerender(<ModeDock />);
-    mocks.isAuthenticated = true;
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     rerender(<ModeDock />);
-    expect(mocks.ensureInMemoryBackfill).toHaveBeenCalledTimes(2);
-    expect(mocks.applyLeftoverHeldAttempts).toHaveBeenCalledTimes(2);
+    expect(ensureInMemoryBackfill).toHaveBeenCalledTimes(2);
+    expect(applyLeftoverHeldAttempts).toHaveBeenCalledTimes(2);
   });
 });

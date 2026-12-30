@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTabs } from "@/lib/use-tabs";
 import { getAdjacentChapterDestinations } from "@/lib/chapter-navigation";
+import { usePrefetchChapter } from "./use-prefetch-chapter";
 
 interface ChapterPagerProps {
   book: string;
@@ -10,6 +11,8 @@ interface ChapterPagerProps {
 export function ChapterPager({ book, chapter }: ChapterPagerProps) {
   const { navigateActiveTab } = useTabs();
   const { previous, next } = getAdjacentChapterDestinations(book, chapter);
+  const prefetchPrevious = usePrefetchChapter(previous);
+  const prefetchNext = usePrefetchChapter(next);
 
   if (!previous && !next) return null;
 
@@ -17,6 +20,7 @@ export function ChapterPager({ book, chapter }: ChapterPagerProps) {
     <div className="flex items-center justify-between py-6 border-t">
       {previous ? (
         <button
+          {...prefetchPrevious}
           onClick={() => navigateActiveTab(previous.passageId, previous.label)}
           className="group flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >
@@ -28,6 +32,7 @@ export function ChapterPager({ book, chapter }: ChapterPagerProps) {
       )}
       {next ? (
         <button
+          {...prefetchNext}
           onClick={() => navigateActiveTab(next.passageId, next.label)}
           className="group flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >

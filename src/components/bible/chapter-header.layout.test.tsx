@@ -1,17 +1,15 @@
 /**
  * @vitest-environment node
  */
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import tailwindcss from "@tailwindcss/vite";
-import { chromium, type Browser, type Page } from "playwright-core";
-import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Page } from "playwright-core";
+import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ChapterMemorizeState } from "@/lib/chapter-memorize";
+import { setUpLayoutBrowser } from "@/test/layout-browser";
 import { ChapterHeader, type ChapterMemorizeControl } from "./chapter-header";
 
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 vi.mock("@/lib/use-tabs", () => ({
   useTabs: () => ({
     navigateActiveTab: () => undefined,
@@ -59,23 +57,7 @@ function overlaps(a: Rect, b: Rect): boolean {
   );
 }
 
-const CHROME_SKIP_NOTE =
-  "Chrome not found. Set CHROME_PATH to run the chapter-header layout test.";
-
-function findChromeExecutable(): string | undefined {
-  const candidates = [
-    process.env.CHROME_PATH,
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/google-chrome",
-    "/usr/local/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-  ].filter((candidate): candidate is string => Boolean(candidate));
-
-  return candidates.find((candidate) => existsSync(candidate));
-}
-
-const chromeExecutablePath = findChromeExecutable();
+const layout = setUpLayoutBrowser();
 
 function memorizeControl(state: ChapterMemorizeState): ChapterMemorizeControl {
   return { state, onMemorize: () => undefined, onOpenPack: () => undefined };
@@ -105,58 +87,19 @@ function headerMarkup(
   );
 }
 
-let browser: Browser | undefined;
-let layoutCss = "";
-
-beforeAll(async () => {
-  if (!chromeExecutablePath) return;
-
-  const server: ViteDevServer = await createServer({
-    configFile: false,
-    root: process.cwd(),
-    logLevel: "error",
-    server: { host: "127.0.0.1", port: 0, strictPort: false },
-    plugins: [tailwindcss()],
-    optimizeDeps: { noDiscovery: true },
-    resolve: {
-      alias: {
-        "@": path.resolve(process.cwd(), "src"),
-      },
-    },
+/** A page showing `markup`, once the header is laid out and its fonts loaded. */
+async function openHeaderPage(markup: string): Promise<Page> {
+  const page = await layout.openPage({
+    viewport: { width: 1000, height: 400 },
+    stylesheets: ["src/index.css"],
+    body: markup,
   });
-  await server.listen();
-  try {
-    const address = server.httpServer?.address();
-    if (!address || typeof address === "string") {
-      throw new Error("Vite did not bind a TCP port for the layout test");
-    }
-    const cssRes = await fetch(
-      `http://127.0.0.1:${address.port}/src/index.css`,
-      {
-        headers: { Accept: "text/css" },
-      },
-    );
-    if (!cssRes.ok) {
-      throw new Error(`CSS compile failed: ${cssRes.status}`);
-    }
-    layoutCss = await cssRes.text();
-  } finally {
-    await server.close();
-  }
-
-  browser = await chromium.launch({
-    executablePath: chromeExecutablePath,
-    headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  await page.waitForFunction(() => {
+    const well = document.querySelector("h1");
+    return !!well && getComputedStyle(well).display === "flex";
   });
-}, 60_000);
-
-afterAll(async () => {
-  await browser?.close();
-}, 20_000);
-
-function layoutDocument(body: string): string {
-  return `<!doctype html><html><head><style>${layoutCss}</style></head><body>${body}</body></html>`;
+  await page.evaluate(() => document.fonts.ready);
+  return page;
 }
 
 async function measureColumn(
@@ -164,20 +107,8 @@ async function measureColumn(
   chapter: number,
   width: number,
 ): Promise<LayoutReport> {
-  if (!browser) throw new Error("Chrome is not running");
-  const page: Page = await browser.newPage({
-    viewport: { width: 900, height: 400 },
-  });
+  const page = await openHeaderPage(headerMarkup(book, chapter, width));
   try {
-    await page.setContent(layoutDocument(headerMarkup(book, chapter, width)), {
-      waitUntil: "load",
-    });
-    await page.waitForFunction(() => {
-      const well = document.querySelector("h1");
-      return !!well && getComputedStyle(well).display === "flex";
-    });
-    await page.evaluate(() => document.fonts.ready);
-
     return await page.evaluate(() => {
       function required(selector: string): Element {
         const element = document.querySelector(selector);
@@ -290,30 +221,17 @@ async function measureMemorizeWidths(
   { book, chapter, state }: MemorizeLayoutCase = PSALM_119,
   chapterScopedNoteCount = 0,
 ): Promise<MemorizeLayoutReport[]> {
-  if (!browser) throw new Error("Chrome is not running");
   const [firstWidth = 0] = widths;
-  const page: Page = await browser.newPage({
-    viewport: { width: 1000, height: 400 },
-  });
+  const page = await openHeaderPage(
+    headerMarkup(
+      book,
+      chapter,
+      firstWidth,
+      memorizeControl(state),
+      chapterScopedNoteCount,
+    ),
+  );
   try {
-    await page.setContent(
-      layoutDocument(
-        headerMarkup(
-          book,
-          chapter,
-          firstWidth,
-          memorizeControl(state),
-          chapterScopedNoteCount,
-        ),
-      ),
-      { waitUntil: "load" },
-    );
-    await page.waitForFunction(() => {
-      const well = document.querySelector("h1");
-      return !!well && getComputedStyle(well).display === "flex";
-    });
-    await page.evaluate(() => document.fonts.ready);
-
     const reports = await page.evaluate((columnWidths) => {
       function required(selector: string): HTMLElement {
         const element = document.querySelector(selector);
@@ -448,28 +366,15 @@ function hasVisibleFocusIndicator(style: FocusStyle): boolean {
 }
 
 async function measureNoteFocus(): Promise<FocusStyle> {
-  if (!browser) throw new Error("Chrome is not running");
-  const page: Page = await browser.newPage({
-    viewport: { width: 1000, height: 400 },
-  });
+  const page = await openHeaderPage(
+    headerMarkup(
+      "Galatians",
+      2,
+      860,
+      memorizeControl({ kind: "memorize", title: "Galatians 2" }),
+    ),
+  );
   try {
-    await page.setContent(
-      layoutDocument(
-        headerMarkup(
-          "Galatians",
-          2,
-          860,
-          memorizeControl({ kind: "memorize", title: "Galatians 2" }),
-        ),
-      ),
-      { waitUntil: "load" },
-    );
-    await page.waitForFunction(() => {
-      const well = document.querySelector("h1");
-      return !!well && getComputedStyle(well).display === "flex";
-    });
-    await page.evaluate(() => document.fonts.ready);
-
     for (let step = 0; step < 12; step += 1) {
       await page.keyboard.press("Tab");
       const focused = await page.evaluate(
@@ -541,9 +446,8 @@ const PART_OF_SERMON: MemorizeLayoutCase = {
   },
 };
 
-describe("ChapterHeader Memorize button layout", () => {
-  it("is a 32px icon on a wide passage column", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+describe.skipIf(!layout.chromeFound)("ChapterHeader Memorize button", () => {
+  it("is a 32px icon on a wide passage column", async () => {
     const report = await measureMemorize(860);
     const json = JSON.stringify(report);
 
@@ -554,14 +458,12 @@ describe("ChapterHeader Memorize button layout", () => {
     expectTidyRow(report);
   }, 30_000);
 
-  it("shows a visible keyboard focus indicator on the chapter-note button", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+  it("shows a visible keyboard focus indicator on the chapter-note button", async () => {
     const style = await measureNoteFocus();
     expect(hasVisibleFocusIndicator(style), JSON.stringify(style)).toBe(true);
   }, 30_000);
 
-  it("keeps Galatians 2 whole on a 384px column with Memorize on the row", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+  it("keeps Galatians 2 whole on a 384px column with Memorize on the row", async () => {
     const report = await measureMemorize(384, {
       book: "Galatians",
       chapter: 2,
@@ -577,8 +479,7 @@ describe("ChapterHeader Memorize button layout", () => {
     expectTidyRow(report);
   }, 30_000);
 
-  it("keeps a long book name whole beside the icon buttons", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+  it("keeps a long book name whole beside the icon buttons", async () => {
     for (const layoutCase of [
       {
         book: "1 Thessalonians",
@@ -599,8 +500,7 @@ describe("ChapterHeader Memorize button layout", () => {
     }
   }, 30_000);
 
-  it("keeps the book name whole beside a passage being memorized", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+  it("keeps the book name whole beside a passage being memorized", async () => {
     const report = await measureMemorize(870, {
       book: "Psalms",
       chapter: 1,
@@ -620,8 +520,8 @@ describe("ChapterHeader Memorize button layout", () => {
     expectTidyRow(report);
   }, 30_000);
 
-  it("stays an icon while the column narrows", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+  it("stays an icon while the column narrows, marked once memorizing", async () => {
+    const memorizing = [MEMORIZING_PSALM_1, MEMORIZED_PSALM_1, PART_OF_SERMON];
     const cases: MemorizeLayoutCase[] = [
       PSALM_119,
       {
@@ -634,9 +534,7 @@ describe("ChapterHeader Memorize button layout", () => {
         chapter: 5,
         state: { kind: "memorize", title: "1 Thessalonians 5" },
       },
-      MEMORIZING_PSALM_1,
-      MEMORIZED_PSALM_1,
-      PART_OF_SERMON,
+      ...memorizing,
     ];
     for (const layoutCase of cases) {
       const reports = await measureMemorizeWidths(
@@ -644,50 +542,22 @@ describe("ChapterHeader Memorize button layout", () => {
         layoutCase,
       );
       expectStagesInOrder(reports);
+      const marked = memorizing.includes(layoutCase);
       for (const report of reports) {
         const json = JSON.stringify({ ...layoutCase, ...report });
+        if (marked) expect(report.stage, json).toBe("icon");
         if (report.stage === "icon") {
           expect(report.memorize.width, json).toBe(32);
           expect(report.memorizeHeight, json).toBe(32);
           expect(report.memorizeText, json).toBe("");
+          expect(report.markShown, json).toBe(marked);
         }
         expectTidyRow(report);
       }
     }
   }, 60_000);
 
-  it("always shows a marked icon once memorizing", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-    for (const layoutCase of [
-      MEMORIZING_PSALM_1,
-      MEMORIZED_PSALM_1,
-      PART_OF_SERMON,
-    ]) {
-      const reports = await measureMemorizeWidths(
-        widthsDown(880, 336),
-        layoutCase,
-      );
-      const stages = reports.map((report) => report.stage);
-      const json = JSON.stringify({
-        state: layoutCase.state,
-        stages: reports.map(({ width, stage }) => [width, stage]),
-      });
-
-      expectStagesInOrder(reports);
-      expect(stages, json).toContain("icon");
-      expect(stages, json).not.toContain("gone");
-      for (const report of reports) {
-        const reportJson = JSON.stringify({ ...layoutCase, ...report });
-        if (report.stage === "icon") {
-          expect(report.memorize.width, reportJson).toBe(32);
-          expect(report.markShown, reportJson).toBe(true);
-        }
-      }
-    }
-  }, 60_000);
-
-  it("shows a 3 badge, caps 12 at 9+, and hides the badge when empty", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+  it("shows a 3 badge, caps 12 at 9+, and hides the badge when empty", async () => {
     const three = await measureMemorize(860, PSALM_119, 3);
     expect(three.noteBadge, JSON.stringify(three)).toBe("3");
     expect(three.note.top, JSON.stringify(three)).toBeGreaterThan(0);
@@ -703,16 +573,14 @@ describe("ChapterHeader Memorize button layout", () => {
     expectTidyRow(empty);
   }, 30_000);
 
-  it("leaves the row with the Headers switch on the tightest column", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+  it("leaves the row with the Headers switch on the tightest column", async () => {
     const report = await measureMemorize(300);
     expect(report.stage, JSON.stringify(report)).toBe("gone");
   }, 30_000);
 });
 
-describe("ChapterHeader narrow column layout", () => {
-  it("truncates a long book name instead of covering the chapter", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
+describe.skipIf(!layout.chromeFound)("ChapterHeader narrow column", () => {
+  it("truncates a long book name instead of covering the chapter", async () => {
     // 340px keeps the Headers switch on the row, which is where a
     // non-shrinking book name used to paint over the chapter.
     const report = await measureColumn("1 Thessalonians", 1, 340);
@@ -742,9 +610,7 @@ describe("ChapterHeader narrow column layout", () => {
     );
   }, 30_000);
 
-  it("keeps John 1 from overlapping in a 224px passage column", async (ctx) => {
-    if (!chromeExecutablePath) ctx.skip(CHROME_SKIP_NOTE);
-
+  it("keeps John 1 from overlapping in a 224px passage column", async () => {
     const report = await measureColumn("John", 1, 224);
 
     expect(report.truncated, JSON.stringify(report)).toBe(false);

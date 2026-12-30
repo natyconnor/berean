@@ -25,7 +25,9 @@ import {
   devLog,
   formatRecentDevLogEntriesForExport,
   logInteraction,
+  truncateExportText,
 } from "@/lib/dev-log";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
 
 const CAPTURE_FILTER = (node: HTMLElement) => {
@@ -47,18 +49,11 @@ type FeedbackKind = "bug" | "feature";
 const MAX_CAPTURE_WIDTH = 1280;
 const MAX_CAPTURE_HEIGHT = 800;
 const TARGET_SCREENSHOT_BYTES = 100 * 1024;
-const MIN_SCREENSHOT_BYTES = 45 * 1024;
 const BUG_REPORT_LOG_WINDOW_MS = 60_000;
 const BUG_REPORT_APP_LOG_MAX_CHARS = 350_000;
 const BUG_REPORT_CAPTURE_LOG_MAX_CHARS = 40_000;
 const BUG_REPORT_NO_RECENT_LOGS =
   "(No recent app log entries captured in the last 60 seconds.)";
-
-function truncateText(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  const omittedChars = text.length - maxChars;
-  return `[truncated ${omittedChars} chars]\n${text.slice(-maxChars)}`;
-}
 
 function buildBugReportLogsText(captureDebugLines: readonly string[]): string {
   const recentAppLogs =
@@ -67,7 +62,7 @@ function buildBugReportLogsText(captureDebugLines: readonly string[]): string {
     }) || BUG_REPORT_NO_RECENT_LOGS;
   const captureLogs =
     captureDebugLines.length > 0
-      ? truncateText(
+      ? truncateExportText(
           captureDebugLines.join("\n"),
           BUG_REPORT_CAPTURE_LOG_MAX_CHARS,
         )
@@ -129,13 +124,6 @@ async function compressScreenshot(
       size: blob?.size ?? 0,
       type: blob?.type ?? null,
     });
-    if (
-      blob &&
-      (blob.size <= TARGET_SCREENSHOT_BYTES ||
-        blob.size <= MIN_SCREENSHOT_BYTES)
-    ) {
-      return blob;
-    }
     if (blob && blob.size <= TARGET_SCREENSHOT_BYTES * 1.25) {
       return blob;
     }
@@ -214,9 +202,10 @@ export function FeedbackFab() {
         });
       }
       setOpen(next);
-      if (!next) resetForm();
+      // A report still sending keeps its text, in case the send fails.
+      if (!next && !submitting) resetForm();
     },
-    [kind, open, resetForm],
+    [kind, open, resetForm, submitting],
   );
 
   const onSubmit = useCallback(async () => {
@@ -390,7 +379,9 @@ export function FeedbackFab() {
         kind,
         message: e instanceof Error ? e.message : "unknown-error",
       });
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(userFacingErrorMessage(e, "Something went wrong."));
+      // Closed while sending: bring it back, or the failure goes unseen.
+      setOpen(true);
     } finally {
       setSubmitting(false);
     }

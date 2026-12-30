@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { get, resolveMembers, touch } from "../../convex/packs";
 import { getForPack } from "../../convex/passageMemory";
+import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 
 const JUNK_PACK_ID = "abcdefgh";
 
@@ -24,27 +25,6 @@ function packIdFieldType(
   return args.value[field].fieldType.type;
 }
 
-function ctxThatRejectsPackIds() {
-  return {
-    auth: {
-      getUserIdentity: () => Promise.resolve({ subject: "user123|session" }),
-    },
-    db: {
-      normalizeId: (table: string, id: string) => {
-        expect(table).toBe("packs");
-        expect(id).toBe(JUNK_PACK_ID);
-        return null;
-      },
-      get: () => {
-        throw new Error("db.get should not run for an unnormalized pack id");
-      },
-      patch: () => {
-        throw new Error("db.patch should not run for an unnormalized pack id");
-      },
-    },
-  };
-}
-
 describe("pack route ids", () => {
   const getFn = registered<{ id: string }>(get);
   const membersFn = registered<{ id: string; now: number }>(resolveMembers);
@@ -63,7 +43,9 @@ describe("pack route ids", () => {
   });
 
   it("returns not-found for a well-formed junk pack id without throwing", async () => {
-    const ctx = ctxThatRejectsPackIds();
+    const fake = createFakeConvexCtx();
+    fake.signIn("users:u1");
+    const { ctx } = fake;
     await expect(getFn._handler(ctx, { id: JUNK_PACK_ID })).resolves.toBeNull();
     await expect(
       membersFn._handler(ctx, { id: JUNK_PACK_ID, now: 0 }),
@@ -78,5 +60,7 @@ describe("pack route ids", () => {
     await expect(
       touchFn._handler(ctx, { id: JUNK_PACK_ID }),
     ).resolves.toBeNull();
+    // It never looked the junk id up.
+    expect(fake.reads).not.toContain(`get:${JUNK_PACK_ID}`);
   });
 });

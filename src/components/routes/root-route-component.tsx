@@ -1,9 +1,11 @@
 import { Outlet, useLocation, useMatches } from "@tanstack/react-router";
-import { useConvexAuth } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppRefreshPrompt } from "@/components/app-refresh-prompt";
+import { HeroBackdrop } from "@/components/hero-backdrop";
 import { AppShell } from "@/components/layout/app-shell";
+import { ServerClockCheckIn } from "@/components/layout/server-clock-check-in";
 import { LoginPage } from "@/components/login-page";
 import { MemorizeProvider } from "@/components/memory/memorize/memorize-provider";
 import { AddToHomeScreenHint } from "@/components/pwa/add-to-home-screen-hint";
@@ -15,13 +17,16 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAppVersionMonitor } from "@/hooks/use-app-version-monitor";
 import { usePreviewAutoSignIn } from "@/hooks/use-preview-auto-sign-in";
-import { logInteraction } from "@/lib/dev-log";
-import {
-  heroBackgroundLayerStyle,
-  heroGradientOverlayLayerStyle,
-} from "@/lib/hero-backdrop";
+import { devLog, logInteraction } from "@/lib/dev-log";
+import { isBereanDesktop } from "@/lib/desktop-platform";
+import { isYearInReviewSampleLocation } from "@/lib/year-in-review/search";
+import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
 import { TabProvider } from "@/lib/tab-context";
 import { ThemeProvider } from "@/lib/theme-provider";
+import {
+  clearWebSignInReturn,
+  isWebSignInReturn,
+} from "@/lib/web-sign-in-return";
 import {
   PUBLIC_LEGAL_PATHS,
   resolveAppPath,
@@ -36,6 +41,13 @@ const PUBLIC_LEGAL_PATH_SET = new Set<string>(PUBLIC_LEGAL_PATHS);
 export function RootRouteComponent() {
   const { pathname, searchStr } = useLocation();
   const decision = resolveAppPath(pathname, searchStr);
+
+  // The desktop app waits for this answer before it closes, so every page has
+  // to give one, including those with no notes to save.
+  useEffect(
+    () => window.bereanDesktop?.onFlushDrafts?.(flushOpenNoteDrafts),
+    [],
+  );
 
   if (decision.type === "not-found") {
     return <NotFoundPage />;
@@ -69,12 +81,43 @@ function RootRouteShell() {
   const matches = useMatches();
   const presentedPathname =
     matches[matches.length - 1]?.pathname ?? location.pathname;
-  const isPublicLegalPath = PUBLIC_LEGAL_PATH_SET.has(location.pathname);
-  const isPublicLegalMatch = PUBLIC_LEGAL_PATH_SET.has(presentedPathname);
+  // The Year in review sample renders fixture data, so it skips sign-in like
+  // the legal pages.
+  const isYearInReviewSample = isYearInReviewSampleLocation(
+    location.pathname,
+    location.searchStr,
+  );
+  const isPublicLegalPath =
+    PUBLIC_LEGAL_PATH_SET.has(location.pathname) || isYearInReviewSample;
+  const isPublicLegalMatch =
+    PUBLIC_LEGAL_PATH_SET.has(presentedPathname) || isYearInReviewSample;
+  const isHomeMatch = presentedPathname === "/";
+  // Read once per page load: a return from website sign-in goes into the app.
+  const [isSignInReturn, setIsSignInReturn] = useState(isWebSignInReturn);
+  if (isSignInReturn && !isHomeMatch) {
+    setIsSignInReturn(false);
+  }
+  useEffect(() => {
+    clearWebSignInReturn();
+  }, []);
+  // On the website, `/` stays a landing page when signed in (Enter Berean).
+  // The Mac app and a sign-in return go on to the home route instead.
+  const showsSignedInLanding =
+    isHomeMatch && isAuthenticated && !isBereanDesktop() && !isSignInReturn;
   const onboardingStatus = useQuery(
     api.onboarding.getOnboardingStatus,
     isAuthenticated ? {} : "skip",
   );
+  // Null means the user's note totals row is not built yet: keep waiting (as
+  // while loading) and ask the server to build it once.
+  const ensureNoteMilestones = useMutation(api.onboarding.ensureNoteMilestones);
+  const needsNoteMilestones = isAuthenticated && onboardingStatus === null;
+  useEffect(() => {
+    if (!needsNoteMilestones) return;
+    ensureNoteMilestones().catch((error: unknown) => {
+      devLog.warn("onboarding", "ensureNoteMilestones failed", error);
+    });
+  }, [ensureNoteMilestones, needsNoteMilestones]);
   const tutorialStatus = useMemo(() => {
     if (!onboardingStatus) return undefined;
     return {
@@ -83,7 +126,6 @@ function RootRouteShell() {
         onboardingStatus.advancedSearchTutorialCompletedAt,
       focusModeTutorialCompletedAt:
         onboardingStatus.focusModeTutorialCompletedAt,
-      categoryColors: onboardingStatus.categoryColors,
     };
   }, [onboardingStatus]);
   const lastAuthStateRef = useRef<string | null>(null);
@@ -176,7 +218,12 @@ function RootRouteShell() {
   }, [isPublicLegalPath, location.pathname]);
 
   useEffect(() => {
-    if (!isReady || !isAuthenticated || tutorialStatus === undefined) {
+    if (
+      !isReady ||
+      !isAuthenticated ||
+      showsSignedInLanding ||
+      tutorialStatus === undefined
+    ) {
       protectedShellReadyRef.current = false;
       return;
     }
@@ -185,16 +232,27 @@ function RootRouteShell() {
     logInteraction("app", "protected-shell-ready", {
       path: location.pathname,
     });
-  }, [isAuthenticated, isReady, location.pathname, tutorialStatus]);
+  }, [
+    isAuthenticated,
+    isReady,
+    location.pathname,
+    showsSignedInLanding,
+    tutorialStatus,
+  ]);
 
   const retryAuthBootstrap = () => {
     logInteraction("app", "auth-bootstrap-retry-navigation", {});
     window.location.reload();
   };
 
+  const webUpdate =
+    showRefreshPrompt && latestVersion
+      ? { buildId: latestVersion.buildId, refresh: refreshToLatestVersion }
+      : null;
+  // The desktop app shows a new build as the arrow in its top bar instead.
   const refreshPrompt =
-    showRefreshPrompt && latestVersion ? (
-      <AppRefreshPrompt onRefresh={refreshToLatestVersion} />
+    webUpdate && !isBereanDesktop() ? (
+      <AppRefreshPrompt onRefresh={webUpdate.refresh} />
     ) : null;
 
   let content: ReactNode;
@@ -205,25 +263,19 @@ function RootRouteShell() {
         <Outlet />
       </ThemeProvider>
     );
-  } else if (!effectiveReady || !isAuthenticated) {
+  } else if (!effectiveReady || !isAuthenticated || showsSignedInLanding) {
     content = (
       <LoginPage
         isLoading={!effectiveReady}
+        isSignedIn={isAuthenticated}
         authBootstrapStalled={authBootstrapShowingRecovery}
         onRetryConnection={retryAuthBootstrap}
       />
     );
-  } else if (tutorialStatus === undefined || onboardingStatus === undefined) {
+  } else if (tutorialStatus === undefined || !onboardingStatus) {
     content = (
       <div className="fixed inset-0">
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={heroBackgroundLayerStyle()}
-        />
-        <div
-          className="absolute inset-0 bg-linear-to-b from-black/60 via-black/50 to-black/90"
-          style={heroGradientOverlayLayerStyle()}
-        />
+        <HeroBackdrop />
       </div>
     );
   } else {
@@ -234,11 +286,10 @@ function RootRouteShell() {
             <StagedOnboardingProvider
               milestones={onboardingStatus.milestones}
               hints={onboardingStatus.hints}
-              isLoading={false}
             >
               <MemorizeProvider>
                 <TutorialProvider tutorialStatus={tutorialStatus}>
-                  <AppShell>
+                  <AppShell webUpdate={webUpdate}>
                     <Outlet />
                   </AppShell>
                 </TutorialProvider>
@@ -254,6 +305,7 @@ function RootRouteShell() {
   return (
     <>
       {content}
+      {isAuthenticated && <ServerClockCheckIn />}
 
       {__IS_PREVIEW__ && (
         <div className="fixed bottom-2 left-2 z-50 rounded bg-amber-500/90 px-2 py-1 text-xs font-medium text-black">
@@ -272,14 +324,7 @@ function RootRouteShell() {
           className="animate-splash-exit pointer-events-none fixed inset-0 z-50"
           onAnimationEnd={() => setSplashGone(true)}
         >
-          <div
-            className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-            style={heroBackgroundLayerStyle()}
-          />
-          <div
-            className="absolute inset-0 bg-linear-to-b from-black/60 via-black/50 to-black/90"
-            style={heroGradientOverlayLayerStyle()}
-          />
+          <HeroBackdrop />
         </div>
       )}
     </>

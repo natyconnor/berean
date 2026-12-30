@@ -1,8 +1,10 @@
 import { displayBookName, getBookInfo, type BookInfo } from "./bible-books";
 import { getChapterVerseCount } from "./bible-verse-counts";
 import {
-  buildVerseSuggestions,
+  buildBookSuggestions,
   formatBookChapter,
+  formatVerseRef,
+  formatVerseRefTitle,
   resolveCanonicalBookName,
   resolveExactBookName,
 } from "./verse-ref-utils";
@@ -23,8 +25,6 @@ export interface ReferenceSuggestion {
 }
 
 const SUGGESTION_LIMIT = 6;
-
-const EN_DASH = "\u2013";
 
 /** "2 Peter 2", "2 Peter 2:9", "2 Peter 2:9-1"; verse and end may be empty. */
 const REFERENCE_DRAFT = /^(.+?)\s+(\d+)(?::(\d*)(?:-(\d*))?)?$/;
@@ -47,10 +47,8 @@ function continuations(typed: string, first: number, last: number): number[] {
 }
 
 function bookSuggestions(text: string): ReferenceSuggestion[] {
-  return buildVerseSuggestions(text)
-    .map((item) =>
-      item.kind === "book" && item.book ? getBookInfo(item.book) : undefined,
-    )
+  return buildBookSuggestions(text)
+    .map((item) => getBookInfo(item.book))
     .filter((info): info is BookInfo => info !== undefined)
     .slice(0, SUGGESTION_LIMIT)
     .map((info) => ({
@@ -87,7 +85,12 @@ function verseSuggestions(
   const verses = getChapterVerseCount(book, chapter);
   if (!verses) return [];
   return continuations(typed, 1, verses).map((verse) => {
-    const label = `${formatBookChapter(book, chapter)}:${verse}`;
+    const label = formatVerseRef({
+      book,
+      chapter,
+      startVerse: verse,
+      endVerse: verse,
+    });
     return { key: `verse:${label}`, label, text: label };
   });
 }
@@ -102,7 +105,12 @@ function rangeEndSuggestions(
   const start = Number.parseInt(startText, 10);
   if (!verses || !(start >= 1 && start < verses)) return [];
   return continuations(typed, start + 1, verses).map((end) => {
-    const label = `${formatBookChapter(book, chapter)}:${start}${EN_DASH}${end}`;
+    const label = formatVerseRefTitle({
+      book,
+      chapter,
+      startVerse: start,
+      endVerse: end,
+    });
     return {
       key: `range:${label}`,
       label,
@@ -116,10 +124,8 @@ function rangeEndSuggestions(
 function settledBook(text: string): string | null {
   const exact = resolveExactBookName(text);
   if (exact) return exact;
-  const books = buildVerseSuggestions(text).filter(
-    (item) => item.kind === "book",
-  );
-  return books.length === 1 ? (books[0].book ?? null) : null;
+  const books = buildBookSuggestions(text);
+  return books.length === 1 ? books[0].book : null;
 }
 
 /**

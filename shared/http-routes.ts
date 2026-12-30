@@ -20,8 +20,16 @@ import {
 
 export const CANONICAL_ORIGIN = "https://berean.nathanconnor.dev";
 
-/** Public legal pages that skip the authenticated app shell. */
-export const PUBLIC_LEGAL_PATHS = ["/privacy", "/terms", "/license"] as const;
+/**
+ * Public pages in the legal page layout (the legal pages and Berean for Mac)
+ * that skip the authenticated app shell.
+ */
+export const PUBLIC_LEGAL_PATHS = [
+  "/privacy",
+  "/terms",
+  "/license",
+  "/download",
+] as const;
 
 /** Signed-out pages that belong in the public sitemap. */
 export const PUBLIC_SITEMAP_PATHS = ["/", ...PUBLIC_LEGAL_PATHS] as const;
@@ -31,8 +39,8 @@ export const APP_ROUTE_PATTERNS = [
   "/privacy",
   "/terms",
   "/license",
+  "/download",
   "/search",
-  "/theme-test",
   "/memory",
   "/memory/learn",
   "/memory/library",
@@ -43,10 +51,10 @@ export const APP_ROUTE_PATTERNS = [
   "/memory/today",
   "/memory/verses",
   "/memory/presets",
+  "/memory/hearts",
   "/settings",
   "/settings/tags",
-  "/study",
-  "/study/new",
+  "/year-in-review",
   "/memory/$packId",
   "/memory/$packId/learn",
   "/memory/$packId/practice",
@@ -54,7 +62,6 @@ export const APP_ROUTE_PATTERNS = [
   "/memory/presets/$presetId",
   "/memory/verse/$verseRefId",
   "/passage/$passageId",
-  "/study/$sessionId",
 ] as const;
 
 export type AppPathDecision =
@@ -95,22 +102,14 @@ const PARSED_PATTERNS = APP_ROUTE_PATTERNS.map(parsePattern).sort((a, b) => {
   return b.segments.length - a.segments.length;
 });
 
-export function normalizeRouteTreePath(path: string): string {
-  if (path === "/") return "/";
-  const stripped = path.replace(/\/+$/, "");
-  return stripped === "" ? "/" : stripped;
+export function stripTrailingSlashes(pathname: string): string {
+  return pathname.replace(/\/+$/, "") || "/";
 }
 
 export function publicPageUrl(
   path: (typeof PUBLIC_SITEMAP_PATHS)[number],
 ): string {
   return path === "/" ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${path}`;
-}
-
-function stripTrailingSlashes(pathname: string): string {
-  if (pathname === "/") return "/";
-  const stripped = pathname.replace(/\/+$/, "");
-  return stripped === "" ? "/" : stripped;
 }
 
 /** Null when the path has an empty segment (`/a//b`), which is never a route. */
@@ -178,7 +177,14 @@ function canonicalizeDynamicPath(
     param?.type === "param";
   if (!isPassage) return matchedPath;
 
-  const passageId = canonicalPassageId(matchedPath.slice("/passage/".length));
+  // `URL.pathname` keeps escapes, so `Song%20of%20Solomon-8` arrives encoded.
+  let requestedId: string;
+  try {
+    requestedId = decodeURIComponent(matchedPath.slice("/passage/".length));
+  } catch {
+    return null;
+  }
+  const passageId = canonicalPassageId(requestedId);
   if (!passageId) return null;
   return `/passage/${passageId}`;
 }

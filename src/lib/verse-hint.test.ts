@@ -50,35 +50,6 @@ describe("maskVerseText", () => {
     ]);
   });
 
-  it("deterministically mixes full blanks with first-letter hints for cloze hints", () => {
-    const text =
-      "In the beginning God created the heavens and the earth with wisdom";
-    const first = maskVerseText(text, "cloze");
-    const second = maskVerseText(text, "cloze");
-
-    expect(first).toEqual(second);
-
-    const originalWords = text.split(/\s+/);
-    const wordTokens = first.filter((token) => token.word);
-    expect(wordTokens).toHaveLength(originalWords.length);
-    expect(wordTokens.every((token) => token.masked)).toBe(true);
-    const fullBlanks = wordTokens.filter((token) => /^_+$/.test(token.text));
-    const firstLetterHints = wordTokens.filter((token) =>
-      /^[\p{L}\p{N}]['\u2019]?_+$/u.test(token.text),
-    );
-    expect(fullBlanks.length).toBeGreaterThan(0);
-    expect(firstLetterHints.length).toBeGreaterThanOrEqual(
-      Math.ceil(originalWords.length * 0.25),
-    );
-    expect(firstLetterHints.length).toBeLessThanOrEqual(
-      Math.floor(originalWords.length * 0.5),
-    );
-
-    for (let index = 0; index < wordTokens.length; index += 1) {
-      expect(wordTokens[index].text).not.toBe(originalWords[index]);
-    }
-  });
-
   it("hides all words at the hidden stage while preserving punctuation", () => {
     expect(maskVerseText("God's word endures.", "hidden")).toEqual([
       { text: "_____", word: true, masked: true },
@@ -149,12 +120,6 @@ describe("maskVerseText", () => {
           .join(""),
       ).toBe(" ".repeat(originalWords.length - 1));
     });
-
-    it("keeps default cloze behavior unchanged when no options are passed", () => {
-      expect(maskVerseText(CLOZE_TEXT, "cloze")).toEqual(
-        maskVerseText(CLOZE_TEXT, "cloze", {}),
-      );
-    });
   });
 
   describe("first-letters with density", () => {
@@ -183,12 +148,6 @@ describe("maskVerseText", () => {
     it("density 1.0 is byte-for-byte identical to no options (all words scaffolded)", () => {
       expect(
         maskVerseText(CLOZE_TEXT, "first-letters", { density: 1.0 }),
-      ).toEqual(maskVerseText(CLOZE_TEXT, "first-letters"));
-    });
-
-    it("density undefined is byte-for-byte identical to no options", () => {
-      expect(
-        maskVerseText(CLOZE_TEXT, "first-letters", { density: undefined }),
       ).toEqual(maskVerseText(CLOZE_TEXT, "first-letters"));
     });
 

@@ -14,20 +14,14 @@ export type PassageDueRecord = PassageDueProjection & {
 /** Convex `.unique()` throws if a race inserted two rows with the same key. */
 const DUPLICATE_TAKE = 8;
 
-function toDueFields(
-  row: Doc<"passageMemory">,
-  now: number,
-): PassageDueProjection {
-  return projectPassageDue(
-    {
-      status: row.status,
-      dueAt: row.dueAt,
-      addsOnDay: row.addsOnDay,
-      addDayKey: row.addDayKey,
-      pieces: coerceUnstartedLearningPieces(row.pieces),
-    },
-    now,
-  );
+function toDueFields(row: Doc<"passageMemory">): PassageDueProjection {
+  return projectPassageDue({
+    status: row.status,
+    dueAt: row.dueAt,
+    addsOnDay: row.addsOnDay,
+    addDayKey: row.addDayKey,
+    pieces: coerceUnstartedLearningPieces(row.pieces),
+  });
 }
 
 function fromSkinnyDoc(row: Doc<"passageMemoryDue">): PassageDueRecord {
@@ -36,19 +30,16 @@ function fromSkinnyDoc(row: Doc<"passageMemoryDue">): PassageDueRecord {
     packId: row.packId,
     status: row.status,
     dueAt: row.dueAt,
-    learningDueAt: row.learningDueAt,
     addsOnDay: row.addsOnDay,
     addDayKey: row.addDayKey,
     hasUnreached: row.hasUnreached,
     hasIntroduced: row.hasIntroduced,
     minIntroducedDueAt: row.minIntroducedDueAt,
-    solidCount: row.solidCount,
-    attachedCount: row.attachedCount,
-    pieceCount: row.pieceCount,
   };
 }
 
-async function loadFatPassageMemoryByUser(
+/** Every `passageMemory` row for this user (`by_userId`, never `.filter`). */
+export async function loadPassageMemoryByUser(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<Doc<"passageMemory">[]> {
@@ -123,9 +114,8 @@ async function loadSkinnyRowsForPassage(
 export async function upsertPassageMemoryDue(
   ctx: MutationCtx,
   row: Doc<"passageMemory">,
-  now: number,
 ): Promise<void> {
-  const fields = toDueFields(row, now);
+  const fields = toDueFields(row);
   const existingRows = await loadSkinnyRowsForPassage(ctx, row._id);
   const patch = {
     userId: row.userId,
@@ -172,10 +162,10 @@ export async function ensurePassageDueBackfill(
   // instead of inserting a second state document.
   await ctx.db.patch(state._id, { updatedAt: now });
 
-  const fat = await loadFatPassageMemoryByUser(ctx, userId);
+  const fat = await loadPassageMemoryByUser(ctx, userId);
   const seen = new Set<Id<"passageMemory">>();
   for (const row of fat) {
-    await upsertPassageMemoryDue(ctx, row, now);
+    await upsertPassageMemoryDue(ctx, row);
     seen.add(row._id);
   }
 
@@ -208,7 +198,6 @@ function uniqueByPassageMemoryId(
 export async function loadPassageDueRecords(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  now: number,
 ): Promise<PassageDueRecord[]> {
   if (await isPassageDueBackfilled(ctx, userId)) {
     const rows = await ctx.db
@@ -218,11 +207,11 @@ export async function loadPassageDueRecords(
     return uniqueByPassageMemoryId(rows.map(fromSkinnyDoc));
   }
 
-  const fat = await loadFatPassageMemoryByUser(ctx, userId);
+  const fat = await loadPassageMemoryByUser(ctx, userId);
   return fat.map((row) => ({
     passageMemoryId: row._id,
     packId: row.packId,
-    ...toDueFields(row, now),
+    ...toDueFields(row),
   }));
 }
 
@@ -230,12 +219,6 @@ export async function loadPassagePackIds(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<Set<Id<"packs">>> {
-  const rows = await loadPassageDueRecords(ctx, userId, 0);
+  const rows = await loadPassageDueRecords(ctx, userId);
   return new Set(rows.map((row) => row.packId));
-}
-
-export function passageDueByPackId(
-  rows: readonly PassageDueRecord[],
-): Map<Id<"packs">, PassageDueRecord> {
-  return new Map(rows.map((row) => [row.packId, row]));
 }

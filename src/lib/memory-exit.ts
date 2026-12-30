@@ -1,6 +1,7 @@
 import {
   MEMORY_LABEL,
   SUGGESTIONS_LABEL,
+  YOUR_HEARTS_LABEL,
   YOUR_VERSES_LABEL,
 } from "@/lib/memory-copy";
 import { parseMemoryReturn } from "@/lib/memory-return";
@@ -11,10 +12,6 @@ export const MEMORY_HOME = "/memory";
 
 const NEW_PACK_LABEL = "New pack";
 const PROGRESS_LABEL = "Progress";
-
-const EXIT_PATH_ALIASES: Readonly<Record<string, string>> = {
-  "/memory/library": "/memory/verses",
-};
 
 export type MemoryExit = {
   href: string;
@@ -41,6 +38,7 @@ type Classified =
   | { type: "verses" }
   | { type: "progress" }
   | { type: "presets" }
+  | { type: "hearts" }
   | { type: "new" }
   | { type: "pack"; packId: string }
   | { type: "verse"; verseRefId: string }
@@ -53,20 +51,19 @@ function pathOf(href: string): string {
   return path.replace(/\/+$/, "") || "/";
 }
 
-function canonicalHref(href: string): string {
-  const dest = EXIT_PATH_ALIASES[pathOf(href)];
-  if (!dest) return href;
-  const query = href.indexOf("?");
-  return query === -1 ? dest : `${dest}${href.slice(query)}`;
-}
-
 function classify(href: string): Classified {
-  const path = pathOf(href);
+  let path: string;
+  try {
+    path = decodeURIComponent(pathOf(href));
+  } catch {
+    // A damaged escape (`/memory/%zz`) names no page.
+    return { type: "other" };
+  }
   if (path === "/memory") return { type: "memory" };
   if (isMemorySessionPath(path)) return { type: "other" };
 
   if (path.startsWith("/passage/")) {
-    const passageId = decodeURIComponent(path.slice("/passage/".length));
+    const passageId = path.slice("/passage/".length);
     if (passageId.length > 0 && !passageId.includes("/")) {
       return { type: "passage", passageId };
     }
@@ -80,12 +77,13 @@ function classify(href: string): Classified {
     if (parts[0] === "verses") return { type: "verses" };
     if (parts[0] === "progress") return { type: "progress" };
     if (parts[0] === "presets") return { type: "presets" };
+    if (parts[0] === "hearts") return { type: "hearts" };
     if (parts[0] === "new") return { type: "new" };
     if (parts[0] === "verse") return { type: "other" };
-    return { type: "pack", packId: decodeURIComponent(parts[0]) };
+    return { type: "pack", packId: parts[0] };
   }
   if (parts.length === 2 && parts[0] === "verse" && parts[1]) {
-    return { type: "verse", verseRefId: decodeURIComponent(parts[1]) };
+    return { type: "verse", verseRefId: parts[1] };
   }
   return { type: "other" };
 }
@@ -102,7 +100,7 @@ function candidateHref(
   returnTo: string | undefined,
   fallbackHref: string,
 ): string {
-  return canonicalHref(parseMemoryReturn(returnTo) ?? fallbackHref);
+  return parseMemoryReturn(returnTo) ?? fallbackHref;
 }
 
 /** What the resolver may need to load before it can name or drop a target. */
@@ -154,6 +152,7 @@ function resolveHref(href: string, lookups: MemoryExitLookups): MemoryExit {
   if (dest.type === "verses") return named(href, YOUR_VERSES_LABEL);
   if (dest.type === "progress") return named(href, PROGRESS_LABEL);
   if (dest.type === "presets") return named(href, SUGGESTIONS_LABEL);
+  if (dest.type === "hearts") return named(href, YOUR_HEARTS_LABEL);
   if (dest.type === "new") return named(href, NEW_PACK_LABEL);
 
   if (dest.type === "passage") {

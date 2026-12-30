@@ -1,7 +1,6 @@
 /**
- * Pure verse-vs-scope matching, extracted from `studySessions.resolveScope`'s
- * book / chapter-range logic so it has a single, unit-tested source of truth
- * shared by study sessions and packs.
+ * Pure verse-vs-scope matching for packs: book and chapter-range logic in one
+ * unit-tested place.
  *
  * A scope's `tags` / `tagMatchMode` intentionally live outside this helper:
  * they filter NOTES, not verses, so verse membership depends only on `books`

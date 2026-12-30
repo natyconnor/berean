@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,38 +13,24 @@ import {
   HINT_QUEUE_COOLDOWN_MS,
   type FeatureHintId,
 } from "@/lib/feature-hints";
-import type { OnboardingMilestones } from "@/lib/staged-onboarding-thresholds";
+import { convexMock } from "@/test/convex-mock";
+import { onboardingStatus } from "@/test/fixtures";
+
+import { api } from "../../../convex/_generated/api";
 import { StagedOnboardingProvider } from "./staged-onboarding-provider";
 import { useFeatureHint, type FeatureHintState } from "./use-feature-hint";
 
-const mutationMock = vi.fn();
-
-vi.mock("convex/react", () => ({
-  useMutation: () => mutationMock,
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/lib/dev-log", () => ({
   logInteraction: vi.fn(),
 }));
 
-const milestones: OnboardingMilestones = {
-  notesCount: 0,
-  taggedNotesCount: 0,
-  distinctTagCount: 0,
-  heartsCount: 0,
-  hasInlineVerseLink: false,
-  hasExplicitVerseLink: false,
-  starterTagCount: 0,
-  customTagCount: 0,
-};
+const { milestones } = onboardingStatus();
 
 function TestProvider({ children }: { children: ReactNode }) {
   return (
-    <StagedOnboardingProvider
-      milestones={milestones}
-      hints={[]}
-      isLoading={false}
-    >
+    <StagedOnboardingProvider milestones={milestones} hints={[]}>
       {children}
     </StagedOnboardingProvider>
   );
@@ -68,6 +54,9 @@ function HintProbe({
   return (
     <section aria-label={label}>
       <div data-testid={`${label}-pending`}>{String(state.pending)}</div>
+      <button type="button" onClick={state.markShown}>
+        Mark {label} shown
+      </button>
       <button type="button" onClick={state.complete}>
         Complete {label}
       </button>
@@ -80,12 +69,51 @@ function HintProbe({
 
 describe("StagedOnboardingProvider hint queue", () => {
   beforeEach(() => {
-    mutationMock.mockReset();
-    mutationMock.mockResolvedValue(null);
+    convexMock.mutation(api.onboarding.markHintShown).mockResolvedValue(null);
+    convexMock.mutation(api.onboarding.completeHint).mockResolvedValue(null);
   });
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows a hint that is eligible at once under StrictMode", async () => {
+    render(
+      <StrictMode>
+        <TestProvider>
+          <HintProbe
+            hintId={FEATURE_HINTS.VERSE_LINKS_AFTER_NOTES}
+            label="verse-links"
+          />
+        </TestProvider>
+      </StrictMode>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("verse-links-pending")).toHaveTextContent(
+        "true",
+      );
+    });
+  });
+
+  it("keeps a hint open in one editor when another showing it closes", async () => {
+    const editors = (labels: string[]) => (
+      <TestProvider>
+        {labels.map((label) => (
+          <HintProbe
+            key={label}
+            hintId={FEATURE_HINTS.VERSE_LINKS_AFTER_NOTES}
+            label={label}
+          />
+        ))}
+      </TestProvider>
+    );
+    const { rerender } = render(editors(["first", "second"]));
+    await waitFor(() => {
+      expect(screen.getByTestId("second-pending")).toHaveTextContent("true");
+    });
+
+    rerender(editors(["second"]));
+    expect(screen.getByTestId("second-pending")).toHaveTextContent("true");
   });
 
   it("shows the highest-priority eligible hint instead of the first mounted hint", async () => {
@@ -96,14 +124,14 @@ describe("StagedOnboardingProvider hint queue", () => {
           label="verse-links"
         />
         <HintProbe
-          hintId={FEATURE_HINTS.STUDY_REVEAL_AFTER_FIRST_HEART}
-          label="study"
+          hintId={FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY}
+          label="search"
         />
       </TestProvider>,
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("study-pending")).toHaveTextContent("true");
+      expect(screen.getByTestId("search-pending")).toHaveTextContent("true");
     });
     expect(screen.getByTestId("verse-links-pending")).toHaveTextContent(
       "false",
@@ -117,7 +145,7 @@ describe("StagedOnboardingProvider hint queue", () => {
           hintId={FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY}
           label="search"
         />
-        <HintProbe hintId={FEATURE_HINTS.READING_MODE_REVEAL} label="reading" />
+        <HintProbe hintId={FEATURE_HINTS.EXPAND_NOTES_REVEAL} label="reading" />
       </TestProvider>,
     );
 
@@ -153,8 +181,8 @@ describe("StagedOnboardingProvider hint queue", () => {
           label="search"
         />
         <HintProbe
-          hintId={FEATURE_HINTS.STUDY_FIRST_OPEN_EXPLAINER}
-          label="study-explainer"
+          hintId={FEATURE_HINTS.MEMORIZE_EXPLAINER}
+          label="memorize-explainer"
           useDisplayQueue={false}
         />
         <HintProbe
@@ -165,7 +193,7 @@ describe("StagedOnboardingProvider hint queue", () => {
       </TestProvider>,
     );
 
-    expect(screen.getByTestId("study-explainer-pending")).toHaveTextContent(
+    expect(screen.getByTestId("memorize-explainer-pending")).toHaveTextContent(
       "true",
     );
     expect(screen.getByTestId("memory-explainer-pending")).toHaveTextContent(
@@ -174,46 +202,24 @@ describe("StagedOnboardingProvider hint queue", () => {
   });
 
   it("keeps a display-queue hint pending after markShown", async () => {
-    function ShownProbe() {
-      const state = useFeatureHint(
-        FEATURE_HINTS.STUDY_REVEAL_AFTER_NOTES,
-        true,
-      );
-
-      return (
-        <section aria-label="study-reveal">
-          <div data-testid="study-reveal-pending">{String(state.pending)}</div>
-          <button type="button" onClick={state.markShown}>
-            Mark shown
-          </button>
-          <button type="button" onClick={state.complete}>
-            Complete
-          </button>
-        </section>
-      );
-    }
-
     render(
       <TestProvider>
-        <ShownProbe />
+        <HintProbe
+          hintId={FEATURE_HINTS.SEARCH_REVEAL_AFTER_LIBRARY}
+          label="search"
+        />
       </TestProvider>,
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("study-reveal-pending")).toHaveTextContent(
-        "true",
-      );
+      expect(screen.getByTestId("search-pending")).toHaveTextContent("true");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark shown" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark search shown" }));
 
-    expect(screen.getByTestId("study-reveal-pending")).toHaveTextContent(
-      "true",
-    );
+    expect(screen.getByTestId("search-pending")).toHaveTextContent("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Complete" }));
-    expect(screen.getByTestId("study-reveal-pending")).toHaveTextContent(
-      "false",
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Complete search" }));
+    expect(screen.getByTestId("search-pending")).toHaveTextContent("false");
   });
 });

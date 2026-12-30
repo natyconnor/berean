@@ -1,4 +1,5 @@
 import type { FunctionReference } from "convex/server";
+import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -12,12 +13,21 @@ import {
   shakyAfterUnhintedTry,
   type PassageVerseScore,
 } from "../../src/lib/passage-shaky";
+import { scheduleFromPassageView } from "../../src/lib/passage-view-schedule";
+import type { PassageView } from "./passageValues";
 import {
   insertPassageReview,
   patchPassageMemory,
-  toPassageSchedule,
+  toPassageView,
   withNormalizedPieces,
 } from "./passageMemory";
+import {
+  isRetryOfClientNow,
+  stampFor,
+  stampFromHeld,
+  type DayStamp,
+  type StampArgs,
+} from "./dayStamp";
 
 /**
  * A due Memorized passage's held first-try miss, like S5's
@@ -37,28 +47,34 @@ export type PassageReviewInput = {
   verseScores?: PassageVerseScore[];
   refresherUsed?: boolean;
   heldMissAccuracy?: number;
+  doneAt?: number;
+  deviceId?: string;
+  stamp?: DayStamp;
+  clientNow?: number;
 };
 
 /**
  * Count one whole-passage review try. A Memorized passage moves its one
- * schedule by the overall score and updates shaky verses. A repeat at the
- * same `now` is a retried save and changes nothing.
+ * schedule by the overall score and updates shaky verses. A repeat with the
+ * same client `now` is a retried save and changes nothing.
  */
 export async function commitPassageReview(
   ctx: MutationCtx,
   row: Doc<"passageMemory">,
   args: PassageReviewInput,
 ): Promise<Doc<"passageMemory">> {
-  const retried = await ctx.db
+  const retryKey = args.clientNow ?? args.now;
+  const recent = await ctx.db
     .query("passageReviews")
-    .withIndex("by_userId_createdAt", (q) =>
-      q.eq("userId", row.userId).eq("createdAt", args.now),
-    )
-    .first();
+    .withIndex("by_packId", (q) => q.eq("packId", row.packId))
+    .collect();
   if (
-    retried &&
-    retried.passageMemoryId === row._id &&
-    retried.kind === "review"
+    recent.some(
+      (log) =>
+        log.passageMemoryId === row._id &&
+        log.kind === "review" &&
+        isRetryOfClientNow(log, retryKey),
+    )
   ) {
     return row;
   }
@@ -71,7 +87,12 @@ export async function commitPassageReview(
     quality: args.quality,
     accuracy: args.accuracy,
     now: args.now,
+    timeZone: args.timeZone,
     durationMs: args.durationMs,
+    doneAt: args.doneAt,
+    deviceId: args.deviceId,
+    stamp: args.stamp,
+    clientNow: args.clientNow,
   });
 
   if (row.status !== "reviewing" && row.status !== "mastered") {
@@ -82,7 +103,7 @@ export async function commitPassageReview(
     });
   }
 
-  const schedule = toPassageSchedule(row);
+  const schedule = scheduleFromPassageView(row);
   const { next: scheduled } = planVerseAttemptSchedule(schedule, {
     quality: args.quality,
     accuracy: args.accuracy,
@@ -147,18 +168,33 @@ export async function holdPassageMiss(
   held: Omit<
     Doc<"heldPassageAttempts">,
     "_id" | "_creationTime" | "userId" | "packId" | "passageMemoryId"
-  >,
+  > &
+    StampArgs & { stamp?: DayStamp },
   backstop: HeldBackstop,
 ): Promise<Id<"heldPassageAttempts">> {
   if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) {
-    throw new Error("This try cannot be held.");
+    throw new ConvexError("This try cannot be held.");
   }
   await deleteHeldForPassage(ctx, row._id);
+  const stamp =
+    held.stamp ??
+    (await stampFor(ctx, row.userId, {
+      timeZone: held.timeZone,
+      doneAt: held.doneAt,
+      deviceId: held.deviceId,
+    }));
   const heldId = await ctx.db.insert("heldPassageAttempts", {
-    ...held,
+    quality: held.quality,
+    accuracy: held.accuracy,
+    verseScores: held.verseScores,
+    attemptedAt: held.attemptedAt,
+    tzOffsetMinutes: held.tzOffsetMinutes,
+    ...(held.durationMs !== undefined ? { durationMs: held.durationMs } : {}),
     userId: row.userId,
     packId: row.packId,
     passageMemoryId: row._id,
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
   });
   await ctx.scheduler.runAfter(HELD_ATTEMPT_BACKSTOP_MS, backstop, { heldId });
   return heldId;
@@ -195,13 +231,18 @@ export async function deleteHeldPassageIfOwned(
 export async function applyHeldPassageRow(
   ctx: MutationCtx,
   held: Doc<"heldPassageAttempts">,
-): Promise<Doc<"passageMemory"> | null> {
+): Promise<{ applied: boolean; row: Doc<"passageMemory"> | null }> {
   await ctx.db.delete(held._id);
   const raw = await ctx.db.get(held.passageMemoryId);
-  if (!raw || raw.userId !== held.userId) return null;
+  if (!raw || raw.userId !== held.userId) {
+    return { applied: false, row: null };
+  }
   const row = withNormalizedPieces(raw);
-  if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) return row;
-  return await commitPassageReview(ctx, row, {
+  if (!canHoldPassageMiss(row, held.accuracy, held.attemptedAt)) {
+    return { applied: false, row };
+  }
+  const stamp = await stampFromHeld(ctx, held.userId, held);
+  const next = await commitPassageReview(ctx, row, {
     quality: held.quality,
     accuracy: held.accuracy,
     now: held.attemptedAt,
@@ -209,7 +250,9 @@ export async function applyHeldPassageRow(
     timeZone: held.timeZone,
     durationMs: held.durationMs,
     verseScores: held.verseScores,
+    stamp,
   });
+  return { applied: true, row: next };
 }
 
 /** Missing ids, and ids another user owns, are a no-op. */
@@ -220,16 +263,26 @@ export async function applyHeldPassageById(
 ): Promise<Doc<"passageMemory"> | null> {
   const held = await ctx.db.get(heldId);
   if (!held || (userId && held.userId !== userId)) return null;
-  return await applyHeldPassageRow(ctx, held);
+  const result = await applyHeldPassageRow(ctx, held);
+  return result.row;
 }
 
 export async function applyLeftoverHeldPassagesForUser(
   ctx: MutationCtx,
   userId: Id<"users">,
-): Promise<void> {
+): Promise<PassageView[]> {
   const rows = await ctx.db
     .query("heldPassageAttempts")
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .take(LEFTOVER_HELD_CAP);
-  for (const held of rows) await applyHeldPassageRow(ctx, held);
+  const applied: PassageView[] = [];
+  for (const held of rows) {
+    const result = await applyHeldPassageRow(ctx, held);
+    if (result.applied && result.row) {
+      applied.push(
+        toPassageView(result.row, held.attemptedAt, held.tzOffsetMinutes),
+      );
+    }
+  }
+  return applied;
 }

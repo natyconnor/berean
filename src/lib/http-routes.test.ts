@@ -6,14 +6,10 @@ import {
   APP_ROUTE_PATTERNS,
   PUBLIC_SITEMAP_PATHS,
   canonicalRedirectHref,
-  normalizeRouteTreePath,
+  stripTrailingSlashes,
   publicPageUrl,
   resolveAppPath,
 } from "../../shared/http-routes";
-
-function readJson(file: string): unknown {
-  return JSON.parse(fs.readFileSync(file, "utf8")) as unknown;
-}
 
 describe("resolveAppPath", () => {
   it("treats the issue examples as unknown, static, or canonical redirects", () => {
@@ -43,7 +39,6 @@ describe("resolveAppPath", () => {
   it("serves known routes and redirects case or trailing-slash variants", () => {
     expect(resolveAppPath("/")).toEqual({ type: "serve" });
     expect(resolveAppPath("/terms")).toEqual({ type: "serve" });
-    expect(resolveAppPath("/license")).toEqual({ type: "serve" });
     expect(resolveAppPath("/Terms/")).toEqual({
       type: "redirect",
       pathname: "/terms",
@@ -53,13 +48,9 @@ describe("resolveAppPath", () => {
       type: "redirect",
       pathname: "/settings/tags",
     });
-    expect(resolveAppPath("/study/new/")).toEqual({
+    expect(resolveAppPath("/settings/tags/")).toEqual({
       type: "redirect",
-      pathname: "/study/new",
-    });
-    expect(resolveAppPath("/STUDY/NEW")).toEqual({
-      type: "redirect",
-      pathname: "/study/new",
+      pathname: "/settings/tags",
     });
   });
 
@@ -89,7 +80,7 @@ describe("resolveAppPath", () => {
       type: "redirect",
       pathname: "/memory/presets/PresetId",
     });
-    expect(resolveAppPath("/study/session_1/learn")).toEqual({
+    expect(resolveAppPath("/memory/pack_1/learn/extra")).toEqual({
       type: "not-found",
     });
     expect(resolveAppPath("/passage")).toEqual({ type: "not-found" });
@@ -204,6 +195,12 @@ describe("passage references", () => {
       type: "redirect",
       pathname: "/passage/SongOfSolomon-1",
     });
+    // Escapes as `URL.pathname` leaves them.
+    expect(resolveAppPath("/passage/Song%20of%20Solomon-8")).toEqual({
+      type: "redirect",
+      pathname: "/passage/SongOfSolomon-8",
+    });
+    expect(resolveAppPath("/passage/John%zz-3")).toEqual({ type: "not-found" });
     expect(
       canonicalRedirectHref("/passage/john-3", "?startVerse=16", "top"),
     ).toBe("/passage/John-3?startVerse=16#top");
@@ -232,7 +229,7 @@ describe("route table parity", () => {
       "utf8",
     );
     const treePaths = [...source.matchAll(/path: '([^']+)'/g)].map((match) =>
-      normalizeRouteTreePath(match[1] ?? ""),
+      stripTrailingSlashes(match[1] ?? ""),
     );
 
     expect([...new Set(treePaths)].sort()).toEqual(
@@ -241,12 +238,10 @@ describe("route table parity", () => {
   });
 
   it("does not catch all paths in vercel.json", () => {
-    const parsed = readJson(path.join(process.cwd(), "vercel.json"));
-    expect(parsed).toEqual(expect.objectContaining({}));
-    if (typeof parsed !== "object" || parsed === null) {
-      throw new Error("vercel.json must be an object");
-    }
-    expect("rewrites" in parsed).toBe(false);
+    const config: unknown = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8"),
+    );
+    expect(config).not.toHaveProperty("rewrites");
   });
 
   it("lists only canonical public pages in sitemap files", () => {
@@ -264,7 +259,6 @@ describe("route table parity", () => {
       expect(sitemap).toContain(`<loc>${publicPageUrl(page)}</loc>`);
     }
 
-    expect(sitemap).not.toContain("/theme-test");
     expect(sitemap).not.toContain("/memory");
     expect(robots).toContain(
       "Sitemap: https://berean.nathanconnor.dev/sitemap.xml",
@@ -272,6 +266,10 @@ describe("route table parity", () => {
     expect(robots).toContain("Allow: /privacy$");
     expect(robots).toContain("Allow: /terms$");
     expect(robots).toContain("Allow: /license$");
+    expect(robots).toContain("Allow: /download$");
+    // Without the scripts and styles, a crawler sees an empty page.
+    expect(robots).toContain("Allow: /assets/\n");
+    expect(PUBLIC_SITEMAP_PATHS).toContain("/download");
     expect(robots.startsWith("User-agent:")).toBe(true);
   });
 

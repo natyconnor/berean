@@ -7,17 +7,46 @@ import {
   Menu,
   session,
   shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type WebContents,
 } from "electron";
-import { parseBereanOpenUrl, withAuthCode } from "../shared/desktop-deep-link";
-import { CANONICAL_ORIGIN } from "../shared/http-routes";
-import { RETRY_LOAD_CHANNEL } from "./ipc-channels";
 import {
+  parseBereanOpenUrl,
+  toAppUrl,
+  withAuthCode,
+  type BereanAuthTarget,
+  type BereanRouteTarget,
+} from "../shared/desktop-deep-link";
+import { CANONICAL_ORIGIN } from "../shared/http-routes";
+import type { DesktopHistoryState } from "../src/lib/desktop-platform";
+import {
+  FLUSH_DRAFTS_CHANNEL,
+  HISTORY_NAVIGATE_CHANNEL,
+  HISTORY_STATE_CHANNEL,
+  RETRY_LOAD_CHANNEL,
+  SHELL_VERSION_ARG,
+  UPDATE_CHECK_CHANNEL,
+  UPDATE_INSTALL_CHANNEL,
+  UPDATE_STATE_CHANNEL,
+} from "./ipc-channels";
+import { createCloseHandshake, type CloseHandshake } from "./close-flush";
+import {
+  checkForUpdates,
+  checkForUpdatesFromMenu,
+  getUpdateState,
+  installDownloadedUpdate,
+  onUpdateStateChange,
+  startUpdater,
+} from "./updater";
+import {
+  findBereanUrl,
   isAllowedFrameUrl,
   isConvexSignInUrl,
   isSameOrigin,
-  isSignInPending,
+  signInAttemptFromUrl,
+  signInCodeTarget,
   type PendingSignIn,
 } from "./shell-policy";
 
@@ -49,26 +78,34 @@ const appOrigin = resolveAppOrigin();
 const retryUrls = new WeakMap<WebContents, string>();
 
 /**
- * The window that sent a sign-in to the browser. `berean://auth` is only
- * accepted while this is set and recent, and it goes back to this window.
+ * The window that sent a sign-in to the browser, and that sign-in's attempt
+ * id. `berean://auth` is only accepted while this is set and recent
+ * (10 minutes), and only with the same attempt id; it goes back to this
+ * window. A new sign-in replaces it, and delivering its code clears it.
  */
 let pendingSignIn: PendingSignIn<WebContents> | null = null;
+
+/** The window the user was in last, for links that arrive in the background. */
+let lastFocusedWindow: BrowserWindow | null = null;
 
 /** A `berean:` link that arrived before the app finished starting. */
 let pendingOpenUrl: string | null = null;
 let hasLaunched = false;
 
+/** Close handshakes for each window, so a second close event does not loop. */
+const windowHandshakes = new WeakMap<BrowserWindow, CloseHandshake>();
+/** Draft-flush replies from a page, by request id. */
+const flushRequests = new Map<number, () => void>();
+let nextFlushRequestId = 1;
+const quitHandshake = createCloseHandshake();
+
 function resolveAppOrigin(): string {
   const override = process.env.BEREAN_DESKTOP_URL;
   if (!override) return CANONICAL_ORIGIN;
 
-  try {
-    const url = new URL(override);
-    if (url.protocol === "https:" || url.protocol === "http:") {
-      return url.origin;
-    }
-  } catch {
-    // Fall through to the warning below.
+  const url = URL.parse(override);
+  if (url?.protocol === "https:" || url?.protocol === "http:") {
+    return url.origin;
   }
 
   console.warn(
@@ -91,13 +128,8 @@ function isOfflinePageUrl(rawUrl: string | undefined): boolean {
  * not an http(s) URL is dropped, returning false.
  */
 function openInBrowser(rawUrl: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  const url = URL.parse(rawUrl);
+  if (url?.protocol !== "https:" && url?.protocol !== "http:") return false;
 
   // Origin only: sign-in URLs carry state that does not belong in a log.
   console.info(`[berean] Opening ${url.origin} in the default browser`);
@@ -128,7 +160,16 @@ function guardNavigation(contents: WebContents): void {
     if (isAppUrl(details.url)) return;
     details.preventDefault();
     if (openInBrowser(details.url) && isConvexSignInUrl(details.url)) {
-      pendingSignIn = { contents, startedAt: Date.now() };
+      // A new sign-in overwrites the web app's verifier, so it always
+      // replaces the pending one.
+      const attempt = signInAttemptFromUrl(details.url);
+      pendingSignIn =
+        attempt === null ? null : { contents, attempt, startedAt: Date.now() };
+      if (attempt === null) {
+        console.warn(
+          "[berean] Sign-in has no attempt id; its code will be ignored",
+        );
+      }
     }
   });
 
@@ -189,6 +230,7 @@ function createWindow(initialUrl = `${appOrigin}/`): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: [`${SHELL_VERSION_ARG}=${app.getVersion()}`],
     },
   });
 
@@ -196,6 +238,14 @@ function createWindow(initialUrl = `${appOrigin}/`): BrowserWindow {
   win.on("page-title-updated", (event) => {
     event.preventDefault();
   });
+
+  win.on("focus", () => {
+    lastFocusedWindow = win;
+  });
+  win.on("closed", () => {
+    if (lastFocusedWindow === win) lastFocusedWindow = null;
+  });
+  attachDraftFlushOnClose(win);
 
   const contents = win.webContents;
   contents.on(
@@ -208,8 +258,60 @@ function createWindow(initialUrl = `${appOrigin}/`): BrowserWindow {
     },
   );
 
+  // Trackpad pinch magnifies the page, as in Safari and Chrome. Electron
+  // turns it off by default, and a new document can reset it.
+  contents.on("did-finish-load", () => {
+    contents.setVisualZoomLevelLimits(1, 3).catch(() => undefined);
+  });
+
+  contents.on("did-navigate", (_event, url) => {
+    if (isAppUrl(url)) dropOfflineEntries(contents);
+    sendHistoryState(contents);
+  });
+  // The web app's own route changes (pushState).
+  contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => {
+    if (isMainFrame) sendHistoryState(contents);
+  });
+
   loadAppUrl(contents, initialUrl);
   return win;
+}
+
+function historyState(contents: WebContents): DesktopHistoryState {
+  return {
+    canGoBack: contents.navigationHistory.canGoBack(),
+    canGoForward: contents.navigationHistory.canGoForward(),
+  };
+}
+
+function sendHistoryState(contents: WebContents): void {
+  contents.send(HISTORY_STATE_CHANNEL, historyState(contents));
+}
+
+function goBack(contents: WebContents): void {
+  if (contents.navigationHistory.canGoBack()) {
+    contents.navigationHistory.goBack();
+  }
+}
+
+function goForward(contents: WebContents): void {
+  if (contents.navigationHistory.canGoForward()) {
+    contents.navigationHistory.goForward();
+  }
+}
+
+/**
+ * Once the app is back, Back must not land on the offline page it replaced.
+ * Walks from the end so the indexes still to visit do not shift.
+ */
+function dropOfflineEntries(contents: WebContents): void {
+  const history = contents.navigationHistory;
+  const entries = history.getAllEntries();
+  for (let index = entries.length - 1; index >= 0; index--) {
+    if (isOfflinePageUrl(entries[index]?.url)) {
+      history.removeEntryAtIndex(index);
+    }
+  }
 }
 
 function focusWindow(win: BrowserWindow): void {
@@ -218,8 +320,21 @@ function focusWindow(win: BrowserWindow): void {
   win.focus();
 }
 
+/**
+ * The window a link should use: the focused one, else the one used last
+ * (Berean is usually in the background when a link arrives), else any.
+ */
+function preferredWindow(): BrowserWindow | undefined {
+  const focused = BrowserWindow.getFocusedWindow();
+  if (focused) return focused;
+  if (lastFocusedWindow && !lastFocusedWindow.isDestroyed()) {
+    return lastFocusedWindow;
+  }
+  return BrowserWindow.getAllWindows()[0];
+}
+
 function focusOrCreateWindow(): void {
-  const win = BrowserWindow.getAllWindows()[0];
+  const win = preferredWindow();
   if (win) {
     focusWindow(win);
   } else {
@@ -232,17 +347,17 @@ function focusOrCreateWindow(): void {
  * web app exchanges the code using the verifier it stored (in this session's
  * localStorage) when sign-in started, then strips the param.
  */
-function finishSignIn(code: string): void {
-  const startedFrom = pendingSignIn?.contents;
-  pendingSignIn = null;
-  const startedIn =
-    startedFrom && !startedFrom.isDestroyed()
-      ? BrowserWindow.fromWebContents(startedFrom)
-      : null;
+function finishSignIn(
+  target: BereanAuthTarget,
+  startedFrom: WebContents,
+): void {
+  const startedIn = startedFrom.isDestroyed()
+    ? null
+    : BrowserWindow.fromWebContents(startedFrom);
 
-  const win = startedIn ?? BrowserWindow.getAllWindows()[0];
+  const win = startedIn ?? preferredWindow();
   if (!win) {
-    createWindow(withAuthCode(`${appOrigin}/`, code));
+    createWindow(withAuthCode(`${appOrigin}/`, target.code, target.attempt));
     return;
   }
 
@@ -252,23 +367,57 @@ function finishSignIn(code: string): void {
     ? currentUrl
     : (retryUrls.get(contents) ?? `${appOrigin}/`);
 
-  loadAppUrl(contents, withAuthCode(currentAppUrl, code));
+  loadAppUrl(
+    contents,
+    withAuthCode(currentAppUrl, target.code, target.attempt),
+  );
   focusWindow(win);
+}
+
+/**
+ * Opens an app route from a `berean://` link, always in a window of its own.
+ * The link that launches the app opens its first window at the route; while
+ * running, a link opens a new window. It never reloads an existing window:
+ * an open editor is not overwritten, and a reload would skip the page's
+ * own draft flush.
+ *
+ * Signed out, the web app shows its login page on that URL and renders the
+ * route once signed in; the sign-in hand-back reloads the same URL.
+ */
+function openRoute(target: BereanRouteTarget): void {
+  focusWindow(createWindow(toAppUrl(appOrigin, target)));
 }
 
 /** Handles a `berean:` link from the OS. Never log the link: it has a code. */
 function handleOpenUrl(rawUrl: string): void {
   const target = parseBereanOpenUrl(rawUrl);
-  if (target?.kind === "auth") {
-    if (isSignInPending(pendingSignIn, Date.now())) {
-      console.info("[berean] Sign-in code received from the browser");
-      finishSignIn(target.code);
-    } else {
-      console.info("[berean] Ignoring a sign-in link: no sign-in is pending");
-      focusOrCreateWindow();
-    }
+  if (target === null) {
+    console.info("[berean] Ignoring a berean: link that is not an app route");
+    return;
   }
-  // Route links (berean://passage/John-1) are PR 4 of the desktop plan.
+
+  if (target.kind === "route") {
+    console.info(`[berean] Opening ${target.pathname} from a link`);
+    openRoute(target);
+    return;
+  }
+
+  const startedFrom = signInCodeTarget(
+    pendingSignIn,
+    target.attempt,
+    Date.now(),
+  );
+  if (startedFrom !== null) {
+    // Used up: a repeat or stray link must not reload the window again.
+    pendingSignIn = null;
+    console.info("[berean] Sign-in code received from the browser");
+    finishSignIn(target, startedFrom);
+  } else {
+    console.info(
+      "[berean] Ignoring a sign-in link: not for the pending sign-in",
+    );
+    focusOrCreateWindow();
+  }
 }
 
 /** Reload, except on the offline page, where it means "try the app again". */
@@ -295,11 +444,118 @@ function denyPermissions(): void {
   appSession.setPermissionCheckHandler(() => false);
 }
 
+function isFromApp(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  const url = event.senderFrame?.url;
+  return url !== undefined && isAppUrl(url);
+}
+
+function handshakeFor(win: BrowserWindow): CloseHandshake {
+  const existing = windowHandshakes.get(win);
+  if (existing) return existing;
+  const next = createCloseHandshake();
+  windowHandshakes.set(win, next);
+  return next;
+}
+
+function flushWindow(win: BrowserWindow): Promise<void> {
+  if (win.isDestroyed()) return Promise.resolve();
+  const contents = win.webContents;
+  if (contents.isDestroyed()) return Promise.resolve();
+  const currentUrl = contents.getURL();
+  if (!isAppUrl(currentUrl)) return Promise.resolve();
+  const requestId = nextFlushRequestId++;
+  return new Promise((resolve) => {
+    const onDestroyed = (): void => {
+      finish();
+    };
+    const finish = (): void => {
+      flushRequests.delete(requestId);
+      contents.off("destroyed", onDestroyed);
+      resolve();
+    };
+    flushRequests.set(requestId, finish);
+    contents.once("destroyed", onDestroyed);
+    contents.send(FLUSH_DRAFTS_CHANNEL, requestId);
+  });
+}
+
+function flushAllWindows(): Promise<void> {
+  return Promise.all(BrowserWindow.getAllWindows().map(flushWindow)).then(
+    () => undefined,
+  );
+}
+
+function attachDraftFlushOnClose(win: BrowserWindow): void {
+  win.on("close", (event) => {
+    if (quitHandshake.phase() !== "idle") {
+      if (quitHandshake.phase() === "in-flight") event.preventDefault();
+      return;
+    }
+    if (
+      !handshakeFor(win).hold(
+        () => flushWindow(win),
+        () => {
+          if (!win.isDestroyed()) win.close();
+        },
+      )
+    ) {
+      return;
+    }
+    event.preventDefault();
+  });
+}
+
+/**
+ * ⌘Q, menu Quit and Dock Quit. Flushes drafts in every window, then quits.
+ * Closing the last window is not a quit and never comes here.
+ */
+function guardQuit(event: Electron.Event): void {
+  if (
+    !quitHandshake.hold(flushAllWindows, () => {
+      app.quit();
+    })
+  ) {
+    return;
+  }
+  event.preventDefault();
+}
+
 function registerIpc(): void {
   ipcMain.on(RETRY_LOAD_CHANNEL, (event) => {
     if (!isOfflinePageUrl(event.senderFrame?.url)) return;
     const retryUrl = retryUrls.get(event.sender);
     if (retryUrl !== undefined) loadAppUrl(event.sender, retryUrl);
+  });
+
+  ipcMain.handle(UPDATE_STATE_CHANNEL, () => getUpdateState());
+  onUpdateStateChange((state) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(UPDATE_STATE_CHANNEL, state);
+    }
+  });
+
+  ipcMain.handle(UPDATE_CHECK_CHANNEL, (event) =>
+    isFromApp(event) ? checkForUpdates() : null,
+  );
+
+  ipcMain.on(UPDATE_INSTALL_CHANNEL, (event) => {
+    if (!isFromApp(event) || getUpdateState().readyVersion === null) return;
+    installDownloadedUpdate();
+  });
+
+  ipcMain.handle(HISTORY_STATE_CHANNEL, (event) => historyState(event.sender));
+
+  // From the toolbar buttons and the mouse's back and forward buttons. The
+  // offline page may go back too: it has no app page of its own to show.
+  ipcMain.on(HISTORY_NAVIGATE_CHANNEL, (event, direction: unknown) => {
+    if (!isFromApp(event) && !isOfflinePageUrl(event.senderFrame?.url)) return;
+    if (direction === "back") goBack(event.sender);
+    if (direction === "forward") goForward(event.sender);
+  });
+
+  ipcMain.on(FLUSH_DRAFTS_CHANNEL, (event, requestId: unknown) => {
+    if (!isFromApp(event) || typeof requestId !== "number") return;
+    flushRequests.get(requestId)?.();
   });
 }
 
@@ -313,6 +569,12 @@ function buildMenu(): Menu {
       label: APP_NAME,
       submenu: [
         { role: "about" },
+        {
+          label: "Check for Updates…",
+          click: () => {
+            checkForUpdatesFromMenu();
+          },
+        },
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
@@ -358,6 +620,27 @@ function buildMenu(): Menu {
         { role: "togglefullscreen" },
       ],
     },
+    {
+      label: "History",
+      submenu: [
+        {
+          label: "Back",
+          accelerator: "CmdOrCtrl+[",
+          click: () => {
+            const win = BrowserWindow.getFocusedWindow();
+            if (win) goBack(win.webContents);
+          },
+        },
+        {
+          label: "Forward",
+          accelerator: "CmdOrCtrl+]",
+          click: () => {
+            const win = BrowserWindow.getFocusedWindow();
+            if (win) goForward(win.webContents);
+          },
+        },
+      ],
+    },
     { role: "windowMenu" },
   ];
 
@@ -379,20 +662,37 @@ if (!app.requestSingleInstanceLock()) {
     guardNavigation(contents);
   });
 
-  app.on("second-instance", () => {
-    focusOrCreateWindow();
-  });
-
-  // macOS delivers berean: links here, including the one that launched the
-  // app, which can arrive before the app is ready to make windows.
-  app.on("open-url", (event, url) => {
-    event.preventDefault();
+  // A link can arrive before the app is ready to make windows (the one that
+  // launched it, on macOS); that one is handled once it is.
+  const receiveOpenUrl = (url: string): void => {
     if (hasLaunched) {
       handleOpenUrl(url);
     } else {
       pendingOpenUrl = url;
     }
+  };
+
+  // Starting Berean again (other platforms deliver berean: links this way,
+  // and so does running the binary with a link argument) reaches this
+  // instance instead.
+  app.on("second-instance", (_event, argv) => {
+    const url = findBereanUrl(argv);
+    if (url !== null) {
+      receiveOpenUrl(url);
+    } else {
+      focusOrCreateWindow();
+    }
   });
+
+  // macOS delivers berean: links here.
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    receiveOpenUrl(url);
+  });
+
+  // A link given on the command line of this, the first, instance.
+  const launchArgUrl = findBereanUrl(process.argv);
+  if (launchArgUrl !== null) receiveOpenUrl(launchArgUrl);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -401,6 +701,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
   });
+
+  app.on("before-quit", guardQuit);
 
   app
     .whenReady()
@@ -415,8 +717,11 @@ if (!app.requestSingleInstanceLock()) {
         pendingOpenUrl = null;
         handleOpenUrl(launchUrl);
       }
-      // Unless a sign-in link already opened one.
+      // Unless the launching link already opened one.
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
+
+      // Packaged builds only; checks in the background after a delay.
+      startUpdater();
     })
     .catch((error: unknown) => {
       console.error("[berean] Failed to start:", error);

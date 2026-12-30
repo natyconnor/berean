@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   applyNoteLocationOverrides,
-  collectPassageNotesStartingInRange,
   openPassageAnchorsIntersectingRange,
-  passageHoverSpanForNotes,
+  spanOfNotes,
   verseRangesOverlap,
   type NoteWithRef,
 } from "./note-model";
@@ -47,34 +46,6 @@ describe("openPassageAnchorsIntersectingRange", () => {
     expect(
       openPassageAnchorsIntersectingRange(new Set([7]), 4, 6, byAnchor),
     ).toEqual([]);
-  });
-});
-
-describe("collectPassageNotesStartingInRange", () => {
-  it("docks a closed saved note when the group covers its start verse", () => {
-    const closed1215 = passageNote(12, 15);
-    const byAnchor = new Map([[12, [closed1215]]]);
-
-    expect(collectPassageNotesStartingInRange(byAnchor, 4, 11)).toEqual([]);
-    expect(collectPassageNotesStartingInRange(byAnchor, 4, 12)).toEqual([
-      closed1215,
-    ]);
-  });
-
-  it("keeps notes at the group anchor and skips starts outside the span", () => {
-    const at4 = passageNote(4, 6);
-    const at7 = passageNote(7, 15);
-    const at16 = passageNote(16, 18);
-    const byAnchor = new Map([
-      [4, [at4]],
-      [7, [at7]],
-      [16, [at16]],
-    ]);
-
-    expect(collectPassageNotesStartingInRange(byAnchor, 4, 11)).toEqual([
-      at4,
-      at7,
-    ]);
   });
 });
 
@@ -127,9 +98,9 @@ describe("applyNoteLocationOverrides", () => {
   });
 });
 
-describe("passageHoverSpanForNotes", () => {
+describe("spanOfNotes", () => {
   it("uses the live span for a retargeted passage note", () => {
-    expect(passageHoverSpanForNotes([passageNote(12, 13)])).toEqual({
+    expect(spanOfNotes([passageNote(12, 13)])).toEqual({
       startVerse: 12,
       endVerse: 13,
     });
@@ -138,7 +109,7 @@ describe("passageHoverSpanForNotes", () => {
   it("uses an optimistic override span when the row is still the old single", () => {
     const note = passageNote(12, 12, "note-12");
     expect(
-      passageHoverSpanForNotes(
+      spanOfNotes(
         [note],
         new Map([
           [

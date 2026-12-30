@@ -9,7 +9,10 @@ function dispatchKey(init: KeyboardEventInit) {
 }
 
 describe("usePassageKeyboardShortcuts", () => {
-  it("toggles section headers on H via event.code", () => {
+  it.each([
+    ["event.code", { code: "KeyH", key: "Unidentified" }],
+    ["event.key", { code: "", key: "h" }],
+  ])("toggles section headers on H via %s", (_label, keyInit) => {
     const onToggleSectionHeaders = vi.fn();
 
     renderHook(() =>
@@ -17,33 +20,12 @@ describe("usePassageKeyboardShortcuts", () => {
         previous: null,
         next: null,
         navigateActiveTab: vi.fn(),
-        setViewMode: vi.fn(),
         onToggleSectionHeaders,
       }),
     );
 
     act(() => {
-      dispatchKey({ code: "KeyH", key: "Unidentified" });
-    });
-
-    expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);
-  });
-
-  it("toggles section headers on H via event.key", () => {
-    const onToggleSectionHeaders = vi.fn();
-
-    renderHook(() =>
-      usePassageKeyboardShortcuts({
-        previous: null,
-        next: null,
-        navigateActiveTab: vi.fn(),
-        setViewMode: vi.fn(),
-        onToggleSectionHeaders,
-      }),
-    );
-
-    act(() => {
-      dispatchKey({ code: "", key: "h" });
+      dispatchKey(keyInit);
     });
 
     expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);
@@ -59,7 +41,6 @@ describe("usePassageKeyboardShortcuts", () => {
         previous: null,
         next: null,
         navigateActiveTab: vi.fn(),
-        setViewMode: vi.fn(),
         onToggleSectionHeaders,
       }),
     );
@@ -76,5 +57,37 @@ describe("usePassageKeyboardShortcuts", () => {
 
     expect(onToggleSectionHeaders).not.toHaveBeenCalled();
     input.remove();
+  });
+
+  it("still handles h, f, and e when a contenteditable is on the page but not focused", () => {
+    const onToggleSectionHeaders = vi.fn();
+    const onToggleFocusMode = vi.fn();
+    const onToggleExpandAllNotes = vi.fn();
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    editor.setAttribute("role", "textbox");
+    document.body.appendChild(editor);
+
+    renderHook(() =>
+      usePassageKeyboardShortcuts({
+        previous: null,
+        next: null,
+        navigateActiveTab: vi.fn(),
+        onToggleExpandAllNotes,
+        onToggleFocusMode,
+        onToggleSectionHeaders,
+      }),
+    );
+
+    act(() => {
+      dispatchKey({ code: "KeyH", key: "h" });
+      dispatchKey({ code: "KeyF", key: "f" });
+      dispatchKey({ code: "KeyE", key: "e" });
+    });
+
+    expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);
+    expect(onToggleFocusMode).toHaveBeenCalledTimes(1);
+    expect(onToggleExpandAllNotes).toHaveBeenCalledTimes(1);
+    editor.remove();
   });
 });

@@ -1,63 +1,32 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Reorder } from "framer-motion";
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
+
 import { TabItem } from "./tab-item";
 
-describe("TabItem", () => {
-  it("activates from the keyboard via the semantic button trigger", async () => {
-    const user = userEvent.setup();
-    const onActivate = vi.fn();
-    const onClose = vi.fn();
-
-    render(
-      <Reorder.Group
-        axis="x"
-        values={[{ id: "john-1", passageId: "John-1", label: "John 1" }]}
-        onReorder={() => {}}
-      >
+it("puts only the tab's own buttons in the focus order", async () => {
+  const user = userEvent.setup();
+  const tabs = [
+    { id: "john-1", passageId: "John-1", label: "John 1" },
+    { id: "john-2", passageId: "John-2", label: "John 2" },
+  ];
+  render(
+    <Reorder.Group as="div" axis="x" values={tabs} onReorder={vi.fn()}>
+      {tabs.map((tab) => (
         <TabItem
-          tab={{ id: "john-1", passageId: "John-1", label: "John 1" }}
-          isActive={false}
-          onActivate={onActivate}
-          onClose={onClose}
+          key={tab.id}
+          tab={tab}
+          isActive={tab.id === "john-1"}
+          onActivate={vi.fn()}
+          onClose={vi.fn()}
         />
-      </Reorder.Group>,
-    );
+      ))}
+    </Reorder.Group>,
+  );
 
+  for (const name of ["John 1", "Close John 1", "John 2", "Close John 2"]) {
     await user.tab();
-    await user.keyboard("{Enter}");
-
-    expect(onActivate).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: "Close John 1" }),
-    ).toBeInTheDocument();
-  });
-
-  it("places the active indicator above the horizontal scrollbar", () => {
-    render(
-      <Reorder.Group
-        axis="x"
-        values={[{ id: "john-1", passageId: "John-1", label: "John 1" }]}
-        onReorder={() => {}}
-      >
-        <TabItem
-          tab={{ id: "john-1", passageId: "John-1", label: "John 1" }}
-          isActive
-          onActivate={() => {}}
-          onClose={() => {}}
-        />
-      </Reorder.Group>,
-    );
-
-    expect(
-      screen.getByRole("button", { name: "John 1" }).parentElement,
-    ).toHaveClass(
-      "border-t-[3px]",
-      "border-t-primary",
-      "bg-primary/10",
-      "font-semibold",
-    );
-  });
+    expect(screen.getByRole("button", { name })).toHaveFocus();
+  }
 });

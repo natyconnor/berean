@@ -20,12 +20,11 @@ import {
   passageDetailActions,
   passageDetailProgress,
   passageVerseRows,
-  reviewTogetherOption,
   type PackDetailMember,
   type PackDetailPack,
   type PackDetailPassage,
 } from "./pack-detail-model";
-import { localDayIndex } from "./passage-frontier";
+import { localDayIndex, PASSAGE_MAX_ADDS_PER_DAY } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -119,9 +118,7 @@ function todayFor(
   passageRow: PackDetailPassage | null,
   now: number = NOW,
 ) {
-  const upNext = packUpNextAcrossPacks([
-    { packId: pack.packId, kind: pack.kind, members },
-  ]);
+  const upNext = packUpNextAcrossPacks([{ packId: pack.packId, members }]);
   return buildTodayModel({
     now,
     tzOffsetMinutes: 0,
@@ -140,8 +137,6 @@ function todayFor(
       : [],
     upNextByPackId: upNext.byPackId,
     upNextVerseRefIds: upNext.members.map((m) => m.verseRefId),
-    reviewTogether: new Map(),
-    reviewTogetherVerseRefIds: new Set(),
     verseLogs: [],
     passageLogs: [],
   });
@@ -157,24 +152,6 @@ function passageGoal(
   );
   if (goal?.kind !== "passage") throw new Error("expected a passage goal");
   return goal;
-}
-
-function reviewingMasteryPercent(
-  member: Pick<
-    PackDetailMember,
-    "learnStage" | "stageReps" | "intervalDays" | "ease"
-  >,
-): number {
-  return Math.round(
-    memoryProgressFraction(
-      "reviewing",
-      member.learnStage,
-      member.stageReps,
-      member.intervalDays,
-      undefined,
-      member.ease,
-    ) * 100,
-  );
 }
 
 function packGoal(
@@ -216,7 +193,6 @@ describe("primary action", () => {
     expect(passageDetailActions(passageGoal(), NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "primary",
         label: "Continue · about 7 min",
         session: "learn",
       },
@@ -235,7 +211,6 @@ describe("primary action", () => {
     });
     expect(passageDetailActions(goal, NOW, TZ).main).toEqual({
       kind: "session",
-      emphasis: "primary",
       label: "Start · about 7 min",
       session: "learn",
     });
@@ -270,7 +245,6 @@ describe("primary action", () => {
     });
     expect(passageDetailActions(goal, NOW, TZ).main).toEqual({
       kind: "session",
-      emphasis: "primary",
       label: "Review Psalm 16",
       session: "review",
     });
@@ -286,10 +260,10 @@ describe("primary action", () => {
     expect(passageDetailActions(goal, NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "secondary",
         label: "Practice anytime",
         session: "practice",
-        tooltip: "Go over anything you've memorized, any time.",
+        tooltip:
+          "Go over what you've memorized, any time. Anything due waits in Review.",
       },
       practice: false,
       note: "Memorized · next review Thu",
@@ -301,7 +275,6 @@ describe("primary action", () => {
     expect(packDetailActions(goal, NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "primary",
         // Two reviews plus Isaiah, the Up-next verse joining today: the
         // blended pack session runs all three.
         label: "Continue · 3 verses today",
@@ -359,10 +332,10 @@ describe("primary action", () => {
     expect(packDetailActions(packGoal(members), NOW, TZ)).toEqual({
       main: {
         kind: "session",
-        emphasis: "secondary",
         label: "Practice anytime",
         session: "practice",
-        tooltip: "Go over anything you've memorized, any time.",
+        tooltip:
+          "Go over what you've memorized, any time. Anything due waits in Review.",
       },
       practice: false,
       note: "Next up tomorrow.",
@@ -406,10 +379,10 @@ describe("matches Today's goal card", () => {
     return passageGoal(
       {
         pieces: [
-          piece(0, 1, 6, "solid"),
-          piece(1, 7, 11, "learning", { dueAt: TOMORROW }),
+          piece(0, 1, 6, "attached", { learnStage: 2, dueAt: TOMORROW }),
+          piece(1, 7, 11, "unreached"),
         ],
-        addsOnDay: 1,
+        addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
         addDayKey: localDayIndex(NOV_10, 0),
         lastSessionAt,
       },
@@ -450,7 +423,7 @@ describe("matches Today's goal card", () => {
     const row = passage({
       pieces: [
         piece(0, 1, 4, "solid"),
-        piece(1, 5, 5, "learning", { learnStage: 1, dueAt: TOMORROW }),
+        piece(1, 5, 5, "attached", { learnStage: 2, dueAt: TOMORROW }),
         piece(2, 6, 6, "unreached"),
         piece(3, 7, 10, "unreached"),
       ],
@@ -505,7 +478,7 @@ describe("matches Today's goal card", () => {
         (r) => r.chip.label,
       );
       expect(chips).not.toContain("Learning today");
-      expect(chipOf(goal, 5)).toBe("Learning");
+      expect(chipOf(goal, 5)).toBe("Memorized");
       expect(chipOf(goal, 6)).toBe("Up next");
     });
   });
@@ -517,7 +490,6 @@ describe("matches Today's goal card", () => {
       /^Continue · /,
     );
     expect(packDetailActions(goal, NOW, TZ).main).toMatchObject({
-      emphasis: "primary",
       label: "Continue · 3 verses today",
     });
   });
@@ -534,18 +506,7 @@ describe("matches Today's goal card", () => {
     expect(card.chip).toEqual({ tone: "done", label: "Done today" });
     expect(card.action).toBeNull();
     expect(packDetailActions(goal, NOW, TZ).main).toMatchObject({
-      emphasis: "secondary",
       session: "practice",
-    });
-  });
-
-  it("pack Learned bar reads the same on Today and the pack page", () => {
-    const goal = packGoal(MERCED_MEMBERS);
-    const today = todayGoalCardModel(goal, NOW, TZ).signature;
-    const learned = packDetailProgress(goal, NOW, TZ).learned;
-    expect(today).toMatchObject({
-      label: learned.label,
-      detail: learned.detail,
     });
   });
 });
@@ -640,7 +601,7 @@ describe("packMemberRow", () => {
   it("due memorized offers Review and Practice", () => {
     expect(packMemberRow(MERCED_MEMBERS[0], opts)).toEqual({
       status: "reviewing",
-      line: `Memorized · review due today · mastery ${reviewingMasteryPercent(MERCED_MEMBERS[0])}%`,
+      line: "Memorized · review due today · mastery 57%",
       actions: ["review", "practice"],
     });
   });
@@ -650,7 +611,7 @@ describe("packMemberRow", () => {
       packMemberRow(member("luke", { dueAt: Date.UTC(2026, 9, 15, 12) }), opts),
     ).toEqual({
       status: "reviewing",
-      line: `Memorized · next review Thu · mastery ${reviewingMasteryPercent(MERCED_MEMBERS[0])}%`,
+      line: "Memorized · next review Thu · mastery 57%",
       actions: ["practice"],
     });
     expect(
@@ -663,13 +624,6 @@ describe("packMemberRow", () => {
         opts,
       ).line,
     ).toBe("Mastered · next review Nov 2");
-  });
-
-  it("drops per-verse Review while the pack is reviewed together", () => {
-    expect(
-      packMemberRow(MERCED_MEMBERS[0], { ...opts, reviewTogether: true })
-        .actions,
-    ).toEqual(["practice"]);
   });
 
   it("shows the same reviewing mastery as the verse bar, including banked stageReps", () => {
@@ -713,8 +667,6 @@ describe("packMemberRow", () => {
       packs: [],
       passages: [],
       upNextByPackId: new Map(),
-      reviewTogether: new Map(),
-      reviewTogetherVerseRefIds: new Set(),
     });
     expect(verseGoal).toHaveLength(1);
     expect(verseGoal[0]?.kind).toBe("verse");
@@ -827,14 +779,7 @@ describe("progress", () => {
       TZ,
     );
     expect(progress.learned).toBeNull();
-    expect(progress.mastery).toMatchObject({
-      label: `Mastery ${reviewingMasteryPercent({
-        learnStage: 3,
-        stageReps: 0,
-        intervalDays: 6.6,
-        ease: 2.3,
-      })}%`,
-    });
+    expect(progress.mastery).toMatchObject({ label: "Mastery 57%" });
   });
 
   it("pack shows both bars once a verse is learned", () => {
@@ -844,17 +789,7 @@ describe("progress", () => {
       fraction: 0.5,
       detail: "1 learning · 1 up next",
     });
-    const reviewingShare = memoryProgressFraction(
-      "reviewing",
-      3,
-      0,
-      6.6,
-      undefined,
-      2.3,
-    );
-    expect(progress.mastery).toMatchObject({
-      label: `Mastery ${Math.round(((reviewingShare + reviewingShare) / 4) * 100)}%`,
-    });
+    expect(progress.mastery).toMatchObject({ label: "Mastery 29%" });
     expect(progress.mastery?.detail).toMatch(/^first ones mastered /);
   });
 
@@ -869,41 +804,5 @@ describe("pack options", () => {
     expect(offersLearnAsPassage(PSALM_16, null)).toBe(true);
     expect(offersLearnAsPassage(PSALM_16, passage())).toBe(false);
     expect(offersLearnAsPassage(MERCED, null)).toBe(false);
-  });
-
-  it("offers Review together for one block of verses", () => {
-    const block = [
-      member("a", {
-        book: "Psalms",
-        chapter: 16,
-        startVerse: 1,
-        endVerse: 2,
-      }),
-      member("b", {
-        book: "Psalms",
-        chapter: 16,
-        startVerse: 3,
-        endVerse: 4,
-      }),
-    ];
-    expect(reviewTogetherOption(PSALM_16, null, block)).toEqual({
-      checked: false,
-      disabled: false,
-    });
-    expect(
-      reviewTogetherOption(PSALM_16, null, [
-        block[0],
-        { ...block[1], status: "learning", learnStage: 2 },
-      ]),
-    ).toEqual({ checked: false, disabled: true });
-    expect(reviewTogetherOption(PSALM_16, passage(), block)).toBeNull();
-    expect(reviewTogetherOption(MERCED, null, block)).toBeNull();
-    expect(
-      reviewTogetherOption(
-        { ...PSALM_16, unifiedReviewEnabled: true },
-        null,
-        [],
-      ),
-    ).toEqual({ checked: true, disabled: false });
   });
 });

@@ -8,3 +8,14 @@ allowBuilds:
   # Windows installer tooling pulled in by electron-builder; not used on Mac.
   electron-winstaller: false
   esbuild: true
+
+# Security floors for packages that only arrive through electron-builder, which
+# still asks for the vulnerable majors. Drop each one once it no longer does.
+overrides:
+  cross-spawn: "^7.1.1"
+  "minimatch@9": "^11.0.8"
+  "minimatch@10": "^11.0.8"
+  # node-gyp 12 calls tar in a way tar 8 no longer supports.
+  "node-gyp@12": "^13.2.0"
+  "semver@7": "^7.8.6"
+  tar: "^8.0.2"

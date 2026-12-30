@@ -1,4 +1,3 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
 import {
   act,
   fireEvent,
@@ -9,7 +8,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   REFRESH_MENU_LABEL,
   REFRESH_START_ERROR,
@@ -17,8 +15,12 @@ import {
   START_OVER_MENU_LABEL,
   STARTED_OVER_LABEL,
 } from "@/lib/memory-copy";
-import { DAY_MS } from "@/lib/memory-scheduler";
+import { DAY_MS, initialSchedule } from "@/lib/memory-scheduler";
+import { convexMock } from "@/test/convex-mock";
+import { verseDetail } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
 import { VerseMemoryMenu } from "./memory-restart-menu";
 import { VerseDetailBody, type VerseDetailData } from "./verse-detail";
 
@@ -29,10 +31,10 @@ const mocks = vi.hoisted(() => ({
   locationState: {},
   openSheet: vi.fn(),
   navigate: vi.fn(),
-  startOver: vi.fn(),
-  stopMemorizing: vi.fn(),
-  getPassage: vi.fn(),
 }));
+
+const startOver = convexMock.mutation(api.verseMemory.startOver);
+const getChaptersBatch = convexMock.action(api.esv.getChaptersBatch);
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
@@ -41,111 +43,30 @@ vi.mock("@tanstack/react-router", () => ({
   }: {
     select: (location: { state: typeof mocks.locationState }) => unknown;
   }) => select({ state: mocks.locationState }),
-  Link: ({
-    to,
-    children,
-    ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-    to: string;
-    children: ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) =>
-    name === "verseMemory.startOver" ? mocks.startOver : mocks.stopMemorizing,
-  useAction: () => mocks.getPassage,
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => undefined,
-  usePaginatedQuery: () => ({
-    results: [],
-    status: "Exhausted",
-    loadMore: () => {},
-  }),
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: { getPassage: "esv.getPassage" },
-    packs: { listMine: "packs.listMine", addVerse: "packs.addVerse" },
-    verseMemory: {
-      verseDetail: "verseMemory.verseDetail",
-      startOver: "verseMemory.startOver",
-      stopMemorizing: "verseMemory.stopMemorizing",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("./memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: mocks.openSheet }),
 }));
 
-function detail(overrides: Partial<VerseDetailData> = {}): VerseDetailData {
-  return {
-    verseRefId: "v1" as VerseDetailData["verseRefId"],
-    book: "Romans",
-    chapter: 8,
-    startVerse: 28,
-    endVerse: 28,
-    isHearted: true,
-    heartedAt: NOW - 30 * DAY_MS,
-    inMemory: true,
-    isDue: false,
-    status: "reviewing",
-    learnStage: 3,
-    stageReps: 0,
-    ease: 2.5,
-    intervalDays: 8,
-    dueAt: NOW + 3 * DAY_MS,
-    lapses: 0,
-    consecutiveCorrect: 4,
-    lastReviewedAt: NOW - 8 * DAY_MS,
-    startedOverAt: undefined,
-    attempts: [
-      {
-        quality: "exact",
-        accuracy: 98,
-        stage: 3,
-        mode: "review",
-        createdAt: NOW - 8 * DAY_MS,
-      },
-      {
-        quality: "exact",
-        accuracy: 94,
-        stage: 3,
-        mode: "learn",
-        createdAt: NOW - 12 * DAY_MS,
-      },
-    ],
-    difficulty: {
-      attemptCount: 2,
-      averageAccuracy: 96,
-      worstAccuracy: 94,
-      hardestStage: 3,
-    },
-    ...overrides,
-  };
+function detail(overrides?: Partial<VerseDetailData>): VerseDetailData {
+  return verseDetail(NOW, overrides);
 }
 
 function renderBody(
   data: VerseDetailData,
   extras: { now?: number; timeZone?: string } = {},
 ) {
-  return render(
-    <TooltipProvider>
-      <VerseDetailBody
-        detail={data}
-        now={extras.now ?? NOW}
-        returnTo={RETURN_TO}
-        timeZone={extras.timeZone ?? "UTC"}
-      />
-    </TooltipProvider>,
+  return renderWithProviders(
+    <VerseDetailBody
+      detail={data}
+      now={extras.now ?? NOW}
+      returnTo={RETURN_TO}
+      timeZone={extras.timeZone ?? "UTC"}
+    />,
   );
 }
 
@@ -155,10 +76,6 @@ const JARGON =
 describe("VerseDetailBody", () => {
   beforeEach(() => {
     mocks.openSheet.mockReset();
-    mocks.startOver.mockReset();
-    mocks.stopMemorizing.mockReset();
-    mocks.startOver.mockResolvedValue({});
-    mocks.stopMemorizing.mockResolvedValue(null);
   });
 
   it("shows plain facts and no scheduler jargon", () => {
@@ -240,6 +157,49 @@ describe("VerseDetailBody", () => {
     expect(
       screen.getByText("Tomorrow you'll fill in the blanks."),
     ).toBeInTheDocument();
+  });
+
+  it("offers an outline Practice more once today's step is done, keeping the unlock line below (M2)", () => {
+    const { unmount } = renderBody(
+      detail({
+        status: "learning",
+        learnStage: 2,
+        intervalDays: 0,
+        dueAt: NOW + 12 * 60 * 60 * 1000,
+        lastReviewedAt: NOW - 60_000,
+      }),
+    );
+    const practiceMore = screen.getByRole("link", {
+      name: "Practice more Romans 8:28",
+    });
+    expect(practiceMore).toHaveTextContent("Practice more");
+    expect(practiceMore).toHaveAttribute("data-variant", "outline");
+    expect(practiceMore).toHaveAttribute(
+      "href",
+      "/memory/practice?book=Romans&chapter=8&startVerse=28&endVerse=28&return=%2Fmemory%2Fverse%2Fv1",
+    );
+    const caption = screen.getByTitle(/^Unlocks tomorrow at/);
+    expect(practiceMore.parentElement).toContainElement(caption);
+    unmount();
+
+    // Open step (M5) and Memorized (M7): no Practice more.
+    const open = renderBody(
+      detail({
+        status: "learning",
+        learnStage: 2,
+        intervalDays: 0,
+        dueAt: NOW - 1000,
+        lastReviewedAt: undefined,
+      }),
+    );
+    expect(
+      screen.queryByRole("link", { name: /^Practice more/ }),
+    ).not.toBeInTheDocument();
+    open.unmount();
+    renderBody(detail());
+    expect(
+      screen.queryByRole("link", { name: /^Practice more/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("names a same-day spring-forward lock Later today with the unlock time", () => {
@@ -394,10 +354,7 @@ async function openStartOverConfirm() {
 
 describe("VerseMemoryMenu", () => {
   beforeEach(() => {
-    mocks.startOver.mockReset();
-    mocks.stopMemorizing.mockReset();
-    mocks.startOver.mockResolvedValue({});
-    mocks.stopMemorizing.mockResolvedValue(null);
+    startOver.mockResolvedValue(initialSchedule(NOW));
   });
 
   it("hides Start over on a New verse with nothing done", async () => {
@@ -472,7 +429,7 @@ describe("VerseMemoryMenu", () => {
   });
 
   it("keeps the confirm open and shows the error when Start over fails", async () => {
-    mocks.startOver.mockRejectedValueOnce(new Error("offline"));
+    startOver.mockRejectedValueOnce(new Error("offline"));
     renderMenu();
     await openStartOverConfirm();
     await userEvent.click(screen.getByRole("button", { name: "Start over" }));
@@ -510,11 +467,9 @@ describe("VerseMemoryMenu Refresh", () => {
   beforeEach(() => {
     sessionStorage.clear();
     mocks.locationState = {};
-    mocks.startOver.mockClear();
     mocks.navigate.mockReset();
     mocks.navigate.mockResolvedValue(undefined);
-    mocks.getPassage.mockReset();
-    mocks.getPassage.mockResolvedValue(ROMANS_8);
+    getChaptersBatch.mockResolvedValue([{ chapter: 8, data: ROMANS_8 }]);
   });
 
   it.each([
@@ -582,7 +537,7 @@ describe("VerseMemoryMenu Refresh", () => {
   });
 
   it("shows the error in place when the refresher can't start, then retries", async () => {
-    mocks.getPassage.mockRejectedValueOnce(new Error("offline"));
+    getChaptersBatch.mockRejectedValueOnce(new Error("offline"));
     renderMenu();
     await openMenu();
     await userEvent.click(refreshItem()!);
@@ -590,7 +545,7 @@ describe("VerseMemoryMenu Refresh", () => {
       REFRESH_START_ERROR,
     );
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.startOver).not.toHaveBeenCalled();
+    expect(startOver).not.toHaveBeenCalled();
 
     await openMenu();
     await userEvent.click(refreshItem()!);

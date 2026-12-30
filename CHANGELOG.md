@@ -30,6 +30,325 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.32.1](https://github.com/natyconnor/berean/compare/v1.32.0...v1.32.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* say everything the app stores in the privacy policy ([#682](https://github.com/natyconnor/berean/issues/682)) ([5f15db9](https://github.com/natyconnor/berean/commit/5f15db9dd8dd7eec5769da003da0971ffd13912b))
+* say so in the popover when a heart can't be saved ([#681](https://github.com/natyconnor/berean/issues/681)) ([b6153ee](https://github.com/natyconnor/berean/commit/b6153ee7588c0412a3d89f8c6d8f48b3cc1c1359))
+
+## [1.32.0](https://github.com/natyconnor/berean/compare/v1.31.1...v1.32.0) (2026-12-30)
+
+
+### Features
+
+* require 3 of 12 slides for a Year in Review ([#664](https://github.com/natyconnor/berean/issues/664)) ([1294dc7](https://github.com/natyconnor/berean/commit/1294dc76983601f5ba985262e58df2d440a523ec))
+
+
+### Bug Fixes
+
+* delete large accounts in batches ([#668](https://github.com/natyconnor/berean/issues/668)) ([7971590](https://github.com/natyconnor/berean/commit/7971590d43f81aa84c38b2de2c8ced10dc784ad9))
+* keep fast typing in a note from hitting React's update limit ([#675](https://github.com/natyconnor/berean/issues/675)) ([f021b58](https://github.com/natyconnor/berean/commit/f021b58b06554164a78d757593c7c47f02310a08))
+* leave due verses out of Practice ([#674](https://github.com/natyconnor/berean/issues/674)) ([bd3565a](https://github.com/natyconnor/berean/commit/bd3565ad2e95d94f8b830dcfb25fcd77bc8ae03d))
+* past Year in Review recaps use that year's progress ([#669](https://github.com/natyconnor/berean/issues/669)) ([3005a37](https://github.com/natyconnor/berean/commit/3005a37f602cde5e38e2c9c29a9d63871e3102ec))
+* Settings save errors, a stuck refresher button and a needless prompt ([#670](https://github.com/natyconnor/berean/issues/670)) ([e4b5bd7](https://github.com/natyconnor/berean/commit/e4b5bd76007b7dd781f0af976f49134005b0f40e))
+
+## [1.31.1](https://github.com/natyconnor/berean/compare/v1.31.0...v1.31.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* a dozen small bugs on the memory screens ([#646](https://github.com/natyconnor/berean/issues/646)) ([ba44c95](https://github.com/natyconnor/berean/commit/ba44c95199e96bd3b02e6ec08f5a07f38b6a860e))
+* require a setting before the sample data tools run ([#642](https://github.com/natyconnor/berean/issues/642)) ([806a9d0](https://github.com/natyconnor/berean/commit/806a9d05c21da2c5e52722f7f378d38ece5dc3bf))
+* review message after one verse or pack, and passages opening early ([#649](https://github.com/natyconnor/berean/issues/649)) ([608c8ae](https://github.com/natyconnor/berean/commit/608c8ae9cc3cdfa2c51f9d10a9026ea6994169f4))
+* six small bugs in memory practice ([#647](https://github.com/natyconnor/berean/issues/647)) ([8b6e2f6](https://github.com/natyconnor/berean/commit/8b6e2f65e1bef9ece873b49fb3d302d5e9767b73))
+* Teach card saves in one step, and three Year in Review bugs ([#645](https://github.com/natyconnor/berean/issues/645)) ([d8131d2](https://github.com/natyconnor/berean/commit/d8131d2645902198971a00f1a7b1a49806793486))
+* two bugs that needed database indexes ([#643](https://github.com/natyconnor/berean/issues/643)) ([f2105fe](https://github.com/natyconnor/berean/commit/f2105fe76badc457cb84edacc5019baa348ac182))
+
+## [1.31.0](https://github.com/natyconnor/berean/compare/v1.30.5...v1.31.0) (2026-12-29)
+
+
+### Features
+
+* **year-in-review:** open Year in Review fullscreen edge-to-edge ([#615](https://github.com/natyconnor/berean/issues/615)) ([e53a29d](https://github.com/natyconnor/berean/commit/e53a29d67996d4e860b9ec72aa620ffc73310744))
+
+
+### Bug Fixes
+
+* **deps:** bump the production-dependencies group with 4 updates ([#641](https://github.com/natyconnor/berean/issues/641)) ([3e8f7ad](https://github.com/natyconnor/berean/commit/3e8f7ad98a811100ec585211228b9f5c2cd38544))
+* five Memory bugs ([#631](https://github.com/natyconnor/berean/issues/631)) ([4cf0431](https://github.com/natyconnor/berean/commit/4cf0431ea08d588218882681f504aad9d18aa91a))
+* five reader and search bugs ([#630](https://github.com/natyconnor/berean/issues/630)) ([1ce54ac](https://github.com/natyconnor/berean/commit/1ce54ac8b2aefde11a4d443c9888e64201f32851))
+* keep reviews and typed answers through queue jumps, reloads and midnight ([#632](https://github.com/natyconnor/berean/issues/632)) ([856a07b](https://github.com/natyconnor/berean/commit/856a07b40c6ea54719f3d671edefb525d5a916f3))
+* keep Year in Review ranking bars in their rows ([#627](https://github.com/natyconnor/berean/issues/627)) ([8ebc028](https://github.com/natyconnor/berean/commit/8ebc0289d65994ad96bfa056a5a972565cb5e3d4))
+* save a new note and its verse in one step ([#639](https://github.com/natyconnor/berean/issues/639)) ([f90797d](https://github.com/natyconnor/berean/commit/f90797d8723ef97a55b1186fa0d2c443bd73d94f))
+* small bugs in search, pasting, verse clicks, Teach and account deletion ([#628](https://github.com/natyconnor/berean/issues/628)) ([3488fdd](https://github.com/natyconnor/berean/commit/3488fddd80075054c29de915692d26e0c1a3c405))
+* small note draft, editor, reader and hint bugs ([#638](https://github.com/natyconnor/berean/issues/638)) ([e89dc7f](https://github.com/natyconnor/berean/commit/e89dc7f77f487a11942a98dc4c8449b9cacd358e))
+* small reader, navigation, tag and import bugs ([#636](https://github.com/natyconnor/berean/issues/636)) ([1143cfc](https://github.com/natyconnor/berean/commit/1143cfc59e3d2d76b3cf0f6dd9742209270b6fe7))
+* small seed, scripture text, desktop and tooling bugs ([#637](https://github.com/natyconnor/berean/issues/637)) ([2c56156](https://github.com/natyconnor/berean/commit/2c5615604355c4a2c6e1092af5fa5c8c5287d9d7))
+* small Study and Year in Review bugs ([#635](https://github.com/natyconnor/berean/issues/635)) ([d523a19](https://github.com/natyconnor/berean/commit/d523a1970fac3681f9cccef9a9b3cde4d79c387b))
+* stop drafts, tabs and new verses getting lost ([#616](https://github.com/natyconnor/berean/issues/616)) ([d745d00](https://github.com/natyconnor/berean/commit/d745d00cbbe23ab4e6b6433b87c5fbb78326f04d))
+* tag search, whole-chapter Study notes and failed desktop updates ([#634](https://github.com/natyconnor/berean/issues/634)) ([b074e57](https://github.com/natyconnor/berean/commit/b074e57655902124feaa822ce3f2f2c29bbe8e71))
+* three Year in Review bugs ([#633](https://github.com/natyconnor/berean/issues/633)) ([d752579](https://github.com/natyconnor/berean/commit/d7525793a0035bb6751ba863498ded6237276533))
+
+
+### Performance Improvements
+
+* find local midnights with far fewer date lookups ([#609](https://github.com/natyconnor/berean/issues/609)) ([befdaf7](https://github.com/natyconnor/berean/commit/befdaf77b284fa4963fe8a73f63c9242bc228bce))
+* load chapters faster ([#600](https://github.com/natyconnor/berean/issues/600)) ([1de4d30](https://github.com/natyconnor/berean/commit/1de4d308f6f37e06562521a0c0370a4e325e2152))
+
+## [1.30.5](https://github.com/natyconnor/berean/compare/v1.30.4...v1.30.5) (2026-12-25)
+
+
+### Bug Fixes
+
+* only show the new Memorize popover to existing users ([#593](https://github.com/natyconnor/berean/issues/593)) ([2f79ac6](https://github.com/natyconnor/berean/commit/2f79ac673b524bf1da6ac335896b9024a852fe7e))
+
+
+### Performance Improvements
+
+* make hovering, typing and the first visit much lighter ([#595](https://github.com/natyconnor/berean/issues/595)) ([c92d642](https://github.com/natyconnor/berean/commit/c92d6426c306336eae7847958f8900da3d17ad24))
+
+## [1.30.4](https://github.com/natyconnor/berean/compare/v1.30.3...v1.30.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump typescript-eslint from 8.76.0 to 8.77.0 in the development-dependencies group ([#586](https://github.com/natyconnor/berean/issues/586)) ([d38b5ce](https://github.com/natyconnor/berean/commit/d38b5ce8665b52ecba5b526360fa2c4d671f5c14))
+* **deps:** bump the production-dependencies group across 1 directory with 3 updates ([#585](https://github.com/natyconnor/berean/issues/585)) ([07e1f91](https://github.com/natyconnor/berean/commit/07e1f917ade8cb96f0c4bccbe0064df2e3ac30ed))
+* save a missed recital after the passage was finished on another device ([#590](https://github.com/natyconnor/berean/issues/590)) ([884b7c2](https://github.com/natyconnor/berean/commit/884b7c2fa87c344e6c760d2913513d8dc11eb198))
+
+
+### Performance Improvements
+
+* stop re-rendering every verse when hovering or typing in the reader ([#592](https://github.com/natyconnor/berean/issues/592)) ([5f9c91e](https://github.com/natyconnor/berean/commit/5f9c91eadeef50f2a2db9d9082894c981fa6a6fb))
+
+## [1.30.3](https://github.com/natyconnor/berean/compare/v1.30.2...v1.30.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* drop a held miss when you stop memorizing its verse ([#584](https://github.com/natyconnor/berean/issues/584)) ([b40ca61](https://github.com/natyconnor/berean/commit/b40ca61a0bc473a3e7f9b1683dd12c1382017544))
+* show each verse once when passage notes overlap ([#571](https://github.com/natyconnor/berean/issues/571)) ([01715c8](https://github.com/natyconnor/berean/commit/01715c85c406cac350189251188f27ff2b0125f0))
+
+## [1.30.2](https://github.com/natyconnor/berean/compare/v1.30.1...v1.30.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* import notes with the same text on different verses ([#568](https://github.com/natyconnor/berean/issues/568)) ([d5dbf7a](https://github.com/natyconnor/berean/commit/d5dbf7a9803824ffc470a0218c2950a96041dd49))
+* keep Year in Review letters private and dates on the day they happened ([#562](https://github.com/natyconnor/berean/issues/562)) ([4edf97c](https://github.com/natyconnor/berean/commit/4edf97c5a9de875a1a2a5d55f7caf932a1ed14a9))
+* save pending tag colors, show failed practice saves, reject writes from deleted accounts ([#558](https://github.com/natyconnor/berean/issues/558)) ([32cccc4](https://github.com/natyconnor/berean/commit/32cccc4684c3235da73960700b3dd9b01e938d58))
+
+## [1.30.1](https://github.com/natyconnor/berean/compare/v1.30.0...v1.30.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* keep verse links when a note's range changes ([#555](https://github.com/natyconnor/berean/issues/555)) ([0f645d9](https://github.com/natyconnor/berean/commit/0f645d95c2567364776d12357670edd22072f334))
+* list Year in Review years from nightly stats instead of scanning history ([#556](https://github.com/natyconnor/berean/issues/556)) ([680f4d4](https://github.com/natyconnor/berean/commit/680f4d4ec60d01282e6fafcca2787aae6cf4afc3))
+
+## [1.30.0](https://github.com/natyconnor/berean/compare/v1.29.0...v1.30.0) (2026-12-24)
+
+
+### Features
+
+* launch Year in Review for eligible signed-in users ([#549](https://github.com/natyconnor/berean/issues/549)) ([35b231e](https://github.com/natyconnor/berean/commit/35b231e8ed10a64906de063d5a8bac158564ce7b))
+* replace Year in Review hold card with time-to-learn and remove preview chrome ([#546](https://github.com/natyconnor/berean/issues/546)) ([#548](https://github.com/natyconnor/berean/issues/548)) ([bd6890e](https://github.com/natyconnor/berean/commit/bd6890e409dc1d406f19c8e6bf40feaf44dc7da5))
+
+
+### Bug Fixes
+
+* delete all user rows when an account is deleted ([#504](https://github.com/natyconnor/berean/issues/504)) ([#552](https://github.com/natyconnor/berean/issues/552)) ([c658919](https://github.com/natyconnor/berean/commit/c65891932ebef1db5a9912e1df5138586735b97e))
+* **deps:** patch vulnerable web and desktop dependencies ([#553](https://github.com/natyconnor/berean/issues/553)) ([17bdf0c](https://github.com/natyconnor/berean/commit/17bdf0cf106a2060cc367870ef580ac2724de9dd))
+
+## [1.29.0](https://github.com/natyconnor/berean/compare/v1.28.2...v1.29.0) (2026-12-22)
+
+
+### Features
+
+* add back/forward navigation and pinch zoom to the desktop app ([8e4f490](https://github.com/natyconnor/berean/commit/8e4f490c6e4de32dbb942702b03f2f51a70f7a32))
+* add back/forward navigation and pinch zoom to the desktop app ([#532](https://github.com/natyconnor/berean/issues/532)) ([18a7170](https://github.com/natyconnor/berean/commit/18a7170c89f1a5846a9bfbc86fd4885e7948e37d))
+* replace Compose/Read modes with Expand all and drag-to-open notes ([6032bf0](https://github.com/natyconnor/berean/commit/6032bf0bb75599bd98d15ec02d33085b76ba9231))
+* replace Compose/Read modes with Expand all and drag-to-open notes ([#540](https://github.com/natyconnor/berean/issues/540)) ([31f1cd0](https://github.com/natyconnor/berean/commit/31f1cd0391f1b395cda4159a109bb750dd4fb30f))
+* update memorization review spacing to 2+2 early reps and 30-day cap ([#541](https://github.com/natyconnor/berean/issues/541)) ([#542](https://github.com/natyconnor/berean/issues/542)) ([be3cb57](https://github.com/natyconnor/berean/commit/be3cb57be35b8ff99dca1bea1d4bfa7b3ee8a48f))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump the development-dependencies group across 1 directory with 8 updates ([#538](https://github.com/natyconnor/berean/issues/538)) ([062c86f](https://github.com/natyconnor/berean/commit/062c86f294f5d8f53371f5c9854bc582a45d6175))
+* **deps:** bump the production-dependencies group with 10 updates ([500420e](https://github.com/natyconnor/berean/commit/500420ed69ab43bf08412ce8ed2d9c1debc86f20))
+* **deps:** bump the production-dependencies group with 10 updates ([#537](https://github.com/natyconnor/berean/issues/537)) ([c437e44](https://github.com/natyconnor/berean/commit/c437e440cc68d429766fa26b1297c89e9f5ebc94))
+* keep dismissals and clock across pre-check-in reads ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([e4759b4](https://github.com/natyconnor/berean/commit/e4759b4e98e180921b77a5d98532631dfc689cfd))
+* keep today carry through an empty write on a shifted day ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([6e71da7](https://github.com/natyconnor/berean/commit/6e71da74b36712d4f52391f0c00ac1fbae07f00b))
+* note drafts and passage zone names ([#530](https://github.com/natyconnor/berean/issues/530) slice 3) ([b2b38c9](https://github.com/natyconnor/berean/commit/b2b38c90c2402f65f52297366f7d3a738e022588))
+* note drafts and passage zone names ([#530](https://github.com/natyconnor/berean/issues/530) slice 3) ([#536](https://github.com/natyconnor/berean/issues/536)) ([c9b085c](https://github.com/natyconnor/berean/commit/c9b085c39120ae9835c3472d2a96203c44d21914))
+* reading screens use the checked clock ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([77e0d1b](https://github.com/natyconnor/berean/commit/77e0d1b3681580a01f2e9047b05b4255849a6b19))
+* reading screens use the checked clock ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([#534](https://github.com/natyconnor/berean/issues/534)) ([2a55c90](https://github.com/natyconnor/berean/commit/2a55c90e96ac625966bb40ab34373c37971650d6))
+* restore Today carry after a pre-check-in mount on a shifted day ([#530](https://github.com/natyconnor/berean/issues/530) slice 2) ([f259bf0](https://github.com/natyconnor/berean/commit/f259bf0ad974925285a35f1824861eb62df40866))
+* saves use server time ([#530](https://github.com/natyconnor/berean/issues/530) slice 1) ([3963796](https://github.com/natyconnor/berean/commit/3963796e5e8fa4715d6081e7dd37bcf317604fe8))
+* saves use server time ([#530](https://github.com/natyconnor/berean/issues/530) slice 1) ([#531](https://github.com/natyconnor/berean/issues/531)) ([40f99a3](https://github.com/natyconnor/berean/commit/40f99a3bb54a61234e1f0550e6cedfdf92f3dc57))
+
+## [1.28.2](https://github.com/natyconnor/berean/compare/v1.28.1...v1.28.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* remove old per-zone practice tables and finish practice backfill ([#519](https://github.com/natyconnor/berean/issues/519) slice 3b) ([2c92bd0](https://github.com/natyconnor/berean/commit/2c92bd031bb18172ff578e706ff762878eda0b6d))
+* remove old per-zone practice tables and finish practice backfill ([#519](https://github.com/natyconnor/berean/issues/519) slice 3b) ([#528](https://github.com/natyconnor/berean/issues/528)) ([05b9823](https://github.com/natyconnor/berean/commit/05b98239b557b3152ff58a43309da2cf42961f59))
+
+## [1.28.1](https://github.com/natyconnor/berean/compare/v1.28.0...v1.28.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* keep the space in one-chapter verse chips ([4148ed9](https://github.com/natyconnor/berean/commit/4148ed932e829e72ede9b3c10caaea95d357b552))
+* keep the space in one-chapter verse chips ([#526](https://github.com/natyconnor/berean/issues/526)) ([4dc1b60](https://github.com/natyconnor/berean/commit/4dc1b6062bd4d927395c4a888f96e755034d7e2e))
+
+## [1.28.0](https://github.com/natyconnor/berean/compare/v1.27.0...v1.28.0) (2026-12-16)
+
+
+### Features
+
+* backfill practice days and switch Progress reads ([#519](https://github.com/natyconnor/berean/issues/519) slice 2) ([#524](https://github.com/natyconnor/berean/issues/524)) ([32ab424](https://github.com/natyconnor/berean/commit/32ab4243d5b8f294e8ba88d166cfb3b034fbb714))
+* stamp practice, notes and highlights with date and zone ([#519](https://github.com/natyconnor/berean/issues/519) slice 1) ([#521](https://github.com/natyconnor/berean/issues/521)) ([17a57f8](https://github.com/natyconnor/berean/commit/17a57f81b5be2f563fd63ed1679d0069a1b73826))
+
+## [1.27.0](https://github.com/natyconnor/berean/compare/v1.26.4...v1.27.0) (2026-12-15)
+
+
+### Features
+
+* year in review preview behind a Labs flag ([#511](https://github.com/natyconnor/berean/issues/511)) ([c9d5db8](https://github.com/natyconnor/berean/commit/c9d5db8f1b93703837c14012197ab6e13e9f41ae))
+
+
+### Bug Fixes
+
+* **deps:** bump @convex-dev/auth from 0.0.98 to 0.0.100 ([#516](https://github.com/natyconnor/berean/issues/516)) ([516d540](https://github.com/natyconnor/berean/commit/516d540fc8aa95c56bb3ecc87b53946137f1eb32))
+* drop the 1: from verse labels in one-chapter books ([#518](https://github.com/natyconnor/berean/issues/518)) ([5c6f772](https://github.com/natyconnor/berean/commit/5c6f772d0e8f91139b90abe9787cf0aa8e72e49c))
+
+## [1.26.4](https://github.com/natyconnor/berean/compare/v1.26.3...v1.26.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* Memory badge counts down during sessions again ([#509](https://github.com/natyconnor/berean/issues/509)) ([1845cb5](https://github.com/natyconnor/berean/commit/1845cb573af635b02e2aefcd55354db2fc830537))
+* Only a fresh Enter or click moves on from a practice result ([#508](https://github.com/natyconnor/berean/issues/508)) ([92177be](https://github.com/natyconnor/berean/commit/92177bebaf78a46b4d558d8f618aa6789db0f301))
+* passage practice counts toward your streak and heatmap ([#514](https://github.com/natyconnor/berean/issues/514)) ([38a3861](https://github.com/natyconnor/berean/commit/38a3861a551942aa00c68ceeba3540b94876a302))
+
+## [1.26.3](https://github.com/natyconnor/berean/compare/v1.26.2...v1.26.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* Escape closes @ passage suggestions and no double space after a pick ([#500](https://github.com/natyconnor/berean/issues/500)) ([bd104be](https://github.com/natyconnor/berean/commit/bd104be84158bcc21001fabbf1778662104c026e))
+
+## [1.26.2](https://github.com/natyconnor/berean/compare/v1.26.1...v1.26.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* open @ passage suggestions after punctuation ([#497](https://github.com/natyconnor/berean/issues/497)) ([95dc113](https://github.com/natyconnor/berean/commit/95dc113c95e3cf2183b07f530111ba0c4e18ea5d))
+
+## [1.26.1](https://github.com/natyconnor/berean/compare/v1.26.0...v1.26.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* Close gaps in how passage note editors open, reopen and close ([a043713](https://github.com/natyconnor/berean/commit/a0437133d310f27ab8e3785a08f7a62b98d74ebf))
+* Close gaps in how passage note editors open, reopen and close ([#488](https://github.com/natyconnor/berean/issues/488)) ([961bb0c](https://github.com/natyconnor/berean/commit/961bb0cfd7ca5ba26ec517933f3f897b6907f7d3))
+* Close the other device's editor unless it typed ([#489](https://github.com/natyconnor/berean/issues/489)) ([6cbe773](https://github.com/natyconnor/berean/commit/6cbe7732c75c1b0c751392ec5e9dece92ed6f16b))
+* Count unified pack reviews in the activity heatmap ([#485](https://github.com/natyconnor/berean/issues/485)) ([3b58b6b](https://github.com/natyconnor/berean/commit/3b58b6bccf36b85740ebd4739b8899838da0da98))
+* **deps-dev:** bump the development-dependencies group across 1 directory with 3 updates ([#460](https://github.com/natyconnor/berean/issues/460)) ([554fcc1](https://github.com/natyconnor/berean/commit/554fcc1a05e68459b6c4077879d252748eb8fda6))
+* Show server error messages written for users in production ([#483](https://github.com/natyconnor/berean/issues/483)) ([e3ebe20](https://github.com/natyconnor/berean/commit/e3ebe208ee395525b9137556c6d0feb42d3463de))
+* Sort a note's verse refs in Bible order ([#482](https://github.com/natyconnor/berean/issues/482)) ([3f7a99e](https://github.com/natyconnor/berean/commit/3f7a99e0feab75482eacd72549c62a81a2917a7a))
+
+## [1.26.0](https://github.com/natyconnor/berean/compare/v1.25.1...v1.26.0) (2026-12-03)
+
+
+### Features
+
+* Autosave chapter-note drafts and show the chapter ring ([#474](https://github.com/natyconnor/berean/issues/474)) ([fe98b71](https://github.com/natyconnor/berean/commit/fe98b717cb9f3a57b88824af5198ff2316e3887e))
+* Autosave unfinished notes as drafts ([#466](https://github.com/natyconnor/berean/issues/466)) ([8a09afb](https://github.com/natyconnor/berean/commit/8a09afb4c286976209705d6c1a7efbf78e0aa26d))
+* Close stale auto-opened drafts without taking the cursor ([#473](https://github.com/natyconnor/berean/issues/473)) ([8ac2998](https://github.com/natyconnor/berean/commit/8ac299884469e9715a10eabdafc3fdc280923de2))
+* Done button, one Cancel confirm, and save before close ([#469](https://github.com/natyconnor/berean/issues/469)) ([a64660d](https://github.com/natyconnor/berean/commit/a64660d9107a1598de453a1d5ec77f114ebb4771))
+* Draft rings on verses, ranges, and the Edit pencil ([#471](https://github.com/natyconnor/berean/issues/471)) ([6e2576f](https://github.com/natyconnor/berean/commit/6e2576f09a0343d984800c4d987aa757fb9e305e))
+
+
+### Bug Fixes
+
+* Keep the Memorize button in Focus mode ([#468](https://github.com/natyconnor/berean/issues/468)) ([0f2826c](https://github.com/natyconnor/berean/commit/0f2826ccde66de435390eaac137ed3f91b861d62))
+* Open the Learn step for a verse memorized late in a sitting ([#476](https://github.com/natyconnor/berean/issues/476)) ([5fdd02d](https://github.com/natyconnor/berean/commit/5fdd02d85bbd5394f713ecba47204c133ae975a5))
+* Restore the gap between the note box and the tag row ([#477](https://github.com/natyconnor/berean/issues/477)) ([694f329](https://github.com/natyconnor/berean/commit/694f3299048ce32f645ec2e6ba6bdfec35ea1ec8))
+
+## [1.25.1](https://github.com/natyconnor/berean/compare/v1.25.0...v1.25.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* Let preview testers load a small sample set ([#353](https://github.com/natyconnor/berean/issues/353) Slice 1b) ([#455](https://github.com/natyconnor/berean/issues/455)) ([5911ae4](https://github.com/natyconnor/berean/commit/5911ae4967f6a4b18f93914398e1aa597778f70a))
+* Use a theme well for the chapter Memorize button ([#463](https://github.com/natyconnor/berean/issues/463)) ([e5ef9fc](https://github.com/natyconnor/berean/commit/e5ef9fcec50500e9e05963b79dae85e5dc878e74))
+* **web:** never ship an empty production build ID ([#457](https://github.com/natyconnor/berean/issues/457)) ([f39d9b9](https://github.com/natyconnor/berean/commit/f39d9b97125501980f82814f5f589041c9424f23))
+
+## [1.25.0](https://github.com/natyconnor/berean/compare/v1.24.0...v1.25.0) (2026-11-26)
+
+
+### Features
+
+* Add Download for Mac, /download, and a Settings row ([f58b307](https://github.com/natyconnor/berean/commit/f58b3076feb59114ea04752b43ff88ac58487f2f))
+
+
+### Bug Fixes
+
+* **desktop:** Release the Mac app with release-please ([6141a16](https://github.com/natyconnor/berean/commit/6141a1689a6e3e7ad4025afea085ce178054dbdf))
+* **desktop:** Release the Mac app with release-please ([b30b840](https://github.com/natyconnor/berean/commit/b30b840794bb59e38f142c6d99e8c7df23df10bd))
+* Keep the website home page as a landing page with Enter Berean ([9d793e4](https://github.com/natyconnor/berean/commit/9d793e44d6eef60a4cbaf0cd287168b103a2ba4b))
+
+## [1.24.0](https://github.com/natyconnor/berean/compare/v1.23.0...v1.24.0) (2026-11-26)
+
+
+### Features
+
+* Calm the Start something new rail and add a hearts page ([2cf6d6f](https://github.com/natyconnor/berean/commit/2cf6d6f1f599915a635415898244befa82d49584))
+
+
+### Bug Fixes
+
+* Calm the Start something new rail and add a hearts page ([6f0ece8](https://github.com/natyconnor/berean/commit/6f0ece836104d2c6b259249f068d620797765565))
+
+## [1.23.0](https://github.com/natyconnor/berean/compare/v1.22.1...v1.23.0) (2026-11-25)
+
+
+### Features
+
+* **desktop:** open berean:// links to app routes ([#438](https://github.com/natyconnor/berean/issues/438)) ([22e1847](https://github.com/natyconnor/berean/commit/22e18479279818b9a8e517cbf641bc8f38397e2b))
+* **desktop:** signed release build, self-update and release workflow ([#439](https://github.com/natyconnor/berean/issues/439)) ([5817dd5](https://github.com/natyconnor/berean/commit/5817dd53ca929efbcefed9f5f04f781aa0f08101))
+
+
+### Bug Fixes
+
+* Count tutorial notes from a per-user rollup row ([3a0f3a9](https://github.com/natyconnor/berean/commit/3a0f3a9ef9653eb16ea0be8a8d56fb9919d00394))
+* Show an update arrow in the Mac app instead of a restart dialog ([3e6591e](https://github.com/natyconnor/berean/commit/3e6591e57913d6e8c7f05bcd76b534758c058a12))
+
+## [1.22.1](https://github.com/natyconnor/berean/compare/v1.22.0...v1.22.1) (2026-11-24)
+
+
+### Bug Fixes
+
+* Full lower step after a slip, plus practice-only Practice more ([#435](https://github.com/natyconnor/berean/issues/435)) ([b27e731](https://github.com/natyconnor/berean/commit/b27e7318aa55a4b98987c59b5193933ad3745155))
+
+## [1.22.0](https://github.com/natyconnor/berean/compare/v1.21.1...v1.22.0) (2026-11-24)
+
+
+### Features
+
+* **desktop:** add Mac desktop shell with browser sign-in ([#419](https://github.com/natyconnor/berean/issues/419)) ([58782e1](https://github.com/natyconnor/berean/commit/58782e19903fb6d3a0b8d11a1e02827fe58740cb))
+
+
+### Bug Fixes
+
+* **desktop:** check the shell in CI and accept the newer tab after Open browser again ([#427](https://github.com/natyconnor/berean/issues/427)) ([f4809a6](https://github.com/natyconnor/berean/commit/f4809a6390032c093c8528703967c3f13ae33883))
+* Remove the Hearted tab from Go to passage ([#425](https://github.com/natyconnor/berean/issues/425)) ([4049485](https://github.com/natyconnor/berean/commit/4049485f0568e715f79a393415bcee9df23a01ed))
+
 ## [1.21.1](https://github.com/natyconnor/berean/compare/v1.21.0...v1.21.1) (2026-11-13)
 
 

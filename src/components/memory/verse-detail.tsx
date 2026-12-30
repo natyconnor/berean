@@ -17,6 +17,7 @@ import { formatAccuracyPercent, hoverIndexFromX } from "@/lib/accuracy-trend";
 import {
   learnActionLabel,
   memorizeTitleLabel,
+  PRACTICE_MORE_LABEL,
   statusLabel,
   stepShortLabel,
 } from "@/lib/memory-copy";
@@ -24,14 +25,15 @@ import { formatMemoryStatusCaption } from "@/lib/memory-due-label";
 import { withReturn } from "@/lib/memory-return";
 import {
   isDueForReview,
-  isLearningLocked,
   isReviewPhase,
   MAX_LEARN_STAGE,
 } from "@/lib/memory-scheduler";
+import { offersPracticeMore } from "@/lib/memory-session";
 import {
   memoryVerseSessionHref,
   type MemorySessionKind,
 } from "@/lib/memory-session-path";
+import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 import { nextStepCopy } from "@/lib/memorize-plan";
 import { cn } from "@/lib/utils";
 import { asTableId } from "@/lib/convex-id";
@@ -39,7 +41,12 @@ import { attemptsSinceStartOver } from "@/lib/memory-start-over";
 import { howItsGoing, verseDetailFacts } from "@/lib/verse-detail-copy";
 import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
-import { linePath, scaleLinear } from "./dashboard/svg-chart-helpers";
+import {
+  formatDay,
+  linePath,
+  scaleLinear,
+  tooltipTranslateX,
+} from "./dashboard/svg-chart-helpers";
 import { useMemoryPanelFrame } from "./drawer/memory-panel-context";
 import { MemoryPanelFrame } from "./drawer/memory-panel-frame";
 import { InternalLink } from "./internal-link";
@@ -48,7 +55,6 @@ import { useMemorizeSheet } from "./memorize/memorize-context";
 import { MemoryStatusCaptionLine } from "./memory-status-caption";
 import { AddToPack } from "./packs/add-to-pack";
 import { LearningJourneyBar } from "./practice/learning-journey-bar";
-import { GoalKindMark } from "./today/goal-kind-icon";
 
 export type VerseDetailData = NonNullable<
   FunctionReturnType<typeof api.verseMemory.verseDetail>
@@ -166,48 +172,6 @@ export function VerseDetailPanel({
   );
 }
 
-/** The verse body without a frame, for dialogs. */
-export function VerseDetail({
-  verseRefId,
-  returnTo,
-}: {
-  verseRefId: Id<"verseRefs"> | string;
-  /** Where sessions started here return. */
-  returnTo: string;
-}) {
-  const now = useLiveNow();
-  const id = asTableId<"verseRefs">(verseRefId);
-  const detail = useQuery(
-    api.verseMemory.verseDetail,
-    id ? { verseRefId: id, now } : "skip",
-  );
-
-  if (!id || detail === null) {
-    return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        This verse isn&apos;t in your Memory.
-      </p>
-    );
-  }
-  if (detail === undefined) return <VerseDetailSkeleton />;
-  return (
-    <div className="space-y-5">
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2">
-          <GoalKindMark kind="verse" />
-          <h3 className="min-w-0 truncate text-base font-semibold tracking-tight">
-            {formatVerseRefTitle(detail)}
-          </h3>
-        </div>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          {verseSubtitle(detail)}
-        </p>
-      </div>
-      <VerseDetailBody detail={detail} now={now} returnTo={returnTo} />
-    </div>
-  );
-}
-
 /**
  * Plain facts about one verse: Learn / Review / Practice and Add to pack,
  * when it is next up, its steps, and how recent practice has gone.
@@ -246,7 +210,7 @@ export function VerseDetailBody({
   const sessionHref = (kind: MemorySessionKind) =>
     withReturn(memoryVerseSessionHref(kind, reference), returnTo);
 
-  let actions: ReactNode = null;
+  let actions: ReactNode;
   if (reviewPhase && isDueForReview(detail, now)) {
     actions = (
       <>
@@ -278,7 +242,19 @@ export function VerseDetailBody({
         </InternalLink>
       </Button>
     );
-  } else if (!isLearningLocked(detail, now)) {
+  } else if (offersPracticeMore(detail, now)) {
+    actions = (
+      <Button asChild size="sm" variant="outline" className="max-sm:h-11">
+        <InternalLink
+          href={sessionHref("practice")}
+          aria-label={`${PRACTICE_MORE_LABEL} ${formatVerseRefTitle(reference)}`}
+        >
+          <Dumbbell aria-hidden />
+          {PRACTICE_MORE_LABEL}
+        </InternalLink>
+      </Button>
+    );
+  } else {
     actions = (
       <Button asChild size="sm" className="max-sm:h-11">
         <InternalLink href={sessionHref("learn")}>
@@ -416,16 +392,7 @@ export function VerseDetailBody({
   );
 }
 
-function NotMemorizing({
-  reference,
-}: {
-  reference: {
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  };
-}) {
+function NotMemorizing({ reference }: { reference: VerseSpan }) {
   const memorizeSheet = useMemorizeSheet();
   return (
     <div className="space-y-3 py-2">
@@ -455,22 +422,6 @@ type SparkAttempt = Pick<
 const sparkY = (pct: number) =>
   scaleLinear(pct, 0, 100, SPARK_H - SPARK_PAD, SPARK_PAD);
 
-function formatAttemptDay(createdAt: number, timeZone: string): string {
-  return new Date(createdAt).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone,
-  });
-}
-
-/** Keeps the tooltip inside the chart near its edges. */
-function sparkTooltipTranslateX(x: number): string {
-  if (x < 48) return "0%";
-  if (x > SPARK_W - 48) return "-100%";
-  return "-50%";
-}
-
 /**
  * Accuracy per try, oldest to newest. Hover, or focus and use the arrow
  * keys, to see one try's accuracy and day.
@@ -498,7 +449,7 @@ function AccuracySparkline({
   const activeCopy = activeAttempt
     ? {
         accuracy: formatAccuracyPercent(activeAttempt.accuracy),
-        day: formatAttemptDay(activeAttempt.createdAt, timeZone),
+        day: formatDay(activeAttempt.createdAt, timeZone),
       }
     : null;
 
@@ -607,7 +558,7 @@ function AccuracySparkline({
             style={{
               left: `${(activePoint.x / SPARK_W) * 100}%`,
               top: `${(activePoint.y / SPARK_H) * 100}%`,
-              transform: `translateX(${sparkTooltipTranslateX(activePoint.x)}) translateY(-100%)`,
+              transform: `translateX(${tooltipTranslateX(activePoint.x, SPARK_W)}) translateY(-100%)`,
             }}
           >
             <div className="font-medium">{activeCopy.accuracy}</div>

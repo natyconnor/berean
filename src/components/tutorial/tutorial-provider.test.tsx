@@ -4,63 +4,32 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readSearchWorkspaceState } from "@/lib/search-workspace-state";
+import { convexMock } from "@/test/convex-mock";
+
+import { api } from "../../../convex/_generated/api";
+import { useTutorial } from "./tutorial-context";
 import { TutorialProvider } from "./tutorial-provider";
 
-const mocks = vi.hoisted(() => {
-  const location = { pathname: "/passage/John-1" };
+const mocks = vi.hoisted(() => ({
+  location: { pathname: "/passage/John-1" },
+  navigate: vi.fn<
+    (args: { to: string; params?: { passageId: string } }) => Promise<void>
+  >(() => Promise.resolve()),
+}));
 
-  return {
-    location,
-    navigate: vi.fn((args: { to: string; params?: { passageId: string } }) => {
-      if (args.to === "/settings") {
-        location.pathname = "/settings";
-        return Promise.resolve();
-      }
-
-      if (args.to === "/passage/$passageId" && args.params) {
-        location.pathname = `/passage/${args.params.passageId}`;
-      }
-
-      return Promise.resolve();
-    }),
-    completeMainTutorial: vi.fn(() => Promise.resolve({ completedAt: 1 })),
-    completeAdvancedSearchTutorial: vi.fn(() =>
-      Promise.resolve({ completedAt: 1 }),
-    ),
-    completeFocusModeTutorial: vi.fn(() => Promise.resolve({ completedAt: 1 })),
-  };
-});
+const completeMainTutorial = convexMock.mutation(
+  api.userSettings.completeMainTutorial,
+);
+const completeAdvancedSearchTutorial = convexMock.mutation(
+  api.userSettings.completeAdvancedSearchTutorial,
+);
 
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ pathname: mocks.location.pathname }),
   useNavigate: () => mocks.navigate,
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: (reference: string) => {
-    switch (reference) {
-      case "api.userSettings.completeMainTutorial":
-        return mocks.completeMainTutorial;
-      case "api.userSettings.completeAdvancedSearchTutorial":
-        return mocks.completeAdvancedSearchTutorial;
-      case "api.userSettings.completeFocusModeTutorial":
-        return mocks.completeFocusModeTutorial;
-      default:
-        return vi.fn();
-    }
-  },
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    userSettings: {
-      completeMainTutorial: "api.userSettings.completeMainTutorial",
-      completeAdvancedSearchTutorial:
-        "api.userSettings.completeAdvancedSearchTutorial",
-      completeFocusModeTutorial: "api.userSettings.completeFocusModeTutorial",
-    },
-  },
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 function TutorialTargets({ withMemorize = true }: { withMemorize?: boolean }) {
   return (
@@ -74,6 +43,15 @@ function TutorialTargets({ withMemorize = true }: { withMemorize?: boolean }) {
       ) : null}
       <div data-tour-id="note-editor-body">note body</div>
     </>
+  );
+}
+
+function MemorizeStepProbe() {
+  const { finishedMainTourBeforeMemorizeStep } = useTutorial();
+  return (
+    <output aria-label="Finished before Memorize step">
+      {String(finishedMainTourBeforeMemorizeStep)}
+    </output>
   );
 }
 
@@ -99,12 +77,7 @@ function renderProvider(
   tutorialStatus: Partial<TutorialProviderStatus> = {},
 ) {
   return render(
-    <TutorialProvider
-      tutorialStatus={{
-        categoryColors: {},
-        ...tutorialStatus,
-      }}
-    >
+    <TutorialProvider tutorialStatus={tutorialStatus}>
       {children}
     </TutorialProvider>,
   );
@@ -114,9 +87,8 @@ describe("TutorialProvider", () => {
   beforeEach(() => {
     mocks.location.pathname = "/passage/John-1";
     mocks.navigate.mockClear();
-    mocks.completeMainTutorial.mockClear();
-    mocks.completeAdvancedSearchTutorial.mockClear();
-    mocks.completeFocusModeTutorial.mockClear();
+    completeMainTutorial.mockResolvedValue({ completedAt: 1 });
+    completeAdvancedSearchTutorial.mockResolvedValue({ completedAt: 1 });
     window.sessionStorage.clear();
     window.localStorage.clear();
 
@@ -177,7 +149,7 @@ describe("TutorialProvider", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {
-      expect(mocks.completeMainTutorial).toHaveBeenCalledWith({});
+      expect(completeMainTutorial).toHaveBeenCalledWith({});
     });
     expect(
       mocks.navigate.mock.calls.some(
@@ -196,13 +168,44 @@ describe("TutorialProvider", () => {
     await user.click(screen.getByRole("button", { name: "Skip" }));
 
     await waitFor(() => {
-      expect(mocks.completeMainTutorial).toHaveBeenCalledWith({});
+      expect(completeMainTutorial).toHaveBeenCalledWith({});
     });
     expect(
       mocks.navigate.mock.calls.some(
         ([args]) => (args as { to?: string }).to === "/settings",
       ),
     ).toBe(false);
+  });
+
+  it.each([
+    ["before", Date.UTC(2026, 9, 19), "true"],
+    ["after", Date.UTC(2026, 9, 21), "false"],
+  ])(
+    "knows when the tour was finished %s it taught Memorize",
+    (_when, mainTutorialCompletedAt, expected) => {
+      renderProvider(<MemorizeStepProbe />, { mainTutorialCompletedAt });
+
+      expect(
+        screen.getByLabelText("Finished before Memorize step"),
+      ).toHaveTextContent(expected);
+    },
+  );
+
+  it("treats a new user who skips the tour as having had the Memorize step", async () => {
+    const user = userEvent.setup();
+    renderProvider(
+      <>
+        <TutorialTargets />
+        <MemorizeStepProbe />
+      </>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+
+    expect(screen.queryByText("Welcome to Berean")).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Finished before Memorize step"),
+    ).toHaveTextContent("false");
   });
 
   it("spotlights the chapter Memorize button with the chapter's name", async () => {
@@ -242,7 +245,6 @@ describe("TutorialProvider", () => {
       "section",
     );
     expect(card).toHaveStyle({ top: "50%", left: "50%" });
-    expect(screen.queryByText("Preparing this step…")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Write what stood out")).toBeInTheDocument();
@@ -254,7 +256,6 @@ describe("TutorialProvider", () => {
     await waitFor(() => {
       expect(screen.queryByText("Welcome to Berean")).not.toBeInTheDocument();
     });
-    expect(screen.queryByText("Preparing this step…")).not.toBeInTheDocument();
   });
 
   it("clears persisted search params after the search tutorial finishes", async () => {
@@ -279,7 +280,7 @@ describe("TutorialProvider", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {
-      expect(mocks.completeAdvancedSearchTutorial).toHaveBeenCalledWith({});
+      expect(completeAdvancedSearchTutorial).toHaveBeenCalledWith({});
     });
     expect(readSearchWorkspaceState().params).toEqual({});
     expect(mocks.navigate).toHaveBeenCalledWith({

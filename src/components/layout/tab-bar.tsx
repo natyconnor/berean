@@ -19,8 +19,12 @@ import { shouldRevealSearch } from "@/lib/staged-onboarding-thresholds";
 import { useOptionalStagedOnboarding } from "@/components/tutorial/staged-onboarding-context";
 import { useFeatureHint } from "@/components/tutorial/use-feature-hint";
 import { FeatureCallout } from "@/components/tutorial/feature-callout";
+import { YearInReviewToolbarButton } from "@/components/year-in-review/toolbar-button";
+import { isBereanDesktop } from "@/lib/desktop-platform";
+import { UpdateIndicator, type WebUpdate } from "./update-indicator";
+import { HistoryButtons } from "./history-buttons";
 
-export function TabBar() {
+export function TabBar({ webUpdate = null }: { webUpdate?: WebUpdate | null }) {
   const {
     tabs,
     activeTabId,
@@ -37,8 +41,9 @@ export function TabBar() {
   const tabsViewportRef = useRef<HTMLDivElement>(null);
   const tabsContentRef = useRef<HTMLDivElement>(null);
   const isSearchRoute = location.pathname === "/search";
-  const isStudyRoute = location.pathname.startsWith("/study");
   const isSettingsRoute = location.pathname.startsWith("/settings");
+  const isYearInReviewRoute =
+    location.pathname.replace(/\/+$/, "") === "/year-in-review";
   const savedSearchState = readSearchWorkspaceState();
   const stagedOnboarding = useOptionalStagedOnboarding();
   const milestones = stagedOnboarding?.milestones;
@@ -51,7 +56,7 @@ export function TabBar() {
   );
   // Soft-hide rule: only show the search toolbar button once the user has
   // reached the milestone, OR once they've already acknowledged the hint.
-  // Memory and Study live in the Mode Dock, not the toolbar.
+  // Memory lives in the Mode Dock, not the toolbar.
   const showSearchButton =
     searchRevealReached || searchHint.completed || searchHint.dismissed;
   const searchShortcutLabel = formatCommandOrControlShortcut("K");
@@ -92,7 +97,8 @@ export function TabBar() {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-        if (event.key.toLowerCase() === "w") {
+        // Option+W types "∑" on a Mac, so check the physical key as well.
+        if (event.code === "KeyW" || event.key.toLowerCase() === "w") {
           event.preventDefault();
           if (activeTabId) closeTab(activeTabId);
           return;
@@ -136,11 +142,31 @@ export function TabBar() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [navigate, activeTabId, closeTab, isSettingsRoute, backPassageId]);
 
+  const passageNavigator = (
+    <PassageNavigator
+      open={passageNavigatorOpen}
+      onOpenChange={handlePassageNavigatorOpenChange}
+      trigger={
+        <TooltipButton
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          tooltip={`Open a new tab to a Bible chapter (${passageShortcutLabel})`}
+          aria-label="Open a new tab to a Bible chapter"
+          data-tour-id="app-book-selector"
+        >
+          <Plus className="h-4 w-4" />
+        </TooltipButton>
+      }
+    />
+  );
+
   return (
     <div
       className="flex items-center border-b bg-muted/30 h-10 shrink-0"
       data-passage-dismiss-exempt
     >
+      <HistoryButtons />
       <ScrollArea
         role="region"
         aria-label="Open passage tabs"
@@ -162,8 +188,8 @@ export function TabBar() {
                 tab={tab}
                 isActive={
                   !isSearchRoute &&
-                  !isStudyRoute &&
                   !isSettingsRoute &&
+                  !isYearInReviewRoute &&
                   tab.id === activeTabId
                 }
                 onActivate={() => setActiveTab(tab.id)}
@@ -173,22 +199,7 @@ export function TabBar() {
           </AnimatePresence>
           {!tabsOverflow ? (
             <div className="flex h-10 items-center px-1">
-              <PassageNavigator
-                open={passageNavigatorOpen}
-                onOpenChange={handlePassageNavigatorOpenChange}
-                trigger={
-                  <TooltipButton
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    tooltip={`Open a new tab to a Bible chapter (${passageShortcutLabel})`}
-                    aria-label="Open a new tab to a Bible chapter"
-                    data-tour-id="app-book-selector"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </TooltipButton>
-                }
-              />
+              {passageNavigator}
             </div>
           ) : null}
         </Reorder.Group>
@@ -200,24 +211,7 @@ export function TabBar() {
         className="mx-1 flex shrink-0 items-center gap-1"
         data-tour-id="app-toolbar"
       >
-        {tabsOverflow ? (
-          <PassageNavigator
-            open={passageNavigatorOpen}
-            onOpenChange={handlePassageNavigatorOpenChange}
-            trigger={
-              <TooltipButton
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                tooltip={`Open a new tab to a Bible chapter (${passageShortcutLabel})`}
-                aria-label="Open a new tab to a Bible chapter"
-                data-tour-id="app-book-selector"
-              >
-                <Plus className="h-4 w-4" />
-              </TooltipButton>
-            }
-          />
-        ) : null}
+        {tabsOverflow ? passageNavigator : null}
         {showSearchButton ? (
           <FeatureCallout
             state={searchHint}
@@ -263,6 +257,8 @@ export function TabBar() {
             </TooltipButton>
           </FeatureCallout>
         ) : null}
+        {isBereanDesktop() ? <UpdateIndicator webUpdate={webUpdate} /> : null}
+        <YearInReviewToolbarButton />
         <div className="relative">
           {isSettingsRoute ? (
             <TooltipButton
@@ -326,7 +322,7 @@ export function TabBar() {
           <LogOut className="h-4 w-4" />
         </TooltipButton>
       </div>
-      <SearchDialog showTrigger={false} />
+      <SearchDialog />
     </div>
   );
 }

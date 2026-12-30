@@ -1,17 +1,24 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { learnDismissDayKey } from "@/lib/learn-dismissed-packs";
 import {
   DAY_MS,
   isLearningLocked,
   MIN_LEARNING_LOCK_MS,
   nextLearningSessionDueAt,
 } from "@/lib/memory-scheduler";
+import {
+  resetServerClockForTests,
+  setServerClockGap,
+} from "@/lib/server-clock";
 
 import {
+  getFrozenQueryClockReset,
   getSessionNow,
   resetSessionNowForTests,
   shouldAdvanceSessionNow,
+  syncSessionNow,
   useLiveNow,
 } from "./use-live-now";
 
@@ -20,15 +27,6 @@ const TZ = 420; // UTC-7
 function localMidnightUtc(timestamp: number, tzOffsetMinutes: number): number {
   const offsetMs = tzOffsetMinutes * 60 * 1000;
   return Math.floor((timestamp - offsetMs) / DAY_MS) * DAY_MS + offsetMs;
-}
-
-function nextLocalMidnightUtc(
-  timestamp: number,
-  tzOffsetMinutes: number,
-): number {
-  const offsetMs = tzOffsetMinutes * 60 * 1000;
-  const startOfLocalDay = Math.floor((timestamp - offsetMs) / DAY_MS) * DAY_MS;
-  return startOfLocalDay + DAY_MS + offsetMs;
 }
 
 describe("shouldAdvanceSessionNow", () => {
@@ -95,6 +93,7 @@ describe("overnight learning lock vs session clock", () => {
 describe("useLiveNow", () => {
   afterEach(() => {
     resetSessionNowForTests();
+    resetServerClockForTests();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -103,7 +102,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0); // 9am PDT
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(start);
@@ -122,7 +120,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     let renders = 0;
     const { result, unmount } = renderHook(() => {
@@ -161,7 +158,6 @@ describe("useLiveNow", () => {
     ) {
       return this.getTime() < elevenPm + 60 * 60 * 1000 ? standard : daylight;
     });
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(elevenPm);
@@ -181,7 +177,6 @@ describe("useLiveNow", () => {
     const start = Date.UTC(2026, 9, 7, 16, 0, 0);
     vi.useFakeTimers();
     vi.setSystemTime(start);
-    resetSessionNowForTests();
 
     const { unmount } = renderHook(() => useLiveNow());
     unmount();
@@ -204,7 +199,6 @@ describe("useLiveNow", () => {
       localMidnightUtc(probe, offset) + DAY_MS - 30_000;
     vi.useFakeTimers();
     vi.setSystemTime(justBeforeMidnight);
-    resetSessionNowForTests();
 
     const { result, unmount } = renderHook(() => useLiveNow());
     expect(result.current).toBe(justBeforeMidnight);
@@ -234,7 +228,6 @@ describe("useLiveNow", () => {
     ) {
       return this.getTime() < frozenMidnight ? standard : daylight;
     });
-    resetSessionNowForTests();
 
     const first = renderHook(() => useLiveNow());
     expect(first.result.current).toBe(elevenPm);
@@ -277,13 +270,169 @@ describe("useLiveNow", () => {
     expect(result.current).toBe(afterLockFloor);
     const delays = setTimeoutSpy.mock.calls.map((call) => call[1]);
     const dayLateDelay =
-      nextLocalMidnightUtc(elevenPm, daylight) - afterLockFloor;
+      localMidnightUtc(elevenPm, daylight) + DAY_MS - afterLockFloor;
     // A current-offset midnight is still ~17h out. The frozen day has passed
     // both of its deadlines, so that delay must not be scheduled. What remains
     // is the minute recheck plus a timer aimed at the new instant's 6h floor.
     expect(delays).toContain(MIN_LEARNING_LOCK_MS);
     expect(delays).not.toContain(dayLateDelay);
     expect(vi.getTimerCount()).toBe(2);
+    unmount();
+  });
+
+  it("returns the device clock until a gap arrives, then notifies once", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+
+    const { result, unmount } = renderHook(() => useLiveNow());
+    expect(result.current).toBe(start);
+
+    act(() => {
+      setServerClockGap(-DAY_MS);
+    });
+    expect(result.current).toBe(start - DAY_MS);
+    expect(getFrozenQueryClockReset()).toBe(1);
+    unmount();
+  });
+
+  it("does not reset frozen queues when the first gap stays on the same day", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+
+    const { unmount } = renderHook(() => useLiveNow());
+    act(() => {
+      setServerClockGap(50);
+    });
+    expect(getSessionNow()).toBe(start + 50);
+    expect(getFrozenQueryClockReset()).toBe(0);
+    act(() => {
+      setServerClockGap(80);
+    });
+    expect(getFrozenQueryClockReset()).toBe(0);
+    unmount();
+  });
+
+  it("advances at checked midnight when the device clock is a day ahead", () => {
+    const probe = Date.UTC(2026, 5, 15, 12, 0, 0);
+    const offset = new Date(probe).getTimezoneOffset();
+    const justBeforeCheckedMidnight =
+      localMidnightUtc(probe, offset) + DAY_MS - 30_000;
+    const gap = -DAY_MS;
+    vi.useFakeTimers();
+    vi.setSystemTime(justBeforeCheckedMidnight - gap);
+
+    const { result, unmount } = renderHook(() => useLiveNow());
+    act(() => {
+      setServerClockGap(gap);
+    });
+    expect(result.current).toBe(justBeforeCheckedMidnight);
+
+    act(() => {
+      vi.advanceTimersByTime(29_999);
+    });
+    expect(result.current).toBe(justBeforeCheckedMidnight);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toBe(justBeforeCheckedMidnight + 30_000);
+    unmount();
+  });
+
+  it("advances after the 6-hour lock floor on the checked clock when the device is a day off", () => {
+    const nineAm =
+      localMidnightUtc(Date.UTC(2026, 9, 7, 16, 0, 0), TZ) + 9 * 60 * 60 * 1000;
+    const gap = -DAY_MS;
+    vi.useFakeTimers();
+    vi.setSystemTime(nineAm - gap);
+    vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(TZ);
+
+    const { result, unmount } = renderHook(() => useLiveNow());
+    act(() => {
+      setServerClockGap(gap);
+    });
+    expect(result.current).toBe(nineAm);
+
+    act(() => {
+      vi.advanceTimersByTime(MIN_LEARNING_LOCK_MS - 1);
+    });
+    expect(result.current).toBe(nineAm);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toBe(nineAm + MIN_LEARNING_LOCK_MS);
+    unmount();
+  });
+
+  it("uses the checked day for local-storage day keys", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+    const { unmount } = renderHook(() => useLiveNow());
+    const deviceDay = learnDismissDayKey(start);
+    act(() => {
+      setServerClockGap(-DAY_MS);
+    });
+    expect(learnDismissDayKey(getSessionNow())).not.toBe(deviceDay);
+    expect(learnDismissDayKey(getSessionNow())).toBe(
+      learnDismissDayKey(start - DAY_MS),
+    );
+    unmount();
+  });
+});
+
+describe("syncSessionNow", () => {
+  afterEach(() => {
+    resetSessionNowForTests();
+    resetServerClockForTests();
+    vi.useRealTimers();
+  });
+
+  it("catches a stale clock up so a verse just memorized is not locked", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0); // 9am PDT
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+
+    const { result, unmount } = renderHook(() => useLiveNow());
+    expect(result.current).toBe(start);
+
+    // An hour of reviews later the frozen clock has not moved.
+    const later = start + 60 * 60 * 1000;
+    vi.setSystemTime(later);
+    const fresh = { status: "learning" as const, dueAt: later };
+    expect(isLearningLocked(fresh, result.current)).toBe(true);
+
+    let stamped = 0;
+    act(() => {
+      stamped = syncSessionNow();
+    });
+
+    expect(stamped).toBe(later);
+    expect(result.current).toBe(later);
+    expect(isLearningLocked(fresh, result.current)).toBe(false);
+    unmount();
+  });
+
+  it("returns the checked time after a gap", () => {
+    const start = Date.UTC(2026, 9, 7, 16, 0, 0);
+    vi.useFakeTimers();
+    vi.setSystemTime(start);
+
+    const { result, unmount } = renderHook(() => useLiveNow());
+    act(() => {
+      setServerClockGap(-DAY_MS);
+    });
+    const later = start + 60 * 60 * 1000;
+    vi.setSystemTime(later);
+    let stamped = 0;
+    act(() => {
+      stamped = syncSessionNow();
+    });
+    expect(stamped).toBe(later - DAY_MS);
+    expect(result.current).toBe(later - DAY_MS);
     unmount();
   });
 });

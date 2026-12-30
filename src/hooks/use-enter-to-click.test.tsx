@@ -8,12 +8,14 @@ import { useEnterToClick } from "./use-enter-to-click";
 function Harness({
   enabled,
   onActivate,
+  swallowKey,
 }: {
   enabled: boolean;
   onActivate: () => void;
+  swallowKey?: (event: KeyboardEvent) => boolean;
 }) {
   const targetRef = useRef<HTMLButtonElement>(null);
-  useEnterToClick(targetRef, enabled);
+  useEnterToClick(targetRef, enabled, swallowKey ? { swallowKey } : undefined);
   return (
     <div>
       <textarea aria-label="Notes" />
@@ -25,9 +27,14 @@ function Harness({
   );
 }
 
-function fireEnter() {
+function fireEnter(repeat = false) {
   window.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      repeat,
+    }),
   );
 }
 
@@ -95,5 +102,35 @@ describe("useEnterToClick", () => {
     (document.activeElement as HTMLElement | null)?.blur();
     fireEnter();
     expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  it("prevents default and does not click when swallowKey is true", () => {
+    const onActivate = vi.fn();
+    render(<Harness enabled onActivate={onActivate} swallowKey={() => true} />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  it("swallows only repeating Enter when swallowKey checks event.repeat", () => {
+    const onActivate = vi.fn();
+    render(
+      <Harness
+        enabled
+        onActivate={onActivate}
+        swallowKey={(event) => event.repeat}
+      />,
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEnter(true);
+    expect(onActivate).not.toHaveBeenCalled();
+    fireEnter(false);
+    expect(onActivate).toHaveBeenCalledTimes(1);
   });
 });

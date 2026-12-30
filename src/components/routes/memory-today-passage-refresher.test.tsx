@@ -1,9 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getSessionNow } from "@/hooks/use-live-now";
 import { SESSION_COMPLETE_TITLE } from "@/lib/memory-copy";
 import { requiredRepsFor } from "@/lib/memory-scheduler";
@@ -13,8 +11,23 @@ import {
 } from "@/lib/passage-frontier";
 import type { PassagePiece } from "@/lib/passage-pieces";
 import { PASSAGE_STEP_IN_PROGRESS_KEY } from "@/lib/passage-step-resume";
-import type { Id } from "../../../convex/_generated/dataModel";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import {
+  duePassage,
+  esvChapter,
+  memoryStats,
+  passageView,
+  piece,
+} from "@/test/fixtures";
+import {
+  checkAndScore,
+  clickButton,
+  recordAttempt,
+} from "@/test/passage-session-kit";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { MemoryTodayPage } from "./memory-today-page";
 
 /**
@@ -22,22 +35,10 @@ import { MemoryTodayPage } from "./memory-today-page";
  * without a refresher, through the real PassageSession.
  */
 
-const { frozenResults, liveResults, mutations, fetchChapters } = vi.hoisted(
-  () => ({
-    frozenResults: new Map<string, unknown>(),
-    liveResults: new Map<string, unknown>(),
-    mutations: new Map<string, ReturnType<typeof vi.fn>>(),
-    fetchChapters: vi.fn(),
-  }),
-);
+const getForPack = convexMock.query(api.passageMemory.getForPack);
 
-function mutation(name: string) {
-  const existing = mutations.get(name);
-  if (existing) return existing;
-  const created = vi.fn().mockResolvedValue(undefined);
-  mutations.set(name, created);
-  return created;
-}
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@/routes/memory/today", () => ({
   Route: { useSearch: () => ({ return: "/memory" }) },
@@ -58,50 +59,10 @@ vi.mock("@/hooks/use-apply-leftover-held-attempts", () => ({
   resetApplyLeftoverHeldAttemptsForTests: () => {},
 }));
 
-vi.mock("@/hooks/use-frozen-query", () => ({
-  useFrozenQuery: (name: string, args: unknown) =>
-    args === "skip" ? undefined : frozenResults.get(name),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string) => liveResults.get(name),
-}));
-
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useLocation: ({ select }: { select: (location: object) => unknown }) =>
     select({ href: "/memory/today", state: {} }),
-}));
-
-vi.mock("convex/react", () => ({
-  useMutation: (name: string) => mutation(name),
-  useAction: (name: string) =>
-    name === "esv.getChaptersBatch" ? fetchChapters : vi.fn(),
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    esv: {
-      getChaptersBatch: "esv.getChaptersBatch",
-      getPassage: "esv.getPassage",
-    },
-    packs: { get: "packs.get", resolveMembers: "packs.resolveMembers" },
-    verseMemory: {
-      learnQueue: "verseMemory.learnQueue",
-      dueQueue: "verseMemory.dueQueue",
-      memoryStats: "verseMemory.memoryStats",
-    },
-    passageMemory: {
-      dueForLearning: "passageMemory.dueForLearning",
-      getForPack: "passageMemory.getForPack",
-      introduceNext: "passageMemory.introduceNext",
-      recordAttempt: "passageMemory.recordAttempt",
-      notePracticeRecital: "passageMemory.notePracticeRecital",
-      holdAttempt: "passageMemory.holdAttempt",
-      applyHeldAttempt: "passageMemory.applyHeldAttempt",
-      markCelebrated: "passageMemory.markCelebrated",
-    },
-  },
 }));
 
 const PACK_ID = "psalm23" as Id<"packs">;
@@ -110,64 +71,27 @@ const TWO = "He makes me lie down in green pastures.";
 const THREE = "He leads me beside still waters.";
 const FOUR = "He restores my soul.";
 const LINK = "Need a refresher?";
-const record = () => mutation("passageMemory.recordAttempt");
 
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "Psalms",
-    chapter: 23,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: 0,
-    attachment,
-    learnStage: attachment === "solid" ? 3 : 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
+const solid = (index: number) => piece(index, "solid", { learnStage: 3 });
 
 /** A building passage that has used today's new verses. */
 function building(pieces: PassagePiece[]): PassageView {
   const now = getSessionNow();
-  return {
-    _id: "passage_1" as Id<"passageMemory">,
+  return passageView(pieces, {
     packId: PACK_ID,
-    status: "building",
-    pieces,
     addsOnDay: PASSAGE_MAX_ADDS_PER_DAY,
     addDayKey: localDayIndex(now, new Date(now).getTimezoneOffset()),
-    ease: 2.3,
-    intervalDays: 0,
-    dueAt: now,
-    consecutiveCorrect: 0,
-    lapses: 0,
-    stageReps: 0,
-    needsCelebration: false,
-    createdAt: now,
-    updatedAt: now,
     lastSessionAt: now - 60_000,
     remainingIntroduces: 0,
     frontierIndex: pieces.findIndex((item) => item.attachment !== "solid"),
-    rehearsalStartIndex: 0,
-    ropePieceIndexes: [],
-  };
+  });
 }
 
 /** Verses 1–3 learned, verse 4 waits for tomorrow: warm-up, then done. */
 function warmupDay() {
-  const view = building([
-    piece(0, "solid"),
-    piece(1, "solid"),
-    piece(2, "solid"),
-    piece(3, "unreached"),
-  ]);
-  liveResults.set("passageMemory.getForPack", view);
-  record().mockResolvedValue(view);
+  const view = building([solid(0), solid(1), solid(2), piece(3, "unreached")]);
+  getForPack.mockReturnValue(view);
+  recordAttempt.mockResolvedValue(view);
 }
 
 /** Verse 2 closes section 1 on this From memory try: section recital next. */
@@ -184,45 +108,35 @@ function sectionDay() {
       dueAt: now,
     });
   const rest = [piece(2, "unreached", { sectionIndex: 1 })];
-  liveResults.set(
-    "passageMemory.getForPack",
-    building([piece(0, "solid"), second("attached"), ...rest]),
+  getForPack.mockReturnValue(building([solid(0), second("attached"), ...rest]));
+  recordAttempt.mockResolvedValue(
+    building([solid(0), second("solid"), ...rest]),
   );
-  record().mockResolvedValue(
-    building([piece(0, "solid"), second("solid"), ...rest]),
-  );
-}
-
-async function check(answer: string, label = "Your recited passage") {
-  const box = await screen.findByLabelText(label);
-  await userEvent.click(box);
-  await userEvent.paste(answer);
-  const button = screen.getByRole("button", { name: /Check answer/ });
-  await waitFor(() => expect(button).toBeEnabled());
-  await userEvent.click(button);
-  await screen.findByText(/% correct/);
-}
-
-async function click(name: RegExp | string) {
-  await userEvent.click(await screen.findByRole("button", { name }));
 }
 
 /** First letters then From memory (clean by default), then Continue. */
 async function refresh(full: string, fromMemory = full) {
   await screen.findByText("Refresh · First letters · 1 of 2");
-  await check(full);
-  await click(/Continue/);
+  await checkAndScore(full);
+  await clickButton(/Continue/);
   await screen.findByText("Refresh · From memory · 2 of 2");
-  await check(fromMemory);
+  await checkAndScore(fromMemory);
   await screen.findByText(
     "This was just practice, so your progress didn't change.",
   );
-  await click(/Continue/);
+  await clickButton(/Continue/);
+}
+
+/** The part a miss stalled on, right this time. */
+async function fixTrickySpot(text: string) {
+  await screen.findByText("Try this part again");
+  await checkAndScore(text, "Missing words");
+  await clickButton(/Continue/);
 }
 
 /** "That's enough for today", then today's summary. */
 async function finishDay(): Promise<Summary> {
-  await click("That's enough for today");
+  await clickButton("That's enough for today");
   const heading = await screen.findByRole("heading", {
     name: SESSION_COMPLETE_TITLE,
   });
@@ -234,13 +148,14 @@ async function finishDay(): Promise<Summary> {
       .filter((line) => /accuracy/i.test(line.textContent ?? ""))
       .map((line) => line.previousElementSibling?.textContent ?? null),
     text: card.textContent,
-    logged: record().mock.calls.map((call) => {
-      const { kind, quality, accuracy, pieceIndex } = call[0] as Record<
-        string,
-        unknown
-      >;
-      return { kind, quality, accuracy, pieceIndex };
-    }),
+    logged: recordAttempt.mock.calls.map(
+      ([{ kind, quality, accuracy, pieceIndex }]) => ({
+        kind,
+        quality,
+        accuracy,
+        pieceIndex,
+      }),
+    ),
   };
 }
 
@@ -253,29 +168,31 @@ type Summary = {
 
 async function runDay(setup: () => void, journey: () => Promise<void>) {
   setup();
-  const view = render(
-    <TooltipProvider delayDuration={0}>
-      <MemoryTodayPage />
-    </TooltipProvider>,
-  );
+  const view = renderWithProviders(<MemoryTodayPage />);
   await journey();
   const summary = await finishDay();
   view.unmount();
   // Forget today's progress, so the next run opens the same day afresh.
-  for (const fn of mutations.values()) fn.mockClear();
+  recordAttempt.mockClear();
   localStorage.clear();
   sessionStorage.clear();
   return summary;
 }
 
-function expectOnlyRecordAttempt() {
-  for (const name of [
-    "passageMemory.holdAttempt",
-    "passageMemory.applyHeldAttempt",
-    "passageMemory.notePracticeRecital",
-    "passageMemory.introduceNext",
+/** The refresher changed nothing: not the summary, not what was saved. */
+function expectSameDay(plain: Summary, refreshed: Summary) {
+  expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
+  // Today's summary gives a Learning passage no Accuracy figure; it must
+  // stay that way after a refresher rather than gain the practice score.
+  expect(plain.accuracy).toEqual([]);
+  expect(refreshed).toEqual(plain);
+  for (const ref of [
+    api.passageMemory.holdAttempt,
+    api.passageMemory.applyHeldAttempt,
+    api.passageMemory.notePracticeRecital,
+    api.passageMemory.introduceNext,
   ]) {
-    expect(mutation(name)).not.toHaveBeenCalled();
+    expect(convexMock.mutation(ref)).not.toHaveBeenCalled();
   }
 }
 
@@ -283,143 +200,93 @@ describe("Today summary after a Learning passage refresher (S15, Designer check 
   const WARMUP = `${ONE} ${TWO} ${THREE}`;
 
   beforeEach(() => {
-    frozenResults.clear();
-    liveResults.clear();
-    mutations.clear();
     localStorage.clear();
     sessionStorage.clear();
-    fetchChapters.mockReset();
-    fetchChapters.mockResolvedValue([
+    convexMock.action(api.esv.getChaptersBatch).mockResolvedValue([
       {
         chapter: 23,
-        data: {
-          canonical: "Psalm 23",
-          copyright: "test",
-          verses: [ONE, TWO, THREE, FOUR].map((text, index) => ({
-            number: index + 1,
-            text,
-          })),
-        },
+        data: esvChapter("Psalm 23", [ONE, TWO, THREE, FOUR]),
       },
     ]);
-    frozenResults.set("passageMemory.dueForLearning", [
-      { packId: PACK_ID, packName: "Psalm 23", dueAt: getSessionNow() - 10 },
-    ]);
-    frozenResults.set("verseMemory.learnQueue", []);
-    frozenResults.set("verseMemory.dueQueue", []);
-    frozenResults.set("verseMemory.memoryStats", {
-      new: 0,
-      learning: 0,
-      reviewing: 0,
-      mastered: 0,
-      total: 0,
-      due: 0,
-      learningDue: 0,
-    });
+    convexMock
+      .query(api.passageMemory.dueForLearning)
+      .mockReturnValue([duePassage(PACK_ID, "Psalm 23", getSessionNow() - 10)]);
+    convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
+    convexMock.query(api.verseMemory.learnQueue).mockReturnValue([]);
+    convexMock.query(api.verseMemory.dueQueue).mockReturnValue([]);
+    convexMock
+      .query(api.verseMemory.memoryStats)
+      .mockReturnValue(memoryStats());
   });
 
   it("a warm-up miss gives the same summary rows and accuracy with or without the refresher", async () => {
     // A miss stalling on verse 2, then its tricky spot (verses 1–3).
     const miss = async () => {
-      await check(ONE);
+      await checkAndScore(ONE);
       expect(screen.getByText(/^39% correct/)).toBeInTheDocument();
-    };
-    const fixTrickySpot = async () => {
-      await screen.findByText("Try this part again");
-      await check(WARMUP, "Missing words");
-      await click(/Continue/);
     };
 
     const plain = await runDay(warmupDay, async () => {
       await miss();
-      await click(/Continue/);
-      await fixTrickySpot();
+      await clickButton(/Continue/);
+      await fixTrickySpot(WARMUP);
     });
     const refreshed = await runDay(warmupDay, async () => {
       await miss();
-      await click(LINK);
+      await clickButton(LINK);
       // Under 100%, so the tricky spot still follows (a 100% counts, #403).
       await refresh(WARMUP, WARMUP.split(" ").slice(0, -1).join(" "));
-      await fixTrickySpot();
+      await fixTrickySpot(WARMUP);
     });
 
-    expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
-    expect(refreshed.rows).toEqual(plain.rows);
-    // Today's summary gives a Learning passage no Accuracy figure; it must
-    // stay that way after a refresher rather than gain the practice score.
-    expect(plain.accuracy).toEqual([]);
-    expect(refreshed.accuracy).toEqual(plain.accuracy);
-    expect(refreshed.text).toBe(plain.text);
+    expectSameDay(plain, refreshed);
     expect(plain.logged).toHaveLength(2);
-    expect(refreshed.logged).toEqual(plain.logged);
-    expectOnlyRecordAttempt();
   });
 
   it("a section-recital miss gives the same summary rows and accuracy with or without the refresher", async () => {
     const SECTION = `${ONE} ${TWO}`;
     const reachRecital = async () => {
-      await check(TWO, "Your verse");
-      await click(/Continue/);
-      await click("Recite this section");
+      await checkAndScore(TWO, "Your verse");
+      await clickButton(/Continue/);
+      await clickButton("Recite this section");
       await screen.findByText("This section");
-      await check(ONE);
-    };
-    const fixTrickySpot = async () => {
-      await screen.findByText("Try this part again");
-      await check(SECTION, "Missing words");
-      await click(/Continue/);
+      await checkAndScore(ONE);
     };
 
     const plain = await runDay(sectionDay, async () => {
       await reachRecital();
-      await click(/Continue/);
-      await fixTrickySpot();
+      await clickButton(/Continue/);
+      await fixTrickySpot(SECTION);
     });
     const refreshed = await runDay(sectionDay, async () => {
       await reachRecital();
-      await click(LINK);
+      await clickButton(LINK);
       await refresh(SECTION);
-      await fixTrickySpot();
+      await fixTrickySpot(SECTION);
     });
 
-    expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
-    expect(refreshed.rows).toEqual(plain.rows);
-    // Today's summary gives a Learning passage no Accuracy figure; it must
-    // stay that way after a refresher rather than gain the practice score.
-    expect(plain.accuracy).toEqual([]);
-    expect(refreshed.accuracy).toEqual(plain.accuracy);
-    expect(refreshed.text).toBe(plain.text);
+    expectSameDay(plain, refreshed);
     expect(plain.logged).toHaveLength(3);
-    expect(refreshed.logged).toEqual(plain.logged);
-    expectOnlyRecordAttempt();
   });
 
   it("a pre-try refresher counts nothing: the same summary as the warm-up alone", async () => {
     const plain = await runDay(warmupDay, async () => {
-      await check(WARMUP);
-      await click(/Continue/);
+      await checkAndScore(WARMUP);
+      await clickButton(/Continue/);
     });
     const refreshed = await runDay(warmupDay, async () => {
-      await click(LINK);
+      await clickButton(LINK);
       // Under 100%, so the warm-up is still asked for (a 100% counts, #403).
       await refresh(WARMUP, WARMUP.split(" ").slice(0, -1).join(" "));
       // Back on the untried warm-up: nothing was logged by the refresher.
-      expect(record()).not.toHaveBeenCalled();
-      await check(WARMUP);
-      await click(/Continue/);
+      expect(recordAttempt).not.toHaveBeenCalled();
+      await checkAndScore(WARMUP);
+      await clickButton(/Continue/);
     });
 
-    expect(plain.rows).toEqual(["Psalm 23Today's verses done"]);
-    expect(refreshed.rows).toEqual(plain.rows);
-    // Today's summary gives a Learning passage no Accuracy figure; it must
-    // stay that way after a refresher rather than gain the practice score.
-    expect(plain.accuracy).toEqual([]);
-    expect(refreshed.accuracy).toEqual(plain.accuracy);
-    expect(refreshed.text).toBe(plain.text);
+    expectSameDay(plain, refreshed);
     expect(plain.logged).toEqual([
       { kind: "rope", quality: "exact", accuracy: 100, pieceIndex: undefined },
     ]);
-    expect(refreshed.logged).toEqual(plain.logged);
-    expectOnlyRecordAttempt();
   });
 });

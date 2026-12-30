@@ -1,23 +1,28 @@
 import { useState, type JSX } from "react";
 import { useQuery } from "convex-helpers/react/cache";
-import { Loader2 } from "lucide-react";
 
 import { PassageSession } from "@/components/memory/passage/passage-session";
 import { MemorySessionRunner } from "@/components/memory/practice/memory-session-runner";
 import type { PracticeVerse } from "@/components/memory/practice/practice-board";
-import { AllLearnEmptyState } from "@/components/memory/session-empty-states";
+import {
+  AllLearnEmptyState,
+  SessionLoading,
+} from "@/components/memory/session-empty-states";
 import { toPracticeVerse } from "@/components/memory/to-practice-verse";
 import { MemoryAllSessionPage } from "@/components/routes/memory-practice-page";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
+import { useLastLoaded } from "@/hooks/use-last-loaded";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
+import { notePassageDismissedDueBadge } from "@/lib/due-badge-session";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
   readLearnPacksDismissedToday,
 } from "@/lib/learn-dismissed-packs";
-import { hasLearnVerseScope } from "@/lib/memory-learn-search";
+import { hasMemoryVerseScope } from "@/lib/memory-verse-search";
 import { hasMemorizedVerses } from "@/lib/memory-session";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { Route } from "@/routes/memory/learn";
 
 import { api } from "../../../convex/_generated/api";
@@ -26,7 +31,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 export function MemoryLearnPage() {
   const search = Route.useSearch();
 
-  if (hasLearnVerseScope(search)) {
+  if (hasMemoryVerseScope(search)) {
     return <MemoryAllSessionPage kind="learning" search={search} />;
   }
 
@@ -50,6 +55,7 @@ function GlobalMemoryLearnPage({
   const duePassages = useFrozenQuery(api.passageMemory.dueForLearning, {
     now,
     tzOffsetMinutes,
+    timeZone: getViewerTimeZone(),
   });
   const stats = useFrozenQuery(api.verseMemory.memoryStats, {
     now,
@@ -57,11 +63,7 @@ function GlobalMemoryLearnPage({
   });
 
   if (learnQueue === undefined || duePassages === undefined) {
-    return (
-      <div className="flex h-full items-center justify-center bg-background">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <SessionLoading />;
   }
 
   const verses = learnQueue.map((item) =>
@@ -126,6 +128,7 @@ function GlobalLearnSession({
   );
   if (passage) {
     const dismissAndLeave = () => {
+      notePassageDismissedDueBadge(passage.packId, true);
       dismissLearnPackForToday(passage.packId, dayKey);
       onExitHome();
     };
@@ -182,18 +185,18 @@ function BuildingPassageLearnCard({
   onDismissPack: () => void;
 }): JSX.Element {
   const now = useLiveNow();
-  const view = useQuery(api.passageMemory.getForPack, {
+  const view = useLastLoaded(
+    useQuery(api.passageMemory.getForPack, {
+      packId,
+      now,
+      tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+      timeZone: getViewerTimeZone(),
+    }),
     packId,
-    now,
-    tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-  });
+  );
 
   if (view === undefined) {
-    return (
-      <div className="flex h-full items-center justify-center bg-background">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <SessionLoading />;
   }
 
   if (view === null) {

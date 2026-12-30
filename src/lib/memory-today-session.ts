@@ -1,3 +1,4 @@
+import { joinList } from "./join-list";
 import { estimateSessionMinutes } from "./memorize-plan";
 
 /**
@@ -38,11 +39,8 @@ export function planTodaySession<P extends string>({
   const segments: TodaySegment<P>[] = [];
   const includeLearning = only !== "review";
   const includeReviews = only !== "learning";
-  const seen = new Set<P>();
   const passageQueue = includeLearning ? passages : [];
   for (const passage of [...passageQueue].sort((a, b) => a.dueAt - b.dueAt)) {
-    if (seen.has(passage.packId)) continue;
-    seen.add(passage.packId);
     segments.push({
       kind: "passage",
       packId: passage.packId,
@@ -60,12 +58,6 @@ export function planTodaySession<P extends string>({
 
 function countLabel(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-/** "A", "A and B", "A, B and C" */
-function joinList(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 export function todaySegmentMinutes(segment: TodaySegment): number {
@@ -154,12 +146,18 @@ export interface TodayProgressInput {
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
-function segmentEntries(
+export function segmentEntries(
   segment: TodaySegment,
   { learning, reviews }: Pick<TodayProgressInput, "learning" | "reviews">,
 ): readonly TodayQueueEntry[] {
-  if (segment.kind === "passage") return [];
-  return segment.kind === "learning" ? learning : reviews;
+  switch (segment.kind) {
+    case "passage":
+      return [];
+    case "learning":
+      return learning;
+    case "review":
+      return reviews;
+  }
 }
 
 /**
@@ -218,12 +216,7 @@ export function todayQueueItemStep(
     if (segment.kind === "passage" && segment.packId === item) {
       return { index };
     }
-    const entries =
-      segment.kind === "learning"
-        ? learning
-        : segment.kind === "review"
-          ? reviews
-          : [];
+    const entries = segmentEntries(segment, { learning, reviews });
     if (entries.some((entry) => entry.id === item)) {
       return { index, verseId: item };
     }
@@ -378,11 +371,13 @@ export interface TodayQueueInput extends TodayProgressInput {
   carried?: TodayGroupDone;
 }
 
+/** The queue's groups, in the order it lists them. */
 const QUEUE_HEADINGS: Record<TodaySegment["kind"], string> = {
   passage: "Passages",
   learning: "Verses to learn",
   review: "Reviews",
 };
+const QUEUE_KINDS = Object.keys(QUEUE_HEADINGS) as TodaySegment["kind"][];
 
 function segmentState(
   index: number,
@@ -523,8 +518,7 @@ function withCarried(
   groups: TodayQueueGroup[],
   carried: TodayGroupDone,
 ): TodayQueueGroup[] {
-  const kinds: TodaySegment["kind"][] = ["passage", "learning", "review"];
-  return kinds.flatMap((kind): TodayQueueGroup[] => {
+  return QUEUE_KINDS.flatMap((kind): TodayQueueGroup[] => {
     const earlier = carried[kind];
     const group = groups.find((item) => item.kind === kind);
     if (group) {

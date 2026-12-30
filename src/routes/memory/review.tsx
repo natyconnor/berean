@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { MemoryReviewPage } from "@/components/routes/memory-review-page";
-import { validateMemoryReviewSearch } from "@/lib/memory-review-search";
+import { validateMemoryVerseSearch } from "@/lib/memory-verse-search";
 
 export const Route = createFileRoute("/memory/review")({
-  validateSearch: validateMemoryReviewSearch,
+  validateSearch: validateMemoryVerseSearch,
   component: MemoryReviewPage,
 });

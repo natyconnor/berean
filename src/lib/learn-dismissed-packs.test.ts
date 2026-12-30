@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DAY_MS } from "@/lib/memory-scheduler";
+
 import {
   clearLearnPackDismissal,
   dismissLearnPackForToday,
@@ -30,14 +32,31 @@ describe("learn dismissed packs", () => {
     );
   });
 
-  it("removes a previous day's record instead of applying it", () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ day: 4, packIds: ["pack_jude", "pack_3john"] }),
-    );
+  it("returns empty without deleting a stored record from another day", () => {
+    const record = JSON.stringify({
+      day: 4,
+      packIds: ["pack_jude", "pack_3john"],
+    });
+    localStorage.setItem(STORAGE_KEY, record);
 
     expect(readLearnPacksDismissedToday(5).size).toBe(0);
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(record);
+  });
+
+  it("keeps a checked-day dismissal through a pre-check-in read on a shifted device day", () => {
+    const checkedNow = 1_700_000_000_000;
+    const deviceNow = checkedNow + DAY_MS;
+    const checkedDay = learnDismissDayKey(checkedNow);
+    const deviceDay = learnDismissDayKey(deviceNow);
+    expect(deviceDay).not.toBe(checkedDay);
+
+    dismissLearnPackForToday("pack_jude", checkedDay);
+
+    expect(readLearnPacksDismissedToday(deviceDay).size).toBe(0);
+    expect(localStorage.getItem(STORAGE_KEY)).toContain("pack_jude");
+    expect(readLearnPacksDismissedToday(checkedDay)).toEqual(
+      new Set(["pack_jude"]),
+    );
   });
 
   it("drops a record that is not a day-and-pack list", () => {

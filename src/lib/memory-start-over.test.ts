@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  bucketAccuracyAverages,
-  bucketReviewCounts,
-  computeStreak,
-  overallAccuracy,
-} from "./dashboard-buckets";
+  canStartOver,
+  canStartOverPassage,
+  hasLearningProgress,
+} from "./memory-copy";
 import { EASE_START, initialSchedule } from "./memory-scheduler";
 import type { PassagePiece } from "./passage-pieces";
 import {
@@ -150,27 +149,58 @@ describe("startOverPassagePatch", () => {
   });
 });
 
-describe("Start over leaves Progress-page stats whole", () => {
-  it("does not change streak, heatmap, or 30-day accuracy", () => {
-    const logs = [
-      { createdAt: NOW - 2 * DAY_MS, accuracy: 80, mode: "review", stage: 3 },
-      { createdAt: NOW - DAY_MS, accuracy: 90, mode: "review", stage: 3 },
-    ];
-    const createdAts = logs.map((log) => log.createdAt);
-    const heatmapBefore = bucketReviewCounts(createdAts, NOW, 30, "UTC");
-    const trendBefore = bucketAccuracyAverages(logs, NOW, 30, "UTC");
-    const streakBefore = computeStreak(heatmapBefore);
-    const accuracyBefore = overallAccuracy(trendBefore);
+describe("canStartOver and canStartOverPassage", () => {
+  it.each([
+    ["a new verse", { status: "new" as const, learnStage: 0 }, false],
+    [
+      "Read with nothing done",
+      { status: "learning" as const, learnStage: 0, stageReps: 0 },
+      false,
+    ],
+    ["a finished step", { status: "learning" as const, learnStage: 1 }, true],
+    [
+      "a banked rep",
+      { status: "learning" as const, learnStage: 0, stageReps: 1 },
+      true,
+    ],
+    [
+      "a logged try",
+      { status: "learning" as const, learnStage: 0, lastReviewedAt: 1 },
+      true,
+    ],
+    [
+      "a Memorized verse",
+      { status: "reviewing" as const, learnStage: 3 },
+      true,
+    ],
+    ["a Mastered verse", { status: "mastered" as const, learnStage: 3 }, true],
+  ])("gates verse Start over for %s", (_label, progress, expected) => {
+    expect(hasLearningProgress(progress)).toBe(expected);
+    expect(canStartOver(progress)).toBe(expected);
+  });
 
-    expect(attemptsSinceStartOver(logs, NOW)).toEqual([]);
+  const unreached = {
+    attachment: "unreached" as const,
+    learnStage: 0,
+    stageReps: 0,
+  };
 
-    const heatmapAfter = bucketReviewCounts(createdAts, NOW, 30, "UTC");
-    const trendAfter = bucketAccuracyAverages(logs, NOW, 30, "UTC");
-    expect(heatmapAfter).toEqual(heatmapBefore);
-    expect(trendAfter).toEqual(trendBefore);
-    expect(computeStreak(heatmapAfter)).toEqual(streakBefore);
-    expect(overallAccuracy(trendAfter)).toBe(accuracyBefore);
-    expect(streakBefore.days).toBeGreaterThan(0);
-    expect(accuracyBefore).toBe(85);
+  it.each([
+    ["only unreached pieces", unreached, false],
+    [
+      "a learning piece with nothing done",
+      { attachment: "learning" as const, learnStage: 0, stageReps: 0 },
+      false,
+    ],
+    [
+      "an attached piece",
+      { ...unreached, attachment: "attached" as const },
+      true,
+    ],
+    ["a solid piece", { ...unreached, attachment: "solid" as const }, true],
+    ["a piece past Read", { ...unreached, learnStage: 1 }, true],
+    ["a piece with a banked rep", { ...unreached, stageReps: 1 }, true],
+  ])("gates passage Start over for %s", (_label, piece, expected) => {
+    expect(canStartOverPassage([piece])).toBe(expected);
   });
 });

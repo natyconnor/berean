@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   getSelectionOffsets,
+  VERSE_ASIDE_ATTRIBUTE,
+} from "./highlight-selection";
+import {
   splitSegmentsByHeadings,
   splitTextByHighlights,
-  VERSE_ASIDE_ATTRIBUTE,
 } from "./highlight-utils";
 
 describe("splitSegmentsByHeadings", () => {

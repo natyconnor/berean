@@ -1,27 +1,14 @@
 import { v, type Infer } from "convex/values";
 
-import { noteBodyValue } from "./noteContent";
+import {
+  noteBodyValue,
+  verseRefScopeValue,
+  verseRefValue as verseRefSummaryValue,
+} from "./noteContent";
 
-export const verseRefSummaryValue = v.object({
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-  scope: v.optional(v.literal("chapter")),
-});
+export { verseRefSummaryValue };
 
 export type VerseRefSummary = Infer<typeof verseRefSummaryValue>;
-
-export const verseRefLinkValue = v.object({
-  _id: v.id("verseRefs"),
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-  scope: v.optional(v.literal("chapter")),
-});
-
-export type VerseRefLink = Infer<typeof verseRefLinkValue>;
 
 export const noteSummaryValue = v.object({
   _id: v.id("notes"),
@@ -34,6 +21,22 @@ export const noteSummaryValue = v.object({
 
 export type NoteSummary = Infer<typeof noteSummaryValue>;
 
+export const noteDraftSummaryValue = v.object({
+  _id: v.id("noteDrafts"),
+  clientKey: v.string(),
+  noteId: v.optional(v.id("notes")),
+  content: v.string(),
+  body: noteBodyValue,
+  tags: v.array(v.string()),
+  book: v.string(),
+  chapter: v.number(),
+  startVerse: v.number(),
+  endVerse: v.number(),
+  scope: v.optional(verseRefScopeValue),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+});
+
 export const chapterNoteEntryValue = v.object({
   verseRef: verseRefSummaryValue,
   notes: v.array(noteSummaryValue),
@@ -41,24 +44,11 @@ export const chapterNoteEntryValue = v.object({
 
 export type ChapterNoteEntry = Infer<typeof chapterNoteEntryValue>;
 
-export const exportableLinkedNoteValue = v.object({
-  noteId: v.id("notes"),
-  content: v.string(),
-  tags: v.array(v.string()),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-  verseRef: verseRefSummaryValue,
-});
-
-export type ExportableLinkedNote = Infer<typeof exportableLinkedNoteValue>;
-
 export const esvVerseHeadingValue = v.object({
   text: v.string(),
   offset: v.number(),
   variant: v.optional(v.union(v.literal("section"), v.literal("sub"))),
 });
-
-export type EsvVerseHeading = Infer<typeof esvVerseHeadingValue>;
 
 export const esvVerseValue = v.object({
   number: v.number(),
@@ -67,8 +57,6 @@ export const esvVerseValue = v.object({
   subheading: v.optional(v.string()),
   midHeadings: v.optional(v.array(esvVerseHeadingValue)),
 });
-
-export type EsvVerse = Infer<typeof esvVerseValue>;
 
 export const esvChapterDataValue = v.object({
   canonical: v.string(),
@@ -84,20 +72,3 @@ export const esvChapterResultValue = v.object({
 });
 
 export type EsvChapterResult = Infer<typeof esvChapterResultValue>;
-
-export const gospelParallelPassageValue = v.object({
-  book: v.string(),
-  chapter: v.number(),
-  startVerse: v.number(),
-  endVerse: v.number(),
-});
-
-export type GospelParallelPassage = Infer<typeof gospelParallelPassageValue>;
-
-export const gospelParallelValue = v.object({
-  _id: v.id("gospelParallels"),
-  label: v.string(),
-  passages: v.array(gospelParallelPassageValue),
-});
-
-export type GospelParallel = Infer<typeof gospelParallelValue>;

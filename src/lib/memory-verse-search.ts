@@ -1,4 +1,5 @@
 import { validateMemoryReturnSearch } from "@/lib/memory-return";
+import type { VerseSpan } from "../../shared/verse-ref";
 
 export interface MemoryVerseSearch {
   book?: string;
@@ -11,21 +12,8 @@ export interface MemoryVerseSearch {
   return?: string;
 }
 
-export interface MemoryVerseScope {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}
-
-export interface MemoryVerseReference {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-}
-
-function parsePositiveInt(value: unknown): number | undefined {
+/** A whole number above zero from a URL's search value, else `undefined`. */
+export function parsePositiveInt(value: unknown): number | undefined {
   const numeric =
     typeof value === "number"
       ? value
@@ -65,18 +53,25 @@ export function validateMemoryVerseSearch(
   };
 }
 
-/** `refresh=1`: open straight into the refresher (••• or summary Refresh). */
+/**
+ * Open straight into the refresher (••• or summary Refresh).
+ * Links write `refresh=1`; the router then serializes the flag as `true`.
+ */
 export function parseRefreshSearch(search: Record<string, unknown>): {
   refresh?: true;
 } {
   const refresh =
-    search.refresh === true || search.refresh === 1 || search.refresh === "1";
+    search.refresh === true ||
+    search.refresh === 1 ||
+    search.refresh === "1" ||
+    search.refresh === "true";
   return refresh ? { refresh: true } : {};
 }
 
+/** True when search fully identifies one verse reference. */
 export function hasMemoryVerseScope(
   search: MemoryVerseSearch,
-): search is MemoryVerseSearch & MemoryVerseScope {
+): search is MemoryVerseSearch & VerseSpan {
   return (
     typeof search.book === "string" &&
     search.book.length > 0 &&
@@ -86,9 +81,7 @@ export function hasMemoryVerseScope(
   );
 }
 
-export function memoryVerseSearch(
-  reference: MemoryVerseReference,
-): MemoryVerseScope {
+export function memoryVerseSearch(reference: VerseSpan): VerseSpan {
   return {
     book: reference.book,
     chapter: reference.chapter,

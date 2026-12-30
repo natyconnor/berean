@@ -2,11 +2,11 @@ import { type CSSProperties, type JSX, useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 
 import { memoryProgressFraction } from "@/lib/mastery-ring";
-import { statusLabel } from "@/lib/memory-copy";
+import { statusLabel, stepShortLabel } from "@/lib/memory-copy";
 import { MAX_LEARN_STAGE, type MemoryStatus } from "@/lib/memory-scheduler";
 import { cn } from "@/lib/utils";
 
-import { PRACTICE_STAGES, practiceChromeFor } from "./practice-stages";
+import { practiceChromeFor } from "./practice-stages";
 
 const BAR_FILL_MS = 500;
 const BANNER_SETTLE_MS = 220;
@@ -59,7 +59,7 @@ interface LearningJourneyBarProps {
 
 type BarPhase = "mastery" | "learning";
 type MotionKind = "none" | "slide" | "fade-down" | "fade-up";
-type Beat = "idle" | "from" | "out" | "in" | "pulse" | "done";
+type Beat = "idle" | "out" | "in" | "pulse" | "done";
 
 function isGraduated(status?: MemoryStatus): boolean {
   return status === "reviewing" || status === "mastered";
@@ -122,12 +122,10 @@ function faceCopy(
   pct: number,
 ): { label: string; goal: string; ariaKind: string } {
   const graduated = isGraduated(fill.status);
-  const clampedStage = Math.max(0, Math.min(MAX_LEARN_STAGE, fill.learnStage));
-  const stage = PRACTICE_STAGES[clampedStage] ?? PRACTICE_STAGES[0];
   const label =
     fill.status === "reviewing" || fill.status === "mastered"
       ? statusLabel(fill.status)
-      : stage.label;
+      : stepShortLabel(fill.learnStage);
   return {
     label,
     goal:
@@ -163,7 +161,12 @@ export function LearningJourneyBar({
   const kind = motionKind(from, toFill, wordCount, reduceMotion);
   const animateKey = `${kind}:${fromPct}:${toPct}:${from?.status ?? ""}:${toFill.status ?? ""}`;
   const [beat, setBeat] = useState<Beat>("idle");
-  const [playedKey, setPlayedKey] = useState<string | null>(null);
+  // The bar stays mounted between animations, so each one starts over.
+  const [beatKey, setBeatKey] = useState(animateKey);
+  if (beatKey !== animateKey) {
+    setBeatKey(animateKey);
+    setBeat("idle");
+  }
 
   useEffect(() => {
     if (kind === "none") return;
@@ -183,24 +186,14 @@ export function LearningJourneyBar({
         at(BANNER_SETTLE_MS + STAGE_FADE_MS * 2, "done");
       }
     }
-    timers.push(
-      window.setTimeout(
-        () => setPlayedKey(animateKey),
-        kind === "slide"
-          ? BANNER_SETTLE_MS
-          : kind === "fade-up"
-            ? BANNER_SETTLE_MS + STAGE_FADE_MS * 2 + DOT_PULSE_MS
-            : BANNER_SETTLE_MS + STAGE_FADE_MS * 2,
-      ),
-    );
     return () => {
       for (const timer of timers) window.clearTimeout(timer);
     };
   }, [animateKey, kind]);
 
-  const sliding = kind === "slide" && playedKey !== animateKey;
+  const sliding = kind === "slide" && beat !== "done";
   const fading = kind === "fade-down" || kind === "fade-up";
-  const fromOpacity = beat === "idle" || beat === "from" ? 1 : 0;
+  const fromOpacity = beat === "idle" ? 1 : 0;
   const toOpacity =
     beat === "in" || beat === "pulse" || beat === "done" ? 1 : 0;
   const pulsing = kind === "fade-up" && beat === "pulse";

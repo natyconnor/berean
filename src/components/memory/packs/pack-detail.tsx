@@ -6,14 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import {
   BookOpen,
   CircleStop,
   Dumbbell,
   GraduationCap,
   Heart,
-  MoreHorizontal,
   Pencil,
   Play,
   Plus,
@@ -31,35 +29,15 @@ import { useMemoryPanelFrame } from "@/components/memory/drawer/memory-panel-con
 import { MemoryPanelFrame } from "@/components/memory/drawer/memory-panel-frame";
 import { InternalLink } from "@/components/memory/internal-link";
 import {
-  RefreshMenuItem,
+  MoreActionsMenu,
   RefreshStartError,
   StartedOverStatus,
-  StartOverConfirm,
-  StartOverMenuItem,
 } from "@/components/memory/memory-restart-menu";
 import {
   FRONTIER_LOCKED_COPY,
-  pieceReference,
   refreshPieceIndexes,
 } from "@/components/memory/passage/passage-session-model";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { PopoverAnchor } from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
@@ -88,14 +66,14 @@ import {
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
-import { MAX_PACK_NAME_LENGTH, spanKey } from "@/lib/memorize-status";
+import { spanKey } from "@/lib/memorize-status";
 import type { PassageGoalCard } from "@/lib/memory-goals";
 import { spanDisplayTitle } from "@/lib/memorize-target";
 import {
   useRefreshReturnFocus,
   useStartPassageRefresh,
   useStartVerseRefresh,
-} from "@/hooks/use-start-verse-refresh";
+} from "@/components/memory/use-start-verse-refresh";
 import { withReturn } from "@/lib/memory-return";
 import { isDueForReview, isReviewPhase } from "@/lib/memory-scheduler";
 import {
@@ -115,7 +93,6 @@ import {
   passageDetailActions,
   passageDetailProgress,
   passageVerseRows,
-  reviewTogetherOption,
   type PackDetailActions,
   type PackDetailGoal,
   type PackDetailPack,
@@ -124,10 +101,9 @@ import {
   type PassageVerseChipKind,
   type PassageVerseRow,
   type ProgressBar,
-  type ReviewTogetherOption,
 } from "@/lib/pack-detail-model";
 import { moveItem, orderByKeys } from "@/lib/pack-order";
-import { PASSAGE_MAX_ADDS_PER_DAY } from "@/lib/passage-frontier";
+import { PASSAGE_MAX_ADDS_PER_DAY, pieceSpan } from "@/lib/passage-frontier";
 import { cn } from "@/lib/utils";
 import {
   formatBookChapter,
@@ -136,9 +112,9 @@ import {
 } from "@/lib/verse-ref-utils";
 import type { PassageRange } from "@/lib/passage-range";
 import type { VerseScope } from "@/lib/verse-scope-match";
-import { getViewerTimeZone } from "@/lib/viewer-timezone";
+import { getViewerTimeZone, withViewerTimeZone } from "@/lib/viewer-timezone";
 
-import { EnableUnifiedReviewDialog } from "./enable-unified-review-dialog";
+import { RenameField } from "./rename-field";
 import { DragHandle, MoveAnnouncer, RowEditControls } from "./reorder-controls";
 import {
   dragRowClassName,
@@ -164,7 +140,7 @@ export function PackDetail({ packId }: { packId: Id<"packs"> | string }) {
   const members = useQuery(api.packs.resolveMembers, id ? { id, now } : "skip");
   const passage = useQuery(
     api.passageMemory.getForPack,
-    id ? { packId: id, now, tzOffsetMinutes } : "skip",
+    id ? withViewerTimeZone({ packId: id, now, tzOffsetMinutes }) : "skip",
   );
   const today = useTodayModel(now);
 
@@ -246,7 +222,6 @@ function toDetailPack(pack: Pack): PackDetailPack {
     scope: pack.scope,
     passageRange: pack.passageRange,
     createdAt: pack.createdAt,
-    unifiedReviewEnabled: pack.unifiedReviewEnabled,
   };
 }
 
@@ -322,11 +297,8 @@ function PackDetailContent({
           passage={passage}
           isPassage={passage !== null}
           verseCount={passageGoal ? passageGoal.verseCount : members.length}
-          reviewTogether={reviewTogetherOption(detailPack, passage, members)}
-          members={members}
           now={now}
           tzOffsetMinutes={tzOffsetMinutes}
-          reciteHref={sessionHref("review")}
           onRemoved={frame.exit}
         />
       }
@@ -389,12 +361,13 @@ function usePackRename(pack: Pack): {
   const [editing, setEditing] = useState(false);
   const [savingName, setSavingName] = useState<string | null>(null);
   const focusPencilOnMount = useRef(false);
+  const shownName = savingName ?? pack.name;
 
   const finish = (next: string | null) => {
     setEditing(false);
     focusPencilOnMount.current = true;
     const name = next?.trim() ?? "";
-    if (name.length === 0 || name === pack.name) return;
+    if (name.length === 0 || name === shownName) return;
     setSavingName(name);
     void rename({ id: pack._id, name })
       .then(
@@ -405,17 +378,20 @@ function usePackRename(pack: Pack): {
           toast.error("Couldn't rename it. Please try again.");
         },
       )
-      .finally(() => setSavingName(null));
+      .finally(() =>
+        // A newer rename may be saving by now.
+        setSavingName((current) => (current === name ? null : current)),
+      );
   };
 
   if (editing) {
     return {
-      title: <RenameField initial={pack.name} onFinish={finish} />,
+      title: <RenameField initial={shownName} onFinish={finish} />,
       accessory: null,
     };
   }
   return {
-    title: savingName ?? pack.name,
+    title: shownName,
     accessory: (
       <Button
         ref={(node) => {
@@ -435,47 +411,6 @@ function usePackRename(pack: Pack): {
       </Button>
     ),
   };
-}
-
-function RenameField({
-  initial,
-  onFinish,
-}: {
-  initial: string;
-  /** The new name, or `null` to cancel. */
-  onFinish: (name: string | null) => void;
-}) {
-  const [value, setValue] = useState(initial);
-  const finished = useRef(false);
-  const finish = (name: string | null) => {
-    if (finished.current) return;
-    finished.current = true;
-    onFinish(name);
-  };
-
-  return (
-    <input
-      autoFocus
-      data-keep-drawer-on-escape=""
-      aria-label="Name"
-      value={value}
-      maxLength={MAX_PACK_NAME_LENGTH}
-      size={Math.max(value.length + 2, 12)}
-      onChange={(event) => setValue(event.target.value)}
-      onFocus={(event) => event.currentTarget.select()}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          finish(value);
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          finish(null);
-        }
-      }}
-      onBlur={() => finish(value)}
-      className="max-w-full rounded-md border border-input bg-background px-1.5 text-base font-semibold tracking-tight outline-none focus:border-ring sm:text-[length:inherit]"
-    />
-  );
 }
 
 function PackDetailActionRow({
@@ -515,7 +450,7 @@ function PackDetailActionRow({
     const link = (
       <Button
         asChild
-        variant={main.emphasis === "primary" ? "default" : "outline"}
+        variant={main.session === "practice" ? "outline" : "default"}
         className="max-sm:h-11 max-sm:w-full"
       >
         <InternalLink href={sessionHref(main.session)}>
@@ -617,9 +552,7 @@ function LearnAsPassageOffer({
           variant="link"
           className="h-auto p-0 font-semibold"
           loading={pending}
-          onClick={() => {
-            start().catch(() => {});
-          }}
+          onClick={start}
         >
           Learn it as a passage
         </Button>
@@ -850,7 +783,6 @@ function PackVerseRow({
   count,
   now,
   timeZone,
-  reviewTogether,
   editable,
   drag,
   removing,
@@ -862,7 +794,6 @@ function PackVerseRow({
   count: number;
   now: number;
   timeZone: string;
-  reviewTogether: boolean;
   editable: boolean;
   drag: ReturnType<typeof useDragReorder>;
   removing: boolean;
@@ -878,17 +809,15 @@ function PackVerseRow({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const rowRef = useRef<HTMLLIElement>(null);
   const pendingFocus = useRef(false);
-  const row = packMemberRow(member, { now, timeZone, reviewTogether });
+  const row = packMemberRow(member, { now, timeZone });
   const reference = formatVerseRefTitle(member);
   const showStartOver = !started && canStartOver(member);
   const href = (session: MemorySessionKind) =>
     withReturn(memoryVerseSessionHref(session, member), frame.returnTo);
   const startRefresh = useStartVerseRefresh(member, frame.returnTo);
   useRefreshReturnFocus(member, triggerRef);
-  // A Review together pack reviews its verses as one recitation, so its rows
-  // have no single-verse Refresh (R45 decision).
   const refresh =
-    !started && !reviewTogether && isReviewPhase(member.status)
+    !started && isReviewPhase(member.status)
       ? {
           pending: startRefresh.pending,
           onSelect: () => startRefresh.start(isDueForReview(member, now)),
@@ -1056,7 +985,6 @@ function PackVerses({
   /** Custom packs: add, remove and reorder. */
   editable: boolean;
 }) {
-  const reviewTogether = pack.unifiedReviewEnabled === true;
   const editor = usePackEditor(pack, members);
   const drag = useDragReorder(editor.move);
   const [addOpen, setAddOpen] = useState(false);
@@ -1150,7 +1078,6 @@ function PackVerses({
             count={count}
             now={now}
             timeZone={timeZone}
-            reviewTogether={reviewTogether}
             editable={editable}
             drag={drag}
             removing={editor.removing.has(member.verseRefId)}
@@ -1314,44 +1241,22 @@ function PackDetailMenu({
   passage,
   isPassage,
   verseCount,
-  reviewTogether,
-  members,
   now,
   tzOffsetMinutes,
-  reciteHref,
   onRemoved,
 }: {
   pack: Pack;
   passage: Passage | null;
   isPassage: boolean;
   verseCount: number;
-  reviewTogether: ReviewTogetherOption | null;
-  members: Member[];
   now: number;
   tzOffsetMinutes: number;
-  reciteHref: string;
   onRemoved: () => void;
 }) {
-  const navigate = useNavigate();
   const stopMemorizing = useMutation(api.packs.stopMemorizing);
   const deletePack = useMutation(api.packs.remove);
-  const setUnifiedReview = useMutation(api.packs.setUnifiedReview);
   const startOverPassage = useMutation(api.passageMemory.startOver);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [startConfirmOpen, setStartConfirmOpen] = useState(false);
-  const [started, setStarted] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [togetherOpen, setTogetherOpen] = useState(false);
-  const [togetherError, setTogetherError] = useState<string | null>(null);
-  const pendingStartConfirm = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const pendingTriggerFocus = useRef(false);
-  const removeLock = useSubmitLock();
-  const startLock = useSubmitLock();
-  const togetherLock = useSubmitLock();
-  const showStartOver =
-    isPassage && !started && canStartOverPassage(passage?.pieces ?? []);
   // A Memorized (or Mastered) passage, due or not (R30, R50), or a Learning
   // one with a verse learned (R39). Hidden, not disabled, with nothing to
   // refresh (R28, R52).
@@ -1360,9 +1265,8 @@ function PackDetailMenu({
     const covered = refreshPieceIndexes(passage.status, passage.pieces);
     return passage.pieces
       .filter((_, index) => covered.includes(index))
-      .map(pieceReference);
+      .map(pieceSpan);
   }, [passage]);
-  const showRefresh = !started && pieceRefs.length > 0;
   // A Learning passage is never due: its Refresh is practice only.
   const refreshDue =
     passage !== null &&
@@ -1376,251 +1280,53 @@ function PackDetailMenu({
     triggerRef,
   );
   useRefreshReturnFocus({ packId: pack._id }, triggerRef);
-  const hasRestart = showRefresh || showStartOver;
-
-  useLayoutEffect(() => {
-    if (!pendingTriggerFocus.current) return;
-    pendingTriggerFocus.current = false;
-    triggerRef.current?.focus();
-  });
-
-  // A passage is one memorized text, so it stops; a pack is only a grouping,
-  // so deleting it leaves its verses' memory alone.
-  const removal = isPassage
-    ? {
-        label: "Stop memorizing",
-        icon: <CircleStop aria-hidden />,
-        title: `Stop memorizing ${pack.name}?`,
-        description: `This clears your progress on ${pack.name}. Your heart stays.`,
-        done: `Stopped memorizing ${pack.name}.`,
-        failed: "Couldn't stop memorizing. Please try again.",
-      }
-    : {
-        label: "Delete pack",
-        icon: <Trash2 aria-hidden />,
-        title: `Delete ${pack.name}?`,
-        description:
-          "Verses you've started stay in Memory with their progress. Ones you haven't started stay in your hearts.",
-        done: `Deleted ${pack.name}.`,
-        failed: "Couldn't delete this pack. Please try again.",
-      };
-
-  const handleRemove = () =>
-    removeLock.submit(async () => {
-      try {
-        if (isPassage) {
-          await stopMemorizing({ id: pack._id, now: Date.now() });
-        } else {
-          await deletePack({ id: pack._id });
-        }
-        setConfirmOpen(false);
-        toast.success(removal.done);
-        onRemoved();
-      } catch {
-        toast.error(removal.failed);
-      }
-    });
-
-  // On the queues' clock: enabling pulls every verse's due time to `now`.
-  const enableTogether = () =>
-    togetherLock.submit(async () => {
-      setTogetherError(null);
-      try {
-        await setUnifiedReview({ id: pack._id, enabled: true, now });
-        setTogetherOpen(false);
-        void navigate({ href: reciteHref });
-      } catch {
-        setTogetherError("Couldn't turn this on. Please try again.");
-      }
-    });
-
-  const disableTogether = () =>
-    togetherLock.submit(async () => {
-      try {
-        await setUnifiedReview({ id: pack._id, enabled: false, now });
-      } catch {
-        toast.error("Couldn't turn this off. Please try again.");
-      }
-    });
-
-  const handleStartOver = () =>
-    startLock.submit(async () => {
-      setStartError(null);
-      try {
-        await startOverPassage({
-          packId: pack._id,
-          now: Date.now(),
-          tzOffsetMinutes,
-        });
-        clearLearnPackDismissal(pack._id, learnDismissDayKey(Date.now()));
-        setStartConfirmOpen(false);
-        setStarted(true);
-        pendingTriggerFocus.current = true;
-      } catch {
-        setStartError(START_OVER_ERROR);
-      }
-    });
-
-  const trigger = (
-    <DropdownMenuTrigger asChild>
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="size-11 text-muted-foreground sm:size-8"
-        aria-label="More actions"
-        disabled={startLock.pending}
-        loading={refresh.pending}
-      >
-        {refresh.pending ? null : <MoreHorizontal aria-hidden />}
-      </Button>
-    </DropdownMenuTrigger>
-  );
-
-  const menu = (
-    <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
-      {isPassage ? <PopoverAnchor asChild>{trigger}</PopoverAnchor> : trigger}
-      <DropdownMenuContent
-        align="end"
-        className="max-w-72"
-        onCloseAutoFocus={(event) => {
-          if (!pendingStartConfirm.current) return;
-          event.preventDefault();
-          pendingStartConfirm.current = false;
-          setStartConfirmOpen(true);
-        }}
-      >
-        {showRefresh ? (
-          <RefreshMenuItem
-            disabled={startLock.pending}
-            onSelect={() => refresh.start(refreshDue)}
-          />
-        ) : null}
-        {showStartOver ? (
-          <StartOverMenuItem
-            disabled={startLock.pending}
-            onSelect={() => {
-              setStartError(null);
-              pendingStartConfirm.current = true;
-              setMenuOpen(false);
-            }}
-          />
-        ) : null}
-        {hasRestart && reviewTogether ? <DropdownMenuSeparator /> : null}
-        {reviewTogether ? (
-          <>
-            <DropdownMenuCheckboxItem
-              checked={reviewTogether.checked}
-              disabled={reviewTogether.disabled || togetherLock.pending}
-              onCheckedChange={(checked) => {
-                if (checked) {
-                  setTogetherError(null);
-                  setTogetherOpen(true);
-                } else {
-                  disableTogether();
-                }
-              }}
-            >
-              <span className="flex flex-col">
-                Review together as one recitation
-                {reviewTogether.disabled ? (
-                  <span className="text-xs text-muted-foreground">
-                    Once every verse is memorized
-                  </span>
-                ) : null}
-              </span>
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-          </>
-        ) : hasRestart ? (
-          <DropdownMenuSeparator />
-        ) : null}
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() => setConfirmOpen(true)}
-        >
-          {removal.icon}
-          {removal.label}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {started ? <StartedOverStatus /> : null}
-        {isPassage ? (
-          <StartOverConfirm
-            open={startConfirmOpen}
-            onOpenChange={(open) => {
-              if (startLock.pending) return;
-              setStartConfirmOpen(open);
-              if (!open) setStartError(null);
-            }}
-            pending={startLock.pending}
-            title={startOverTitle(pack.name)}
-            body={startOverPassageBody(verseCount)}
-            error={startError}
-            triggerLabel="More actions"
-            triggerRef={triggerRef}
-            onConfirm={handleStartOver}
-          >
-            {menu}
-          </StartOverConfirm>
-        ) : (
-          menu
-        )}
-        <RefreshStartError
-          error={refresh.error}
-          className="basis-full text-right"
-        />
-      </div>
-
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{removal.title}</DialogTitle>
-            <DialogDescription>{removal.description}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmOpen(false)}
-            >
-              Keep
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              loading={removeLock.pending}
-              onClick={handleRemove}
-            >
-              {removal.label}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {reviewTogether ? (
-        <EnableUnifiedReviewDialog
-          open={togetherOpen}
-          onOpenChange={(open) => {
-            setTogetherOpen(open);
-            if (!open) setTogetherError(null);
-          }}
-          packName={pack.name}
-          verseCount={members.length}
-          notDueCount={
-            members.filter((member) => !isDueForReview(member, now)).length
-          }
-          isEnabling={togetherLock.pending}
-          error={togetherError}
-          onConfirm={enableTogether}
-        />
-      ) : null}
-    </>
+    <MoreActionsMenu
+      triggerRef={triggerRef}
+      refresh={{
+        available: pieceRefs.length > 0,
+        pending: refresh.pending,
+        error: refresh.error,
+        start: () => void refresh.start(refreshDue),
+      }}
+      startOver={{
+        available: isPassage && canStartOverPassage(passage?.pieces ?? []),
+        title: startOverTitle(pack.name),
+        body: startOverPassageBody(verseCount),
+        run: async () => {
+          await startOverPassage(
+            withViewerTimeZone({ packId: pack._id, now, tzOffsetMinutes }),
+          );
+          clearLearnPackDismissal(pack._id, learnDismissDayKey(now));
+        },
+      }}
+      // A passage is one memorized text, so it stops; a pack is only a
+      // grouping, so deleting it leaves its verses' memory alone.
+      removal={
+        isPassage
+          ? {
+              icon: <CircleStop aria-hidden />,
+              label: "Stop memorizing",
+              title: `Stop memorizing ${pack.name}?`,
+              description: `This clears your progress on ${pack.name}. Your heart stays.`,
+              done: `Stopped memorizing ${pack.name}.`,
+              failed: "Couldn't stop memorizing. Please try again.",
+              run: () => stopMemorizing({ id: pack._id, now: Date.now() }),
+              onRemoved,
+            }
+          : {
+              icon: <Trash2 aria-hidden />,
+              label: "Delete pack",
+              title: `Delete ${pack.name}?`,
+              description:
+                "Verses you've started stay in Memory with their progress. Ones you haven't started stay in your hearts.",
+              done: `Deleted ${pack.name}.`,
+              failed: "Couldn't delete this pack. Please try again.",
+              run: () => deletePack({ id: pack._id }),
+              onRemoved,
+            }
+      }
+    />
   );
 }

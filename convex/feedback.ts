@@ -1,5 +1,5 @@
 import { mutation } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getCurrentUserId } from "./lib/auth";
 
 const MAX_DESCRIPTION_LENGTH = 10_000;
@@ -31,23 +31,23 @@ export const submitFeedback = mutation({
 
     const description = args.description.trim();
     if (description.length === 0) {
-      throw new Error("Description is required");
+      throw new ConvexError("Description is required");
     }
     if (description.length > MAX_DESCRIPTION_LENGTH) {
-      throw new Error("Description is too long");
+      throw new ConvexError("Description is too long");
     }
 
     let path: string | undefined = args.path?.trim();
     if (path !== undefined && path.length === 0) path = undefined;
     if (path !== undefined && path.length > 2048) {
-      throw new Error("Path is too long");
+      throw new ConvexError("Path is too long");
     }
 
     let userAgent: string | undefined = args.userAgent?.trim();
     if (userAgent !== undefined && userAgent.length === 0)
       userAgent = undefined;
     if (userAgent !== undefined && userAgent.length > 2048) {
-      throw new Error("User agent is too long");
+      throw new ConvexError("User agent is too long");
     }
 
     let logsText = args.logsText;
@@ -59,7 +59,7 @@ export const submitFeedback = mutation({
     } else {
       if (logsText !== undefined) {
         if (logsText.length > MAX_LOGS_LENGTH) {
-          throw new Error("Logs text is too long");
+          throw new ConvexError("Logs text is too long");
         }
         if (logsText.trim().length === 0) {
           logsText = undefined;

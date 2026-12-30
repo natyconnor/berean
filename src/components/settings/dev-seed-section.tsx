@@ -1,26 +1,17 @@
+import type { FunctionReturnType } from "convex/server";
 import { FlaskConical, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { api } from "../../../convex/_generated/api";
 
-interface SeedResultSummary {
-  seed: number;
-  selectedChapters: number;
-  heavyChapters: number;
-  notesCreated: number;
-  verseRefsCreated: number;
-  linksCreated: number;
-  testamentDistribution: { ot: number; nt: number };
-  cleanup: {
-    notesDeleted: number;
-    linksDeleted: number;
-    verseRefsDeleted: number;
-  };
-  usedTags: string[];
-}
+export type SeedResultSummary = FunctionReturnType<
+  typeof api.seed.seedDevChapterNotes
+>;
 
 interface DevSeedSectionProps {
   isDev: boolean;
   busyAction: string | null;
   seedResult: SeedResultSummary | null;
+  error: string | null;
   onRunDevSeed: () => void | Promise<void>;
 }
 
@@ -28,6 +19,7 @@ export function DevSeedSection({
   isDev,
   busyAction,
   seedResult,
+  error,
   onRunDevSeed,
 }: DevSeedSectionProps) {
   if (!isDev) return null;
@@ -57,6 +49,12 @@ export function DevSeedSection({
           Generate dev test notes
         </Button>
       </div>
+
+      {error && (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
 
       {seedResult && (
         <div className="rounded-md border bg-background p-3 space-y-2 text-xs">
@@ -94,8 +92,7 @@ export function DevSeedSection({
               Cleanup removed:{" "}
               <span className="font-semibold">
                 {seedResult.cleanup.notesDeleted} notes,{" "}
-                {seedResult.cleanup.linksDeleted} links,{" "}
-                {seedResult.cleanup.verseRefsDeleted} verse refs
+                {seedResult.cleanup.linksDeleted} links
               </span>
             </p>
           </div>

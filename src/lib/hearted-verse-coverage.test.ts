@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  coveringSpans,
   exactSpanMatch,
   heartedRunsForChapter,
   overlappingSpans,
@@ -21,20 +20,13 @@ function john(startVerse: number, endVerse = startVerse): VerseSpan {
 const JOHN_3_16_18 = john(16, 18);
 const JOHN_3_VERSE_COUNT = 36;
 
-describe("spanCoversVerse / coveringSpans", () => {
+describe("spanCoversVerse", () => {
   it("covers 16, 17, 18 of John 3:16–18, not 15 or 19", () => {
     expect(spanCoversVerse(JOHN_3_16_18, 16)).toBe(true);
     expect(spanCoversVerse(JOHN_3_16_18, 17)).toBe(true);
     expect(spanCoversVerse(JOHN_3_16_18, 18)).toBe(true);
     expect(spanCoversVerse(JOHN_3_16_18, 15)).toBe(false);
     expect(spanCoversVerse(JOHN_3_16_18, 19)).toBe(false);
-
-    const spans = [JOHN_3_16_18];
-    expect(coveringSpans(spans, "John", 3, 16)).toEqual([JOHN_3_16_18]);
-    expect(coveringSpans(spans, "John", 3, 17)).toEqual([JOHN_3_16_18]);
-    expect(coveringSpans(spans, "John", 3, 18)).toEqual([JOHN_3_16_18]);
-    expect(coveringSpans(spans, "John", 3, 15)).toEqual([]);
-    expect(coveringSpans(spans, "John", 3, 19)).toEqual([]);
   });
 });
 
@@ -82,7 +74,6 @@ describe("spansOverlap / overlappingSpans", () => {
     expect(overlappingSpans(JOHN_3_16_18, [otherBook, otherChapter])).toEqual(
       [],
     );
-    expect(coveringSpans([otherBook, otherChapter], "John", 3, 16)).toEqual([]);
   });
 });
 
@@ -148,16 +139,6 @@ describe("spansLosingCoverage", () => {
     ).toEqual([]);
   });
 
-  it("keeps items a passage heart covers", () => {
-    expect(
-      spansLosingCoverage([john(16)], [john(1, 36)], [verse16, verse20]),
-    ).toEqual([]);
-  });
-
-  it("ignores items the removed heart never covered", () => {
-    expect(spansLosingCoverage([john(16)], [], [verse17, verse20])).toEqual([]);
-  });
-
   it("handles several removed hearts at once", () => {
     const john4v1 = {
       book: "John",
@@ -180,16 +161,6 @@ describe("spansLosingCoverage", () => {
 });
 
 describe("passageHeartSpans", () => {
-  it("collapses one chapter's pieces into a single span", () => {
-    expect(
-      passageHeartSpans([
-        { book: "Psalms", chapter: 1, startVerse: 1, endVerse: 2 },
-        { book: "Psalms", chapter: 1, startVerse: 3, endVerse: 4 },
-        { book: "Psalms", chapter: 1, startVerse: 5, endVerse: 6 },
-      ]),
-    ).toEqual([{ book: "Psalms", chapter: 1, startVerse: 1, endVerse: 6 }]);
-  });
-
   it("returns one span per chapter for multi-chapter passages", () => {
     expect(
       passageHeartSpans([

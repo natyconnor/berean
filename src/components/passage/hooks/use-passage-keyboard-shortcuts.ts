@@ -28,7 +28,7 @@ interface UsePassageKeyboardShortcutsOptions {
   previous: ChapterDestination | null;
   next: ChapterDestination | null;
   navigateActiveTab: (passageId: string, label: string) => void;
-  setViewMode: (mode: "compose" | "read") => void;
+  onToggleExpandAllNotes?: () => void;
   onToggleFocusMode?: () => void;
   onToggleSectionHeaders?: () => void;
 }
@@ -37,14 +37,14 @@ export function usePassageKeyboardShortcuts({
   previous,
   next,
   navigateActiveTab,
-  setViewMode,
+  onToggleExpandAllNotes,
   onToggleFocusMode,
   onToggleSectionHeaders,
 }: UsePassageKeyboardShortcutsOptions) {
   const previousRef = useRef(previous);
   const nextRef = useRef(next);
   const navigateActiveTabRef = useRef(navigateActiveTab);
-  const setViewModeRef = useRef(setViewMode);
+  const onToggleExpandAllNotesRef = useRef(onToggleExpandAllNotes);
   const onToggleFocusModeRef = useRef(onToggleFocusMode);
   const onToggleSectionHeadersRef = useRef(onToggleSectionHeaders);
 
@@ -52,14 +52,14 @@ export function usePassageKeyboardShortcuts({
     previousRef.current = previous;
     nextRef.current = next;
     navigateActiveTabRef.current = navigateActiveTab;
-    setViewModeRef.current = setViewMode;
+    onToggleExpandAllNotesRef.current = onToggleExpandAllNotes;
     onToggleFocusModeRef.current = onToggleFocusMode;
     onToggleSectionHeadersRef.current = onToggleSectionHeaders;
   }, [
     previous,
     next,
     navigateActiveTab,
-    setViewMode,
+    onToggleExpandAllNotes,
     onToggleFocusMode,
     onToggleSectionHeaders,
   ]);
@@ -96,12 +96,9 @@ export function usePassageKeyboardShortcuts({
       if (isEditableTarget(event.target)) return;
 
       const key = shortcutLetter(event);
-      if (key === "r") {
+      if (key === "e" && onToggleExpandAllNotesRef.current) {
         event.preventDefault();
-        setViewModeRef.current("read");
-      } else if (key === "c") {
-        event.preventDefault();
-        setViewModeRef.current("compose");
+        onToggleExpandAllNotesRef.current();
       } else if (key === "f" && onToggleFocusModeRef.current) {
         event.preventDefault();
         onToggleFocusModeRef.current();

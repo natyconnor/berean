@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Brain, Check, Loader2, Play, Search } from "lucide-react";
+import { Brain, Check, Loader2, Play } from "lucide-react";
 import { usePaginatedQuery } from "convex-helpers/react/cache";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useTodayModel } from "@/hooks/use-today-model";
 import { cn } from "@/lib/utils";
 import { formatVerseRef, formatVerseRefTitle } from "@/lib/verse-ref-utils";
@@ -13,7 +12,11 @@ import { MemoryListRow } from "@/components/memory/memory-surface";
 import { TODAY_LABEL } from "@/lib/memory-copy";
 import { libraryEmptyCopy, type LibraryView } from "@/lib/memory-empty-states";
 import { dueTodayBulkLabel, libraryRow } from "@/lib/memory-library-row";
-import { formatNextReviewDay, todayDoneLine } from "@/lib/memory-today";
+import {
+  formatNextReviewDay,
+  todayDoneLine,
+  todayHeadline,
+} from "@/lib/memory-today";
 import { withReturn } from "@/lib/memory-return";
 import type { MemoryStatus } from "@/lib/memory-scheduler";
 import { memoryTodaySessionHref } from "@/lib/memory-session-path";
@@ -55,7 +58,7 @@ const LOAD_MORE_PAGE_SIZE = 20;
 export function MemoryLibrary({
   now,
   returnTo,
-  search: searchProp,
+  search,
   onOpenVerse,
   onLearnVerse,
   onReviewVerse,
@@ -64,8 +67,8 @@ export function MemoryLibrary({
   now: number;
   /** Where the Due today session comes back to. */
   returnTo: string;
-  /** A search kept outside the Library; it then shows no filter of its own. */
-  search?: string;
+  /** Filters rows by reference; the search box is outside the Library. */
+  search: string;
   /** Show one verse's detail (its drawer over Today, or its page). */
   onOpenVerse: (verseRefId: Id<"verseRefs">) => void;
   /** Start a Learning session scoped to one library verse. */
@@ -76,8 +79,6 @@ export function MemoryLibrary({
   onPracticeVerse: (verse: PracticeVerse) => void;
 }) {
   const [view, setView] = useState<LibraryView>("all");
-  const [ownSearch, setSearch] = useState("");
-  const search = searchProp ?? ownSearch;
   const [learnOpen, setLearnOpen] = useState(false);
   const learnOpenerRef = useRef<HTMLButtonElement | null>(null);
   const memorizeSheet = useMemorizeSheet();
@@ -188,19 +189,6 @@ export function MemoryLibrary({
         </div>
       </div>
 
-      {searchProp === undefined ? (
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter this list…"
-            className="h-9 pl-8"
-            aria-label="Filter this list by reference"
-          />
-        </div>
-      ) : null}
-
       {isLoadingFirstPage && !isSwitchingView ? (
         <div className="flex min-h-[16rem] items-center justify-center py-16">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -209,6 +197,7 @@ export function MemoryLibrary({
         <DueCaughtUp
           now={now}
           timeZone={timeZone}
+          returnTo={returnTo}
           onShowAll={() => setView("all")}
         />
       ) : !hasResults && !isSwitchingView && isExhausted ? (
@@ -251,7 +240,7 @@ export function MemoryLibrary({
           >
             {filtered.map((row) => {
               const practiceVerse = toPracticeVerse(row);
-              const { line, dueToday } = libraryRow(row, now, timeZone);
+              const { line, dueToday, action } = libraryRow(row, now, timeZone);
               const [firstPack, ...morePacks] = row.packs;
               return (
                 <li key={row.verseMemoryId} className="min-w-0">
@@ -303,9 +292,8 @@ export function MemoryLibrary({
                       </span>
                     </button>
                     <MemoryVerseListAction
-                      status={row.status}
+                      action={action}
                       verse={practiceVerse}
-                      now={now}
                       onLearn={onLearnVerse}
                       onReview={onReviewVerse}
                       onPractice={onPracticeVerse}
@@ -364,17 +352,33 @@ function DueTodayBulkAction({
   );
 }
 
-/** Due today with nothing left: celebrate what today's work was. */
+/**
+ * Due today with no verses to list. With nothing left it celebrates what
+ * today's work was; a passage or Up next verse isn't listed, so it can still
+ * be waiting in Today.
+ */
 function DueCaughtUp({
   now,
   timeZone,
+  returnTo,
   onShowAll,
 }: {
   now: number;
   timeZone: string;
+  returnTo: string;
   onShowAll: () => void;
 }) {
   const today = useTodayModel(now);
+  const left = today ? todayHeadline(today.counts) : null;
+  if (left !== null) {
+    return (
+      <div className="flex flex-col items-center rounded-xl border bg-card px-4 py-10 text-center">
+        <p className="text-sm font-semibold">There's more in Today</p>
+        <p className="mt-1 mb-4 text-sm text-muted-foreground">{left}</p>
+        <DueTodayBulkAction now={now} returnTo={returnTo} />
+      </div>
+    );
+  }
   const done = today ? todayDoneLine(today.doneToday) : null;
   const when = today
     ? formatNextReviewDay(today.nextReviewAt, now, timeZone)

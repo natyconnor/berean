@@ -1,8 +1,8 @@
 import { ListOrdered, Shuffle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
-import { UP_NEXT_TOMORROW_LABEL } from "@/lib/memory-copy";
-import type { MemoryStatus } from "@/lib/memory-scheduler";
+import { stepShortLabel, UP_NEXT_TOMORROW_LABEL } from "@/lib/memory-copy";
+import { isReviewPhase, type MemoryStatus } from "@/lib/memory-scheduler";
 import type { MemorySessionLabel } from "@/lib/memory-session";
 import {
   groupSessionVersesByChapter,
@@ -12,16 +12,16 @@ import type { PracticeOrder } from "@/lib/practice-order";
 import { cn } from "@/lib/utils";
 import { formatBookChapter, formatVerseRefTitle } from "@/lib/verse-ref-utils";
 
-import type { CardReference } from "../../study/study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
 import {
   LearningJourneyBar,
   type JourneyBarFill,
 } from "./learning-journey-bar";
-import { PRACTICE_STAGES, practiceChromeFor } from "./practice-stages";
+import { practiceChromeFor } from "./practice-stages";
 
 interface RailVerse extends SessionOrderItem {
   id: string;
-  reference: CardReference;
+  reference: VerseRef;
   learnStage: number;
   stageReps: number;
   status: MemoryStatus;
@@ -58,6 +58,8 @@ interface PracticeVerseRailProps {
   currentLocked?: boolean;
   /** Saved fill to animate from when the header bar is previewing a miss. */
   currentFrom?: JourneyBarFill;
+  /** Off for Practice more: nothing counts, so no progress shows. */
+  showProgress?: boolean;
   /**
    * Whether the Shuffle / In-order toggle may appear. A composite recitation
    * is one card in passage order, so it turns reordering off entirely.
@@ -88,6 +90,7 @@ export function PracticeVerseRail({
   currentWordCount,
   currentLocked = false,
   currentFrom,
+  showProgress = true,
   allowReorder = true,
   className,
 }: PracticeVerseRailProps) {
@@ -163,32 +166,34 @@ export function PracticeVerseRail({
           </div>
         )}
 
-        <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Progress
-          </p>
-          <div
-            className={cn(
-              "rounded-lg border px-3 py-2.5",
-              currentChrome.railActive,
-            )}
-          >
-            <LearningJourneyBar
-              learnStage={currentLearnStage}
-              stageReps={currentStageReps}
-              wordCount={currentWordCount}
-              status={currentStatus}
-              intervalDays={currentIntervalDays}
-              ease={currentEase}
-              from={currentFrom}
-            />
-            {currentLocked ? (
-              <p className="mt-1.5 text-[11px] text-muted-foreground">
-                {UP_NEXT_TOMORROW_LABEL}
-              </p>
-            ) : null}
+        {showProgress ? (
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              Progress
+            </p>
+            <div
+              className={cn(
+                "rounded-lg border px-3 py-2.5",
+                currentChrome.railActive,
+              )}
+            >
+              <LearningJourneyBar
+                learnStage={currentLearnStage}
+                stageReps={currentStageReps}
+                wordCount={currentWordCount}
+                status={currentStatus}
+                intervalDays={currentIntervalDays}
+                ease={currentEase}
+                from={currentFrom}
+              />
+              {currentLocked ? (
+                <p className="mt-1.5 text-[11px] text-muted-foreground">
+                  {UP_NEXT_TOMORROW_LABEL}
+                </p>
+              ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
@@ -208,13 +213,16 @@ export function PracticeVerseRail({
                   ) : null}
                   {group.items.map((verse) => {
                     const active = verse.id === activeId;
-                    const stage =
-                      PRACTICE_STAGES[verse.learnStage] ?? PRACTICE_STAGES[0];
+                    const stepLabel = stepShortLabel(verse.learnStage);
                     const chrome = practiceChromeFor(
                       verse.learnStage,
                       verse.status,
                     );
                     const locked = verse.locked === true;
+                    // A reviewed verse can be days away, so just say done.
+                    const lockedLabel = isReviewPhase(verse.status)
+                      ? "Done"
+                      : UP_NEXT_TOMORROW_LABEL;
                     const label =
                       verse.label ?? formatVerseRefTitle(verse.reference);
                     return (
@@ -231,8 +239,8 @@ export function PracticeVerseRail({
                         )}
                         onClick={() => onSelectVerse(verse.id)}
                         aria-current={active ? "true" : undefined}
-                        aria-label={`${label} (${stage.label} step${locked ? ", up next tomorrow" : ""})`}
-                        title={`${label} · ${stage.label}${locked ? ` · ${UP_NEXT_TOMORROW_LABEL}` : ""}`}
+                        aria-label={`${label} (${stepLabel} step${locked ? `, ${lockedLabel.toLowerCase()}` : ""})`}
+                        title={`${label} · ${stepLabel}${locked ? ` · ${lockedLabel}` : ""}`}
                         transition={{
                           layout: { duration: 0.28, ease: "easeOut" },
                         }}

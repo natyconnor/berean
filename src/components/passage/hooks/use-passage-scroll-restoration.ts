@@ -11,6 +11,12 @@ interface UsePassageScrollRestorationOptions {
   viewportRef: React.RefObject<HTMLDivElement | null>;
 }
 
+/**
+ * Where each chapter was left, until the page reloads. Outside the hook because
+ * the reader remounts for every chapter.
+ */
+const savedScrollPositions = new Map<string, number>();
+
 export function usePassageScrollRestoration({
   book,
   chapter,
@@ -23,7 +29,6 @@ export function usePassageScrollRestoration({
 }: UsePassageScrollRestorationOptions) {
   const [isScrolled, setIsScrolled] = useState(false);
   const handledFocusRequestRef = useRef<string | null>(null);
-  const savedScrollPositions = useRef(new Map<string, number>());
 
   useEffect(() => {
     if (!focusLayoutKey || typeof focusStartVerse !== "number") {
@@ -73,37 +78,33 @@ export function usePassageScrollRestoration({
     return () => window.clearInterval(intervalId);
   }, [containerRef, focusLayoutKey, focusStartVerse, hasData, viewportRef]);
 
+  // The viewport only exists once the chapter has loaded, so both effects wait
+  // for `hasData`.
+  const chapterKey = `${book}-${chapter}`;
   useEffect(() => {
-    const key = `${book}-${chapter}`;
-    const viewport = viewportRef.current;
-    const scrollPositions = savedScrollPositions.current;
-    return () => {
-      if (viewport) {
-        scrollPositions.set(key, viewport.scrollTop);
-      }
-    };
-  }, [book, chapter, viewportRef]);
-
-  useEffect(() => {
-    if (focusRequestKey) return;
+    if (focusRequestKey || !hasData) return;
     const viewport = viewportRef.current;
     if (!viewport) return;
 
-    const saved = savedScrollPositions.current.get(`${book}-${chapter}`) ?? 0;
+    const saved = savedScrollPositions.get(chapterKey) ?? 0;
     viewport.scrollTop = saved;
     queueMicrotask(() => {
       setIsScrolled(saved > 0);
     });
-  }, [book, chapter, focusRequestKey, viewportRef]);
+  }, [chapterKey, focusRequestKey, hasData, viewportRef]);
 
   useEffect(() => {
+    if (!hasData) return;
     const viewport = viewportRef.current;
     if (!viewport) return;
 
-    const onScroll = () => setIsScrolled(viewport.scrollTop > 0);
+    const onScroll = () => {
+      savedScrollPositions.set(chapterKey, viewport.scrollTop);
+      setIsScrolled(viewport.scrollTop > 0);
+    };
     viewport.addEventListener("scroll", onScroll, { passive: true });
     return () => viewport.removeEventListener("scroll", onScroll);
-  }, [viewportRef]);
+  }, [chapterKey, hasData, viewportRef]);
 
   return { isScrolled };
 }

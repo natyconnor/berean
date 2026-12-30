@@ -1,7 +1,5 @@
 import { normalizeTag } from "@/lib/tag-utils";
 
-export const STARTER_TAGS_VERSION = 2;
-
 export interface StarterTagCategory {
   id: string;
   label: string;

@@ -10,6 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
+import {
   clearDevLog,
   formatDevLogEntryLine,
   getDevLogEntries,
@@ -23,22 +28,14 @@ import { cn } from "@/lib/utils";
 const OVERLAY_OPEN_KEY = "berean:devLogOverlayOpen";
 
 function readOverlayOpen(): boolean {
-  try {
-    return sessionStorage.getItem(OVERLAY_OPEN_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readStorageItem("session", OVERLAY_OPEN_KEY) === "1";
 }
 
 function writeOverlayOpen(open: boolean): void {
-  try {
-    if (open) {
-      sessionStorage.setItem(OVERLAY_OPEN_KEY, "1");
-    } else {
-      sessionStorage.removeItem(OVERLAY_OPEN_KEY);
-    }
-  } catch {
-    /* ignore */
+  if (open) {
+    writeStorageItem("session", OVERLAY_OPEN_KEY, "1");
+  } else {
+    removeStorageItem("session", OVERLAY_OPEN_KEY);
   }
 }
 

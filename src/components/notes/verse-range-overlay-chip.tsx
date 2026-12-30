@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "framer-motion";
 import { BookOpen, ChevronDown, ChevronUp } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { badgeVariants } from "@/components/ui/badge-variants";
@@ -10,7 +9,13 @@ import {
   type VerseRangeNudge,
 } from "@/lib/verse-range-nudge";
 import { displayBookName } from "@/lib/bible-books";
-import { formatVerseRef, type VerseRef } from "@/lib/verse-ref-utils";
+import {
+  formatVerseRef,
+  isSingleChapterBook,
+  type VerseRef,
+} from "@/lib/verse-ref-utils";
+
+const NBSP = String.fromCharCode(160);
 
 function nudgeLabel(end: VerseRangeEnd, nudge: VerseRangeNudge): string {
   if (end === "start" && nudge === "grow") return "Add previous verse";
@@ -35,14 +40,18 @@ export function VerseRangeOverlayChip({
   disabled = false,
   onNudge,
 }: VerseRangeOverlayChipProps) {
-  const reduceMotion = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const isRange = verseRef.startVerse !== verseRef.endVerse;
   const overlayVisible = hovered || pinned || focusWithin;
-  const bookChapter = `${displayBookName(verseRef.book)} ${verseRef.chapter}`;
+  const bookName = displayBookName(verseRef.book);
+  // The prefix sits in an inline-flex row, which drops a trailing plain
+  // space, so a one-chapter book ends with a no-break space instead.
+  const versePrefix = isSingleChapterBook(verseRef.book)
+    ? `${bookName}${NBSP}`
+    : `${bookName} ${verseRef.chapter}:`;
 
   useEffect(() => {
     if (!pinned) return;
@@ -84,7 +93,7 @@ export function VerseRangeOverlayChip({
     >
       {isRange ? <BookOpen className="h-3 w-3 shrink-0" /> : null}
       <span className="inline-flex items-center">
-        {bookChapter}:
+        {versePrefix}
         <NumberStepper
           verseNumber={verseRef.startVerse}
           top={{ end: "start", nudge: "grow" }}
@@ -96,7 +105,6 @@ export function VerseRangeOverlayChip({
           verseRef={verseRef}
           overlayVisible={overlayVisible}
           disabled={disabled}
-          reduceMotion={reduceMotion === true}
           onNudge={onNudge}
         />
         {isRange ? (
@@ -109,7 +117,6 @@ export function VerseRangeOverlayChip({
               verseRef={verseRef}
               overlayVisible={overlayVisible}
               disabled={disabled}
-              reduceMotion={reduceMotion === true}
               onNudge={onNudge}
             />
           </>
@@ -126,7 +133,6 @@ function NumberStepper({
   verseRef,
   overlayVisible,
   disabled,
-  reduceMotion,
   onNudge,
 }: {
   verseNumber: number;
@@ -135,7 +141,6 @@ function NumberStepper({
   verseRef: VerseRef;
   overlayVisible: boolean;
   disabled: boolean;
-  reduceMotion: boolean;
   onNudge: (end: VerseRangeEnd, nudge: VerseRangeNudge) => void;
 }) {
   return (
@@ -146,7 +151,6 @@ function NumberStepper({
         verseRef={verseRef}
         overlayVisible={overlayVisible}
         disabled={disabled}
-        reduceMotion={reduceMotion}
         onNudge={onNudge}
       />
       {verseNumber}
@@ -157,7 +161,6 @@ function NumberStepper({
           verseRef={verseRef}
           overlayVisible={overlayVisible}
           disabled={disabled}
-          reduceMotion={reduceMotion}
           onNudge={onNudge}
         />
       ) : null}
@@ -171,7 +174,6 @@ function NudgeButton({
   verseRef,
   overlayVisible,
   disabled,
-  reduceMotion,
   onNudge,
 }: {
   action: { end: VerseRangeEnd; nudge: VerseRangeNudge };
@@ -179,7 +181,6 @@ function NudgeButton({
   verseRef: VerseRef;
   overlayVisible: boolean;
   disabled: boolean;
-  reduceMotion: boolean;
   onNudge: (end: VerseRangeEnd, nudge: VerseRangeNudge) => void;
 }) {
   const allowed = canNudgeVerseRange(verseRef, action.end, action.nudge);
@@ -201,7 +202,6 @@ function NudgeButton({
         "absolute left-1/2 z-20 size-4! h-4! w-4! -translate-x-1/2 p-0!",
         side === "top" ? "bottom-full" : "top-full",
         "transition-opacity duration-150 motion-reduce:transition-none",
-        reduceMotion && "transition-none",
         overlayVisible
           ? "opacity-100"
           : "pointer-events-none opacity-0! disabled:opacity-0!",

@@ -16,6 +16,9 @@ export function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       as="div"
       value={tab}
       layout
+      // Reorder.Item is focusable by default. The buttons inside are the tab
+      // stops, so the unlabelled wrapper stays out of the focus order.
+      tabIndex={undefined}
       initial={{ opacity: 0, width: 0 }}
       animate={{ opacity: 1, width: "auto" }}
       exit={{ opacity: 0, width: 0 }}

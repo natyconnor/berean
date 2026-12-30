@@ -4,7 +4,7 @@ description: >-
   Autonomously execute a multi-PR implementation plan with subagents. Use when
   the user asks to auto-build, run, drive, or execute an implementation plan
   (e.g. an HTML/markdown plan with numbered PRs such as
-  docs/proposals/study-mode-implementation-plan.html). Deploys one subagent per
+  docs/proposals/desktop-ipad-implementation-plan.html). Deploys one subagent per
   PR to implement, gate (agent:check + tests), review (Bugbot), and checkpoint
   sequentially on a single branch, never pushing.
 ---
@@ -37,7 +37,7 @@ a scoped subagent per PR, verify its work, get it reviewed, and checkpoint it.
    "conventions" sections — these are passed to every subagent.
 2. **Confirm the branch.** Ensure the working tree is clean
    (`git status --porcelain`). Create/switch to a feature branch (e.g.
-   `study-mode-build`) off the current branch. If the tree is dirty, stop and
+   `desktop-ipad-build`) off the current branch. If the tree is dirty, stop and
    ask before proceeding.
 3. **Track progress** with TodoWrite: one todo per PR, first PR `in_progress`.
 
@@ -78,9 +78,10 @@ functions need args+returns validators, auth + ownership checks, indexes (no
 ## Definition of done
 - All acceptance criteria for PR <N> are met.
 - `pnpm run codegen` run if schema/Convex functions changed.
-- `pnpm run agent:check` passes.
-- `pnpm test` passes if you added or changed any *.test.ts.
-- Update docs/study-mode.md if this PR changes the data/scope/activity model.
+- `pnpm run typecheck` passes, and so do the test files you added or changed
+  (`pnpm exec vitest run <files>`). Don't run `agent:check` or the full suite:
+  the orchestrator runs both on your finished work.
+- Update docs/ARCHITECTURE.md if this PR changes what it describes.
 - DO NOT commit, push, or open a PR. Leave changes in the working tree.
 
 Report: files changed, how each acceptance criterion is satisfied, and the

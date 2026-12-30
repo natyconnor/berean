@@ -1,30 +1,36 @@
-import { query, mutation, type MutationCtx } from "./_generated/server";
-import { v } from "convex/values";
+import {
+  query,
+  mutation,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
-import {
-  matchesTagFilters,
-  normalizeTags,
-  syncUserTagsFromNote,
-} from "./lib/tags";
+import { matchesTagFilters, syncUserTagsFromNote } from "./lib/tags";
+import { normalizeTags } from "../src/lib/tag-utils";
 import {
   extractVerseRefsFromNoteBody,
   noteBodyToPlainText,
   noteBodyValue,
   type NoteBodyInput,
 } from "./lib/noteContent";
-import {
-  noteSummaryValue,
-  verseRefSummaryValue,
-  type NoteSummary,
-} from "./lib/publicValues";
+import { verseRefSummaryValue } from "./lib/publicValues";
+import { recordNoteChange } from "./lib/onboarding";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
+import { compareVerseRefs } from "../shared/compare-verse-refs";
+import { formatVerseRef } from "../src/lib/verse-ref-utils";
+import { deleteDraftsForNote } from "./noteDrafts";
+import { toVerseRefSummary } from "./noteVerseLinks";
+import { stampArgValidators, stampFor } from "./lib/dayStamp";
 
 const DEFAULT_SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 100;
-const SEARCH_WINDOW_MULTIPLIER = 4;
-const MAX_SEARCH_WINDOW = 400;
+/** The most results Convex text search returns; with tags, look through all. */
+const MAX_TAGGED_TEXT_WINDOW = 1024;
+/** The most notes a search by tag alone looks through, newest first. */
+const MAX_TAG_SCAN = 2000;
 const MAX_WORKSPACE_RESULTS = 100;
 
 const noteBodySummary = v.union(noteBodyValue, v.null());
@@ -46,17 +52,6 @@ function resolveSearchLimit(limit: number | undefined): number {
   return Math.min(Math.max(Math.floor(limit), 1), MAX_SEARCH_LIMIT);
 }
 
-function compareVerseRefs(
-  a: { book: string; chapter: number; startVerse: number; endVerse: number },
-  b: { book: string; chapter: number; startVerse: number; endVerse: number },
-): number {
-  const byBook = a.book.localeCompare(b.book);
-  if (byBook !== 0) return byBook;
-  if (a.chapter !== b.chapter) return a.chapter - b.chapter;
-  if (a.startVerse !== b.startVerse) return a.startVerse - b.startVerse;
-  return a.endVerse - b.endVerse;
-}
-
 function isVerseRefForUser(
   ref: Doc<"verseRefs"> | null,
   userId: Id<"users">,
@@ -64,41 +59,13 @@ function isVerseRefForUser(
   return !!ref && ref.userId === userId;
 }
 
-function formatInlineVerseRef(ref: {
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  scope?: "chapter";
-}): string {
-  const book = ref.book === "Psalms" ? "Psalm" : ref.book;
-  if (ref.scope === "chapter") {
-    return `${book} ${ref.chapter}`;
-  }
-  if (ref.startVerse === ref.endVerse) {
-    return `${book} ${ref.chapter}:${ref.startVerse}`;
-  }
-  return `${book} ${ref.chapter}:${ref.startVerse}-${ref.endVerse}`;
-}
-
-function toNoteSummary(note: Doc<"notes">): NoteSummary {
-  return {
-    _id: note._id,
-    content: note.content,
-    ...(note.body ? { body: note.body } : {}),
-    tags: note.tags,
-    createdAt: note.createdAt,
-    updatedAt: note.updatedAt,
-  };
-}
-
 function assertValidInlineVerseRefs(body: NoteBodyInput) {
   const refs = extractVerseRefsFromNoteBody(body);
   for (const ref of refs) {
     const errorMessage = getVerseRefBoundsErrorMessage(ref);
     if (errorMessage) {
-      throw new Error(
-        `Invalid inline verse reference "${formatInlineVerseRef(ref)}": ${errorMessage}`,
+      throw new ConvexError(
+        `Invalid inline verse reference "${formatVerseRef(ref)}": ${errorMessage}`,
       );
     }
   }
@@ -148,64 +115,27 @@ async function syncInlineVerseLinksForNote(
   }
 }
 
-export const getById = query({
-  args: { id: v.id("notes") },
-  returns: v.union(noteSummaryValue, v.null()),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return null;
-    const note = await ctx.db.get(args.id);
-    if (!note) return null;
-    if (note.userId !== userId) return null;
-    return toNoteSummary(note);
-  },
-});
-
-export const search = query({
-  args: {
-    query: v.optional(v.string()),
-    tags: v.optional(v.array(v.string())),
-    matchMode: v.optional(v.union(v.literal("any"), v.literal("all"))),
-    limit: v.optional(v.number()),
-  },
-  returns: v.array(noteSummaryValue),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-
-    const queryText = args.query?.trim() ?? "";
-    const selectedTags = normalizeTags(args.tags ?? []);
-    const matchMode = args.matchMode ?? "any";
-    const limit = resolveSearchLimit(args.limit);
-    const searchWindow = Math.min(
-      Math.max(limit * SEARCH_WINDOW_MULTIPLIER, DEFAULT_SEARCH_LIMIT),
-      MAX_SEARCH_WINDOW,
-    );
-
-    if (queryText.length < 2 && selectedTags.length === 0) {
-      return [];
-    }
-
-    const baseResults =
-      queryText.length >= 2
-        ? await ctx.db
-            .query("notes")
-            .withSearchIndex("search_content", (search) =>
-              search.search("content", queryText).eq("userId", userId),
-            )
-            .take(searchWindow)
-        : await ctx.db
-            .query("notes")
-            .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .order("desc")
-            .take(searchWindow);
-
-    return baseResults
-      .filter((note) => matchesTagFilters(note.tags, selectedTags, matchMode))
-      .slice(0, limit)
-      .map(toNoteSummary);
-  },
-});
+/** The newest `limit` notes with these tags. Stops reading once it has them. */
+async function newestNotesWithTags(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  tags: string[],
+  matchMode: "any" | "all",
+  limit: number,
+): Promise<Doc<"notes">[]> {
+  const found: Doc<"notes">[] = [];
+  let scanned = 0;
+  const newestFirst = ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .order("desc");
+  for await (const note of newestFirst) {
+    scanned += 1;
+    if (matchesTagFilters(note.tags, tags, matchMode)) found.push(note);
+    if (found.length >= limit || scanned >= MAX_TAG_SCAN) break;
+  }
+  return found;
+}
 
 export const searchWorkspace = query({
   args: {
@@ -226,32 +156,34 @@ export const searchWorkspace = query({
       resolveSearchLimit(args.limit),
       MAX_WORKSPACE_RESULTS,
     );
-    const searchWindow = Math.min(
-      Math.max(limit * SEARCH_WINDOW_MULTIPLIER, DEFAULT_SEARCH_LIMIT),
-      MAX_SEARCH_WINDOW,
-    );
 
     if (queryText.length < 2 && selectedTags.length === 0) {
       return [];
     }
 
-    const baseResults =
+    // The tags are checked after the text search, so look past the first
+    // `limit` matches: the ones with these tags can come later.
+    const notes =
       queryText.length >= 2
-        ? await ctx.db
-            .query("notes")
-            .withSearchIndex("search_content", (search) =>
-              search.search("content", queryText).eq("userId", userId),
+        ? (
+            await ctx.db
+              .query("notes")
+              .withSearchIndex("search_content", (search) =>
+                search.search("content", queryText).eq("userId", userId),
+              )
+              .take(selectedTags.length > 0 ? MAX_TAGGED_TEXT_WINDOW : limit)
+          )
+            .filter((note) =>
+              matchesTagFilters(note.tags, selectedTags, matchMode),
             )
-            .take(searchWindow)
-        : await ctx.db
-            .query("notes")
-            .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .order("desc")
-            .take(searchWindow);
-
-    const notes = baseResults
-      .filter((note) => matchesTagFilters(note.tags, selectedTags, matchMode))
-      .slice(0, limit);
+            .slice(0, limit)
+        : await newestNotesWithTags(
+            ctx,
+            userId,
+            selectedTags,
+            matchMode,
+            limit,
+          );
 
     const linksByNote = await Promise.all(
       notes.map(async (note) => ({
@@ -296,19 +228,7 @@ export const searchWorkspace = query({
           if (seenRefs.has(key)) return [];
           seenRefs.add(key);
           const ref = refsById.get(key);
-          return ref
-            ? [
-                {
-                  book: ref.book,
-                  chapter: ref.chapter,
-                  startVerse: ref.startVerse,
-                  endVerse: ref.endVerse,
-                  ...(ref.scope === "chapter"
-                    ? { scope: "chapter" as const }
-                    : {}),
-                },
-              ]
-            : [];
+          return ref ? [toVerseRefSummary(ref)] : [];
         })
         .sort(compareVerseRefs);
 
@@ -326,31 +246,15 @@ export const searchWorkspace = query({
   },
 });
 
-export const allTags = query({
-  args: {},
-  returns: v.array(v.string()),
-  handler: async (ctx) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) return [];
-    const notes = await ctx.db
-      .query("notes")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .collect();
-    const tagSet = new Set<string>();
-    for (const note of notes) {
-      for (const tag of note.tags) {
-        tagSet.add(tag);
-      }
-    }
-    return Array.from(tagSet).sort();
-  },
-});
-
 export const create = mutation({
   args: {
     content: v.optional(v.string()),
     body: v.optional(noteBodyValue),
     tags: v.array(v.string()),
+    /** Where the note goes. The Teach card and older open tabs link it after. */
+    verseRef: v.optional(verseRefSummaryValue),
+    timeZone: v.optional(v.string()),
+    ...stampArgValidators,
   },
   returns: v.id("notes"),
   handler: async (ctx, args) => {
@@ -362,13 +266,18 @@ export const create = mutation({
       : (args.content ?? "");
 
     if (content.trim().length === 0) {
-      throw new Error("Note content is required");
+      throw new ConvexError("Note content is required");
     }
 
     if (args.body) {
       assertValidInlineVerseRefs(args.body);
     }
 
+    const stamp = await stampFor(ctx, userId, {
+      timeZone: args.timeZone,
+      doneAt: args.doneAt,
+      deviceId: args.deviceId,
+    });
     const noteId = await ctx.db.insert("notes", {
       userId,
       content,
@@ -376,7 +285,14 @@ export const create = mutation({
       tags,
       createdAt: now,
       updatedAt: now,
+      localDate: stamp.localDate,
+      timeZone: stamp.timeZone,
     });
+    const created = await ctx.db.get(noteId);
+    if (created) await recordNoteChange(ctx, userId, created, null, tags);
+    if (args.verseRef) {
+      await replaceNoteLocationLinks(ctx, userId, noteId, args.verseRef);
+    }
     await syncInlineVerseLinksForNote(ctx, userId, noteId, args.body);
     await syncUserTagsFromNote(ctx, userId, tags, now);
     return noteId;
@@ -397,8 +313,8 @@ async function replaceNoteLocationLinks(
 ) {
   const errorMessage = getVerseRefBoundsErrorMessage(verseRef);
   if (errorMessage) {
-    throw new Error(
-      `Invalid verse reference "${formatInlineVerseRef(verseRef)}": ${errorMessage}`,
+    throw new ConvexError(
+      `Invalid verse reference "${formatVerseRef(verseRef)}": ${errorMessage}`,
     );
   }
 
@@ -451,14 +367,14 @@ export const update = mutation({
     if (args.body !== undefined) {
       const nextContent = noteBodyToPlainText(args.body);
       if (nextContent.trim().length === 0) {
-        throw new Error("Note content is required");
+        throw new ConvexError("Note content is required");
       }
       assertValidInlineVerseRefs(args.body);
       patch.body = args.body;
       patch.content = nextContent;
     } else if (args.content !== undefined) {
       if (args.content.trim().length === 0) {
-        throw new Error("Note content is required");
+        throw new ConvexError("Note content is required");
       }
       patch.content = args.content;
     }
@@ -475,6 +391,7 @@ export const update = mutation({
     }
 
     if (patch.tags) {
+      await recordNoteChange(ctx, userId, note, note.tags, patch.tags);
       await syncUserTagsFromNote(ctx, userId, patch.tags, now);
     }
     return null;
@@ -505,6 +422,8 @@ export const remove = mutation({
       await ctx.db.delete(link._id);
     }
     await ctx.db.delete(args.id);
+    await deleteDraftsForNote(ctx, userId, args.id);
+    await recordNoteChange(ctx, userId, note, note.tags, null);
     return null;
   },
 });

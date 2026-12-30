@@ -11,8 +11,8 @@ import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-at
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
-import { refreshReturnState } from "@/hooks/use-start-verse-refresh";
-import { hasReviewVerseScope } from "@/lib/memory-review-search";
+import { refreshReturnState } from "@/components/memory/use-start-verse-refresh";
+import { hasMemoryVerseScope } from "@/lib/memory-verse-search";
 import { remainingDueAfterQueue } from "@/lib/memory-session";
 import { sortSessionVerses } from "@/lib/memory-session-order";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
@@ -38,7 +38,8 @@ function MemoryReviewSessionPage({
 }: {
   verses: ReadonlyArray<PracticeVerse>;
   scopeLabel: string;
-  remainingDue: number;
+  /** Absent for a one-verse review. */
+  remainingDue?: number;
   now: number;
   onExit: () => void;
   backLabel: string;
@@ -79,7 +80,7 @@ export function MemoryReviewPage() {
   const exitHref = exit.href;
   const now = useLiveNow();
   const leftoversReady = useLeftoverHeldAttemptsReady();
-  const hasScope = hasReviewVerseScope(search);
+  const hasScope = hasMemoryVerseScope(search);
   const refresh = hasScope && search.refresh === true;
   const onExit = refresh
     ? () => exit.goWith(refreshReturnState(search))
@@ -115,12 +116,6 @@ export function MemoryReviewPage() {
     () => sortSessionVerses((globalDue ?? []).map(dueRowToPracticeVerse)),
     [globalDue],
   );
-  const remainingDue = hasScope
-    ? 0
-    : remainingDueAfterQueue(
-        (globalStats?.due ?? 0) - drainedDue,
-        globalVerses.length,
-      );
 
   if (!hasScope) {
     if (globalDue === undefined || globalStats === undefined) {
@@ -136,7 +131,10 @@ export function MemoryReviewPage() {
         key={`review-${queueEpoch}`}
         verses={globalVerses}
         scopeLabel="All due today"
-        remainingDue={remainingDue}
+        remainingDue={remainingDueAfterQueue(
+          globalStats.due - drainedDue,
+          globalVerses.length,
+        )}
         now={now}
         onExit={onExit}
         backLabel={backLabel}
@@ -184,7 +182,6 @@ export function MemoryReviewPage() {
     <MemoryReviewSessionPage
       verses={[dueRowToPracticeVerse(scopedDue)]}
       scopeLabel={formatVerseRef(search)}
-      remainingDue={0}
       now={now}
       onExit={onExit}
       backLabel={backLabel}

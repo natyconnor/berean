@@ -131,6 +131,10 @@ describe("formatPassageRange", () => {
     expect(formatPassageRange(range("Psalms", 23, 1, 23, 4))).toBe(
       "Psalm 23:1\u20134",
     );
+    expect(formatPassageRange(range("Philemon", 1, 5, 1, 5))).toBe(
+      "Philemon 5",
+    );
+    expect(formatPassageRange(range("Jude", 1, 3, 1, 6))).toBe("Jude 3\u20136");
   });
 });
 

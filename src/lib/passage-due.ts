@@ -1,15 +1,15 @@
 import { isDueForReview } from "./memory-scheduler";
 import {
   coerceUnstartedLearningPieces,
-  localDayIndex,
+  passagePieceLockedUntil,
+  passageTodayKey,
   remainingIntroduces,
 } from "./passage-frontier";
-import type { PassagePiece, PieceAttachment } from "./passage-pieces";
-
-export type PassageDueStatus = "building" | "reviewing" | "mastered";
+import type { PassageStatus } from "./memory-status";
+import type { PassagePiece } from "./passage-pieces";
 
 export type PassageDueRow = {
-  status: PassageDueStatus;
+  status: PassageStatus;
   dueAt: number;
   pieces: readonly PassagePiece[];
   addsOnDay: number;
@@ -38,8 +38,9 @@ export function isPassageDueForReview(
 /**
  * A building passage increments `memoryStats.learningDue` by 1 when a
  * learning session is available today:
- * - any introduced non-solid piece (`learning` / `attached`) with `dueAt`
- *   missing or ≤ now, or
+ * - any introduced non-solid piece (`learning` / `attached`) that isn't
+ *   locked. A piece just started is stamped with the server's clock, a little
+ *   ahead of the `now` a client sends, and still counts; or
  * - an unreached piece with remaining introduces.
  *
  * Soft-locked frontier with no introduces left still allows rope practice
@@ -51,28 +52,14 @@ export function isPassageDueForLearning(
   row: PassageDueRow,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): boolean {
-  if (row.status !== "building") return false;
-
-  const remaining = remainingIntroduces({
-    addsOnDay: row.addsOnDay,
-    addDayKey: row.addDayKey,
-    todayKey: localDayIndex(now, tzOffsetMinutes),
-  });
-  if (
-    remaining > 0 &&
-    row.pieces.some((piece) => piece.attachment === "unreached")
-  ) {
-    return true;
-  }
-
-  for (const piece of row.pieces) {
-    if (piece.attachment !== "learning" && piece.attachment !== "attached") {
-      continue;
-    }
-    if (piece.dueAt === undefined || piece.dueAt <= now) return true;
-  }
-  return false;
+  return isProjectedPassageDueForLearning(
+    projectPassageDue(row),
+    now,
+    tzOffsetMinutes,
+    timeZone,
+  );
 }
 
 export function countDuePassageReviews(
@@ -99,47 +86,27 @@ export function withoutDismissedPassages<T extends { packId: string }>(
   return rows.filter((row) => !dismissed.has(row.packId));
 }
 
-export function countDuePassageLearning(
-  rows: readonly PassageDueRow[],
-  now: number,
-  tzOffsetMinutes: number,
-): number {
-  let count = 0;
-  for (const row of rows) {
-    if (isPassageDueForLearning(row, now, tzOffsetMinutes)) count += 1;
-  }
-  return count;
-}
-
 /**
  * Skinny cache of the piece facts due queries need. Convex cannot omit
  * `pieces` from a `passageMemory` read, so aggregations must not collect
- * those documents. Keep {@link isPassageDueForLearning} as the source of
- * truth; this projection is written on every passage insert/patch.
+ * those documents; this projection is written on every passage insert/patch.
  *
- * `minIntroducedDueAt` is the min `dueAt` among learning/attached pieces,
- * using `0` when a piece has no `dueAt` (always due). Omitted when there are
- * no introduced pieces.
+ * `minIntroducedDueAt` is when the first learning/attached piece opens, using
+ * `0` for one that isn't done for the day. Omitted when there are no introduced
+ * pieces.
  */
 export type PassageDueProjection = {
-  status: PassageDueStatus;
+  status: PassageStatus;
   dueAt: number;
-  learningDueAt: number;
   addsOnDay: number;
   addDayKey?: number;
   hasUnreached: boolean;
   hasIntroduced: boolean;
   minIntroducedDueAt?: number;
-  solidCount: number;
-  attachedCount: number;
-  pieceCount: number;
 };
 
 /** Project a passage row for due/forecast/list reads. Coerces freeze-time pieces. */
-export function projectPassageDue(
-  row: PassageDueRow,
-  now: number,
-): PassageDueProjection {
+export function projectPassageDue(row: PassageDueRow): PassageDueProjection {
   const pieces = coerceUnstartedLearningPieces(row.pieces);
   let hasUnreached = false;
   let hasIntroduced = false;
@@ -148,43 +115,36 @@ export function projectPassageDue(
     if (piece.attachment === "unreached") hasUnreached = true;
     if (piece.attachment === "learning" || piece.attachment === "attached") {
       hasIntroduced = true;
-      const due = piece.dueAt ?? 0;
+      const due = passagePieceLockedUntil(piece) ?? 0;
       if (minIntroducedDueAt === undefined || due < minIntroducedDueAt) {
         minIntroducedDueAt = due;
       }
     }
   }
-  const rope = passageRopeCounts(pieces);
   return {
     status: row.status,
     dueAt: row.dueAt,
-    learningDueAt: passageLearningDueAt(pieces, now),
     addsOnDay: row.addsOnDay,
     addDayKey: row.addDayKey,
     hasUnreached,
     hasIntroduced,
     ...(hasIntroduced ? { minIntroducedDueAt } : {}),
-    solidCount: rope.solidCount,
-    attachedCount: rope.attachedCount,
-    pieceCount: rope.pieceCount,
   };
 }
 
-/**
- * Same rules as {@link isPassageDueForLearning}, using the cached piece
- * facts instead of the piece array.
- */
+/** The {@link isPassageDueForLearning} rule, on the cached piece facts. */
 export function isProjectedPassageDueForLearning(
   row: PassageDueProjection,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): boolean {
   if (row.status !== "building") return false;
 
   const remaining = remainingIntroduces({
     addsOnDay: row.addsOnDay,
     addDayKey: row.addDayKey,
-    todayKey: localDayIndex(now, tzOffsetMinutes),
+    todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
   });
   if (remaining > 0 && row.hasUnreached) return true;
   if (!row.hasIntroduced) return false;
@@ -195,29 +155,15 @@ export function countProjectedPassageLearning(
   rows: readonly PassageDueProjection[],
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): number {
   let count = 0;
   for (const row of rows) {
-    if (isProjectedPassageDueForLearning(row, now, tzOffsetMinutes)) count += 1;
+    if (isProjectedPassageDueForLearning(row, now, tzOffsetMinutes, timeZone)) {
+      count += 1;
+    }
   }
   return count;
-}
-
-/** Solid / still-attached (on rope, not yet solid) / total frozen pieces. */
-export function passageRopeCounts(
-  pieces: readonly { attachment: PieceAttachment }[],
-): {
-  solidCount: number;
-  attachedCount: number;
-  pieceCount: number;
-} {
-  let solidCount = 0;
-  let attachedCount = 0;
-  for (const piece of pieces) {
-    if (piece.attachment === "solid") solidCount += 1;
-    else if (piece.attachment === "attached") attachedCount += 1;
-  }
-  return { solidCount, attachedCount, pieceCount: pieces.length };
 }
 
 /** Soonest available introduced-piece due, or `now` when only introduces remain. */

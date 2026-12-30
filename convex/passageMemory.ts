@@ -1,16 +1,15 @@
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
+import { acceptedStampFor, stampArgValidators } from "./lib/dayStamp";
 import {
-  deletePassageAndReviews,
   findPassageByPackId,
   insertPassageMemory,
   insertPassageReview,
   loadPassageForPack,
   markPassageCelebrated,
   memberToHeart,
-  memberToSchedule,
   passageReviewTries,
   patchPassageMemory,
   requireOwnedPack,
@@ -32,11 +31,11 @@ import {
   filterScopeMembers,
   loadCustomPackVerseRefIds,
   loadInMemoryMembers,
-  loadPassageMemoryByUser,
 } from "./lib/packs";
 import {
   ensurePassageDueBackfill,
   loadPassageDueRecords,
+  loadPassageMemoryByUser,
 } from "./lib/passageDue";
 import { ensurePassageHearts, stopMemorizingVerse } from "./lib/memorize";
 import {
@@ -46,6 +45,7 @@ import {
   deleteHeldPassageIfOwned,
   holdPassageMiss,
 } from "./lib/heldPassageAttempts";
+import { scheduleFromMemory } from "./lib/heldVerseAttempts";
 import { SHORT_VERSE_WORDS } from "../src/lib/memory-scheduler";
 import { shakyAfterUnhintedTry } from "../src/lib/passage-shaky";
 import {
@@ -58,7 +58,7 @@ import {
 } from "../src/lib/passage-due";
 import {
   isPassagePieceLocked,
-  localDayIndex,
+  passageTodayKey,
   progressPassagePiece,
   remainingIntroduces,
 } from "../src/lib/passage-frontier";
@@ -80,6 +80,7 @@ export const getForPack = query({
     packId: v.string(),
     now: v.number(),
     tzOffsetMinutes: v.number(),
+    timeZone: v.optional(v.string()),
   },
   returns: v.union(passageViewValidator, v.null()),
   handler: async (ctx, args) => {
@@ -92,7 +93,7 @@ export const getForPack = query({
     const row = await loadPassageForPack(ctx, packId, userId);
     if (!row) return null;
 
-    return toPassageView(row, args.now, args.tzOffsetMinutes);
+    return toPassageView(row, args.now, args.tzOffsetMinutes, args.timeZone);
   },
 });
 
@@ -122,9 +123,8 @@ export const recentReviews = query({
  * freezes client-supplied pieces (seeded from the in-Memory members' progress;
  * a pack with `passageRange` has only members inside it, and its pieces must
  * cover it exactly), writes one passage heart per chapter over the pieces'
- * verses, absorbs standalone verse items inside the passage, and clears
- * unified recitation. Never unhearts anything. Does not run on pack open
- * alone.
+ * verses, and absorbs standalone verse items inside the passage. Never
+ * unhearts anything. Does not run on pack open alone.
  */
 export const start = mutation({
   args: {
@@ -144,7 +144,12 @@ export const start = mutation({
       if (existing.userId !== userId) {
         throw new Error("Passage mode is not available for this pack");
       }
-      return toPassageView(existing, args.now, args.tzOffsetMinutes);
+      return toPassageView(
+        existing,
+        args.now,
+        args.tzOffsetMinutes,
+        args.timeZone,
+      );
     }
 
     const range = pack.passageRange ?? null;
@@ -154,7 +159,7 @@ export const start = mutation({
       !packAllowsPassageMode(pack.scope) ||
       (range !== null && !rangeAllowsPassageMode(range))
     ) {
-      throw new Error("This pack can't be learned as a passage");
+      throw new ConvexError("This pack can't be learned as a passage");
     }
 
     assertPiecesMatchScope(args.pieces, pack.scope, range);
@@ -167,7 +172,7 @@ export const start = mutation({
     );
     if (overlapping) {
       const other = await ctx.db.get(overlapping.packId);
-      throw new Error(
+      throw new ConvexError(
         other
           ? `This overlaps ${other.name}, which you're memorizing. Stop it first.`
           : "This overlaps a passage you're memorizing. Stop it first.",
@@ -180,13 +185,13 @@ export const start = mutation({
       pack.scope,
       pack.passageRange,
     );
+    const now = Date.now();
     const plan = planStart({
       pieces: args.pieces,
       hearts: members.map(memberToHeart),
       scope: pack.scope,
-      unifiedEnabled: pack.unifiedReviewEnabled === true,
-      memberSchedules: members.map(memberToSchedule),
-      now: args.now,
+      memberSchedules: members.map(scheduleFromMemory),
+      now,
       tzOffsetMinutes: args.tzOffsetMinutes,
       timeZone: args.timeZone,
     });
@@ -197,18 +202,21 @@ export const start = mutation({
       if (raced.userId !== userId) {
         throw new Error("Passage mode is not available for this pack");
       }
-      return toPassageView(raced, args.now, args.tzOffsetMinutes);
+      return toPassageView(
+        raced,
+        args.now,
+        args.tzOffsetMinutes,
+        args.timeZone,
+      );
     }
-
-    await ctx.db.patch(pack._id, { unifiedReviewEnabled: false });
 
     const row = await insertPassageMemory(ctx, {
       userId,
       packId: pack._id,
       plan,
-      now: args.now,
+      now,
     });
-    await ensurePassageHearts(ctx, userId, row, args.now);
+    await ensurePassageHearts(ctx, userId, row, now);
 
     const customPackVerseRefIds = await loadCustomPackVerseRefIds(ctx, userId);
     const absorbed = absorbedVerseItems(
@@ -219,25 +227,10 @@ export const start = mutation({
       row.pieces,
     );
     for (const member of absorbed) {
-      await stopMemorizingVerse(ctx, userId, member.verseRefId, args.now);
+      await stopMemorizingVerse(ctx, userId, member.verseRefId, now);
     }
 
-    return toPassageView(row, args.now, args.tzOffsetMinutes);
-  },
-});
-
-/**
- * Removes the passage overlay and its progress. Its passage hearts stay as
- * plain range hearts. Pack UX reverts to a verse collection.
- */
-export const stop = mutation({
-  args: { packId: v.id("packs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const row = await requirePassageForPack(ctx, args.packId, userId);
-    await deletePassageAndReviews(ctx, row);
-    return null;
+    return toPassageView(row, args.now, args.tzOffsetMinutes, args.timeZone);
   },
 });
 
@@ -250,6 +243,7 @@ export const introduceNext = mutation({
     packId: v.id("packs"),
     now: v.number(),
     tzOffsetMinutes: v.number(),
+    timeZone: v.optional(v.string()),
   },
   returns: passageViewValidator,
   handler: async (ctx, args) => {
@@ -259,7 +253,8 @@ export const introduceNext = mutation({
       throw new Error("No unreached pieces left");
     }
 
-    const todayKey = localDayIndex(args.now, args.tzOffsetMinutes);
+    const now = Date.now();
+    const todayKey = passageTodayKey(now, args.tzOffsetMinutes, args.timeZone);
     const remaining = remainingIntroduces({
       addsOnDay: row.addsOnDay,
       addDayKey: row.addDayKey,
@@ -285,7 +280,7 @@ export const introduceNext = mutation({
             attachment: "learning" as const,
             learnStage: 0,
             stageReps: 0,
-            dueAt: args.now,
+            dueAt: now,
           }
         : piece,
     );
@@ -295,10 +290,10 @@ export const introduceNext = mutation({
       pieces,
       addDayKey: todayKey,
       addsOnDay: usedToday + 1,
-      lastSessionAt: args.now,
-      updatedAt: args.now,
+      lastSessionAt: now,
+      updatedAt: now,
     });
-    return toPassageView(patched, args.now, args.tzOffsetMinutes);
+    return toPassageView(patched, now, args.tzOffsetMinutes, args.timeZone);
   },
 });
 
@@ -320,6 +315,7 @@ export const recordAttempt = mutation({
     now: v.number(),
     tzOffsetMinutes: v.number(),
     timeZone: v.optional(v.string()),
+    ...stampArgValidators,
     durationMs: v.optional(v.number()),
     pieceIndex: v.optional(v.number()),
     wordCount: v.optional(v.number()),
@@ -333,6 +329,8 @@ export const recordAttempt = mutation({
     const row = withNormalizedPieces(
       await requirePassageForPack(ctx, args.packId, userId),
     );
+    const stamp = await acceptedStampFor(ctx, userId, args);
+    const at = stamp.at;
 
     if (args.kind === "review") {
       const held = args.replaceHeldId
@@ -341,15 +339,17 @@ export const recordAttempt = mutation({
       const next = await commitPassageReview(ctx, row, {
         quality: args.quality,
         accuracy: args.accuracy,
-        now: args.now,
+        now: at,
         tzOffsetMinutes: args.tzOffsetMinutes,
         timeZone: args.timeZone,
         durationMs: args.durationMs,
         verseScores: args.verseScores,
         refresherUsed: args.refresherUsed,
         heldMissAccuracy: held?.accuracy,
+        stamp,
+        clientNow: args.now,
       });
-      return toPassageView(next, args.now, args.tzOffsetMinutes);
+      return toPassageView(next, args.now, args.tzOffsetMinutes, args.timeZone);
     }
 
     await insertPassageReview(ctx, {
@@ -359,9 +359,12 @@ export const recordAttempt = mutation({
       kind: args.kind,
       quality: args.quality,
       accuracy: args.accuracy,
-      now: args.now,
+      now: at,
+      timeZone: args.timeZone,
       durationMs: args.durationMs,
       pieceIndex: args.pieceIndex,
+      stamp,
+      clientNow: args.now,
     });
 
     let next;
@@ -381,10 +384,10 @@ export const recordAttempt = mutation({
       }
 
       let pieces = row.pieces;
-      if (!isPassagePieceLocked(piece, args.now)) {
+      if (!isPassagePieceLocked(piece, at)) {
         const progressed = progressPassagePiece(piece, {
           accuracy: args.accuracy,
-          now: args.now,
+          now: at,
           tzOffsetMinutes: args.tzOffsetMinutes,
           timeZone: args.timeZone,
           wordCount: resolvedPassageWordCount(args.wordCount),
@@ -399,17 +402,17 @@ export const recordAttempt = mutation({
         pieces.every((current) => current.attachment === "solid");
       const graduating = allSolid && row.status === "building";
       const schedule = graduating
-        ? freshReviewingSchedule(args.now, args.tzOffsetMinutes, args.timeZone)
+        ? freshReviewingSchedule(at, args.tzOffsetMinutes, args.timeZone)
         : null;
 
       next = await patchPassageMemory(ctx, row._id, {
         pieces,
-        lastSessionAt: args.now,
-        updatedAt: args.now,
+        lastSessionAt: at,
+        updatedAt: at,
         ...(schedule
           ? {
               status: "reviewing" as const,
-              ...celebrationPendingPatch(row, "reviewing", args.now),
+              ...celebrationPendingPatch(row, "reviewing", at),
               ease: schedule.ease,
               intervalDays: schedule.intervalDays,
               dueAt: schedule.dueAt,
@@ -423,12 +426,12 @@ export const recordAttempt = mutation({
     } else {
       next = await patchPassageMemory(ctx, row._id, {
         pieces: row.pieces,
-        lastSessionAt: args.now,
-        updatedAt: args.now,
+        lastSessionAt: at,
+        updatedAt: at,
       });
     }
 
-    return toPassageView(next, args.now, args.tzOffsetMinutes);
+    return toPassageView(next, args.now, args.tzOffsetMinutes, args.timeZone);
   },
 });
 
@@ -446,12 +449,14 @@ export const holdAttempt = mutation({
     now: v.number(),
     tzOffsetMinutes: v.number(),
     timeZone: v.optional(v.string()),
+    ...stampArgValidators,
     durationMs: v.optional(v.number()),
   },
   returns: v.object({ heldId: v.id("heldPassageAttempts") }),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
     const row = await requirePassageForPack(ctx, args.packId, userId);
+    const stamp = await acceptedStampFor(ctx, userId, args);
     const heldId = await holdPassageMiss(
       ctx,
       row,
@@ -459,9 +464,9 @@ export const holdAttempt = mutation({
         quality: args.quality,
         accuracy: args.accuracy,
         verseScores: args.verseScores,
-        attemptedAt: args.now,
+        attemptedAt: stamp.at,
         tzOffsetMinutes: args.tzOffsetMinutes,
-        ...(args.timeZone !== undefined ? { timeZone: args.timeZone } : {}),
+        stamp,
         ...(args.durationMs !== undefined
           ? { durationMs: args.durationMs }
           : {}),
@@ -482,13 +487,16 @@ export const applyHeldAttempt = mutation({
     packId: v.id("packs"),
     now: v.number(),
     tzOffsetMinutes: v.number(),
+    timeZone: v.optional(v.string()),
   },
   returns: v.union(passageViewValidator, v.null()),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
     await applyHeldPassageById(ctx, args.heldId, userId);
     const row = await loadPassageForPack(ctx, args.packId, userId);
-    return row ? toPassageView(row, args.now, args.tzOffsetMinutes) : null;
+    return row
+      ? toPassageView(row, Date.now(), args.tzOffsetMinutes, args.timeZone)
+      : null;
   },
 });
 
@@ -513,6 +521,7 @@ export const notePracticeRecital = mutation({
     verseScores: verseScoresValidator,
     now: v.number(),
     tzOffsetMinutes: v.number(),
+    timeZone: v.optional(v.string()),
   },
   returns: passageViewValidator,
   handler: async (ctx, args) => {
@@ -520,8 +529,9 @@ export const notePracticeRecital = mutation({
     const row = withNormalizedPieces(
       await requirePassageForPack(ctx, args.packId, userId),
     );
+    const now = Date.now();
     if (row.status !== "reviewing" && row.status !== "mastered") {
-      return toPassageView(row, args.now, args.tzOffsetMinutes);
+      return toPassageView(row, now, args.tzOffsetMinutes, args.timeZone);
     }
     await ctx.db.patch(row._id, {
       shakyVerses: shakyAfterUnhintedTry(
@@ -532,7 +542,7 @@ export const notePracticeRecital = mutation({
     });
     const next = await ctx.db.get(row._id);
     if (!next) throw new Error("Failed to update passage memory");
-    return toPassageView(next, args.now, args.tzOffsetMinutes);
+    return toPassageView(next, now, args.tzOffsetMinutes, args.timeZone);
   },
 });
 
@@ -551,20 +561,6 @@ export const markCelebrated = mutation({
   },
 });
 
-export const dismissMigrationBanner = mutation({
-  args: { packId: v.id("packs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    const row = await requirePassageForPack(ctx, args.packId, userId);
-    await patchPassageMemory(ctx, row._id, {
-      migrationBannerDismissed: true,
-      updatedAt: Date.now(),
-    });
-    return null;
-  },
-});
-
 /**
  * Building passage packs with a learning session available today. Only packs
  * that already have a `passageMemory` row appear — an eligible collection
@@ -572,26 +568,42 @@ export const dismissMigrationBanner = mutation({
  * `verseMemory.dueQueue`, not here.
  */
 export const dueForLearning = query({
-  args: { now: v.number(), tzOffsetMinutes: v.number() },
+  args: {
+    now: v.number(),
+    tzOffsetMinutes: v.number(),
+    timeZone: v.optional(v.string()),
+  },
   returns: v.array(dueQueuePackItemValidator),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserIdOrNull(ctx);
     if (!userId) return [];
 
-    const projected = await loadPassageDueRecords(ctx, userId, args.now);
+    const projected = await loadPassageDueRecords(ctx, userId);
     const items: Array<
       NonNullable<ReturnType<typeof toBuildingPassagePackItem>>
     > = [];
     for (const due of projected) {
       if (
-        !isProjectedPassageDueForLearning(due, args.now, args.tzOffsetMinutes)
+        !isProjectedPassageDueForLearning(
+          due,
+          args.now,
+          args.tzOffsetMinutes,
+          args.timeZone,
+        )
       ) {
         continue;
       }
       const raw = await ctx.db.get(due.passageMemoryId);
       if (!raw || raw.userId !== userId) continue;
       const row = withNormalizedPieces(raw);
-      if (!isPassageDueForLearning(row, args.now, args.tzOffsetMinutes)) {
+      if (
+        !isPassageDueForLearning(
+          row,
+          args.now,
+          args.tzOffsetMinutes,
+          args.timeZone,
+        )
+      ) {
         continue;
       }
       const pack = await ctx.db.get(row.packId);
@@ -613,7 +625,8 @@ export const ensureDueBackfill = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    await ensurePassageDueBackfill(ctx, userId, args.now);
+    void args.now;
+    await ensurePassageDueBackfill(ctx, userId, Date.now());
     return null;
   },
 });
@@ -627,6 +640,7 @@ export const startOver = mutation({
     packId: v.id("packs"),
     now: v.number(),
     tzOffsetMinutes: v.number(),
+    timeZone: v.optional(v.string()),
   },
   returns: passageViewValidator,
   handler: async (ctx, args) => {
@@ -635,11 +649,12 @@ export const startOver = mutation({
       await requirePassageForPack(ctx, args.packId, userId),
     );
     await deleteHeldForPassage(ctx, row._id);
+    const now = Date.now();
     const next = await patchPassageMemory(ctx, row._id, {
-      ...startOverPassagePatch(row.pieces, args.now),
-      updatedAt: args.now,
+      ...startOverPassagePatch(row.pieces, now),
+      updatedAt: now,
     });
-    return toPassageView(next, args.now, args.tzOffsetMinutes);
+    return toPassageView(next, now, args.tzOffsetMinutes, args.timeZone);
   },
 });
 

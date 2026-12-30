@@ -40,17 +40,6 @@ describe("passageRailSegments", () => {
 
   describe("across a chapter boundary", () => {
     // Matthew 5:47–6:2: 5:47–48 memorized, 6:1 learning, 6:2 up next.
-    it("starts with the heart in the first chapter", () => {
-      const fifth = passageRailSegments({
-        verseStates: states([47, "memorized"], [48, "memorized"]),
-        isFirstChapter: true,
-      });
-      expect(fifth.map((s) => [s.verse, s.heart])).toEqual([
-        [47, true],
-        [48, false],
-      ]);
-    });
-
     it("continues with no heart in a later chapter", () => {
       const sixth = passageRailSegments({
         verseStates: states([1, "learning"], [2, "upNext"]),

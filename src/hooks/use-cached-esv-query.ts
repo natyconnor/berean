@@ -1,12 +1,11 @@
 import { useAction } from "convex/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
-import {
-  type EsvChapterData,
-  getCachedPassage,
-  setCachedPassage,
-} from "../../shared/esv-api";
+import type { EsvChapterData } from "../../shared/esv-api";
 import { logInteraction } from "@/lib/dev-log";
+import { getCachedPassage, setCachedPassage } from "@/lib/esv-passage-cache";
+import { joinPrefetchOrFetch } from "@/lib/esv-passage-prefetch";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 
 interface AsyncQueryState {
   query: string | null;
@@ -96,7 +95,7 @@ export function useCachedEsvQuery(
 
     const startedAt = performance.now();
 
-    void fetchPassage({ query })
+    void joinPrefetchOrFetch(query, fetchPassage)
       .then((data) => {
         if (requestVersion !== requestVersionRef.current) return;
         setCachedPassage(query, data);
@@ -119,8 +118,7 @@ export function useCachedEsvQuery(
         setAsyncState({
           query,
           data: null,
-          error:
-            error instanceof Error ? error.message : "Couldn't load passage",
+          error: userFacingErrorMessage(error, "Couldn't load passage"),
         });
       });
   }, [enabled, fetchPassage, query, retryNonce]);

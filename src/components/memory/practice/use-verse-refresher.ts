@@ -23,14 +23,11 @@ type VerseRefresherState =
 
 const NO_VERSES: readonly PassageVerseKey[] = [];
 
-function opened(
-  kind: VerseRefresherKind,
-  random: () => number,
-): VerseRefresherState {
+function opened(kind: VerseRefresherKind): VerseRefresherState {
   return {
     phase: "step1",
     kind,
-    seed: Math.floor(random() * 2 ** 32),
+    seed: Math.floor(Math.random() * 2 ** 32),
     everyWord: null,
   };
 }
@@ -40,33 +37,24 @@ function opened(
  * leave-counts line cannot leak onto a pre-try or practice round. With
  * `openAs`, it starts open at step 1 (••• Refresh).
  */
-export function useVerseRefresher(
-  openAs?: VerseRefresherKind,
-  random: () => number = Math.random,
-) {
+export function useVerseRefresher(openAs?: VerseRefresherKind) {
   const [state, setState] = useState<VerseRefresherState>(() =>
-    openAs ? opened(openAs, random) : { phase: "off" },
+    openAs ? opened(openAs) : { phase: "off" },
   );
 
-  const open = useCallback(
-    (kind: VerseRefresherKind = "pre-try") => {
-      setState(opened(kind, random));
-    },
-    [random],
-  );
+  const open = useCallback((kind: VerseRefresherKind) => {
+    setState(opened(kind));
+  }, []);
 
   /**
    * Step 1 went under 85%: Continue leads to an every-word step on `verses`
    * (a passage's missed verses; a verse card passes none).
    */
-  const needEveryWord = useCallback(
-    (verses: readonly PassageVerseKey[] = []) => {
-      setState((current) =>
-        current.phase === "step1" ? { ...current, everyWord: verses } : current,
-      );
-    },
-    [],
-  );
+  const needEveryWord = useCallback((verses: readonly PassageVerseKey[]) => {
+    setState((current) =>
+      current.phase === "step1" ? { ...current, everyWord: verses } : current,
+    );
+  }, []);
 
   /** Step 1 to the every-word step when it is needed, else to From memory. */
   const continueToNext = useCallback(() => {

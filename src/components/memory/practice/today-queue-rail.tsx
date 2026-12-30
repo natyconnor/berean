@@ -266,7 +266,7 @@ export function TodayQueueRail({
                 />
               ) : null}
               <div className="flex h-[30px] items-center gap-1.5">
-                {jumpTo && onSelect ? (
+                {jumpTo && jumpTo.state !== "current" && onSelect ? (
                   <button
                     type="button"
                     className={cn(

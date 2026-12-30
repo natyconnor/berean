@@ -127,6 +127,10 @@ describe("TodayQueueRail", () => {
     expect(
       screen.queryByRole("button", { name: /Psalm 1\b/ }),
     ).not.toBeInTheDocument();
+    // Its heading would only reopen the same card.
+    expect(
+      screen.queryByRole("button", { name: "Go to Passages" }),
+    ).not.toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Go to Psalm 3" }),
     );

@@ -1,6 +1,7 @@
 import { createContext } from "react";
 
 import { getBookInfo } from "./bible-books";
+import { readStorageItem, writeStorageItem } from "./browser-storage";
 import { createTab } from "./tab-state";
 import type { Tab } from "./tab-types";
 import { parsePassageId } from "./verse-ref-utils";
@@ -8,7 +9,6 @@ import { parsePassageId } from "./verse-ref-utils";
 export interface PassageNavigationSearch {
   startVerse?: number;
   endVerse?: number;
-  mode?: "compose" | "read";
   source?: "search";
 }
 
@@ -67,8 +67,8 @@ function toTab(raw: unknown, index: number): Tab | null {
 }
 
 export function loadTabs(): Tab[] {
+  const saved = readStorageItem("local", STORAGE_KEY);
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = parseStoredJson(saved);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -79,15 +79,11 @@ export function loadTabs(): Tab[] {
       }
     }
   } catch {
-    // ignore
+    // Unreadable saved tabs: start from the default tab.
   }
   return [{ id: "default", passageId: "John-1", label: "John 1" }];
 }
 
 export function saveTabs(tabs: Tab[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
-  } catch {
-    // ignore
-  }
+  writeStorageItem("local", STORAGE_KEY, JSON.stringify(tabs));
 }

@@ -33,7 +33,9 @@ lerna-debug.log*
 !.cursor/hooks/
 !.cursor/hooks/**
 !.cursor/skills/
-.claude
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 .DS_Store
 *.suo
 *.ntvs*
@@ -49,6 +51,10 @@ coverage
 
 .tanstack
 
+*.tsbuildinfo
+
 docs/*
+!docs/ARCHITECTURE.md
 !docs/proposals/
 !docs/proposals/**
+.vercel

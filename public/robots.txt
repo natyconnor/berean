@@ -3,6 +3,14 @@ Allow: /$
 Allow: /privacy$
 Allow: /terms$
 Allow: /license$
+Allow: /download$
+# What those pages need to render.
+Allow: /assets/
+Allow: /berean-hero.webp$
+Allow: /berean-icon.png$
+Allow: /berean-logo.png$
+Allow: /favicon.ico$
+Allow: /favicon.svg$
 Disallow: /
 
 Sitemap: https://berean.nathanconnor.dev/sitemap.xml

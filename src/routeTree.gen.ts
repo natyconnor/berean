@@ -10,13 +10,15 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DownloadRouteImport } from './routes/download'
 import { Route as LicenseRouteImport } from './routes/license'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as ThemeTestRouteImport } from './routes/theme-test'
+import { Route as YearInReviewRouteImport } from './routes/year-in-review'
 import { Route as MemoryIndexRouteImport } from './routes/memory/index'
 import { Route as MemoryPackIdRouteImport } from './routes/memory/$packId'
+import { Route as MemoryHeartsRouteImport } from './routes/memory/hearts'
 import { Route as MemoryLearnRouteImport } from './routes/memory/learn'
 import { Route as MemoryLibraryRouteImport } from './routes/memory/library'
 import { Route as MemoryNewRouteImport } from './routes/memory/new'
@@ -28,9 +30,6 @@ import { Route as MemoryVersesRouteImport } from './routes/memory/verses'
 import { Route as PassagePassageIdRouteImport } from './routes/passage/$passageId'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsTagsRouteImport } from './routes/settings/tags'
-import { Route as StudyIndexRouteImport } from './routes/study/index'
-import { Route as StudySessionIdRouteImport } from './routes/study/$sessionId'
-import { Route as StudyNewRouteImport } from './routes/study/new'
 import { Route as MemoryPresetsIndexRouteImport } from './routes/memory/presets/index'
 import { Route as MemoryPresetsPresetIdRouteImport } from './routes/memory/presets/$presetId'
 import { Route as MemoryVerseVerseRefIdRouteImport } from './routes/memory/verse.$verseRefId'
@@ -41,6 +40,11 @@ import { Route as MemoryPackIdReviewRouteImport } from './routes/memory_.$packId
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadRoute = DownloadRouteImport.update({
+  id: '/download',
+  path: '/download',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LicenseRoute = LicenseRouteImport.update({
@@ -63,9 +67,9 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ThemeTestRoute = ThemeTestRouteImport.update({
-  id: '/theme-test',
-  path: '/theme-test',
+const YearInReviewRoute = YearInReviewRouteImport.update({
+  id: '/year-in-review',
+  path: '/year-in-review',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MemoryIndexRoute = MemoryIndexRouteImport.update({
@@ -76,6 +80,11 @@ const MemoryIndexRoute = MemoryIndexRouteImport.update({
 const MemoryPackIdRoute = MemoryPackIdRouteImport.update({
   id: '/memory/$packId',
   path: '/memory/$packId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MemoryHeartsRoute = MemoryHeartsRouteImport.update({
+  id: '/memory/hearts',
+  path: '/memory/hearts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MemoryLearnRoute = MemoryLearnRouteImport.update({
@@ -133,21 +142,6 @@ const SettingsTagsRoute = SettingsTagsRouteImport.update({
   path: '/settings/tags',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StudyIndexRoute = StudyIndexRouteImport.update({
-  id: '/study/',
-  path: '/study/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StudySessionIdRoute = StudySessionIdRouteImport.update({
-  id: '/study/$sessionId',
-  path: '/study/$sessionId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StudyNewRoute = StudyNewRouteImport.update({
-  id: '/study/new',
-  path: '/study/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MemoryPresetsIndexRoute = MemoryPresetsIndexRouteImport.update({
   id: '/memory/presets/',
   path: '/memory/presets/',
@@ -181,12 +175,14 @@ const MemoryPackIdReviewRoute = MemoryPackIdReviewRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/download': typeof DownloadRoute
   '/license': typeof LicenseRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
-  '/theme-test': typeof ThemeTestRoute
+  '/year-in-review': typeof YearInReviewRoute
   '/memory/$packId': typeof MemoryPackIdRoute
+  '/memory/hearts': typeof MemoryHeartsRoute
   '/memory/learn': typeof MemoryLearnRoute
   '/memory/library': typeof MemoryLibraryRoute
   '/memory/new': typeof MemoryNewRoute
@@ -197,11 +193,8 @@ export interface FileRoutesByFullPath {
   '/memory/verses': typeof MemoryVersesRoute
   '/passage/$passageId': typeof PassagePassageIdRoute
   '/settings/tags': typeof SettingsTagsRoute
-  '/study/$sessionId': typeof StudySessionIdRoute
-  '/study/new': typeof StudyNewRoute
   '/memory/': typeof MemoryIndexRoute
   '/settings/': typeof SettingsIndexRoute
-  '/study/': typeof StudyIndexRoute
   '/memory/presets/$presetId': typeof MemoryPresetsPresetIdRoute
   '/memory/verse/$verseRefId': typeof MemoryVerseVerseRefIdRoute
   '/memory/$packId/learn': typeof MemoryPackIdLearnRoute
@@ -211,12 +204,14 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/download': typeof DownloadRoute
   '/license': typeof LicenseRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
-  '/theme-test': typeof ThemeTestRoute
+  '/year-in-review': typeof YearInReviewRoute
   '/memory/$packId': typeof MemoryPackIdRoute
+  '/memory/hearts': typeof MemoryHeartsRoute
   '/memory/learn': typeof MemoryLearnRoute
   '/memory/library': typeof MemoryLibraryRoute
   '/memory/new': typeof MemoryNewRoute
@@ -227,11 +222,8 @@ export interface FileRoutesByTo {
   '/memory/verses': typeof MemoryVersesRoute
   '/passage/$passageId': typeof PassagePassageIdRoute
   '/settings/tags': typeof SettingsTagsRoute
-  '/study/$sessionId': typeof StudySessionIdRoute
-  '/study/new': typeof StudyNewRoute
   '/memory': typeof MemoryIndexRoute
   '/settings': typeof SettingsIndexRoute
-  '/study': typeof StudyIndexRoute
   '/memory/presets/$presetId': typeof MemoryPresetsPresetIdRoute
   '/memory/verse/$verseRefId': typeof MemoryVerseVerseRefIdRoute
   '/memory/$packId/learn': typeof MemoryPackIdLearnRoute
@@ -242,12 +234,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/download': typeof DownloadRoute
   '/license': typeof LicenseRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
-  '/theme-test': typeof ThemeTestRoute
+  '/year-in-review': typeof YearInReviewRoute
   '/memory/$packId': typeof MemoryPackIdRoute
+  '/memory/hearts': typeof MemoryHeartsRoute
   '/memory/learn': typeof MemoryLearnRoute
   '/memory/library': typeof MemoryLibraryRoute
   '/memory/new': typeof MemoryNewRoute
@@ -258,11 +252,8 @@ export interface FileRoutesById {
   '/memory/verses': typeof MemoryVersesRoute
   '/passage/$passageId': typeof PassagePassageIdRoute
   '/settings/tags': typeof SettingsTagsRoute
-  '/study/$sessionId': typeof StudySessionIdRoute
-  '/study/new': typeof StudyNewRoute
   '/memory/': typeof MemoryIndexRoute
   '/settings/': typeof SettingsIndexRoute
-  '/study/': typeof StudyIndexRoute
   '/memory/presets/$presetId': typeof MemoryPresetsPresetIdRoute
   '/memory/verse/$verseRefId': typeof MemoryVerseVerseRefIdRoute
   '/memory_/$packId/learn': typeof MemoryPackIdLearnRoute
@@ -274,12 +265,14 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/download'
     | '/license'
     | '/privacy'
     | '/search'
     | '/terms'
-    | '/theme-test'
+    | '/year-in-review'
     | '/memory/$packId'
+    | '/memory/hearts'
     | '/memory/learn'
     | '/memory/library'
     | '/memory/new'
@@ -290,11 +283,8 @@ export interface FileRouteTypes {
     | '/memory/verses'
     | '/passage/$passageId'
     | '/settings/tags'
-    | '/study/$sessionId'
-    | '/study/new'
     | '/memory/'
     | '/settings/'
-    | '/study/'
     | '/memory/presets/$presetId'
     | '/memory/verse/$verseRefId'
     | '/memory/$packId/learn'
@@ -304,12 +294,14 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/download'
     | '/license'
     | '/privacy'
     | '/search'
     | '/terms'
-    | '/theme-test'
+    | '/year-in-review'
     | '/memory/$packId'
+    | '/memory/hearts'
     | '/memory/learn'
     | '/memory/library'
     | '/memory/new'
@@ -320,11 +312,8 @@ export interface FileRouteTypes {
     | '/memory/verses'
     | '/passage/$passageId'
     | '/settings/tags'
-    | '/study/$sessionId'
-    | '/study/new'
     | '/memory'
     | '/settings'
-    | '/study'
     | '/memory/presets/$presetId'
     | '/memory/verse/$verseRefId'
     | '/memory/$packId/learn'
@@ -334,12 +323,14 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/download'
     | '/license'
     | '/privacy'
     | '/search'
     | '/terms'
-    | '/theme-test'
+    | '/year-in-review'
     | '/memory/$packId'
+    | '/memory/hearts'
     | '/memory/learn'
     | '/memory/library'
     | '/memory/new'
@@ -350,11 +341,8 @@ export interface FileRouteTypes {
     | '/memory/verses'
     | '/passage/$passageId'
     | '/settings/tags'
-    | '/study/$sessionId'
-    | '/study/new'
     | '/memory/'
     | '/settings/'
-    | '/study/'
     | '/memory/presets/$presetId'
     | '/memory/verse/$verseRefId'
     | '/memory_/$packId/learn'
@@ -365,12 +353,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DownloadRoute: typeof DownloadRoute
   LicenseRoute: typeof LicenseRoute
   PrivacyRoute: typeof PrivacyRoute
   SearchRoute: typeof SearchRoute
   TermsRoute: typeof TermsRoute
-  ThemeTestRoute: typeof ThemeTestRoute
+  YearInReviewRoute: typeof YearInReviewRoute
   MemoryPackIdRoute: typeof MemoryPackIdRoute
+  MemoryHeartsRoute: typeof MemoryHeartsRoute
   MemoryLearnRoute: typeof MemoryLearnRoute
   MemoryLibraryRoute: typeof MemoryLibraryRoute
   MemoryNewRoute: typeof MemoryNewRoute
@@ -381,11 +371,8 @@ export interface RootRouteChildren {
   MemoryVersesRoute: typeof MemoryVersesRoute
   PassagePassageIdRoute: typeof PassagePassageIdRoute
   SettingsTagsRoute: typeof SettingsTagsRoute
-  StudySessionIdRoute: typeof StudySessionIdRoute
-  StudyNewRoute: typeof StudyNewRoute
   MemoryIndexRoute: typeof MemoryIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
-  StudyIndexRoute: typeof StudyIndexRoute
   MemoryPresetsPresetIdRoute: typeof MemoryPresetsPresetIdRoute
   MemoryVerseVerseRefIdRoute: typeof MemoryVerseVerseRefIdRoute
   MemoryPackIdLearnRoute: typeof MemoryPackIdLearnRoute
@@ -401,6 +388,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download': {
+      id: '/download'
+      path: '/download'
+      fullPath: '/download'
+      preLoaderRoute: typeof DownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/license': {
@@ -431,11 +425,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/theme-test': {
-      id: '/theme-test'
-      path: '/theme-test'
-      fullPath: '/theme-test'
-      preLoaderRoute: typeof ThemeTestRouteImport
+    '/year-in-review': {
+      id: '/year-in-review'
+      path: '/year-in-review'
+      fullPath: '/year-in-review'
+      preLoaderRoute: typeof YearInReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/memory/': {
@@ -450,6 +444,13 @@ declare module '@tanstack/react-router' {
       path: '/memory/$packId'
       fullPath: '/memory/$packId'
       preLoaderRoute: typeof MemoryPackIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/memory/hearts': {
+      id: '/memory/hearts'
+      path: '/memory/hearts'
+      fullPath: '/memory/hearts'
+      preLoaderRoute: typeof MemoryHeartsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/memory/learn': {
@@ -529,27 +530,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsTagsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/study/': {
-      id: '/study/'
-      path: '/study'
-      fullPath: '/study/'
-      preLoaderRoute: typeof StudyIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/study/$sessionId': {
-      id: '/study/$sessionId'
-      path: '/study/$sessionId'
-      fullPath: '/study/$sessionId'
-      preLoaderRoute: typeof StudySessionIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/study/new': {
-      id: '/study/new'
-      path: '/study/new'
-      fullPath: '/study/new'
-      preLoaderRoute: typeof StudyNewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/memory/presets/': {
       id: '/memory/presets/'
       path: '/memory/presets'
@@ -597,12 +577,14 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DownloadRoute: DownloadRoute,
   LicenseRoute: LicenseRoute,
   PrivacyRoute: PrivacyRoute,
   SearchRoute: SearchRoute,
   TermsRoute: TermsRoute,
-  ThemeTestRoute: ThemeTestRoute,
+  YearInReviewRoute: YearInReviewRoute,
   MemoryPackIdRoute: MemoryPackIdRoute,
+  MemoryHeartsRoute: MemoryHeartsRoute,
   MemoryLearnRoute: MemoryLearnRoute,
   MemoryLibraryRoute: MemoryLibraryRoute,
   MemoryNewRoute: MemoryNewRoute,
@@ -613,11 +595,8 @@ const rootRouteChildren: RootRouteChildren = {
   MemoryVersesRoute: MemoryVersesRoute,
   PassagePassageIdRoute: PassagePassageIdRoute,
   SettingsTagsRoute: SettingsTagsRoute,
-  StudySessionIdRoute: StudySessionIdRoute,
-  StudyNewRoute: StudyNewRoute,
   MemoryIndexRoute: MemoryIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
-  StudyIndexRoute: StudyIndexRoute,
   MemoryPresetsPresetIdRoute: MemoryPresetsPresetIdRoute,
   MemoryVerseVerseRefIdRoute: MemoryVerseVerseRefIdRoute,
   MemoryPackIdLearnRoute: MemoryPackIdLearnRoute,

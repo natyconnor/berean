@@ -1,18 +1,28 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import type { HTMLAttributes, ReactNode } from "react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ConvexError } from "convex/values";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STARTER_TAG_CATEGORIES } from "@/lib/starter-tags";
+import { convexMock } from "@/test/convex-mock";
+import { tutorialStatus } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
 import { SettingsPage } from "./settings-page";
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 const navigateMock = vi.fn();
 const startTourMock = vi.fn();
-const useQueryMock = vi.fn<(...args: unknown[]) => unknown>();
-const addManyMock = vi.fn();
-const removeManyMock = vi.fn();
-const removeCustomTagAndDetachMock = vi.fn();
-const setCategoryColorMock = vi.fn();
-const seedDevChapterNotesMock = vi.fn();
-const resetHintMock = vi.fn();
+const setCategoryColor = convexMock.mutation(
+  api.userSettings.setStarterTagCategoryColor,
+);
+const seedDevChapterNotes = convexMock.mutation(api.seed.seedDevChapterNotes);
+const resetHint = convexMock.mutation(api.onboarding.resetHint);
+const addMany = convexMock.mutation(api.tags.addMany);
+const toastError = vi.hoisted(() => vi.fn());
+
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock,
@@ -48,52 +58,8 @@ vi.mock("@convex-dev/auth/react", () => ({
   }),
 }));
 
-vi.mock("convex/react", () => ({
-  useQuery: (...args: unknown[]) => useQueryMock(...args),
-  useMutation: (reference: string) => {
-    switch (reference) {
-      case "api.tags.addMany":
-        return addManyMock;
-      case "api.tags.removeMany":
-        return removeManyMock;
-      case "api.tags.removeCustomTagAndDetach":
-        return removeCustomTagAndDetachMock;
-      case "api.userSettings.setStarterTagCategoryColor":
-        return setCategoryColorMock;
-      case "api.seed.seedDevChapterNotes":
-        return seedDevChapterNotesMock;
-      case "api.onboarding.resetHint":
-        return resetHintMock;
-      case "api.users.deleteMyAccount":
-        return vi.fn();
-      default:
-        return vi.fn();
-    }
-  },
-}));
-
-vi.mock("../../../convex/_generated/api", () => ({
-  api: {
-    tags: {
-      listCatalog: "api.tags.listCatalog",
-      addMany: "api.tags.addMany",
-      removeMany: "api.tags.removeMany",
-      removeCustomTagAndDetach: "api.tags.removeCustomTagAndDetach",
-    },
-    userSettings: {
-      getTutorialStatus: "api.userSettings.getTutorialStatus",
-      setStarterTagCategoryColor: "api.userSettings.setStarterTagCategoryColor",
-    },
-    onboarding: {
-      resetHint: "api.onboarding.resetHint",
-    },
-    seed: {
-      seedDevChapterNotes: "api.seed.seedDevChapterNotes",
-    },
-    users: {
-      deleteMyAccount: "api.users.deleteMyAccount",
-    },
-  },
+vi.mock("@/components/year-in-review/use-year-in-review-access", () => ({
+  useAvailableYears: () => undefined,
 }));
 
 vi.mock("@/components/settings/import-export-section", () => ({
@@ -113,46 +79,20 @@ vi.mock("@/lib/use-tabs", () => ({
   }),
 }));
 
-vi.mock("@/components/ui/tooltip-button", () => ({
-  TooltipButton: ({
-    children,
-    ...props
-  }: ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode }) => (
-    <button type="button" {...props}>
-      {children}
-    </button>
-  ),
-}));
-
 describe("SettingsPage", () => {
   beforeEach(() => {
     navigateMock.mockReset();
     startTourMock.mockReset();
-    useQueryMock.mockReset();
-    addManyMock.mockReset();
-    removeManyMock.mockReset();
-    removeCustomTagAndDetachMock.mockReset();
-    setCategoryColorMock.mockReset();
-    seedDevChapterNotesMock.mockReset();
-    resetHintMock.mockReset();
+    toastError.mockReset();
+    convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+    convexMock
+      .query(api.userSettings.getTutorialStatus)
+      .mockReturnValue(tutorialStatus());
   });
 
   it("runs the dev seed mutation and renders the returned summary", async () => {
     const user = userEvent.setup();
-    const catalog: Array<{ tag: string }> = [];
-    const setupStatus = {
-      categoryColors: {},
-    };
-    useQueryMock.mockImplementation((reference: unknown) => {
-      if (reference === "api.tags.listCatalog") {
-        return catalog;
-      }
-      if (reference === "api.userSettings.getTutorialStatus") {
-        return setupStatus;
-      }
-      return undefined;
-    });
-    seedDevChapterNotesMock.mockResolvedValue({
+    seedDevChapterNotes.mockResolvedValue({
       seed: 42,
       selectedChapters: 50,
       heavyChapters: 10,
@@ -163,18 +103,17 @@ describe("SettingsPage", () => {
       cleanup: {
         notesDeleted: 12,
         linksDeleted: 12,
-        verseRefsDeleted: 6,
       },
       usedTags: ["faith", "love"],
     });
 
-    render(<SettingsPage />);
+    renderWithProviders(<SettingsPage />);
 
     await user.click(
       screen.getByRole("button", { name: /generate dev test notes/i }),
     );
 
-    expect(seedDevChapterNotesMock).toHaveBeenCalledWith({
+    expect(seedDevChapterNotes).toHaveBeenCalledWith({
       confirmReplace: true,
     });
     expect(
@@ -190,58 +129,229 @@ describe("SettingsPage", () => {
     expect(screen.getByText(/starter tags used:/i)).toBeInTheDocument();
   });
 
-  it("does not show Mode Dock preference options", () => {
-    useQueryMock.mockImplementation((reference: unknown) => {
-      if (reference === "api.tags.listCatalog") {
-        return [];
+  it("says why the dev seed was refused", async () => {
+    const user = userEvent.setup();
+    seedDevChapterNotes.mockRejectedValue(
+      new ConvexError("Sample data is off on this deployment."),
+    );
+
+    renderWithProviders(<SettingsPage />);
+    await user.click(
+      screen.getByRole("button", { name: /generate dev test notes/i }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sample data is off on this deployment.",
+    );
+  });
+
+  it("shows Berean for Mac just above the legal links, only in the Mac app", () => {
+    const { unmount } = renderWithProviders(<SettingsPage />);
+    expect(
+      screen.queryByRole("heading", { name: "Berean for Mac" }),
+    ).toBeNull();
+    unmount();
+
+    // A shell from before the version bridge: still no card.
+    window.bereanDesktop = { isDesktop: true, platform: "darwin" };
+    const oldShell = renderWithProviders(<SettingsPage />);
+    expect(
+      screen.queryByRole("heading", { name: "Berean for Mac" }),
+    ).toBeNull();
+    oldShell.unmount();
+
+    window.bereanDesktop = {
+      isDesktop: true,
+      platform: "darwin",
+      shellVersion: "1.0.2",
+    };
+    renderWithProviders(<SettingsPage />);
+    const card = screen
+      .getByRole("heading", { name: "Berean for Mac" })
+      .closest("section");
+    expect(card).toHaveTextContent("Version 1.0.2");
+    expect(card?.nextElementSibling).toContainElement(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    );
+    delete window.bereanDesktop;
+  });
+
+  it("offers Download for Mac first, only on a Mac in the browser", () => {
+    const userAgent = vi.spyOn(window.navigator, "userAgent", "get");
+    const downloadLink = () =>
+      screen.queryByRole("link", { name: "Download for Mac" });
+
+    userAgent.mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+    );
+    const mac = renderWithProviders(<SettingsPage />);
+    const row = downloadLink()?.closest("section");
+    expect(downloadLink()).toHaveAttribute("href", "/download");
+    expect(row?.nextElementSibling).toBe(
+      screen.getByTestId("import-export-section"),
+    );
+    mac.unmount();
+
+    // Inside the Mac app: no row, just the existing update card.
+    window.bereanDesktop = {
+      isDesktop: true,
+      platform: "darwin",
+      shellVersion: "1.0.2",
+    };
+    const app = renderWithProviders(<SettingsPage />);
+    expect(downloadLink()).toBeNull();
+    expect(screen.getByText("Version 1.0.2")).toBeInTheDocument();
+    app.unmount();
+    delete window.bereanDesktop;
+
+    userAgent.mockReturnValue(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    );
+    renderWithProviders(<SettingsPage />);
+    expect(downloadLink()).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Berean for Mac" }),
+    ).toBeNull();
+    userAgent.mockRestore();
+  });
+
+  describe("category colors", () => {
+    const [first, second] = STARTER_TAG_CATEGORIES;
+
+    function renderAndPick(...picks: Array<[categoryId: string, hex: string]>) {
+      const page = renderWithProviders(<SettingsPage />);
+      for (const [categoryId, value] of picks) {
+        const input = page.container.querySelector(
+          `#category-color-${categoryId}`,
+        );
+        fireEvent.change(input as Element, { target: { value } });
       }
-      if (reference === "api.userSettings.getTutorialStatus") {
-        return { categoryColors: {} };
-      }
-      return undefined;
+      return page;
+    }
+
+    beforeEach(() => {
+      setCategoryColor.mockResolvedValue({ categoryColors: {} });
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
-    render(<SettingsPage />);
+    it("saves only the last color, half a second after the last change", () => {
+      renderAndPick([first.id, "#111111"], [first.id, "#222222"]);
+      vi.advanceTimersByTime(499);
+      expect(setCategoryColor).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(setCategoryColor.mock.calls).toEqual([
+        [{ categoryId: first.id, color: "#222222" }],
+      ]);
+    });
 
-    expect(
-      screen.queryByRole("heading", { name: /mode dock/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("radiogroup", { name: /mode dock behavior/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("radio", { name: /auto-hide/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("radio", { name: /always show/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("The dock is hidden on Settings."),
-    ).not.toBeInTheDocument();
+    it("keeps showing a color still waiting when another one is saved", async () => {
+      const status = convexMock.query(api.userSettings.getTutorialStatus);
+      const page = renderAndPick([first.id, "#111111"]);
+      vi.advanceTimersByTime(400);
+      const secondInput = page.container.querySelector(
+        `#category-color-${second.id}`,
+      );
+      fireEvent.change(secondInput as Element, {
+        target: { value: "#333333" },
+      });
+
+      // The first save lands, and the server's colors come back without the
+      // second.
+      status.mockReturnValue({
+        ...tutorialStatus(),
+        categoryColors: { [first.id]: "#111111" },
+      });
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      page.rerender(<SettingsPage />);
+
+      expect(setCategoryColor).toHaveBeenCalledTimes(1);
+      expect(secondInput).toHaveValue("#333333");
+    });
+
+    it("says so and goes back to the saved color when a save fails", async () => {
+      setCategoryColor.mockRejectedValue(new Error("[CONVEX M] Server Error"));
+      const page = renderAndPick([first.id, "#111111"]);
+      const input = page.container.querySelector(`#category-color-${first.id}`);
+      expect(input).toHaveValue("#111111");
+
+      await act(() => vi.advanceTimersByTimeAsync(500));
+
+      expect(toastError).toHaveBeenCalledWith(
+        "Couldn't save that color. Please try again.",
+      );
+      expect(input).not.toHaveValue("#111111");
+    });
+
+    it("saves colors still waiting when the page is left, once", () => {
+      const page = renderAndPick(
+        [first.id, "#111111"],
+        [first.id, "#222222"],
+        [second.id, "#333333"],
+      );
+      page.unmount();
+      vi.advanceTimersByTime(1000);
+      expect(setCategoryColor.mock.calls).toEqual([
+        [{ categoryId: first.id, color: "#222222" }],
+        [{ categoryId: second.id, color: "#333333" }],
+      ]);
+    });
+
+    it("saves a color still waiting when the tab closes, once", () => {
+      const page = renderAndPick([first.id, "#111111"]);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(setCategoryColor.mock.calls).toEqual([
+        [{ categoryId: first.id, color: "#111111" }],
+      ]);
+      page.unmount();
+      vi.advanceTimersByTime(1000);
+      expect(setCategoryColor).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("resets the Memory welcome explainer with the other feature hints", async () => {
     const user = userEvent.setup();
-    useQueryMock.mockImplementation((reference: unknown) => {
-      if (reference === "api.tags.listCatalog") {
-        return [];
-      }
-      if (reference === "api.userSettings.getTutorialStatus") {
-        return { categoryColors: {} };
-      }
-      return undefined;
-    });
-    resetHintMock.mockResolvedValue(null);
+    resetHint.mockResolvedValue(null);
 
-    render(<SettingsPage />);
+    renderWithProviders(<SettingsPage />);
     await user.click(
       screen.getByRole("button", { name: "Reset feature hints" }),
     );
 
     await waitFor(() => {
-      expect(resetHintMock).toHaveBeenCalledWith({
+      expect(resetHint).toHaveBeenCalledWith({
         hintId: "memory-first-open-explainer",
       });
     });
+  });
+
+  it("says so when the hints can't be reset", async () => {
+    const user = userEvent.setup();
+    resetHint.mockRejectedValue(new Error("[CONVEX M] Server Error"));
+
+    renderWithProviders(<SettingsPage />);
+    const button = screen.getByRole("button", { name: "Reset feature hints" });
+    await user.click(button);
+
+    expect(toastError).toHaveBeenCalledWith(
+      "Couldn't reset the hints. Please try again.",
+    );
+    expect(button).toBeEnabled();
+  });
+
+  it("says why a tag change was refused, then lets it be tried again", async () => {
+    const user = userEvent.setup();
+    addMany.mockRejectedValue(new ConvexError("You have too many tags."));
+
+    renderWithProviders(<SettingsPage />);
+    const button = screen.getByRole("button", {
+      name: "Add all starter tags",
+    });
+    await user.click(button);
+
+    expect(toastError).toHaveBeenCalledWith("You have too many tags.");
+    expect(button).toBeEnabled();
   });
 });

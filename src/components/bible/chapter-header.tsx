@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -36,6 +36,7 @@ import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
 import { formatBookChapter } from "@/lib/verse-ref-utils";
 import { useTabs } from "@/lib/use-tabs";
 import { cn } from "@/lib/utils";
+import { MemorizeSheetContext } from "@/components/memory/memorize/memorize-context";
 import {
   chapterNoteInkClass,
   chapterNoteSurfaceClass,
@@ -48,6 +49,7 @@ import {
 } from "@/components/passage/header-chrome";
 import { HeaderShortcutToggle } from "@/components/passage/header-shortcut-toggle";
 import { PassageNavigator } from "./passage-navigator";
+import { usePrefetchChapter } from "./use-prefetch-chapter";
 
 const CHAPTER_CHROME_ICON_BUTTON_CLASS =
   "size-8 shrink-0 justify-center gap-0 px-0";
@@ -154,18 +156,31 @@ function ChapterMemorizeMarkIcon({ mark }: { mark: ChapterMemorizeMark }) {
 }
 
 function ChapterMemorizeButton({
+  book,
+  chapter,
   control,
 }: {
+  book: string;
+  chapter: number;
   control: ChapterMemorizeControl;
 }) {
   const { state, onMemorize, onOpenPack } = control;
+  const sheet = useContext(MemorizeSheetContext);
+  const target = sheet?.openTarget;
+  const sheetOpen =
+    state.kind === "memorize" &&
+    target?.kind === "chapters" &&
+    target.book === book &&
+    target.startChapter === chapter &&
+    target.endChapter === chapter;
   const copy = chapterMemorizeCopy(state);
-  // People who finished the app tour before it taught Memorize.
+  // Only for people who finished the app tour before it taught Memorize; new
+  // users have just had the tour and can find the button themselves.
   const tutorial = useOptionalTutorial();
   const newHint = useFeatureHint(
     FEATURE_HINTS.CHAPTER_MEMORIZE_NEW,
     state.kind === "memorize" &&
-      tutorial?.isMainTutorialComplete === true &&
+      tutorial?.finishedMainTourBeforeMemorizeStep === true &&
       tutorial.activeTour === null,
   );
   useMarkHintShownWhenPending(newHint);
@@ -192,11 +207,15 @@ function ChapterMemorizeButton({
                 }
               }}
               className={cn(
-                "relative inline-flex items-center overflow-visible rounded-lg border border-primary/35 bg-primary/7 text-primary transition-colors hover:bg-primary/12 dark:bg-primary/10 dark:hover:bg-primary/15",
+                "relative inline-flex items-center overflow-visible rounded-lg cl-well transition-colors",
                 CHAPTER_CHROME_ICON_BUTTON_CLASS,
-                "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "bg-primary/10 text-primary dark:bg-primary/15",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 CHAPTER_CHROME_TIGHT_HIDE_CLASS,
                 "@max-lg/chapter-chrome:ml-auto",
+                sheetOpen
+                  ? "brightness-[0.97] outline-1 outline-primary/40 dark:brightness-110"
+                  : "hover:brightness-[0.98] dark:hover:brightness-110",
               )}
             >
               <Brain aria-hidden className="size-4 shrink-0" />
@@ -242,6 +261,8 @@ interface ChapterHeaderProps {
   chapterScopedNoteCount?: number;
   /** Floating chapter panel is open (button toggles closed). */
   chapterNotesOpen?: boolean;
+  /** A chapter-scoped draft with text is waiting. */
+  hasChapterDraft?: boolean;
   onChapterNotesClick?: () => void;
   /** Memorize button beside the chapter-note well; absent hides it. */
   memorize?: ChapterMemorizeControl | null;
@@ -254,11 +275,14 @@ export function ChapterHeader({
   onToggleSectionHeaders,
   chapterScopedNoteCount = 0,
   chapterNotesOpen = false,
+  hasChapterDraft = false,
   onChapterNotesClick,
   memorize = null,
 }: ChapterHeaderProps) {
   const { navigateActiveTab } = useTabs();
   const { previous, next } = getAdjacentChapterDestinations(book, chapter);
+  const prefetchPrevious = usePrefetchChapter(previous);
+  const prefetchNext = usePrefetchChapter(next);
   const hasPrev = previous !== null;
   const hasNext = next !== null;
   const passageShortcutLabel = formatCommandOrControlShortcut("G");
@@ -276,12 +300,19 @@ export function ChapterHeader({
   const hasChapterNotes = chapterScopedNoteCount > 0;
   const chapterNotesAction = chapterNotesOpen
     ? "Close chapter notes"
-    : hasChapterNotes
+    : hasChapterNotes || hasChapterDraft
       ? "Open chapter notes"
       : "Add a chapter note";
-  const chapterNotesTooltip = hasChapterNotes
-    ? `${chapterNotesAction} · ${chapterScopedNoteCount}`
-    : chapterNotesAction;
+  const chapterNotesTooltip = [
+    chapterNotesAction,
+    hasChapterNotes ? String(chapterScopedNoteCount) : null,
+    hasChapterDraft ? "Unfinished draft" : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+  const chapterNotesAriaLabel = `${chapterNotesAction} for ${chapterLabel}${
+    hasChapterDraft ? ", unfinished draft" : ""
+  }`;
   const chapterNotesBadge =
     chapterScopedNoteCount > 9 ? "9+" : String(chapterScopedNoteCount);
 
@@ -305,13 +336,6 @@ export function ChapterHeader({
     setNavigatorOpen(true);
   }
 
-  function handleNavigatorOpenChange(nextOpen: boolean) {
-    setNavigatorOpen(nextOpen);
-    if (!nextOpen) {
-      setNavigatorBook(null);
-    }
-  }
-
   return (
     <div
       className={cn(
@@ -323,6 +347,7 @@ export function ChapterHeader({
         <TooltipButton
           variant="ghost"
           size="icon"
+          {...prefetchPrevious}
           onClick={goPrev}
           disabled={!hasPrev}
           className="h-8 w-8 shrink-0"
@@ -366,17 +391,16 @@ export function ChapterHeader({
           ) : null}
           <PassageNavigator
             open={navigatorOpen}
-            onOpenChange={handleNavigatorOpenChange}
+            onOpenChange={setNavigatorOpen}
             initialBookName={navigatorBook}
             trigger={null}
-            onSelectPassage={(passageId, label, search) =>
-              navigateActiveTab(passageId, label, search)
-            }
+            onSelectPassage={navigateActiveTab}
           />
         </h1>
         <TooltipButton
           variant="ghost"
           size="icon"
+          {...prefetchNext}
           onClick={goNext}
           disabled={!hasNext}
           className="h-8 w-8 shrink-0"
@@ -412,7 +436,13 @@ export function ChapterHeader({
         }
       />
 
-      {memorize ? <ChapterMemorizeButton control={memorize} /> : null}
+      {memorize ? (
+        <ChapterMemorizeButton
+          book={book}
+          chapter={chapter}
+          control={memorize}
+        />
+      ) : null}
 
       {onChapterNotesClick ? (
         <Tooltip>
@@ -422,13 +452,7 @@ export function ChapterHeader({
               onClick={onChapterNotesClick}
               data-note-trigger
               aria-expanded={chapterNotesOpen}
-              aria-label={
-                chapterNotesOpen
-                  ? `Close chapter notes for ${chapterLabel}`
-                  : hasChapterNotes
-                    ? `Open chapter notes for ${chapterLabel}`
-                    : `Add a chapter note for ${chapterLabel}`
-              }
+              aria-label={chapterNotesAriaLabel}
               className={cn(
                 "relative inline-flex items-center overflow-visible rounded-lg text-left cl-well transition-colors",
                 CHAPTER_CHROME_ICON_BUTTON_CLASS,
@@ -436,7 +460,7 @@ export function ChapterHeader({
                 "@max-xs/chapter-chrome:ml-auto",
                 chapterNoteSurfaceClass,
                 chapterNotesOpen
-                  ? "brightness-[0.97] ring-1 ring-[oklch(0.72_0.06_200)/40] dark:brightness-110"
+                  ? "brightness-[0.97] ring-1 ring-[oklch(0.72_0.06_200)]/40 dark:brightness-110"
                   : "hover:brightness-[0.98] dark:hover:brightness-110",
               )}
             >
@@ -450,6 +474,13 @@ export function ChapterHeader({
                 >
                   {chapterNotesBadge}
                 </span>
+              ) : null}
+              {hasChapterDraft ? (
+                <span
+                  aria-hidden
+                  data-chapter-draft-ring
+                  className="pointer-events-none absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-[1.5px] border-[oklch(0.42_0.07_200)] bg-background dark:border-[oklch(0.78_0.07_200)]"
+                />
               ) : null}
             </button>
           </TooltipTrigger>

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   Popover,
   PopoverAnchor,
@@ -9,7 +9,10 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { FeatureHintState } from "./use-feature-hint";
+import {
+  useMarkHintShownWhenPending,
+  type FeatureHintState,
+} from "./use-feature-hint";
 
 interface FeatureCalloutProps {
   state: FeatureHintState;
@@ -21,24 +24,11 @@ interface FeatureCalloutProps {
    * the callout points at) so the popover can position correctly.
    */
   children: ReactNode;
-  /**
-   * Optional primary action label. When set, clicking the button calls
-   * `state.complete()` and `onAction()` if provided. Useful for "Take me there"
-   * actions that also navigate the user.
-   */
-  primaryActionLabel?: string;
+  primaryActionLabel: string;
+  /** Runs before the hint is marked complete, such as to navigate. */
   onPrimaryAction?: () => void;
-  /** Override the dismiss button label (defaults to "Got it"). */
-  dismissLabel?: string;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
-  className?: string;
-  /**
-   * When true the anchor element receives a subtle ring while the callout is
-   * open, making it easier for the user to associate the message with the
-   * highlighted UI.
-   */
-  highlightAnchor?: boolean;
 }
 
 export function FeatureCallout({
@@ -48,19 +38,11 @@ export function FeatureCallout({
   children,
   primaryActionLabel,
   onPrimaryAction,
-  dismissLabel = "Got it",
   side = "bottom",
   align = "center",
-  className,
-  highlightAnchor = true,
 }: FeatureCalloutProps) {
   const open = state.pending;
-
-  useEffect(() => {
-    if (!open) return;
-    if (state.shown) return;
-    state.markShown();
-  }, [open, state]);
+  useMarkHintShownWhenPending(state);
 
   const handlePrimary = () => {
     onPrimaryAction?.();
@@ -73,7 +55,7 @@ export function FeatureCallout({
         <span
           className={cn(
             "relative inline-flex",
-            open && highlightAnchor && "rounded-md ring-2 ring-primary/60",
+            open && "rounded-md ring-2 ring-primary/60",
           )}
         >
           {children}
@@ -83,10 +65,7 @@ export function FeatureCallout({
         side={side}
         align={align}
         sideOffset={10}
-        className={cn(
-          "w-72 space-y-3 border-primary/30 bg-popover/95 backdrop-blur",
-          className,
-        )}
+        className="w-72 space-y-3 border-primary/30 bg-popover/95 backdrop-blur"
       >
         <PopoverHeader>
           <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
@@ -97,13 +76,11 @@ export function FeatureCallout({
         </PopoverHeader>
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={() => state.dismiss()}>
-            {dismissLabel}
+            Got it
           </Button>
-          {primaryActionLabel ? (
-            <Button size="sm" onClick={handlePrimary}>
-              {primaryActionLabel}
-            </Button>
-          ) : null}
+          <Button size="sm" onClick={handlePrimary}>
+            {primaryActionLabel}
+          </Button>
         </div>
       </PopoverContent>
     </Popover>

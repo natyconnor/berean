@@ -10,6 +10,7 @@ import {
 } from "./memory-goals";
 import { withReturn } from "./memory-return";
 import { isReviewPhase, type MemoryStatus } from "./memory-scheduler";
+import type { PassageStatus } from "./memory-status";
 import {
   memoryPackSessionHref,
   memoryTodaySessionHref,
@@ -25,9 +26,9 @@ import {
   packDetailActions,
   packDetailProgress,
   passageDetailActions,
+  percent,
   type PackDetailSession,
 } from "./pack-detail-model";
-import type { PassageDueStatus } from "./passage-due";
 
 /**
  * One goal card on Today: what it is (its signature), its chip, today's step
@@ -99,7 +100,7 @@ export type GoalSignature =
   | { kind: "verse"; span: VerseSpan }
   | (GoalProgress & {
       kind: "passage";
-      phase: PassageDueStatus;
+      phase: PassageStatus;
       ticks: GoalRulerTick[];
     })
   | (GoalProgress & { kind: "pack"; members: GoalMemberGroup[] });
@@ -128,8 +129,25 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-function percent(fraction: number): number {
-  return Math.round(Math.min(Math.max(fraction, 0), 1) * 100);
+/** The Mastery bar of a passage or verse in review. */
+function masteryBar(
+  goal: PassageGoalCard | VerseGoalCard,
+  now: number,
+  timeZone: string | undefined,
+): GoalBar {
+  const mastered = goal.status === "mastered";
+  const share = percent(goal.masteryFraction);
+  return {
+    track: "mastery",
+    label: mastered ? "Mastered" : `Mastery ${share}%`,
+    detail: goal.hasWorkToday
+      ? "review today"
+      : goal.nextDueAt === null
+        ? null
+        : `next review ${formatDueDay(goal.nextDueAt, now, timeZone)}`,
+    fraction: mastered ? 1 : goal.masteryFraction,
+    ariaLabel: mastered ? "Mastered" : `Mastery ${share} percent`,
+  };
 }
 
 function practicedToday(
@@ -254,30 +272,7 @@ function passageModel(
     steps.push({ kind: "done", text: "Reviewed today." });
   }
 
-  const recite = goal.hasWorkToday
-    ? "review today"
-    : goal.nextDueAt === null
-      ? null
-      : `next review ${formatDueDay(goal.nextDueAt, now, timeZone)}`;
-  const bars: GoalBar[] = building
-    ? []
-    : [
-        goal.status === "mastered"
-          ? {
-              track: "mastery",
-              label: "Mastered",
-              detail: recite,
-              fraction: 1,
-              ariaLabel: "Mastered",
-            }
-          : {
-              track: "mastery",
-              label: `Mastery ${percent(goal.masteryFraction)}%`,
-              detail: recite,
-              fraction: goal.masteryFraction,
-              ariaLabel: `Mastery ${percent(goal.masteryFraction)} percent`,
-            },
-      ];
+  const bars = building ? [] : [masteryBar(goal, now, timeZone)];
 
   let action: GoalAction | null = null;
   const main = goal.hasWorkToday
@@ -414,10 +409,6 @@ function verseModel(
   };
 
   if (isReviewPhase(goal.status)) {
-    const label =
-      goal.status === "mastered"
-        ? "Mastered"
-        : `Mastery ${percent(goal.masteryFraction)}%`;
     const minutes = estimateSessionMinutes({
       learningVerses: 0,
       reviewVerses: 1,
@@ -430,22 +421,7 @@ function verseModel(
         : doneToday
           ? [{ kind: "done", text: "Reviewed today." }]
           : [],
-      bars: [
-        {
-          track: "mastery",
-          label,
-          detail: goal.hasWorkToday
-            ? "review today"
-            : goal.nextDueAt === null
-              ? null
-              : `next review ${formatDueDay(goal.nextDueAt, now, timeZone)}`,
-          fraction: goal.status === "mastered" ? 1 : goal.masteryFraction,
-          ariaLabel:
-            goal.status === "mastered"
-              ? "Mastered"
-              : `Mastery ${percent(goal.masteryFraction)} percent`,
-        },
-      ],
+      bars: [masteryBar(goal, now, timeZone)],
       action: goal.hasWorkToday
         ? {
             kind: "review",

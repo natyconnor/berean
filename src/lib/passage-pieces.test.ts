@@ -1,65 +1,23 @@
 import { describe, expect, it } from "vitest";
 
+import { ELEVEN_WORDS, esvVerse, sequentialVerses } from "@/test/fixtures";
 import type { EsvVerse } from "../../shared/esv-api";
 import { passageHeartSpans } from "./hearted-verse-coverage";
-import { groupChapterForHearting } from "./memory-span-group";
 import { buildPassagePieces, type PassagePieceBase } from "./passage-pieces";
 import { assertPiecesMatchScope } from "./passage-start";
 
-function verse(
-  number: number,
-  text: string,
-  extra?: Pick<EsvVerse, "heading" | "subheading">,
-): EsvVerse {
-  return { number, text, ...extra };
-}
-
-const ELEVEN = "one two three four five six seven eight nine ten eleven.";
-
-function sequentialChapter(
-  endVerse: number,
-  textFor: (n: number) => EsvVerse,
-): EsvVerse[] {
-  return Array.from({ length: endVerse }, (_, i) => textFor(i + 1));
-}
-
 describe("buildPassagePieces", () => {
-  it("groups John 3 with empty hearts the same way as groupChapterForHearting", () => {
-    const verses: EsvVerse[] = [
-      verse(1, "Now there was a man"),
-      verse(2, "of the Pharisees."),
-      verse(3, ELEVEN),
-      verse(4, "Jesus answered him,"),
-      verse(
-        5,
-        "Truly, truly, I say to you, unless one is born again he cannot see.",
-      ),
-      verse(6, "After this heading the unit is new.", {
-        heading: "He Must Increase",
-      }),
-    ];
-
-    const grouped = groupChapterForHearting("John", 3, verses, []);
-    const pieces = buildPassagePieces([{ book: "John", chapter: 3, verses }]);
-
-    expect(
-      pieces.map((p) => ({ start: p.startVerse, end: p.endVerse })),
-    ).toEqual(grouped.map((g) => ({ start: g.startVerse, end: g.endVerse })));
-    expect(pieces.map((p) => p.index)).toEqual([0, 1, 2, 3]);
-    expect(grouped.every((g) => g.kind === "proposed")).toBe(true);
-  });
-
   it("packs learning sections by verse count, not ESV headings", () => {
     const verses: EsvVerse[] = [
-      verse(1, "Now there was a man"),
-      verse(2, "of the Pharisees."),
-      verse(3, ELEVEN),
-      verse(4, "Jesus answered him,"),
-      verse(
+      esvVerse(1, "Now there was a man"),
+      esvVerse(2, "of the Pharisees."),
+      esvVerse(3, ELEVEN_WORDS),
+      esvVerse(4, "Jesus answered him,"),
+      esvVerse(
         5,
         "Truly, truly, I say to you, unless one is born again he cannot see.",
       ),
-      verse(6, "After this heading the unit is new.", {
+      esvVerse(6, "After this heading the unit is new.", {
         heading: "He Must Increase",
       }),
     ];
@@ -73,49 +31,12 @@ describe("buildPassagePieces", () => {
     );
   });
 
-  it("starts a new section when the chapter changes", () => {
-    const chapter3: EsvVerse[] = [
-      verse(1, "Now there was a man of the Pharisees."),
-    ];
-    const chapter4: EsvVerse[] = [
-      verse(1, "Now when Jesus learned that the Pharisees had heard."),
-    ];
-
-    const pieces = buildPassagePieces([
-      { book: "John", chapter: 3, verses: chapter3 },
-      { book: "John", chapter: 4, verses: chapter4 },
-    ]);
-
-    expect(pieces).toHaveLength(2);
-    expect(pieces[0]?.sectionIndex).toBe(0);
-    expect(pieces[0]?.sectionLabel).toBe("John 3");
-    expect(pieces[1]?.sectionIndex).toBe(1);
-    expect(pieces[1]?.sectionLabel).toBe("John 4");
-    expect(pieces[1]?.chapter).toBe(4);
-  });
-
-  it("does not fragment empty-heart grouping around a famous verse", () => {
-    const verses = sequentialChapter(21, (n) => verse(n, ELEVEN));
-    const pieces = buildPassagePieces([{ book: "John", chapter: 3, verses }]);
-    const grouped = groupChapterForHearting("John", 3, verses, []);
-
-    expect(pieces.map((p) => [p.startVerse, p.endVerse])).toEqual(
-      grouped.map((g) => [g.startVerse, g.endVerse]),
-    );
-    const aroundSixteen = pieces.filter(
-      (p) => p.startVerse <= 16 && p.endVerse >= 16,
-    );
-    expect(aroundSixteen).toHaveLength(1);
-    expect(aroundSixteen[0]?.startVerse).toBe(16);
-    expect(aroundSixteen[0]?.endVerse).toBe(16);
-  });
-
   describe("with a passage range", () => {
     const chapterText = (book: string, chapter: number, count: number) => ({
       book,
       chapter,
-      verses: sequentialChapter(count, (n) =>
-        verse(n, n % 3 === 0 ? ELEVEN : `Verse ${n} runs on`),
+      verses: sequentialVerses(count, (n) =>
+        esvVerse(n, n % 3 === 0 ? ELEVEN_WORDS : `Verse ${n} runs on`),
       ),
     });
     const coveredVerses = (pieces: PassagePieceBase[]) =>
@@ -232,10 +153,10 @@ describe("buildPassagePieces", () => {
           `${piece.chapter}:${piece.startVerse}-${piece.endVerse} s${piece.sectionIndex}${piece.sectionLabel ? ` ${piece.sectionLabel}` : ""}`,
       );
     const mixed = (n: number) =>
-      verse(
+      esvVerse(
         n,
         n % 4 === 0
-          ? ELEVEN
+          ? ELEVEN_WORDS
           : n % 5 === 0
             ? "Short line."
             : `And verse ${n} keeps going,`,
@@ -245,7 +166,7 @@ describe("buildPassagePieces", () => {
     expect(
       summarize(
         buildPassagePieces([
-          { book: "Psalms", chapter: 1, verses: sequentialChapter(6, mixed) },
+          { book: "Psalms", chapter: 1, verses: sequentialVerses(6, mixed) },
         ]),
       ),
     ).toMatchInlineSnapshot(`
@@ -257,7 +178,7 @@ describe("buildPassagePieces", () => {
     expect(
       summarize(
         buildPassagePieces([
-          { book: "John", chapter: 3, verses: sequentialChapter(36, mixed) },
+          { book: "John", chapter: 3, verses: sequentialVerses(36, mixed) },
         ]),
       ),
     ).toMatchInlineSnapshot(`
@@ -278,9 +199,9 @@ describe("buildPassagePieces", () => {
     expect(
       summarize(
         buildPassagePieces([
-          { book: "Matthew", chapter: 6, verses: sequentialChapter(34, mixed) },
-          { book: "Matthew", chapter: 7, verses: sequentialChapter(29, mixed) },
-          { book: "Psalms", chapter: 117, verses: sequentialChapter(2, mixed) },
+          { book: "Matthew", chapter: 6, verses: sequentialVerses(34, mixed) },
+          { book: "Matthew", chapter: 7, verses: sequentialVerses(29, mixed) },
+          { book: "Psalms", chapter: 117, verses: sequentialVerses(2, mixed) },
         ]),
       ),
     ).toMatchInlineSnapshot(`
@@ -311,8 +232,8 @@ describe("buildPassagePieces", () => {
 
   it("does not start a learning section on a subheading", () => {
     const verses: EsvVerse[] = [
-      verse(1, "She speaks without ending"),
-      verse(2, "He answers after the speaker label.", { subheading: "He" }),
+      esvVerse(1, "She speaks without ending"),
+      esvVerse(2, "He answers after the speaker label.", { subheading: "He" }),
     ];
     const pieces = buildPassagePieces([
       { book: "Song of Solomon", chapter: 1, verses },

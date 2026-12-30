@@ -8,23 +8,29 @@ import {
   PracticeEmptyState,
 } from "@/components/memory/session-empty-states";
 import { toPracticeVerse } from "@/components/memory/to-practice-verse";
+import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
 import { useFrozenQuery } from "@/hooks/use-frozen-query";
 import { useLiveNow } from "@/hooks/use-live-now";
 import { useMemoryExit } from "@/hooks/use-memory-back";
 import {
   refreshReturnState,
   useSummaryRefreshExit,
-} from "@/hooks/use-start-verse-refresh";
+} from "@/components/memory/use-start-verse-refresh";
 import {
-  hasPracticeVerseScope,
-  type MemoryPracticeSearch,
-} from "@/lib/memory-practice-search";
+  hasMemoryVerseScope,
+  type MemoryVerseSearch,
+} from "@/lib/memory-verse-search";
+import { withReturn } from "@/lib/memory-return";
 import {
   hasMemorizedVerses,
   isMemorySessionCandidate,
+  isReviewSessionCandidate,
+  offersPracticeMore,
+  type DueInReview,
   type MemorySessionKind,
 } from "@/lib/memory-session";
 import { sortSessionVerses } from "@/lib/memory-session-order";
+import { memoryVerseSessionHref } from "@/lib/memory-session-path";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { Route } from "@/routes/memory/practice";
 
@@ -42,11 +48,11 @@ export function MemoryAllSessionPage({
   search,
 }: {
   kind: MemorySessionKind;
-  search: MemoryPracticeSearch;
+  search: MemoryVerseSearch;
 }) {
   const returnTo = search.return;
   const exit = useMemoryExit(returnTo);
-  const scoped = hasPracticeVerseScope(search);
+  const scoped = hasMemoryVerseScope(search);
   const refresh = scoped && search.refresh === true;
   const summaryExit = useSummaryRefreshExit();
   const toSummary = refresh ? summaryExit : null;
@@ -56,13 +62,15 @@ export function MemoryAllSessionPage({
       ? () => exit.goWith(refreshReturnState(search))
       : exit.go;
   const backLabel = toSummary ? toSummary.label : exit.label;
+  // A held miss left by a reload or closed tab counts first.
+  const leftoversReady = useLeftoverHeldAttemptsReady();
   const library = useFrozenQuery(
     api.verseMemory.listInMemory,
-    scoped ? "skip" : {},
+    scoped || !leftoversReady ? "skip" : {},
   );
   const scopedVerse = useFrozenQuery(
     api.verseMemory.getInMemory,
-    scoped
+    scoped && leftoversReady
       ? {
           book: search.book,
           chapter: search.chapter,
@@ -89,7 +97,7 @@ export function MemoryAllSessionPage({
     () => scopeMemorySessionVerses(inMemory, search, kind, now),
     [inMemory, search, kind, now],
   );
-  const scopeLabel = hasPracticeVerseScope(search)
+  const scopeLabel = hasMemoryVerseScope(search)
     ? formatVerseRef(search)
     : kind === "learning"
       ? "Today's learning"
@@ -103,10 +111,21 @@ export function MemoryAllSessionPage({
     );
   }
 
+  const reviewHref = hasMemoryVerseScope(search)
+    ? memoryVerseSessionHref("review", search)
+    : "/memory/review";
+  const dueInReview: DueInReview = {
+    count: inMemory.filter((verse) =>
+      isReviewSessionCandidate(verse.memory, now),
+    ).length,
+    reviewHref: returnTo ? withReturn(reviewHref, returnTo) : reviewHref,
+  };
+
   return (
     <MemorySessionRunner
       kind={kind}
       verses={verses}
+      dueInReview={kind === "practice" ? dueInReview : undefined}
       scopeLabel={scopeLabel}
       onExit={onExit}
       backLabel={backLabel}
@@ -126,6 +145,7 @@ export function MemoryAllSessionPage({
         ) : (
           <PracticeEmptyState
             scopeLabel={scoped ? scopeLabel : undefined}
+            dueInReview={dueInReview}
             onExit={onExit}
             backLabel={backLabel}
             exitHref={exit.href}
@@ -158,13 +178,13 @@ function scopeMemorySessionVerses(
         } | null;
       }>
     | undefined,
-  search: MemoryPracticeSearch,
+  search: MemoryVerseSearch,
   kind: MemorySessionKind,
   now: number,
 ): PracticeVerse[] {
   if (inMemory === undefined) return [];
 
-  const scoped = hasPracticeVerseScope(search);
+  const scoped = hasMemoryVerseScope(search);
   const verses = inMemory.flatMap((verse) => {
     if (
       scoped &&
@@ -178,17 +198,17 @@ function scopeMemorySessionVerses(
       return [];
     }
 
+    const candidate = {
+      status: verse.memory?.status,
+      dueAt: verse.memory?.dueAt,
+      lastReviewedAt: verse.memory?.lastReviewedAt,
+    };
+    // One verse's Practice also opens Practice more on a locked Learning verse.
+    const practiceMore =
+      kind === "practice" && scoped && offersPracticeMore(candidate, now);
     if (
-      !isMemorySessionCandidate(
-        {
-          status: verse.memory?.status,
-          dueAt: verse.memory?.dueAt,
-          lastReviewedAt: verse.memory?.lastReviewedAt,
-        },
-        kind,
-        now,
-        scoped,
-      )
+      !practiceMore &&
+      !isMemorySessionCandidate(candidate, kind, now, scoped)
     ) {
       return [];
     }

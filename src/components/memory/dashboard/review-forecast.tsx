@@ -4,28 +4,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
+import type { DayCount } from "@/lib/practice-heatmap";
 import { chartCardClassName } from "./chart-card";
-import { chartColor } from "./svg-chart-helpers";
-
-export interface DayCount {
-  dayStart: number;
-  count: number;
-}
-
-function formatDay(dayStart: number): string {
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
+import { chartColor, formatDay, formatDayTick } from "./svg-chart-helpers";
 
 function tickLabel(dayStart: number, index: number): string {
   if (index === 0) return "Today";
-  return new Date(dayStart).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+  return formatDayTick(dayStart);
 }
 
 function duePhrase(count: number): string {
@@ -53,11 +38,6 @@ export function ReviewForecast({ data }: { data: DayCount[] }) {
     ]),
   ].sort((a, b) => a - b);
 
-  const label =
-    total === 0
-      ? "Review forecast: nothing scheduled in this window."
-      : `Review forecast: ${total} reviews due over the next ${count} days.`;
-
   return (
     <MemoryDashboardCard className={chartCardClassName}>
       <div className="flex items-baseline justify-between">
@@ -84,7 +64,7 @@ export function ReviewForecast({ data }: { data: DayCount[] }) {
 
           <div
             role="img"
-            aria-label={label}
+            aria-label={`Review forecast: ${total} reviews due over the next ${count} days.`}
             className="mt-2 flex min-h-24 flex-1 items-end gap-0.5"
           >
             {data.map((d, i) => {

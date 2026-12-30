@@ -14,7 +14,7 @@ import { RefreshStartError } from "@/components/memory/memory-restart-menu";
 import { AddToPack } from "@/components/memory/packs/add-to-pack";
 import { LearningJourneyBar } from "@/components/memory/practice/learning-journey-bar";
 import { SessionSummaryActions } from "@/components/memory/practice/session-complete";
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseRef } from "../../../shared/verse-ref";
 import { Button } from "@/components/ui/button";
 import { useLiveNow } from "@/hooks/use-live-now";
 import {
@@ -22,11 +22,11 @@ import {
   useRefreshReturnFocus,
   useStartPassageRefresh,
   useStartVerseRefresh,
-} from "@/hooks/use-start-verse-refresh";
+} from "@/components/memory/use-start-verse-refresh";
 import { formatDueDay } from "@/lib/memorize-plan";
 import { MEMORY_HOME } from "@/lib/memory-exit";
 import { REFRESH_MENU_LABEL } from "@/lib/memory-copy";
-import { memoryPracticeSearch } from "@/lib/memory-practice-search";
+import { memoryVerseSearch } from "@/lib/memory-verse-search";
 import {
   averageReviewAccuracy,
   groupReviewSessionAttempts,
@@ -48,8 +48,11 @@ interface ReviewSummaryProps {
   attempts: ReviewSessionAttempt[];
   /** Mean accuracy across graded attempts, or null when none were graded. */
   averageAccuracy: number | null;
-  /** Verses still due right now (0 == fully caught up). */
-  remaining: number;
+  /**
+   * Verses still due right now (0 == fully caught up). Absent when the run
+   * covered one verse or pack, which says nothing about the rest of the day.
+   */
+  remaining?: number;
   onDone: () => void;
   /** Offered only when there is still due work to keep going on. */
   onContinue?: () => void;
@@ -77,6 +80,13 @@ export function ReviewSummary({
 }: ReviewSummaryProps): JSX.Element {
   const caughtUp = remaining === 0;
   const hasAttempts = attempts.length > 0;
+  const message = !hasAttempts
+    ? "You didn't review any verses this time."
+    : remaining === undefined
+      ? null
+      : caughtUp
+        ? "You finished all of today's reviews."
+        : `${remaining} verse${remaining !== 1 ? "s" : ""} still due today.`;
 
   return (
     <MemoryDashboardCard className="mx-auto w-full max-w-md p-6 text-center">
@@ -91,13 +101,9 @@ export function ReviewSummary({
         <h2 className="text-2xl font-semibold tracking-tight">
           {caughtUp ? "All caught up!" : "Review complete"}
         </h2>
-        <p className="text-sm text-muted-foreground">
-          {!hasAttempts
-            ? "You didn't review any verses this time."
-            : caughtUp
-              ? "You finished all of today's reviews."
-              : `${remaining} verse${remaining !== 1 ? "s" : ""} still due today.`}
-        </p>
+        {message ? (
+          <p className="text-sm text-muted-foreground">{message}</p>
+        ) : null}
       </div>
 
       <div className="mt-6 space-y-6">
@@ -143,7 +149,7 @@ export function ReviewSummary({
 /** What a passage summary needs to offer its Refresh (R51). */
 export type PassageSummaryRefreshSource = {
   packId: string;
-  references: readonly CardReference[];
+  references: readonly VerseRef[];
   /** The status the counted tries saved. */
   status?: PassageStatus;
   /** Where the refresher's Home link points. */
@@ -256,7 +262,6 @@ function PassageSummaryRefresh({
   label: string;
   snapshot: SessionSummarySnapshot;
 }): JSX.Element {
-  const href = useLocation({ select: (location) => location.href });
   const buttonRef = useRef<HTMLButtonElement>(null);
   const refresh = useStartPassageRefresh(
     source.packId,
@@ -267,18 +272,12 @@ function PassageSummaryRefresh({
   useRefreshReturnFocus({ packId: source.packId }, buttonRef);
 
   return (
-    <>
-      <RefreshLinkButton
-        buttonRef={buttonRef}
-        label={`${REFRESH_MENU_LABEL} ${label}`}
-        pending={refresh.pending}
-        onClick={() => refresh.start(false, { href, snapshot })}
-      />
-      <RefreshStartError
-        error={refresh.error}
-        className="order-last basis-full text-right"
-      />
-    </>
+    <SummaryRefreshButton
+      buttonRef={buttonRef}
+      label={label}
+      refresh={refresh}
+      snapshot={snapshot}
+    />
   );
 }
 
@@ -401,7 +400,7 @@ export function ReviewResultRows({
                     void navigate({
                       to: "/memory/practice",
                       search: {
-                        ...memoryPracticeSearch(attempt.reference),
+                        ...memoryVerseSearch(attempt.reference),
                         ...(returnTo === undefined ? {} : { return: returnTo }),
                       },
                     });
@@ -429,60 +428,62 @@ function SummaryRefresh({
   returnTo,
   summary,
 }: {
-  reference: CardReference;
+  reference: VerseRef;
   label: string;
   returnTo?: string;
   summary: SessionSummarySnapshot;
 }): JSX.Element {
-  const href = useLocation({ select: (location) => location.href });
   const refresh = useStartVerseRefresh(reference, returnTo ?? MEMORY_HOME);
   const buttonRef = useRef<HTMLButtonElement>(null);
   useRefreshReturnFocus(reference, buttonRef);
 
   return (
+    <SummaryRefreshButton
+      buttonRef={buttonRef}
+      label={label}
+      refresh={refresh}
+      snapshot={summary}
+    />
+  );
+}
+
+/** The quiet Lightbulb Refresh on a summary row, and its error (R34). */
+function SummaryRefreshButton({
+  buttonRef,
+  label,
+  refresh,
+  snapshot,
+}: {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  label: string;
+  refresh: ReturnType<typeof useStartVerseRefresh>;
+  /** The summary to come back to. */
+  snapshot: SessionSummarySnapshot;
+}): JSX.Element {
+  const href = useLocation({ select: (location) => location.href });
+  const { pending } = refresh;
+  return (
     <>
-      <RefreshLinkButton
-        buttonRef={buttonRef}
-        label={`${REFRESH_MENU_LABEL} ${label}`}
-        pending={refresh.pending}
-        onClick={() => refresh.start(false, { href, snapshot: summary })}
-      />
+      <button
+        ref={buttonRef}
+        type="button"
+        className={REFRESHER_LINK_CLASS}
+        aria-label={`${REFRESH_MENU_LABEL} ${label}`}
+        aria-busy={pending || undefined}
+        disabled={pending}
+        onClick={() => refresh.start(false, { href, snapshot })}
+      >
+        {pending ? (
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        ) : (
+          <Lightbulb className="size-3.5" aria-hidden />
+        )}
+        {REFRESH_MENU_LABEL}
+      </button>
       <RefreshStartError
         error={refresh.error}
         className="order-last basis-full text-right"
       />
     </>
-  );
-}
-
-/** The quiet Lightbulb Refresh on a summary row. */
-function RefreshLinkButton({
-  buttonRef,
-  label,
-  pending,
-  onClick,
-}: {
-  buttonRef: RefObject<HTMLButtonElement | null>;
-  label: string;
-  pending: boolean;
-  onClick: () => void;
-}): JSX.Element {
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className={REFRESHER_LINK_CLASS}
-      aria-label={label}
-      aria-busy={pending || undefined}
-      disabled={pending}
-      onClick={onClick}
-    >
-      {pending ? (
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-      ) : (
-        <Lightbulb className="size-3.5" aria-hidden />
-      )}
-      {REFRESH_MENU_LABEL}
-    </button>
   );
 }

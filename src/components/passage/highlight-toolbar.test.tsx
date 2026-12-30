@@ -33,6 +33,17 @@ describe("HighlightToolbar", () => {
       screen.getByRole("button", { name: "Highlight Green" }),
     ).toBeInTheDocument();
 
+    // Scrolling moves the selected text from 100px down to 240px.
+    const toolbar = document.querySelector<HTMLElement>(
+      "[data-highlight-toolbar]",
+    );
+    const topBefore = parseFloat(toolbar?.style.top ?? "");
+    range.getBoundingClientRect = () => new DOMRect(10, 240, 70, 20);
+    act(() => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+    expect(parseFloat(toolbar?.style.top ?? "")).toBe(topBefore + 140);
+
     verse.remove();
     selection?.removeAllRanges();
   });

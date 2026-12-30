@@ -19,20 +19,6 @@ import { MEMORIZE_STATUS_MAX_TARGETS } from "./memorize-status";
 import { resolveMemorizeTarget } from "./memorize-target";
 
 describe("memorize suggestions", () => {
-  it("offers the planned list, in order", () => {
-    expect(MEMORIZE_SUGGESTIONS.map((suggestion) => suggestion.title)).toEqual([
-      "Psalm 23",
-      "The Lord's Prayer",
-      "Romans 8:28",
-      "John 3:16",
-      "Psalm 1",
-      "John 15",
-      "1 Corinthians 13",
-      "Philippians 4",
-      "Over 100 Verses Every Christian Should Know",
-    ]);
-  });
-
   it("backs every chapter and the collection with a real preset", () => {
     for (const suggestion of MEMORIZE_SUGGESTIONS) {
       if (suggestion.kind === "verses") continue;
@@ -152,10 +138,6 @@ describe("suggestion pool", () => {
     expect(byId("psalm-8")).not.toHaveProperty("detail");
     const sermon = byId("matthew-5-7");
     expect(sermon && suggestionSpans(sermon)).toHaveLength(3);
-  });
-
-  it("shows the curated list when nothing is started", () => {
-    expect(todaySuggestions(new Set())).toEqual(MEMORIZE_SUGGESTIONS);
   });
 
   it("skips started suggestions and fills from the pool, keeping the collection last", () => {

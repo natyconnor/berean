@@ -1,17 +1,16 @@
 import { memo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { Pencil, Plus, ChevronUp } from "lucide-react";
+import { Pencil, Plus, ChevronUp, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { NoteEditor } from "@/components/notes/note-editor";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
-import type { NoteBody } from "@/lib/note-inline-content";
-import type { VerseRef } from "@/lib/verse-ref-utils";
 import type { SavedEditOverride } from "./hooks/use-passage-notes-ui-state";
 import {
   NoteCardActions,
@@ -20,7 +19,6 @@ import {
   HoverEditButton,
   NoteContent,
 } from "@/components/notes/view/note-card-primitives";
-import { cn } from "@/lib/utils";
 import { NoteBubbleShell, type BubbleState } from "./view/note-bubble-shell";
 import {
   LAYOUT_CORRECTION_TRANSITION,
@@ -29,34 +27,17 @@ import {
   NOTE_SHAKE_KEYFRAMES,
 } from "./note-animation-config";
 import { useOptimisticNoteRemoval } from "./hooks/use-optimistic-note-removal";
+import {
+  SavedNoteEditor,
+  type SavedNoteEditorCallbacks,
+} from "./view/saved-note-editor";
 
-export type VerseNote = NoteWithRef;
-
-interface CurrentChapter {
-  book: string;
-  chapter: number;
-}
-
-interface VerseNotesProps {
-  notes: VerseNote[];
+interface VerseNotesProps extends Partial<SavedNoteEditorCallbacks> {
+  notes: NoteWithRef[];
   isOpen: boolean;
-  viewMode?: "compose" | "read";
   isPill?: boolean;
   currentChapter?: CurrentChapter;
   editingNoteIds?: Set<Id<"notes">>;
-  onSaveEdit?: (
-    noteId: Id<"notes">,
-    body: NoteBody,
-    tags: string[],
-  ) => void | Promise<void>;
-  onCancelEdit?: (noteId: Id<"notes">) => void;
-  onEditorDirtyChange?: (noteId: Id<"notes">, isDirty: boolean) => void;
-  onEditorFocus?: (noteId: Id<"notes">) => void;
-  onRetargetVerse?: (
-    noteId: Id<"notes">,
-    nextRef: VerseRef,
-    snapshot: { body: string; tags: string[] },
-  ) => void;
   savedEditOverrides?: Map<Id<"notes">, SavedEditOverride>;
   onOpen: () => void;
   onClose: () => void;
@@ -67,12 +48,19 @@ interface VerseNotesProps {
   onExitingLastChange?: (isExiting: boolean) => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
+  /** Saved notes in this group that currently have an edit draft. */
+  editDraftNoteIds?: ReadonlySet<string>;
+  /**
+   * The verse, when its notes are open beside a passage's. They get their own
+   * card with the verse named, and a close button that isn't the passage's
+   * Collapse.
+   */
+  besidePassageVerse?: number;
 }
 
 export const VerseNotes = memo(function VerseNotes({
   notes,
   isOpen,
-  viewMode = "compose",
   isPill = false,
   currentChapter,
   editingNoteIds,
@@ -91,6 +79,8 @@ export const VerseNotes = memo(function VerseNotes({
   onExitingLastChange,
   onMouseEnter,
   onMouseLeave,
+  editDraftNoteIds,
+  besidePassageVerse,
 }: VerseNotesProps) {
   const reduceMotion = useReducedMotion();
   const {
@@ -109,20 +99,19 @@ export const VerseNotes = memo(function VerseNotes({
 
   if (notes.length === 0 && !isExitingLast) return null;
 
-  const isReadMode = viewMode === "read";
   const supportsInlineEditing = !!onSaveEdit && !!onCancelEdit;
   const hasEditsInGroup =
     supportsInlineEditing && editingNoteIds
       ? notes.some((note) => editingNoteIds.has(note.noteId))
       : false;
   const isEditingWithinGroup = hasEditsInGroup;
-  const shouldShowExpanded = isOpen || isReadMode || isEditingWithinGroup;
+  const shouldShowExpanded = isOpen || isEditingWithinGroup;
 
   const bubbleState: BubbleState = isExitingLast
     ? "expanded"
     : isPill && !isEditingWithinGroup
       ? "pill"
-      : shouldShowExpanded || isReadMode
+      : shouldShowExpanded
         ? "expanded"
         : "collapsed";
 
@@ -157,13 +146,37 @@ export const VerseNotes = memo(function VerseNotes({
       expanded={
         <div
           data-note-surface
-          className={isReadMode ? "space-y-3" : "min-h-[96px] space-y-1.5"}
+          className={cn(
+            "space-y-1.5",
+            besidePassageVerse === undefined
+              ? "min-h-[96px]"
+              : "rounded-lg border bg-card/60 p-2.5",
+          )}
+          role={besidePassageVerse === undefined ? undefined : "group"}
+          aria-label={
+            besidePassageVerse === undefined
+              ? undefined
+              : `Notes on verse ${besidePassageVerse}`
+          }
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
         >
-          {!isReadMode && visibleNotes.length > 0 && (
-            <div className="flex items-center justify-between">
+          {visibleNotes.length > 0 && (
+            <div
+              className={cn(
+                "flex items-center",
+                besidePassageVerse === undefined
+                  ? "justify-between"
+                  : "gap-2 pl-1",
+              )}
+            >
+              {besidePassageVerse !== undefined && (
+                <div className="mr-auto flex min-w-0 items-center gap-1.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <Pencil className="h-3 w-3 shrink-0" />
+                  Verse {besidePassageVerse}
+                </div>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -176,18 +189,29 @@ export const VerseNotes = memo(function VerseNotes({
                 </TooltipTrigger>
                 <TooltipContent>Add new note for this verse</TooltipContent>
               </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={onClose}
-                  >
-                    <ChevronUp className="h-3 w-3" />
-                    Collapse
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Collapse notes</TooltipContent>
-              </Tooltip>
+              {besidePassageVerse === undefined ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={onClose}
+                    >
+                      <ChevronUp className="h-3 w-3" />
+                      Collapse
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Collapse notes</TooltipContent>
+                </Tooltip>
+              ) : (
+                <button
+                  type="button"
+                  className="-my-1.5 flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  onClick={onClose}
+                  aria-label={`Close verse ${besidePassageVerse} notes`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           )}
           <AnimatePresence mode="popLayout" onExitComplete={handleExitComplete}>
@@ -211,58 +235,21 @@ export const VerseNotes = memo(function VerseNotes({
               >
                 {supportsInlineEditing && editingNoteIds?.has(note.noteId) ? (
                   <div data-note-surface>
-                    <NoteEditor
-                      verseRef={
-                        savedEditOverrides?.get(note.noteId)?.verseRef ??
-                        note.verseRef
-                      }
-                      initialContent={
-                        savedEditOverrides?.get(note.noteId)?.snapshot?.body ??
-                        note.content
-                      }
-                      initialBody={
-                        savedEditOverrides?.get(note.noteId)?.snapshot
-                          ? undefined
-                          : note.body
-                      }
-                      initialTags={
-                        savedEditOverrides?.get(note.noteId)?.snapshot?.tags ??
-                        note.tags
-                      }
-                      currentChapter={currentChapter}
-                      dirtyAsNewDraft={false}
-                      rangeDirty={
-                        savedEditOverrides?.get(note.noteId)?.rangeDirty ??
-                        false
-                      }
-                      onSave={(body, tags) =>
-                        onSaveEdit(note.noteId, body, tags)
-                      }
-                      onCancel={() => onCancelEdit(note.noteId)}
-                      onDirtyChange={
-                        onEditorDirtyChange
-                          ? (isDirty) =>
-                              onEditorDirtyChange(note.noteId, isDirty)
-                          : undefined
-                      }
-                      onFocusWithin={
-                        onEditorFocus
-                          ? () => onEditorFocus(note.noteId)
-                          : undefined
-                      }
-                      onRetargetVerse={
-                        onRetargetVerse
-                          ? (nextRef, snapshot) =>
-                              onRetargetVerse(note.noteId, nextRef, snapshot)
-                          : undefined
-                      }
+                    <SavedNoteEditor
+                      note={note}
+                      override={savedEditOverrides?.get(note.noteId)}
+                      onSaveEdit={onSaveEdit}
+                      onCancelEdit={onCancelEdit}
+                      onEditorDirtyChange={onEditorDirtyChange}
+                      onEditorFocus={onEditorFocus}
+                      onRetargetVerse={onRetargetVerse}
                     />
                   </div>
                 ) : (
                   <ExpandedBubble
                     note={note}
                     currentChapter={currentChapter}
-                    density={isReadMode ? "reading" : "default"}
+                    hasEditDraft={editDraftNoteIds?.has(note.noteId) === true}
                     onEdit={() => onEdit(note.noteId)}
                     onDelete={() => requestRemove(note.noteId)}
                   />
@@ -284,8 +271,8 @@ function CollapsedBubble({
   onMouseEnter,
   onMouseLeave,
 }: {
-  note: VerseNote;
-  currentChapter?: { book: string; chapter: number };
+  note: NoteWithRef;
+  currentChapter?: CurrentChapter;
   onClick: () => void;
   onEdit: () => void;
   onMouseEnter?: () => void;
@@ -355,16 +342,30 @@ function StackedBubble({
 export function VerseNotesPill({
   count,
   onClick,
+  toggle,
 }: {
   count: number;
   onClick: () => void;
+  /** Set when the pill shows and hides its notes next to an open passage. */
+  toggle?: { verseNumber: number; isOpen: boolean };
 }) {
+  const noun = count === 1 ? "note" : "notes";
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
+          type="button"
           data-note-trigger
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-full border bg-card hover:bg-muted/50 transition-colors cursor-pointer text-xs text-muted-foreground"
+          aria-label={
+            toggle ? `Verse ${toggle.verseNumber} ${noun}` : undefined
+          }
+          aria-pressed={toggle?.isOpen}
+          className={cn(
+            "inline-flex items-center gap-1 px-2 py-1 rounded-full border transition-colors cursor-pointer text-xs",
+            toggle?.isOpen
+              ? "border-primary bg-primary text-primary-foreground hover:bg-primary/85"
+              : "bg-card text-muted-foreground hover:bg-muted/50",
+          )}
           onClick={onClick}
         >
           <Pencil className="h-3 w-3" />
@@ -372,7 +373,9 @@ export function VerseNotesPill({
         </button>
       </TooltipTrigger>
       <TooltipContent>
-        {count} verse {count === 1 ? "note" : "notes"}
+        {toggle
+          ? `${toggle.isOpen ? "Hide" : "Show"} verse ${toggle.verseNumber} ${noun}`
+          : `${count} verse ${noun}`}
       </TooltipContent>
     </Tooltip>
   );
@@ -381,47 +384,32 @@ export function VerseNotesPill({
 function ExpandedBubble({
   note,
   currentChapter,
-  density = "default",
+  hasEditDraft = false,
   onEdit,
   onDelete,
 }: {
-  note: VerseNote;
-  currentChapter?: { book: string; chapter: number };
-  density?: "default" | "reading";
+  note: NoteWithRef;
+  currentChapter?: CurrentChapter;
+  hasEditDraft?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const isReading = density === "reading";
-
   return (
-    <div
-      className={cn(
-        isReading ? "rounded-xl px-4 py-3" : "rounded-lg px-3 py-2.5 text-sm",
-        "bg-card shadow-none cl-depth-3 cl-transition",
-        isReading && "group",
-      )}
-    >
+    <div className="rounded-lg px-3 py-2.5 text-sm bg-card shadow-none cl-depth-3 cl-transition">
       <div className="flex items-start justify-between gap-2">
         <NoteContent
           content={note.content}
           body={note.body}
-          density={density}
           currentChapter={currentChapter}
-          className={
-            isReading ? "min-w-0 flex-1 text-foreground" : "min-w-0 flex-1"
-          }
+          className="min-w-0 flex-1"
         />
         <NoteCardActions
           onEdit={onEdit}
           onDelete={onDelete}
-          reveal={isReading ? "hover" : "always"}
+          hasEditDraft={hasEditDraft}
         />
       </div>
-      <NoteTagList
-        tags={note.tags}
-        size={isReading ? "sm" : "xs"}
-        className="mt-2"
-      />
+      <NoteTagList tags={note.tags} className="mt-2" />
     </div>
   );
 }

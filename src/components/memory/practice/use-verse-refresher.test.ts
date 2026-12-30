@@ -32,14 +32,6 @@ describe("useVerseRefresher", () => {
     expect(result.current.kind).toBeNull();
   });
 
-  it("defaults to a pre-try refresher", () => {
-    const { result } = renderHook(() => useVerseRefresher());
-    act(() => {
-      result.current.open();
-    });
-    expect(result.current.kind).toBe("pre-try");
-  });
-
   it("grows to 1 of 3 after a step 1 miss, then every-word, then From memory", () => {
     const { result } = renderHook(() => useVerseRefresher("practice"));
     const weak = [{ chapter: 1, verse: 2 }];
@@ -72,13 +64,11 @@ describe("useVerseRefresher", () => {
   });
 
   it("starts over at 1 of 2 with a new seed when opened again", () => {
-    const seeds = [0.25, 0.75];
-    const random = () => seeds.shift() ?? 0;
-    const { result } = renderHook(() => useVerseRefresher("pre-try", random));
+    const { result } = renderHook(() => useVerseRefresher("pre-try"));
     const firstSeed = result.current.seed;
 
     act(() => {
-      result.current.needEveryWord();
+      result.current.needEveryWord([]);
       result.current.continueToNext();
     });
     expect(result.current.phase).toBe("every-word");

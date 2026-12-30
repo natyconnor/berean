@@ -1,0 +1,979 @@
+/* Card graphics for the Year in review preview (scoped under .year-in-review). */
+
+/* Found poem: scrolls in an endless loop. */
+.year-in-review .poembox {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  overflow: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 8%, #000 90%, transparent);
+}
+.year-in-review .poembox::-webkit-scrollbar {
+  display: none;
+}
+.year-in-review .poem {
+  font: 400 clamp(18px, 1.75cqw, 22px) / 1.9 var(--serif);
+  margin: 0;
+  padding: 14px 4px;
+}
+.year-in-review .poem mark {
+  color: #2a1d10;
+  padding: 2px 4px;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: default;
+}
+.year-in-review .poem mark:hover {
+  outline: 2px solid #2e2216;
+}
+.year-in-review .poem .sep {
+  display: block;
+  height: 1.2em;
+}
+
+/* Shelf: testament totals in the text column, level with each shelf. */
+.year-in-review .txt:has(> .tstat.pin) {
+  position: relative;
+}
+.year-in-review .tstat {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 10px;
+}
+.year-in-review .tstat.pin {
+  margin: 0;
+}
+.year-in-review .tstat.pin > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transform: translateY(-100%);
+}
+.year-in-review .tstat > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 3px solid var(--a);
+}
+.year-in-review .tstat b {
+  font: 500 clamp(40px, 4.6cqw, 60px) / 1 var(--serif);
+  color: var(--a);
+  letter-spacing: -0.02em;
+}
+.year-in-review .tstat span {
+  font-size: 16px;
+  color: var(--i);
+}
+.year-in-review .tstat small {
+  font-size: 13px;
+  color: var(--m);
+}
+
+/* Home chapter: timeline plus rankings, or rankings alone. */
+.year-in-review .homevis {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+}
+.year-in-review .homevis .fig {
+  min-height: 150px;
+}
+.year-in-review .ranks {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 40px;
+}
+.year-in-review .ranks.row {
+  flex: 0 0 auto;
+  flex-direction: row;
+  gap: 40px;
+}
+.year-in-review .ranks.row .rank {
+  flex: 1;
+  min-width: 0;
+}
+.year-in-review .rank h3 {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m);
+}
+.year-in-review .rank .rows {
+  display: grid;
+  gap: 12px;
+}
+.year-in-review .rank .rows > div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) 2.6em;
+  gap: 14px;
+  align-items: center;
+  font-size: 15px;
+}
+.year-in-review .ranks.row .rank .rows > div {
+  grid-template-columns: 7.5em minmax(0, 1fr) 2.4em;
+  font-size: 14px;
+}
+.year-in-review .rank .rows span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.year-in-review .rank .rows .first span {
+  font: 500 19px/1.1 var(--serif);
+}
+.year-in-review .rank .rows i {
+  height: 20px;
+  border-radius: 3px;
+  background: var(--a2);
+}
+.year-in-review .rank .rows .first i {
+  background: var(--a);
+}
+/* One segment per note: the gaps are cut out of the bar's own width. */
+.year-in-review .rank .rows i.split {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--a2) 0 calc(100% / var(--n) - 2px),
+    transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))
+  );
+}
+.year-in-review .rank .rows .first i.split {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--a) 0 calc(100% / var(--n) - 2px),
+    transparent calc(100% / var(--n) - 2px) calc(100% / var(--n))
+  );
+}
+.year-in-review .rank .rows b {
+  font-weight: 500;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.year-in-review .rank .rows.anim i {
+  animation: year-in-review-grow 0.8s both;
+}
+
+/* The page you marked most. */
+.year-in-review .page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.year-in-review .sheet {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: #fbf6ea;
+  border-radius: 4px 10px 10px 4px;
+  box-shadow:
+    inset 10px 0 18px -12px rgba(90, 60, 20, 0.35),
+    0 18px 40px -24px rgba(60, 40, 10, 0.6);
+  padding: clamp(18px, 2.4cqw, 32px) clamp(20px, 3cqw, 40px);
+  color: color-mix(in srgb, #2e2216 42%, #fbf6ea);
+  text-align: justify;
+  hyphens: auto;
+}
+.year-in-review .sheet h3 {
+  font: 500 13px var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8c6b45;
+  margin: 0 0 10px;
+  text-align: center;
+}
+.year-in-review .sheet p {
+  margin: 0;
+  font-family: var(--serif);
+}
+.year-in-review .sheet sup {
+  font: 600 0.6em var(--sans);
+  color: #b39a78;
+  margin-right: 2px;
+}
+.year-in-review .sheet mark {
+  color: #2a1d10;
+  border-radius: 2px;
+  padding: 1px 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: filter 0.2s;
+}
+.year-in-review .sheet mark:hover {
+  filter: saturate(1.5) brightness(0.95);
+  outline: 1.5px solid #6b4a24;
+}
+.year-in-review .sheet.anim mark {
+  animation: year-in-review-ink 0.7s both;
+}
+@keyframes year-in-review-ink {
+  from {
+    background-size: 0 100%;
+    color: color-mix(in srgb, #2e2216 42%, #fbf6ea);
+  }
+}
+
+/* Your year in color. */
+.year-in-review .months {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(4px, 0.8cqw, 10px);
+  align-items: end;
+  min-height: 0;
+}
+.year-in-review .month {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  height: 100%;
+  justify-content: flex-end;
+}
+/* Rows fill from the bottom, left to right, in the order made. */
+.year-in-review .month .stack {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  gap: 3px;
+  min-height: 0;
+}
+.year-in-review .month .stack i {
+  display: block;
+  border-radius: 3px;
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.year-in-review .month .stack i:hover {
+  outline: 2px solid #2e2216;
+  outline-offset: 1px;
+}
+.year-in-review .month .stack i.dim {
+  opacity: 0.14;
+}
+.year-in-review .month span {
+  font-size: 12px;
+  color: var(--m);
+  text-align: center;
+}
+.year-in-review .months.anim .stack i {
+  animation: year-in-review-drop 0.4s both;
+}
+@keyframes year-in-review-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+/* Hidden in your heart: a wall of bricks. */
+.year-in-review .wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-content: stretch;
+  flex: 1;
+  min-height: 0;
+}
+.year-in-review .wall i {
+  /* A long passage's basis can be wider than the wall. */
+  max-width: 100%;
+  border-radius: 3px;
+  background: var(--memo);
+  position: relative;
+}
+.year-in-review .wall i.ms {
+  background: var(--mast);
+}
+.year-in-review .wall i.ps {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.22) 0 6px,
+    transparent 6px 12px
+  );
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+.year-in-review .wall i:hover {
+  outline: 2px solid var(--i);
+  outline-offset: 1px;
+}
+.year-in-review .wall.anim i {
+  animation: year-in-review-pop 0.45s both;
+}
+@keyframes year-in-review-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.year-in-review .wall.bricks {
+  gap: 10px;
+  align-content: stretch;
+}
+.year-in-review .wall.bricks i {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 8px;
+  color: #04141f;
+  font-style: normal;
+  overflow: hidden;
+}
+.year-in-review .wall.bricks i.ms {
+  color: #03170f;
+}
+.year-in-review .wall.bricks b {
+  font: 600 14px var(--sans);
+}
+.year-in-review .wall.bricks q {
+  font: 400 clamp(15px, 1.5cqw, 19px) / 1.3 var(--serif);
+  quotes: "\201c" "\2026\201d";
+  opacity: 0.88;
+}
+
+/* Rhythm calendar. */
+.year-in-review .cal {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 20px;
+  align-content: center;
+  flex: 1;
+}
+.year-in-review .mo b {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--m);
+  margin-bottom: 4px;
+}
+.year-in-review .mo .g {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.year-in-review .mo i {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--i) 7%, transparent);
+}
+.year-in-review .mo i.e {
+  background: none;
+}
+.year-in-review .mo i.f {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--i) 8%, transparent);
+}
+.year-in-review .mo i.l1 {
+  background: color-mix(in srgb, var(--a) 30%, transparent);
+}
+.year-in-review .mo i.l2 {
+  background: color-mix(in srgb, var(--a) 50%, transparent);
+}
+.year-in-review .mo i.l3 {
+  background: color-mix(in srgb, var(--a) 75%, transparent);
+}
+.year-in-review .mo i.l4 {
+  background: var(--a);
+}
+.year-in-review .mo i.st {
+  box-shadow: 0 0 0 1.5px var(--i);
+}
+.year-in-review .mo i:hover {
+  outline: 1.5px solid var(--i);
+}
+
+/* Clock: weekday bars. */
+.year-in-review .dow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  height: 90px;
+}
+.year-in-review .dow div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--m);
+  height: 100%;
+  justify-content: flex-end;
+}
+.year-in-review .dow span {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--a) 55%, transparent);
+  transition: height 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.year-in-review .dow .hi span {
+  background: var(--a);
+}
+
+/* Average time to learn a verse. */
+.year-in-review .learn-title,
+.year-in-review .learn {
+  animation: learn-rise 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.year-in-review .learn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(28px, 4cqw, 48px);
+  animation-delay: 40ms;
+}
+.year-in-review .learn-title.still,
+.year-in-review .learn.still {
+  animation: none;
+}
+.year-in-review .learn-stat .big.same-day {
+  font-size: clamp(40px, 5.5cqw, 72px);
+  white-space: nowrap;
+}
+.year-in-review .learn-lab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--m);
+}
+.year-in-review .learn-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.year-in-review .learn-cal {
+  --gutter: 28px;
+  --gutter-gap: 6px;
+  --ring-spread: 11px;
+  --gap-ratio: 0.18;
+  --s: min(
+    44px,
+    calc(
+      (100% - var(--gutter) - var(--gutter-gap) - var(--ring-spread)) /
+        (var(--cols) + var(--gap-ratio) * (var(--cols) - 1))
+    )
+  );
+  --gap: calc(var(--s) * var(--gap-ratio));
+  --rg: 2px;
+  --rt: 5.5px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+}
+.year-in-review .learn-cal-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.year-in-review .learn-day1 {
+  margin: 0 0 16px calc(var(--gutter) + var(--gutter-gap));
+  font-size: 12px;
+  line-height: 1;
+  color: var(--m);
+  animation: learn-fade-in 200ms ease-out both;
+}
+.year-in-review .learn-cal-body {
+  display: grid;
+  grid-template-columns: var(--gutter) auto;
+  column-gap: var(--gutter-gap);
+  align-items: start;
+  max-width: 100%;
+}
+.year-in-review .learn-cal-gutter {
+  display: grid;
+  grid-template-rows: repeat(var(--rows), var(--s));
+  row-gap: var(--gap);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--m);
+  font-variant-numeric: tabular-nums;
+  align-items: center;
+  justify-items: end;
+  animation: learn-fade-in 200ms ease-out both;
+}
+.year-in-review .learn-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--s));
+  grid-template-rows: repeat(var(--rows), var(--s));
+  gap: var(--gap);
+}
+.year-in-review .learn-sq {
+  position: relative;
+  width: var(--s);
+  height: var(--s);
+  border-radius: calc(var(--s) * 0.2);
+  background: color-mix(in srgb, var(--i) 8%, transparent);
+  opacity: 0;
+  transform: scale(0.92);
+  animation: learn-sq-appear 200ms cubic-bezier(0.2, 0.8, 0.2, 1)
+    var(--appear, 0ms) both;
+}
+.year-in-review .learn-sq.memo,
+.year-in-review .learn-sq.mast {
+  --lit: var(--memo);
+  animation:
+    learn-sq-appear 200ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--appear, 0ms) both,
+    learn-sq-light 220ms ease-out var(--light, 300ms) forwards;
+}
+.year-in-review .learn-sq.mast {
+  --lit: var(--mast);
+}
+.year-in-review .learn-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.8);
+  animation: learn-ring-in 200ms ease-out var(--ring, 450ms) both;
+  box-shadow:
+    0 0 0 var(--rg) var(--g),
+    0 0 0 var(--rt) var(--i);
+}
+.year-in-review .learn-ring.mast {
+  box-shadow:
+    0 0 0 var(--rg) var(--g),
+    0 0 0 var(--rt) var(--mast);
+}
+.year-in-review .learn-ring.both {
+  box-shadow:
+    0 0 0 var(--rg) var(--g),
+    0 0 0 var(--rt) var(--i),
+    0 0 0 calc(var(--rt) + var(--rg)) var(--g),
+    0 0 0 calc(var(--rt) * 2) var(--mast);
+}
+.year-in-review .learn-cal.still .learn-sq,
+.year-in-review .learn-cal.still .learn-ring,
+.year-in-review .learn-cal.still .learn-day1,
+.year-in-review .learn-cal.still .learn-cal-gutter {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+.year-in-review .learn-cal.still .learn-sq.memo {
+  background: var(--memo);
+}
+.year-in-review .learn-cal.still .learn-sq.mast {
+  background: var(--mast);
+}
+.year-in-review .card.leaving .learn-title,
+.year-in-review .card.leaving .learn {
+  animation: learn-fade-out 260ms ease-in both;
+}
+.year-in-review .card.leaving .learn-sq.memo,
+.year-in-review .card.leaving .learn-sq.mast {
+  animation: learn-sq-dim 120ms ease-in var(--exit, 0ms) both;
+}
+.year-in-review .card.leaving .learn-ring {
+  animation: learn-fade-out 80ms ease-in both;
+}
+.year-in-review .card.leaving .learn-sq.unlit,
+.year-in-review .card.leaving .learn-day1,
+.year-in-review .card.leaving .learn-cal-gutter {
+  animation: learn-fade-out 120ms ease-in 260ms both;
+}
+@keyframes learn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes learn-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes learn-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes learn-sq-appear {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes learn-sq-light {
+  from {
+    background: color-mix(in srgb, var(--i) 8%, transparent);
+  }
+  to {
+    background: var(--lit);
+  }
+}
+@keyframes learn-sq-dim {
+  to {
+    background: color-mix(in srgb, var(--i) 8%, transparent);
+  }
+}
+@keyframes learn-ring-in {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Carried with you. */
+.year-in-review .vols {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+.year-in-review .vol {
+  width: min(26%, 150px);
+  aspect-ratio: 0.68;
+  border-radius: 4px 10px 10px 4px;
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--i) 8%, transparent);
+  box-shadow: inset 6px 0 0 color-mix(in srgb, var(--i) 12%, transparent);
+}
+.year-in-review .vol i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--memo);
+  transition: height 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.year-in-review .vol span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  text-align: center;
+  font: 500 18px var(--serif);
+  color: var(--i);
+}
+.year-in-review .vol small {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--g);
+  font-weight: 600;
+}
+
+/* Ladder. */
+.year-in-review .lad {
+  display: grid;
+  gap: 14px;
+  align-content: center;
+  flex: 1;
+}
+.year-in-review .lad div {
+  display: grid;
+  grid-template-columns: 10em minmax(0, 1fr) 3em;
+  gap: 14px;
+  align-items: center;
+  font-size: 15px;
+}
+.year-in-review .lad i {
+  height: 22px;
+  border-radius: 0 5px 5px 0;
+}
+.year-in-review .lad b {
+  font-weight: 500;
+  text-align: right;
+}
+.year-in-review .lad.anim i {
+  animation: year-in-review-grow 0.8s both;
+}
+@keyframes year-in-review-grow {
+  from {
+    width: 0;
+  }
+}
+
+/* Word of the year. */
+.year-in-review .word {
+  font: italic 400 clamp(80px, 12cqw, 160px) / 0.95 var(--serif);
+  color: var(--a);
+  letter-spacing: -0.03em;
+}
+.year-in-review .lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-content: center;
+  flex: 1;
+}
+.year-in-review .lanes.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.year-in-review .lane h3 {
+  font: 500 15px var(--sans);
+  margin: 0 0 10px;
+  color: var(--m);
+}
+.year-in-review .lane h3 b {
+  display: block;
+  font: 500 40px/1 var(--serif);
+  color: var(--i);
+  margin-bottom: 4px;
+}
+.year-in-review .lane ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.year-in-review .lane li {
+  font: 400 17px/1.4 var(--serif);
+}
+.year-in-review .lane li small {
+  display: block;
+  font: 13px var(--sans);
+  color: var(--m);
+  margin-top: 2px;
+}
+.year-in-review .lane li em {
+  font-style: normal;
+  color: var(--a);
+}
+
+/* A line you wrote. */
+.year-in-review .opts {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+  flex: 1;
+}
+.year-in-review .opt {
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--i) 22%, transparent);
+  background: color-mix(in srgb, var(--i) 4%, transparent);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+.year-in-review .opt:hover {
+  border-color: var(--a);
+}
+.year-in-review .opt q {
+  display: block;
+  font: 400 21px/1.35 var(--serif);
+}
+.year-in-review .opt small {
+  display: block;
+  color: var(--m);
+  font-size: 13px;
+  margin-top: 8px;
+}
+.year-in-review .eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m);
+}
+.year-in-review .quote {
+  font: 400 clamp(30px, 3.6cqw, 46px) / 1.22 var(--serif);
+  margin: 0;
+  text-wrap: pretty;
+}
+.year-in-review .meta {
+  color: var(--m);
+  font-size: 15px;
+  margin: 0;
+}
+
+/* Verse of the year, recite, letter, end. */
+.year-in-review .verse {
+  font: 400 clamp(30px, 4cqw, 54px) / 1.2 var(--serif);
+  margin: 0;
+  text-wrap: pretty;
+}
+.year-in-review .vref {
+  font: 500 16px var(--sans);
+  color: var(--a);
+  margin: 0;
+}
+.year-in-review .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.year-in-review .chips span {
+  font-size: 14px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--i) 9%, transparent);
+  white-space: nowrap;
+}
+.year-in-review textarea {
+  width: 100%;
+  min-height: 130px;
+  resize: vertical;
+  font: 400 20px/1.45 var(--serif);
+  color: var(--i);
+  background: color-mix(in srgb, var(--i) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--i) 25%, transparent);
+  border-radius: 12px;
+  padding: 14px 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.year-in-review .res {
+  font: 400 21px/1.5 var(--serif);
+  margin: 0;
+}
+.year-in-review .res s {
+  text-decoration: none;
+  color: #f08a6a;
+  border-bottom: 2px solid #f08a6a;
+}
+.year-in-review .fl {
+  font: 500 16px/1.6 var(--sans);
+  color: var(--m);
+  letter-spacing: 0.06em;
+  margin: 0;
+}
+.year-in-review .reveal span {
+  opacity: 0;
+  animation: year-in-review-fade 0.5s forwards;
+}
+@keyframes year-in-review-fade {
+  to {
+    opacity: 1;
+  }
+}
+.year-in-review .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.year-in-review .tiles div {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--i) 7%, transparent);
+  padding: 14px 16px;
+}
+.year-in-review .tiles b {
+  display: block;
+  font: 500 34px/1.1 var(--serif);
+  color: var(--a);
+}
+.year-in-review .tiles span {
+  font-size: 14px;
+  color: var(--m);
+}
+
+/* Cross-reference web. */
+.year-in-review .cats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 10px;
+}
+.year-in-review .cats button {
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.year-in-review .cats button:hover,
+.year-in-review .cats button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--i) 10%, transparent);
+}
+.year-in-review .cats i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+.year-in-review .webcap {
+  font-size: 15px;
+  color: var(--m);
+  min-height: 3em;
+  margin: 0;
+}
+.year-in-review .webcap b {
+  color: var(--i);
+  font-weight: 500;
+}
+.year-in-review .ctrl {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+.year-in-review .ctrl .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--g) 70%, transparent);
+}
+.year-in-review .fig canvas {
+  cursor: grab;
+  touch-action: none;
+}
+.year-in-review .fig canvas.drag {
+  cursor: grabbing;
+}
+
+@media (max-width: 700px) {
+  .year-in-review .cal {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .year-in-review .lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .year-in-review .card:has(.learn-cal) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .year-in-review .learn-cal {
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .year-in-review .reveal span {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .year-in-review .vol i,
+  .year-in-review .dow span {
+    transition: none;
+  }
+}

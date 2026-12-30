@@ -1,10 +1,11 @@
+import type { PassageStatus } from "./memory-status";
 import { coerceUnstartedLearningPieces } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
 
 /** How one verse of a memorized passage is going, for the reader's rail. */
 export type PassageVerseState = "memorized" | "learning" | "upNext";
 
-export type PassageStatus = "building" | "reviewing" | "mastered";
+export type { PassageStatus };
 
 /**
  * A passage's progress as seen from one chapter. Counts cover the whole
@@ -16,7 +17,6 @@ export type PassageHeartProgress = {
   totalVerses: number;
   chapterCount: number;
   isFirstChapter: boolean;
-  isLastChapter: boolean;
   startVerse: number;
   endVerse: number;
   verseStates: { verse: number; state: PassageVerseState }[];
@@ -51,8 +51,6 @@ export function passageHeartProgress(
 ): PassageHeartProgress | null {
   let learnedVerses = 0;
   let totalVerses = 0;
-  let firstChapter = Infinity;
-  let lastChapter = -Infinity;
   const chapters = new Set<number>();
   const verseStates: PassageHeartProgress["verseStates"] = [];
 
@@ -63,8 +61,6 @@ export function passageHeartProgress(
     totalVerses += verses;
     if (state === "memorized") learnedVerses += verses;
     chapters.add(piece.chapter);
-    firstChapter = Math.min(firstChapter, piece.chapter);
-    lastChapter = Math.max(lastChapter, piece.chapter);
     if (piece.chapter !== chapter) continue;
     for (let verse = piece.startVerse; verse <= piece.endVerse; verse += 1) {
       verseStates.push({ verse, state });
@@ -80,8 +76,7 @@ export function passageHeartProgress(
     learnedVerses,
     totalVerses,
     chapterCount: chapters.size,
-    isFirstChapter: chapter === firstChapter,
-    isLastChapter: chapter === lastChapter,
+    isFirstChapter: chapter === Math.min(...chapters),
     startVerse: first.verse,
     endVerse: last.verse,
     verseStates,

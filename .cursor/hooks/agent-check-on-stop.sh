@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs format, lint, and typecheck when the agent changed code this turn.
+# Runs `pnpm run agent:check` when this branch has code changes it hasn't checked.
 # Wired from .cursor/hooks.json on the "stop" event.
 set -euo pipefail
 
@@ -26,11 +26,15 @@ emit_empty() {
 fail_with_followup() {
   local exit_code=$1
   local raw_output=$2
-  printf '%s' "$raw_output" | head -c 12000 | python3 -c '
+  # Prettier lists every unchanged file first and the failure comes last, so drop
+  # those lines and keep the end of the output.
+  printf '%s' "$raw_output" | python3 -c '
 import json, sys
 
 code = int(sys.argv[1])
-out = sys.stdin.read()
+raw = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+lines = [l for l in raw.splitlines() if not l.endswith("(unchanged)")]
+out = "\n".join(lines)[-12000:]
 msg = (
     "The repository **stop hook** ran `pnpm run agent:check` after your last "
     "turn because source files changed.\n\n"
@@ -59,29 +63,27 @@ print(":".join(part for part in path.split(":")
   fi
 }
 
+CHECKED_PATHS=(
+  src
+  convex
+  shared
+  electron
+  scripts
+  middleware.ts
+  package.json
+  pnpm-lock.yaml
+  tsconfig.json
+  tsconfig.app.json
+  tsconfig.node.json
+  eslint.config.js
+  vite.config.ts
+)
+
 has_code_changes() {
-  git diff --quiet HEAD -- \
-    src \
-    convex \
-    shared \
-    package.json \
-    pnpm-lock.yaml \
-    tsconfig.json \
-    tsconfig.app.json \
-    tsconfig.node.json \
-    eslint.config.js \
-    vite.config.ts 2>/dev/null || return 0
-  git diff --cached --quiet -- \
-    src \
-    convex \
-    shared \
-    package.json \
-    pnpm-lock.yaml \
-    tsconfig.json \
-    tsconfig.app.json \
-    tsconfig.node.json \
-    eslint.config.js \
-    vite.config.ts 2>/dev/null || return 0
+  # Covers this branch's commits, and staged and unstaged edits to tracked files.
+  git diff --quiet "$(bash scripts/branch-base.sh)" -- "${CHECKED_PATHS[@]}" 2>/dev/null || return 0
+  # New files the agent created are untracked, so diff can't see them.
+  [[ -n "$(git ls-files --others --exclude-standard -- "${CHECKED_PATHS[@]}" 2>/dev/null)" ]] && return 0
   return 1
 }
 
@@ -92,6 +94,15 @@ fi
 
 if ! has_code_changes; then
   debug_log "agent-check-on-stop: no code changes — skipping checks"
+  emit_empty
+fi
+
+# The agent usually runs agent:check itself just before stopping. When it passed
+# and nothing changed since, running it again can't find anything new.
+passed_file=$(git rev-parse --git-path agent-check-passed)
+if [[ -f "$passed_file" ]] &&
+  [[ "$(cat "$passed_file")" == "$(bash scripts/working-tree-fingerprint.sh)" ]]; then
+  debug_log "agent-check-on-stop: agent:check already passed on these files — skipping"
   emit_empty
 fi
 

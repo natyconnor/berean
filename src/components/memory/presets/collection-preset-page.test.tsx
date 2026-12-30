@@ -1,9 +1,13 @@
 import type { ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { convexMock } from "@/test/convex-mock";
+import { renderWithProviders } from "@/test/render-with-providers";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   HUNDRED_VERSES_PRESET_ID,
   chapterPresets,
@@ -17,16 +21,11 @@ import { CollectionPresetPage } from "./collection-preset-page";
 const mocks = vi.hoisted(() => ({
   openSheet: vi.fn(),
   presetId: "",
-  progress: [] as Array<{
-    presetId: string;
-    packId: string | null;
-    memorizedPassageIds: string[];
-  }>,
 }));
 
-vi.mock("convex/react", () => ({
-  useQuery: () => mocks.progress,
-}));
+const presetProgress = convexMock.query(api.packs.presetProgress);
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
 
 vi.mock("@/components/memory/memorize/memorize-context", () => ({
   useMemorizeSheet: () => ({ open: mocks.openSheet }),
@@ -48,11 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 function renderPage() {
-  return render(
-    <TooltipProvider delayDuration={0}>
-      <CollectionPresetPage />
-    </TooltipProvider>,
-  );
+  return renderWithProviders(<CollectionPresetPage />);
 }
 
 function collection() {
@@ -88,17 +83,17 @@ function section(name: string) {
   return within(screen.getByRole("region", { name }));
 }
 
-function memorizing(ids: string[], packId: string | null = null) {
-  mocks.progress = [
+function memorizing(ids: string[], packId: Id<"packs"> | null = null) {
+  presetProgress.mockReturnValue([
     { presetId: HUNDRED_VERSES_PRESET_ID, packId, memorizedPassageIds: ids },
-  ];
+  ]);
 }
 
 describe("CollectionPresetPage", () => {
   beforeEach(() => {
     mocks.openSheet.mockReset();
     mocks.presetId = HUNDRED_VERSES_PRESET_ID;
-    mocks.progress = [];
+    presetProgress.mockReturnValue([]);
   });
 
   it("selects every passage by default and memorizes them as one pack", async () => {
@@ -335,7 +330,7 @@ describe("CollectionPresetPage", () => {
   });
 
   it("opens an existing collection pack", () => {
-    memorizing([], "pack_100");
+    memorizing([], "pack_100" as Id<"packs">);
     renderPage();
 
     expect(screen.getByText("You already have this pack.")).toBeVisible();

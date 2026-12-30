@@ -1,4 +1,4 @@
-import { normalizeTimeZone } from "./dashboard-buckets";
+import { normalizeTimeZone } from "./day-time";
 import { stepActionLine } from "./memory-copy";
 import {
   DAY_MS,
@@ -27,11 +27,6 @@ export type MemorizeMode = "verse" | "passage" | "pack";
 export interface MemorizeSize {
   mode: MemorizeMode;
   verseCount: number;
-}
-
-export interface MemorizeProgress extends MemorizeSize {
-  /** Verses that have already finished the learning steps. */
-  learnedCount: number;
 }
 
 /**
@@ -235,10 +230,7 @@ export function nextStepCopy(
       ? "Memorized. We'll review it tomorrow to keep it fresh."
       : "Next review tomorrow";
   }
-  const due = new Date(schedule.dueAt);
-  return `Next review ${
-    daysAway < 7 ? formatWeekday(due, timeZone) : formatShortDate(due, timeZone)
-  }`;
+  return `Next review ${formatDueDay(schedule.dueAt, now, timeZone)}`;
 }
 
 /**
@@ -259,52 +251,39 @@ export function formatDueDay(
     : formatShortDate(due, timeZone);
 }
 
-function remainingVerses({ verseCount, learnedCount }: MemorizeProgress) {
-  return Math.max(0, wholeCount(verseCount) - wholeCount(learnedCount));
-}
-
-function addCalendarDays(now: number, days: number): Date {
-  const date = new Date(now);
-  date.setDate(date.getDate() + days);
-  return date;
-}
-
 /**
- * The day it would first be mastered if every review passes. A target that
- * has finished learning is projected as if it graduated today.
+ * The day something that finished learning would first be mastered if every
+ * review passes, as if it graduated today.
  */
-export function projectedMasteryDate(
-  progress: MemorizeProgress,
-  now: number,
-): Date {
-  const remaining = remainingVerses(progress);
-  const offset =
-    remaining > 0
-      ? estimateMasteryDays({ mode: progress.mode, verseCount: remaining }) - 1
-      : estimateReviewDaysToMastery();
-  return addCalendarDays(now, offset);
+export function projectedMasteryDate(now: number): Date {
+  const date = new Date(now);
+  date.setDate(date.getDate() + estimateReviewDaysToMastery());
+  return date;
 }
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
-function dateFormatter(
-  kind: "dayKey" | "shortDate" | "weekday" | "month",
+const DATE_FORMATS = {
+  dayKey: { year: "numeric", month: "numeric", day: "numeric" },
+  shortDate: { month: "short", day: "numeric" },
+  todayDate: { weekday: "long", month: "short", day: "numeric" },
+  weekdayDate: { weekday: "short", month: "short", day: "numeric" },
+  weekday: { weekday: "short" },
+  longWeekday: { weekday: "long" },
+  month: { month: "long" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/** A cached formatter, in the browser's time zone unless one is given. */
+export function dateFormatter(
+  kind: keyof typeof DATE_FORMATS,
   timeZone: string | undefined,
 ): Intl.DateTimeFormat {
   const zone = timeZone === undefined ? undefined : normalizeTimeZone(timeZone);
   const key = `${kind}|${zone ?? ""}`;
   let formatter = formatterCache.get(key);
   if (!formatter) {
-    const options: Intl.DateTimeFormatOptions =
-      kind === "dayKey"
-        ? { year: "numeric", month: "numeric", day: "numeric" }
-        : kind === "shortDate"
-          ? { month: "short", day: "numeric" }
-          : kind === "weekday"
-            ? { weekday: "short" }
-            : { month: "long" };
     formatter = new Intl.DateTimeFormat("en-US", {
-      ...options,
+      ...DATE_FORMATS[kind],
       timeZone: zone,
     });
     formatterCache.set(key, formatter);

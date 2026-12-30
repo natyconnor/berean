@@ -55,60 +55,27 @@ describe("verseDetailFacts", () => {
     ).toContainEqual({ label: "Times it slipped", value: "2" });
   });
 
-  it("gives learning verses their next step instead", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  it.each([
+    ["Today", { status: "learning", learnStage: 1, dueAt: NOW - 1000 }],
+    [
+      "Tomorrow",
+      {
+        status: "learning",
+        learnStage: 2,
+        dueAt: NOW + 12 * HOUR_MS,
+        lastReviewedAt: NOW - 1000,
+      },
+    ],
+    [
+      "Later today",
+      { status: "learning", learnStage: 2, dueAt: NOW + 2 * HOUR_MS },
+    ],
+    ["When you're ready", { status: "new", learnStage: 0, dueAt: NOW }],
+  ] as const)("gives a learning verse its next step: %s", (value, verse) => {
     expect(
-      verseDetailFacts(
-        {
-          status: "learning",
-          learnStage: 1,
-          dueAt: NOW - 1000,
-          intervalDays: 0,
-          lapses: 0,
-        },
-        NOW,
-        TZ,
-      ),
-    ).toEqual([{ label: "Next step", value: "Today" }]);
-    expect(
-      verseDetailFacts(
-        {
-          status: "learning",
-          learnStage: 2,
-          dueAt: NOW + 12 * 60 * 60 * 1000,
-          intervalDays: 0,
-          lapses: 0,
-          lastReviewedAt: NOW - 1000,
-        },
-        NOW,
-        TZ,
-      ),
-    ).toEqual([{ label: "Next step", value: "Tomorrow" }]);
-    expect(
-      verseDetailFacts(
-        {
-          status: "learning",
-          learnStage: 2,
-          dueAt: NOW + 2 * 60 * 60 * 1000,
-          intervalDays: 0,
-          lapses: 0,
-        },
-        NOW,
-        TZ,
-      ),
-    ).toEqual([{ label: "Next step", value: "Later today" }]);
-    expect(
-      verseDetailFacts(
-        {
-          status: "new",
-          learnStage: 0,
-          dueAt: NOW,
-          intervalDays: 0,
-          lapses: 0,
-        },
-        NOW,
-        TZ,
-      ),
-    ).toEqual([{ label: "Next step", value: "When you're ready" }]);
+      verseDetailFacts({ intervalDays: 0, lapses: 0, ...verse }, NOW, TZ),
+    ).toEqual([{ label: "Next step", value }]);
   });
 });
 

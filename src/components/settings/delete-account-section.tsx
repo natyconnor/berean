@@ -30,12 +30,14 @@ export function DeleteAccountSection() {
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const canSubmit = matchesConfirmation(confirmText);
 
   const resetAndClose = useCallback(() => {
     setOpen(false);
     setConfirmText("");
+    setFailed(false);
   }, []);
 
   const handleOpenChange = useCallback(
@@ -55,6 +57,7 @@ export function DeleteAccountSection() {
     if (!canSubmit || busy) return;
     logInteraction("account", "delete-started");
     setBusy(true);
+    setFailed(false);
     try {
       await deleteMyAccount({});
       try {
@@ -69,7 +72,7 @@ export function DeleteAccountSection() {
       logInteraction("account", "delete-failed", {
         message: error instanceof Error ? error.message : "unknown-error",
       });
-      throw error;
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -83,8 +86,10 @@ export function DeleteAccountSection() {
             Delete account
           </h2>
           <p className="text-sm text-muted-foreground">
-            Permanently delete your account, Google sign-in link, and all notes,
-            tags, highlights, and settings. This can&apos;t be undone.
+            Permanently delete your account, Google sign-in link, and everything
+            saved to it, including notes, drafts, tags, highlights, hearts,
+            packs, memory progress, feedback, and settings. This can&apos;t be
+            undone.
           </p>
         </div>
         <Button
@@ -106,9 +111,10 @@ export function DeleteAccountSection() {
           <DialogHeader>
             <DialogTitle>Delete account permanently?</DialogTitle>
             <DialogDescription>
-              This removes your profile, OAuth connection, and every note, tag,
-              link, highlight, and setting tied to this account. You will be
-              signed out.
+              This removes your profile, Google sign-in link, and everything
+              saved to this account: notes, drafts, tags, links, highlights,
+              hearts, packs, memory progress, practice history, feedback, and
+              settings. You will be signed out.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-1">
@@ -131,6 +137,11 @@ export function DeleteAccountSection() {
               disabled={busy}
               placeholder={CONFIRM_PHRASE}
             />
+            {failed ? (
+              <p className="text-sm text-destructive" role="alert">
+                Couldn&apos;t delete your account. Try again.
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
             <Button

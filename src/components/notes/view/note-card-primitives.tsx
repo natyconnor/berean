@@ -13,8 +13,6 @@ import {
 import { VerseLinkPill } from "@/components/verse-ref/verse-link-pill";
 import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 
-export type { CurrentChapter };
-
 /** Shared 32×32 hit target for note card icon actions (expanded + collapsed hover). */
 const NOTE_CARD_ACTION_ICON_BUTTON =
   "flex h-8 w-8 shrink-0 items-center justify-center rounded transition-colors";
@@ -23,42 +21,47 @@ export interface NoteCardActionsProps {
   onEdit: () => void;
   onDelete: () => void;
   variant?: "default" | "passage";
-  /**
-   * `"always"` — actions are permanently visible (compose mode).
-   * `"hover"` — hidden on fine-pointer devices until the parent `group` is
-   *   hovered or focused-within; always visible for coarse/touch pointers.
-   */
-  reveal?: "always" | "hover";
+  /** Hollow ring on the Edit pencil for a saved note with an edit draft. */
+  hasEditDraft?: boolean;
 }
 
 export function NoteCardActions({
   onEdit,
   onDelete,
   variant = "default",
-  reveal = "always",
+  hasEditDraft = false,
 }: NoteCardActionsProps) {
   const hoverBg =
     variant === "passage"
       ? "hover:bg-amber-100 dark:hover:bg-[var(--cl-passage-surface-hover)]"
       : "hover:bg-muted";
+  const draftRingClass =
+    variant === "passage"
+      ? "border-amber-500 dark:border-[var(--cl-passage-ink)]"
+      : "border-primary";
 
   return (
     <div
-      className={cn(
-        "flex shrink-0 flex-col gap-0.5 transition-opacity",
-        reveal === "hover" &&
-          "[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:opacity-100",
-      )}
+      className="flex shrink-0 flex-col gap-0.5"
       role="group"
       aria-label="Note actions"
     >
       <button
         type="button"
-        className={cn(NOTE_CARD_ACTION_ICON_BUTTON, hoverBg)}
+        className={cn("relative", NOTE_CARD_ACTION_ICON_BUTTON, hoverBg)}
         onClick={onEdit}
-        aria-label="Edit note"
+        aria-label={hasEditDraft ? "Edit draft" : "Edit note"}
       >
         <Pencil className="h-3 w-3 text-muted-foreground" />
+        {hasEditDraft ? (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full border-[1.5px]",
+              draftRingClass,
+            )}
+          />
+        ) : null}
       </button>
       <motion.button
         type="button"
@@ -76,14 +79,12 @@ export function NoteCardActions({
 export interface NoteTagListProps {
   tags: string[];
   variant?: "default" | "passage";
-  size?: "sm" | "xs";
   className?: string;
 }
 
 export function NoteTagList({
   tags,
   variant = "default",
-  size = "xs",
   className,
 }: NoteTagListProps) {
   const resolveTagStyle = useStarterTagBadgeStyle();
@@ -93,7 +94,6 @@ export function NoteTagList({
     variant === "passage"
       ? "border-amber-300 dark:border-[var(--cl-passage-line)]"
       : "";
-  const sizeClass = size === "xs" ? "text-[10px] px-1.5 py-0" : "text-xs";
 
   return (
     <div className={cn("flex min-w-0 max-w-full flex-wrap gap-1", className)}>
@@ -101,7 +101,10 @@ export function NoteTagList({
         <Badge
           key={tag}
           variant="outline"
-          className={cn(sizeClass, borderClass, "max-w-full min-w-0")}
+          className={cn(
+            "max-w-full min-w-0 px-1.5 py-0 text-[10px]",
+            borderClass,
+          )}
           style={resolveTagStyle(tag)}
           title={tag}
         >
@@ -116,7 +119,6 @@ export interface NoteContentProps {
   content: string;
   body?: NoteBody | null;
   truncateAt?: number;
-  density?: "default" | "reading";
   currentChapter?: CurrentChapter;
   className?: string;
 }
@@ -125,12 +127,9 @@ export function NoteContent({
   content,
   body,
   truncateAt,
-  density = "default",
   currentChapter,
   className,
 }: NoteContentProps) {
-  const densityClass =
-    density === "reading" ? "text-base leading-7" : "leading-relaxed";
   const normalizedBody = normalizeNoteBody(body, content);
 
   if (truncateAt) {
@@ -141,8 +140,7 @@ export function NoteContent({
     return (
       <p
         className={cn(
-          "m-0 min-w-0 wrap-break-word whitespace-pre-wrap",
-          densityClass,
+          "m-0 min-w-0 wrap-break-word whitespace-pre-wrap leading-relaxed",
           className,
         )}
       >
@@ -154,8 +152,7 @@ export function NoteContent({
   return (
     <div
       className={cn(
-        "min-w-0 wrap-break-word whitespace-pre-wrap",
-        densityClass,
+        "min-w-0 wrap-break-word whitespace-pre-wrap leading-relaxed",
         className,
       )}
     >

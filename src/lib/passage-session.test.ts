@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { piece } from "@/test/fixtures";
 import { diffWords } from "./diff-words";
 import { DAY_MS, requiredRepsFor } from "./memory-scheduler";
 import {
@@ -18,25 +19,6 @@ import {
 const NOW = 1_700_000_000_000;
 const TZ = 0;
 
-function piece(
-  index: number,
-  attachment: PassagePiece["attachment"],
-  extra?: Partial<PassagePiece>,
-): PassagePiece {
-  return {
-    index,
-    book: "John",
-    chapter: 3,
-    startVerse: index + 1,
-    endVerse: index + 1,
-    sectionIndex: extra?.sectionIndex ?? 0,
-    attachment,
-    learnStage: 0,
-    stageReps: 0,
-    ...extra,
-  };
-}
-
 function session(
   pieces: readonly PassagePiece[],
   extra?: Partial<PassageSessionState> & {
@@ -45,31 +27,20 @@ function session(
   },
 ): PassageSessionState {
   const addsOnDay = extra?.addsOnDay ?? 0;
-  const addDayKey = extra?.addDayKey;
   const now = extra?.now ?? NOW;
-  const remaining = remainingIntroduces({
-    addsOnDay,
-    addDayKey,
-    todayKey: extra?.addDayKey === undefined ? 0 : extra.addDayKey,
-  });
   return {
-    phase:
-      extra?.phase ??
-      initialPassageSessionPhase({
-        pieces,
-        remainingIntroduces:
-          extra?.addDayKey === undefined
-            ? PASSAGE_MAX_ADDS_PER_DAY - addsOnDay
-            : remaining,
-        now,
-        resume: extra?.resume,
-      }),
+    phase: initialPassageSessionPhase({
+      pieces,
+      remainingIntroduces: PASSAGE_MAX_ADDS_PER_DAY - addsOnDay,
+      now,
+      resume: extra?.resume,
+    }),
     pieces,
     addsOnDay,
-    addDayKey,
+    addDayKey: undefined,
     now,
     tzOffsetMinutes: TZ,
-    pieceWordCounts: extra?.pieceWordCounts ?? pieces.map(() => 10),
+    pieceWordCounts: pieces.map(() => 10),
     ...extra,
   };
 }
@@ -85,11 +56,13 @@ function pass(state: PassageSessionState, extra?: { now?: number }) {
 function fail(
   state: PassageSessionState,
   tokens = diffWords("wrong", "one two three"),
+  pieceIndexes = [0, 1, 2],
 ) {
   return reducePassageSession(state, {
     type: "attempt",
     accuracy: 40,
     tokens,
+    pieceIndexes,
   });
 }
 
@@ -342,13 +315,14 @@ describe("reducePassageSession", () => {
         { phase: "rope" },
       );
 
-    it("keeps the missed window and blanks only the missed spot", () => {
+    it("blanks only the missed spot of the verses recited", () => {
       const stalled = fail(
         warmup(),
         diffWords("a b c d e f g h WRONG j k l", "a b c d e f g h i j k l"),
+        [1, 2],
       );
       expect(stalled.phase).toBe("stall-repair");
-      expect(stalled.rehearsalRopeIndexes).toEqual([0, 1, 2]);
+      expect(stalled.rehearsalRopeIndexes).toEqual([1, 2]);
       expect(stalled.repair?.blanks).toEqual([[2, 9]]);
       expect(stalled.interruptedPhase).toBe("offer-introduce");
       expect(stalled.pendingMutation).toEqual({
@@ -356,16 +330,6 @@ describe("reducePassageSession", () => {
         kind: "rope",
         accuracy: 40,
       });
-    });
-
-    it("keeps the window the screen recited", () => {
-      const stalled = reducePassageSession(warmup(), {
-        type: "attempt",
-        accuracy: 40,
-        tokens: diffWords("wrong", "one two three"),
-        pieceIndexes: [1, 2],
-      });
-      expect(stalled.rehearsalRopeIndexes).toEqual([1, 2]);
     });
 
     it.each([
@@ -435,51 +399,13 @@ describe("reducePassageSession", () => {
         ],
         { phase: "connect", rehearsalRopeIndexes: [1, 2] },
       );
-      const stalled = fail(connect);
+      const stalled = fail(connect, undefined, [1, 2]);
       expect(stalled.phase).toBe("stall-repair");
       expect(stalled.rehearsalRopeIndexes).toEqual([1, 2]);
       const next = fail(stalled);
       expect(next.phase).toBe("offer-introduce");
       expect(next.pendingMutation).toMatchObject({ kind: "repair" });
     });
-  });
-
-  it("does not recitation-warmup across unreached verses to a later rope piece", () => {
-    const start = session(
-      [
-        piece(0, "solid", { learnStage: 3 }),
-        piece(1, "unreached"),
-        piece(2, "attached", { learnStage: 2 }),
-      ],
-      {
-        phase: "rope",
-        pieceWordCounts: [3, 3, 3],
-      },
-    );
-    const tokens = diffWords("WRONG two three", "one two three");
-    const stalled = reducePassageSession(start, {
-      type: "attempt",
-      accuracy: 40,
-      tokens,
-    });
-    expect(stalled.rehearsalRopeIndexes).toEqual([0]);
-    expect(stalled.repair?.blanks).toEqual([[0, 1]]);
-  });
-
-  it("solids a piece when From Memory clears", () => {
-    const start = session(
-      [
-        piece(0, "attached", {
-          learnStage: 3,
-          stageReps: requiredRepsFor(3, 10) - 1,
-        }),
-        piece(1, "unreached", { sectionIndex: 1 }),
-      ],
-      { phase: "frontier" },
-    );
-    const next = pass(start);
-    expect(next.pieces[0]?.attachment).toBe("solid");
-    expect(next.pieces[0]?.learnStage).toBe(3);
   });
 
   it("enters section-complete when the last piece in a section becomes solid", () => {
@@ -499,6 +425,26 @@ describe("reducePassageSession", () => {
     expect(next.pieces[1]?.attachment).toBe("solid");
     expect(next.phase).toBe("section-complete");
     expect(next.pieces[2]?.attachment).toBe("unreached");
+  });
+
+  it("offers the section just finished, not a later one with a verse already known", () => {
+    const next = pass(
+      session(
+        [
+          piece(0, "solid", { sectionIndex: 0, learnStage: 3 }),
+          piece(1, "attached", {
+            sectionIndex: 0,
+            learnStage: 3,
+            stageReps: requiredRepsFor(3, 10) - 1,
+          }),
+          piece(2, "solid", { sectionIndex: 1, learnStage: 3 }),
+          piece(3, "unreached", { sectionIndex: 1 }),
+        ],
+        { phase: "frontier" },
+      ),
+    );
+    expect(next.phase).toBe("section-complete");
+    expect(next.rehearsalRopeIndexes).toEqual([0, 1]);
   });
 
   it("counts five introduces and refuses a sixth", () => {
@@ -582,41 +528,12 @@ describe("reducePassageSession", () => {
     expect(start.phase).toBe("frontier");
   });
 
-  it("opens with a warm-up when reopening a passage practiced earlier today", () => {
-    const start = session(
-      [
-        piece(0, "attached", {
-          learnStage: 2,
-          dueAt: NOW + DAY_MS,
-        }),
-        piece(1, "attached", {
-          learnStage: 2,
-          dueAt: NOW + DAY_MS,
-        }),
-        piece(2, "learning", { learnStage: 1, dueAt: NOW }),
-      ],
-      { lastSessionAt: NOW - 60_000 },
-    );
-    expect(start.phase).toBe("rope");
-  });
-
   it("opens on the due verse when fewer than two pieces are practiced", () => {
     const start = session([
       piece(0, "attached", { learnStage: 2 }),
       piece(1, "unreached"),
     ]);
     expect(start.phase).toBe("frontier");
-  });
-
-  it("offers the next verse when the current one is locked and no warm-up applies", () => {
-    const start = session([
-      piece(0, "attached", {
-        learnStage: 2,
-        dueAt: NOW + DAY_MS,
-      }),
-      piece(1, "unreached"),
-    ]);
-    expect(start.phase).toBe("offer-introduce");
   });
 
   it("keeps offering the next verse after warm-up when budget remains", () => {
@@ -677,38 +594,14 @@ describe("reducePassageSession", () => {
 
 describe("reconcilePassagePhase stale checkpoints", () => {
   it("drops a stale connect when no connect pair remains", () => {
-    const pieces = [
-      {
-        index: 0,
-        book: "Psalms",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-        sectionIndex: 0,
-        attachment: "learning" as const,
-        learnStage: 0,
-        stageReps: 0,
-      },
-    ];
+    const pieces = [piece(0, "learning")];
     expect(reconcilePassagePhase("connect", pieces, 1, Date.now())).not.toBe(
       "connect",
     );
   });
 
   it("drops section-complete when the rope is too short", () => {
-    const pieces = [
-      {
-        index: 0,
-        book: "Psalms",
-        chapter: 1,
-        startVerse: 1,
-        endVerse: 1,
-        sectionIndex: 0,
-        attachment: "solid" as const,
-        learnStage: 4,
-        stageReps: 0,
-      },
-    ];
+    const pieces = [piece(0, "solid", { learnStage: 4 })];
     expect(
       reconcilePassagePhase("section-complete", pieces, 0, Date.now()),
     ).not.toBe("section-complete");

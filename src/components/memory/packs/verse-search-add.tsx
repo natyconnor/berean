@@ -5,6 +5,7 @@ import { usePaginatedQuery, useQuery } from "convex-helpers/react/cache";
 import { api } from "../../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchClearButton } from "@/components/ui/search-clear-button";
 import { useEsvReference } from "@/hooks/use-esv-reference";
 import { useNearViewportVisible } from "@/hooks/use-near-viewport-visible";
 import { spanCoveredBy, type VerseSpan } from "@/lib/hearted-verse-coverage";
@@ -143,8 +144,11 @@ export function VerseSearchAdd({
           aria-label={
             mode === "search" ? "Search by reference" : "Filter your hearts"
           }
-          className="h-10 pl-9"
+          className="h-10 pr-10 pl-9"
         />
+        {query.length > 0 ? (
+          <SearchClearButton onClear={() => setQuery("")} />
+        ) : null}
       </div>
 
       {mode === "search" ? (
@@ -244,7 +248,7 @@ function HeartResults({
       </div>
     );
   }
-  if (spans.length === 0) {
+  if (spans.length === 0 && !canLoadMore) {
     return (
       <p className="px-1 text-xs text-muted-foreground">
         No hearts yet. Heart verses in the reader to find them here.
@@ -257,7 +261,9 @@ function HeartResults({
     <div className="space-y-2">
       {matches.length === 0 ? (
         <p className="px-1 text-xs text-muted-foreground">
-          None of your hearts match “{query.trim()}”.
+          {canLoadMore
+            ? "No matches yet. Show more hearts to keep looking."
+            : `None of your hearts match “${query.trim()}”.`}
         </p>
       ) : (
         <div ref={scrollRef} className="max-h-80 overflow-y-auto rounded-lg">

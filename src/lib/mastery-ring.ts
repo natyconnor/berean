@@ -121,7 +121,7 @@ function reviewingProgressFraction(
  * Map a verse's memory state to a mastery-ring fill fraction in `[0, 1]`, used
  * to draw a subtle progress ring around the heart in the reader.
  *
- * Mapping (documented in docs/study-mode.md):
+ * Mapping:
  * - `new` → 0 — no ring; the heart reads as "saved, not yet started".
  * - `learning` → 0…<0.5 — grows across the learn ladder as bands clear and reps
  *   bank, using `learnStage` + `stageReps` against each band's required reps
@@ -130,6 +130,9 @@ function reviewingProgressFraction(
  * - `reviewing` → 0.5…0.9 — the same per-exact reviewing path as
  *   {@link memoryProgressFraction}, mapped into this band.
  * - `mastered` → 1 (full) — interval has reached the mastered threshold.
+ *
+ * `wordCount` sets the required reps while learning, as in
+ * {@link memoryProgressFraction}. Without it, a long verse's ring stalls.
  *
  * Pure: no React, no `Date.now()`. `learnStage` / `stageReps` default to 0 so
  * callers without that data (or with legacy rows) degrade gracefully.
@@ -140,6 +143,7 @@ export function masteryRingFraction(
   learnStage = 0,
   stageReps = 0,
   ease = EASE_START,
+  wordCount?: number,
 ): number {
   switch (status) {
     case "mastered":
@@ -153,7 +157,8 @@ export function masteryRingFraction(
       // can continue from 0.5. The session progress bar is a separate 0–100%
       // scale and does not use this ceiling.
       return (
-        learningJourneyFraction(learnStage, stageReps) * LEARNING_RING_CEILING
+        learningJourneyFraction(learnStage, stageReps, wordCount) *
+        LEARNING_RING_CEILING
       );
     case "new":
       return 0;

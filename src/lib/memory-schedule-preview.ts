@@ -3,7 +3,6 @@ import {
   isLearningPhase,
   planVerseAttemptSchedule,
   type MemorySchedule,
-  type MemoryStatus,
   type VerseAttemptPlanInput,
 } from "@/lib/memory-scheduler";
 
@@ -12,17 +11,11 @@ import {
  * Optional numbers are filled from scheduler defaults when present; a
  * reviewing-phase row without `intervalDays` cannot preview a due date.
  */
-export type MemoryScheduleSnapshot = {
-  status: MemoryStatus;
-  learnStage: number;
-  stageReps: number;
-  dueAt: number;
-  ease?: number;
-  intervalDays?: number;
-  consecutiveCorrect?: number;
-  lapses?: number;
-  earlyReviewApplied?: boolean;
-};
+export type MemoryScheduleSnapshot = Pick<
+  MemorySchedule,
+  "status" | "learnStage" | "stageReps" | "dueAt"
+> &
+  Partial<MemorySchedule>;
 
 /**
  * Hydrate a full {@link MemorySchedule} from the snapshot a session card

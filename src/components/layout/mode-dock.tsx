@@ -1,19 +1,15 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type MouseEvent,
-} from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { Brain, BookOpen, NotebookPen } from "lucide-react";
+import { Brain, NotebookPen } from "lucide-react";
 import { useQuery } from "convex/react";
 
 import { api } from "../../../convex/_generated/api";
 import { useApplyLeftoverHeldAttempts } from "@/hooks/use-apply-leftover-held-attempts";
+import { useDueBadgeSessionDelta } from "@/hooks/use-due-badge-session";
 import { useEnsureInMemoryBackfill } from "@/hooks/use-ensure-in-memory-backfill";
 import { useLearnPacksDismissedToday } from "@/hooks/use-learn-packs-dismissed-today";
 import { useLiveNow } from "@/hooks/use-live-now";
+import { resetDueBadgeSession } from "@/lib/due-badge-session";
 import { cn } from "@/lib/utils";
 import { logInteraction } from "@/lib/dev-log";
 import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
@@ -21,20 +17,11 @@ import {
   rememberModeLocation,
   resolveModeHref,
   readModeLastLocations,
-  modeNavigateTargetFromHref,
   type AppMode,
 } from "@/lib/mode-last-location";
 import { isMemorySessionPath } from "@/lib/memory-session-path";
 import { shouldHideModeDock } from "@/lib/mode-dock-hidden-path";
 import { useTabs } from "@/lib/use-tabs";
-import { FEATURE_HINTS } from "@/lib/feature-hints";
-import { isStudyFeatureAccessible } from "@/lib/study-feature-access";
-import { useOptionalStagedOnboarding } from "@/components/tutorial/staged-onboarding-context";
-import { useFeatureHint } from "@/components/tutorial/use-feature-hint";
-import { FeatureCallout } from "@/components/tutorial/feature-callout";
-
-/** The three navigable modes, in dock order. */
-type Mode = AppMode;
 
 function shouldHandleSpaClick(event: MouseEvent<HTMLAnchorElement>): boolean {
   return (
@@ -48,10 +35,9 @@ function shouldHandleSpaClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 }
 
 /**
- * The Mode Dock: a floating bottom-center pill with up to three segments (Notes
- * / Memory / Study) and a due-count badge on Memory. It's `position: fixed`
- * so it never affects layout flow, and it stays visible wherever it is shown.
- * Notes and Memory are always available; Study unlocks once enough notes exist.
+ * The Mode Dock: a floating bottom-center pill that switches between Notes and
+ * Memory, with a due-count badge on Memory. It's `position: fixed` so it never
+ * affects layout flow, and it stays visible wherever it is shown.
  *
  * Dock switches restore the last href visited inside that mode (pack, review,
  * passage with search) instead of always jumping to the mode's home.
@@ -68,6 +54,7 @@ export function ModeDock() {
   useEnsureInMemoryBackfill(now);
   useApplyLeftoverHeldAttempts();
   const dismissedPackIds = useLearnPacksDismissedToday(now);
+  const sessionDelta = useDueBadgeSessionDelta();
   const skipDueCount = isMemorySessionPath(location.pathname);
   const dueCountResult = useQuery(
     api.verseMemory.dueCount,
@@ -85,10 +72,22 @@ export function ModeDock() {
   if (typeof dueCountResult === "number" && dueCountResult !== dueCount) {
     setDueCount(dueCountResult);
   }
+  const liveDueCountLoaded =
+    !skipDueCount && typeof dueCountResult === "number";
+  if (liveDueCountLoaded) {
+    resetDueBadgeSession();
+  }
+  // The held count predates the session, so it needs the session's changes
+  // until the live count has loaded again.
+  const shownDueCount =
+    typeof dueCount === "number"
+      ? liveDueCountLoaded
+        ? dueCount
+        : Math.max(0, dueCount + sessionDelta)
+      : undefined;
 
   const isNotesRoute = location.pathname.startsWith("/passage");
   const isMemoryRoute = location.pathname.startsWith("/memory");
-  const isStudyRoute = location.pathname.startsWith("/study");
 
   const [lastLocations, setLastLocations] = useState(readModeLastLocations);
   // Derive during render when the route changes so dock hrefs update before
@@ -109,57 +108,21 @@ export function ModeDock() {
     `/passage/${backPassageId}`,
   );
   const memoryHref = resolveModeHref("memory", storedLocations);
-  const studyHref = resolveModeHref("study", storedLocations);
 
   const hideForRoute = shouldHideModeDock(location.pathname);
   const dockEnabled = !hideForRoute;
 
-  // Notes + Memory are always unlocked so the dock is discoverable without
-  // waiting on a first heart. Study still unlocks once enough notes exist.
-  const stagedOnboarding = useOptionalStagedOnboarding();
-  const milestones = stagedOnboarding?.milestones;
-  const studyUnlocked = isStudyFeatureAccessible(milestones);
-  const unlockedModes = useMemo<Mode[]>(() => {
-    const modes: Mode[] = ["notes", "memory"];
-    if (studyUnlocked) modes.push("study");
-    return modes;
-  }, [studyUnlocked]);
-
-  // Only claim a hint while the dock can render it. Settings and legal pages
-  // hide the dock, and an eligible-but-unrendered callout would pin the queue.
-  const studyHint = useFeatureHint(
-    FEATURE_HINTS.STUDY_REVEAL_AFTER_NOTES,
-    studyUnlocked && dockEnabled,
-  );
-
   const goToMode = useCallback(
-    (mode: Mode, trigger: string) => {
-      const href =
-        mode === "notes"
-          ? notesHref
-          : mode === "memory"
-            ? memoryHref
-            : studyHref;
+    (mode: AppMode, trigger: string) => {
+      const href = mode === "notes" ? notesHref : memoryHref;
       logInteraction("mode-dock", `${mode}-opened`, { trigger });
-      const target = modeNavigateTargetFromHref(href);
-      if (target) {
-        void navigate(target);
-        return;
-      }
       void navigate({ href });
     },
-    [navigate, notesHref, memoryHref, studyHref],
+    [navigate, notesHref, memoryHref],
   );
-
-  const activeMode: Mode = isStudyRoute
-    ? "study"
-    : isMemoryRoute
-      ? "memory"
-      : "notes";
 
   useEffect(() => {
     if (!dockEnabled) return;
-    if (unlockedModes.length < 2) return;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
@@ -168,29 +131,21 @@ export function ModeDock() {
       if (event.key.toLowerCase() !== "j") return;
 
       event.preventDefault();
-      // Cycle only through the modes the user has unlocked. When the current
-      // route maps to a mode that isn't unlocked (indexOf === -1), jump to the
-      // first unlocked mode rather than skipping past it.
-      const currentIndex = unlockedModes.indexOf(activeMode);
-      const nextMode =
-        currentIndex === -1
-          ? unlockedModes[0]
-          : unlockedModes[(currentIndex + 1) % unlockedModes.length];
-      goToMode(nextMode, "keyboard");
+      goToMode(isMemoryRoute ? "notes" : "memory", "keyboard");
     }
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [dockEnabled, unlockedModes, activeMode, goToMode]);
+  }, [dockEnabled, isMemoryRoute, goToMode]);
 
   if (!dockEnabled) {
     return null;
   }
 
   const toggleShortcutLabel = formatCommandOrControlShortcut("J");
-  const showBadge = typeof dueCount === "number" && dueCount > 0;
+  const showBadge = typeof shownDueCount === "number" && shownDueCount > 0;
   const badgeLabel = showBadge
-    ? `${dueCount} ${dueCount === 1 ? "verse" : "verses"} due today`
+    ? `${shownDueCount} ${shownDueCount === 1 ? "verse" : "verses"} due today`
     : undefined;
 
   return (
@@ -238,45 +193,10 @@ export function ModeDock() {
                   : "bg-primary text-primary-foreground",
               )}
             >
-              {dueCount}
+              {shownDueCount}
             </span>
           ) : null}
         </a>
-        {studyUnlocked ? (
-          <FeatureCallout
-            state={studyHint}
-            title="Study lives here now"
-            description="You've written enough notes to start studying. Head to Study to review and teach what you've written."
-            primaryActionLabel="Open Study"
-            onPrimaryAction={() => {
-              logInteraction("mode-dock", "study-opened", {
-                trigger: "reveal-callout",
-              });
-              void navigate({ to: "/study" });
-            }}
-            side="top"
-            align="center"
-          >
-            <a
-              href={studyHref}
-              title={`Study (${toggleShortcutLabel} cycles)`}
-              aria-label="Study"
-              aria-current={isStudyRoute ? "page" : undefined}
-              onClick={(event) => {
-                if (!shouldHandleSpaClick(event)) return;
-                event.preventDefault();
-                if (!studyHint.completed && !studyHint.dismissed) {
-                  studyHint.complete();
-                }
-                goToMode("study", "click");
-              }}
-              className={segmentClassName(isStudyRoute)}
-            >
-              <BookOpen className="h-4 w-4" />
-              <span>Study</span>
-            </a>
-          </FeatureCallout>
-        ) : null}
       </nav>
     </div>
   );

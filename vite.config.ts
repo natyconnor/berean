@@ -1,11 +1,13 @@
 import fs from "fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import os from "node:os";
 import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import type { PluginOption, ViteDevServer } from "vite";
 import { defineConfig } from "vitest/config";
+import { chooseBuildId } from "./shared/build-id";
 import { resolveAppPath } from "./shared/http-routes";
 
 type AppVersionInfo = {
@@ -24,15 +26,9 @@ function readPackageVersion(): string {
 
 function createAppVersionInfo(): AppVersionInfo {
   const appVersion = readPackageVersion();
-  const buildId =
-    process.env.VERCEL_DEPLOYMENT_ID ??
-    process.env.VERCEL_GIT_COMMIT_SHA ??
-    process.env.GITHUB_SHA ??
-    `dev-${appVersion}`;
-
   return {
     appVersion,
-    buildId,
+    buildId: chooseBuildId(process.env, appVersion),
   };
 }
 
@@ -64,6 +60,55 @@ function appVersionMetadataPlugin(versionInfo: AppVersionInfo): PluginOption {
 }
 
 const appVersionInfo = createAppVersionInfo();
+
+const testExclude = ["**/.pnpm-store/**", "**/dist/**", "**/coverage/**"];
+
+/**
+ * Vitest starts a worker for nearly every core. With agents testing several
+ * worktrees at once that overloads the machine, and tests fail on their time
+ * limits. So a local run takes at most half the cores, and fewer (down to 3)
+ * when the machine is already busy. CI has the machine to itself and keeps
+ * Vitest's default. `--maxWorkers` overrides this.
+ */
+function localTestWorkers(): number | undefined {
+  if (process.env.CI) return undefined;
+  const cores = os.availableParallelism();
+  const idleCores = cores - os.loadavg()[0];
+  return Math.max(1, Math.floor(Math.min(cores / 2, Math.max(3, idleCores))));
+}
+
+/** `.ts` tests that use the DOM, storage, or Testing Library. */
+const jsdomTsTests = [
+  "src/components/memory/practice/reveal-step-header.test.ts",
+  "src/components/memory/practice/today-session-carry.test.ts",
+  "src/components/memory/practice/use-verse-refresher.test.ts",
+  "src/components/passage/hooks/use-chapter-notes-data.test.ts",
+  "src/components/passage/hooks/use-chapter-notes-panel.test.ts",
+  "src/hooks/use-app-version-monitor.test.ts",
+  "src/hooks/use-live-now.test.ts",
+  "src/hooks/use-media-query.test.ts",
+  "src/hooks/use-memorize-start.test.ts",
+  "src/hooks/use-note-draft-autosave.test.ts",
+  "src/hooks/use-submit-lock.test.ts",
+  "src/hooks/use-verse-link-navigation.test.ts",
+  "src/lib/browser-storage.test.ts",
+  "src/lib/desktop-auth-page.test.ts",
+  "src/lib/desktop-platform.test.ts",
+  "src/lib/desktop-sign-in-attempt.test.ts",
+  "src/lib/esv-passage-cache.test.ts",
+  "src/lib/highlight-utils.test.ts",
+  "src/lib/learn-dismissed-packs.test.ts",
+  "src/lib/mode-last-location.test.ts",
+  "src/lib/note-draft-saver.test.ts",
+  "src/lib/note-draft.test.ts",
+  "src/lib/passage-step-resume.test.ts",
+  "src/lib/server-clock.test.ts",
+  "src/lib/tab-context-internal.test.ts",
+  "src/lib/update-dot.test.ts",
+];
+
+/** Tests that measure real CSS in headless Chrome through a Vite server. */
+const layoutTests = ["src/**/*.layout.test.tsx"];
 
 function isViteInternalPath(pathname: string): boolean {
   return (
@@ -215,10 +260,55 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
     globals: true,
-    setupFiles: "./src/test/setup.ts",
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
-    exclude: ["**/.pnpm-store/**", "**/dist/**", "**/coverage/**"],
+    maxWorkers: localTestWorkers(),
+    exclude: testExclude,
+    // Node 25 and later ship a built-in `localStorage` global that shadows
+    // jsdom's and breaks storage-backed tests, so turn it off on Node 26.
+    execArgv:
+      Number(process.versions.node.split(".")[0]) >= 25
+        ? ["--no-webstorage"]
+        : [],
+    // For the jsdom project's VM workers: one is replaced once its memory passes
+    // this. A higher limit saves a little more CPU but uses gigabytes more
+    // memory. Vitest ignores this option when it is set on a project.
+    vmMemoryLimit: "300MB",
+    globalSetup: ["./src/test/global-setup-timezone.ts"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          setupFiles: ["./src/test/setup-timezone.ts"],
+          include: ["{src,shared}/**/*.{test,spec}.ts"],
+          exclude: jsdomTsTests,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          // Each file still gets its own jsdom and modules, but in a VM context
+          // inside a shared worker instead of a new process, for about a third
+          // less CPU. `vmMemoryLimit` above keeps the memory in check.
+          pool: "vmThreads",
+          setupFiles: ["./src/test/setup.ts"],
+          include: ["{src,shared}/**/*.{test,spec}.tsx", ...jsdomTsTests],
+          exclude: layoutTests,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // Tailwind's Vite plugin can't load inside a VM context.
+          name: "layout",
+          environment: "jsdom",
+          setupFiles: ["./src/test/setup.ts"],
+          include: layoutTests,
+        },
+      },
+    ],
   },
 });

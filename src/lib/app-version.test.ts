@@ -38,9 +38,16 @@ describe("app version helpers", () => {
     expect(
       isStaleClientError({
         message: "Unhandled runtime error",
-        cause: new Error("ChunkLoadError: Loading chunk 7 failed."),
+        cause: new Error("Importing a module script failed."),
       }),
     ).toBe(true);
+
+    for (const message of [
+      "Unable to preload CSS for /assets/year-in-review-page-a1b2.css",
+      "error loading dynamically imported module: /assets/memory-c3d4.js",
+    ]) {
+      expect(isStaleClientError(new Error(message)), message).toBe(true);
+    }
 
     expect(isStaleClientError(new Error("Network unavailable"))).toBe(false);
   });

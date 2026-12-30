@@ -1,26 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NoteEditor } from "@/components/notes/note-editor";
-import type { NoteBody } from "@/lib/note-inline-content";
+import {
+  createPlainTextNoteBody,
+  type NoteBody,
+} from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
+import { convexMock } from "@/test/convex-mock";
+import { signedInUser, tutorialStatus } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
+import { api } from "../../../convex/_generated/api";
 import { VerseRangeOverlayChip } from "./verse-range-overlay-chip";
 
-const motionState = vi.hoisted(() => ({ reduce: false }));
-
-vi.mock("framer-motion", async () => {
-  const actual =
-    await vi.importActual<typeof import("framer-motion")>("framer-motion");
-  return {
-    ...actual,
-    useReducedMotion: () => motionState.reduce,
-  };
-});
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => [],
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => Promise.resolve(),
@@ -47,14 +41,12 @@ function john(startVerse: number, endVerse = startVerse): VerseRef {
 function renderChip(verseRef: VerseRef, onNudge = vi.fn(), disabled = false) {
   return {
     onNudge,
-    ...render(
-      <TooltipProvider>
-        <VerseRangeOverlayChip
-          verseRef={verseRef}
-          disabled={disabled}
-          onNudge={onNudge}
-        />
-      </TooltipProvider>,
+    ...renderWithProviders(
+      <VerseRangeOverlayChip
+        verseRef={verseRef}
+        disabled={disabled}
+        onNudge={onNudge}
+      />,
     ),
   };
 }
@@ -72,8 +64,7 @@ function nudge(
 }
 
 describe("VerseRangeOverlayChip", () => {
-  it("rests as a badge and reveals chevrons on hover without a native title", async () => {
-    motionState.reduce = false;
+  it("rests as a badge and reveals chevrons on hover", async () => {
     const user = userEvent.setup();
     const { onNudge } = renderChip(john(16));
 
@@ -84,9 +75,6 @@ describe("VerseRangeOverlayChip", () => {
     );
     expect(nudge("start", "grow")).toBeDisabled();
     expect(nudge("start", "grow")).toHaveAttribute("tabindex", "-1");
-    expect(nudge("end", "grow")).toHaveClass("opacity-0!");
-    expect(nudge("end", "grow")).toHaveClass("duration-150");
-    expect(nudge("end", "grow")).not.toHaveAttribute("title");
     expect(nudge("end", "grow")).toHaveAttribute(
       "aria-label",
       "Add next verse",
@@ -108,7 +96,6 @@ describe("VerseRangeOverlayChip", () => {
       "aria-label",
       "Add previous verse",
     );
-    expect(nudge("end", "grow")).toHaveClass("opacity-100");
 
     await user.click(nudge("end", "grow"));
     expect(onNudge).toHaveBeenCalledWith("end", "grow");
@@ -180,40 +167,27 @@ describe("VerseRangeOverlayChip", () => {
     await user.keyboard("{Enter}");
     expect(onNudge).toHaveBeenCalledWith("start", "grow");
   });
-
-  it("drops the opacity transition when reduced motion is on", () => {
-    motionState.reduce = true;
-    renderChip(john(16));
-    expect(nudge("end", "grow")).toHaveClass("transition-none");
-    motionState.reduce = false;
-  });
 });
 
-describe("NoteEditor retarget gate", () => {
-  it("keeps a static badge when onRetargetVerse is absent", () => {
-    render(
-      <TooltipProvider>
-        <NoteEditor verseRef={john(16)} onSave={vi.fn()} onCancel={vi.fn()} />
-      </TooltipProvider>,
-    );
-
-    expect(screen.getByText("John 1:16")).toBeInTheDocument();
-    expect(document.querySelector("[data-verse-range-chip]")).toBeNull();
-    expect(document.querySelector("[data-verse-nudge]")).toBeNull();
+describe("NoteEditor verse nudge", () => {
+  beforeEach(() => {
+    convexMock.query(api.users.getMe).mockReturnValue(signedInUser());
+    convexMock.query(api.tags.listCatalog).mockReturnValue([]);
+    convexMock
+      .query(api.userSettings.getTutorialStatus)
+      .mockReturnValue(tutorialStatus());
   });
 
   it("snapshots body and tags before nudging a new draft", async () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={john(16)}
-          onSave={vi.fn()}
-          onCancel={vi.fn()}
-          onRetargetVerse={onRetargetVerse}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={john(16)}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onRetargetVerse={onRetargetVerse}
+      />,
     );
 
     await user.type(screen.getByLabelText("Note"), "Draft stays");
@@ -223,6 +197,7 @@ describe("NoteEditor retarget gate", () => {
     expect(onRetargetVerse).toHaveBeenCalledWith(john(16, 17), {
       body: "Draft stays",
       tags: [],
+      noteBody: createPlainTextNoteBody("Draft stays"),
     });
   });
 
@@ -230,19 +205,17 @@ describe("NoteEditor retarget gate", () => {
     const user = userEvent.setup();
     const onRetargetVerse = vi.fn();
     const onDirtyChange = vi.fn();
-    render(
-      <TooltipProvider>
-        <NoteEditor
-          verseRef={john(16)}
-          initialContent="Saved body"
-          initialTags={["hope"]}
-          onSave={vi.fn()}
-          onCancel={vi.fn()}
-          onDirtyChange={onDirtyChange}
-          onRetargetVerse={onRetargetVerse}
-          dirtyAsNewDraft={false}
-        />
-      </TooltipProvider>,
+    renderWithProviders(
+      <NoteEditor
+        verseRef={john(16)}
+        initialContent="Saved body"
+        initialTags={["hope"]}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDirtyChange={onDirtyChange}
+        onRetargetVerse={onRetargetVerse}
+        dirtyAsNewDraft={false}
+      />,
     );
 
     expect(document.querySelector("[data-verse-range-chip]")).not.toBeNull();
@@ -254,13 +227,23 @@ describe("NoteEditor retarget gate", () => {
     expect(onRetargetVerse).toHaveBeenCalledWith(john(16, 17), {
       body: "Saved body",
       tags: ["hope"],
+      noteBody: createPlainTextNoteBody("Saved body"),
     });
   });
 
-  it("keeps a one-chapter verse as book, chapter, and verse", () => {
+  it("drops 1: from a one-chapter verse", () => {
     renderChip({ book: "Jude", chapter: 1, startVerse: 2, endVerse: 2 });
     const chip = screen.getByRole("group");
-    expect(chip).toHaveTextContent("Jude 1:2");
-    expect(chip).toHaveAttribute("aria-label", "Jude 1:2");
+    expect(chip).toHaveTextContent("Jude 2");
+    expect(chip).toHaveAttribute("aria-label", "Jude 2");
+    // A plain trailing space collapses inside the inline-flex row.
+    expect(chip.textContent).toContain(`Jude${String.fromCharCode(160)}`);
+  });
+
+  it("drops 1: from a one-chapter range", () => {
+    renderChip({ book: "Jude", chapter: 1, startVerse: 3, endVerse: 4 });
+    const chip = screen.getByRole("group");
+    expect(chip).toHaveTextContent("Jude 3-4");
+    expect(chip).toHaveAttribute("aria-label", "Jude 3-4");
   });
 });

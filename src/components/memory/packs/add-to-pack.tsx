@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import type { CardReference } from "@/components/study/study-card-model";
+import type { VerseRef } from "../../../../shared/verse-ref";
+import { syncSessionNow } from "@/hooks/use-live-now";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { MAX_PACK_NAME_LENGTH } from "@/lib/memorize-status";
 import { withReturn } from "@/lib/memory-return";
@@ -24,6 +25,7 @@ import { newPackHref } from "@/lib/memory-new-pack";
 import { spanInPackScope } from "@/lib/passage-range";
 import { cn } from "@/lib/utils";
 import { formatVerseRefTitle } from "@/lib/verse-ref-utils";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 type ListedPack = FunctionReturnType<typeof api.packs.listMine>["page"][number];
 
@@ -36,10 +38,7 @@ type PackOption =
  * verse in its range, so one that covers this verse is shown but disabled.
  * Other packs are left out.
  */
-function packOption(
-  pack: ListedPack,
-  reference: CardReference,
-): PackOption | null {
+function packOption(pack: ListedPack, reference: VerseRef): PackOption | null {
   if (pack.kind === "custom") return { kind: "add", pack };
   if (
     pack.summary.kind !== "passage" ||
@@ -62,7 +61,7 @@ export function AddToPack({
   variant = "button",
   className,
 }: {
-  reference: CardReference;
+  reference: VerseRef;
   now: number;
   /**
    * When set, New pack… opens the New pack page and its Cancel comes back
@@ -132,7 +131,7 @@ function AddToPackMenu({
   addedIds,
   onAdded,
 }: {
-  reference: CardReference;
+  reference: VerseRef;
   now: number;
   returnTo?: string;
   addedIds: ReadonlySet<string>;
@@ -141,7 +140,7 @@ function AddToPackMenu({
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const { results, status, loadMore } = usePaginatedQuery(
     api.packs.listMine,
-    { now, tzOffsetMinutes },
+    { now, tzOffsetMinutes, timeZone: getViewerTimeZone() },
     { initialNumItems: 25 },
   );
   const addVerse = useMutation(api.packs.addVerse);
@@ -190,7 +189,7 @@ function AddToPackMenu({
         const { packId } = await createAndMemorize({
           name: trimmed,
           spans: [span],
-          now: Date.now(),
+          now: syncSessionNow(),
         });
         onAdded(packId);
         setNaming(false);
@@ -258,7 +257,12 @@ function AddToPackMenu({
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
         </div>
       ) : options.length === 0 ? (
-        <p className="px-2 py-3 text-xs text-muted-foreground">No packs yet.</p>
+        // Packs that can't take this verse can fill the first pages.
+        status === "Exhausted" ? (
+          <p className="px-2 py-3 text-xs text-muted-foreground">
+            No packs yet.
+          </p>
+        ) : null
       ) : (
         <ScrollArea className="max-h-56">
           <ul className="space-y-0.5 pr-1">

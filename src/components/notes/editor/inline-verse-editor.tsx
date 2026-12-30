@@ -7,30 +7,27 @@ import {
   EMPTY_NOTE_BODY,
   createVerseRefSegment,
   normalizeNoteBody,
-  noteBodyToPlainText,
   type NoteBody,
   type NoteBodySegment,
 } from "@/lib/note-inline-content";
-import { devLog } from "@/lib/dev-log";
 import {
-  buildVerseSuggestions,
+  buildBookSuggestions,
+  formatTypedVerseRef,
   formatVerseRef,
   isChapterScopeRef,
   parseVerseRef,
   resolveCanonicalBookName,
+  type BookSuggestion,
   type VerseRef,
-  type VerseSuggestionItem,
 } from "@/lib/verse-ref-utils";
 import { getVerseRefBoundsErrorMessage } from "../../../../shared/verse-ref-validation";
 import { useDebouncedEsvReferenceValidation } from "@/hooks/use-esv-reference";
 import { VerseRefPreviewCard } from "@/components/verse-ref/verse-ref-hover-preview";
-import { useVerseLinkNavigation } from "@/hooks/use-verse-link-navigation";
+import {
+  useVerseLinkNavigation,
+  type CurrentChapter,
+} from "@/hooks/use-verse-link-navigation";
 import { useTypedText } from "@/components/tutorial/use-typed-text";
-
-interface CurrentChapter {
-  book: string;
-  chapter: number;
-}
 
 interface InlineVerseEditorProps {
   initialBody: NoteBody;
@@ -38,12 +35,14 @@ interface InlineVerseEditorProps {
   currentChapter?: CurrentChapter;
   placeholder?: string;
   className?: string;
-  /** Controls editor chrome style: "candlelight" for inline cards, "dialog" for dialog presentations. */
-  editorChrome?: "candlelight" | "dialog";
   tourId?: string;
+  /** Typed out over the empty editor during the first-run tour. */
   tutorialPreviewText?: string;
-  tutorialAnimateText?: boolean;
-  tutorialPreviewQuery?: string;
+  /**
+   * When false, fill the editor without taking the cursor. Auto-opened
+   * drafts use this so h/f/r keep working until the user clicks in.
+   */
+  autoFocus?: boolean;
   onChange: (body: NoteBody) => void;
 }
 
@@ -80,7 +79,7 @@ const EDITOR_PILL_CLASSNAME =
 
 const STARTER_BOOKS = ["John", "Genesis", "Psalms", "Romans"];
 
-function buildStarterSuggestions(currentBook: string): VerseSuggestionItem[] {
+function buildStarterSuggestions(currentBook: string): BookSuggestion[] {
   const seen = new Set<string>();
   return [currentBook, ...STARTER_BOOKS]
     .filter((book): book is string => !!book)
@@ -90,7 +89,6 @@ function buildStarterSuggestions(currentBook: string): VerseSuggestionItem[] {
       return true;
     })
     .map((book) => ({
-      kind: "book" as const,
       key: `book:${book}`,
       label: book,
       description: "Start with this book",
@@ -169,9 +167,7 @@ function isPotentialVerseQuery(
     return false;
   }
 
-  return buildVerseSuggestions(query, defaults).some(
-    (item) => item.kind === "book",
-  );
+  return buildBookSuggestions(query).length > 0;
 }
 
 function buildDraftStatus(draft: ReferenceDraft): QueryStatusState {
@@ -186,7 +182,7 @@ function buildDraftStatus(draft: ReferenceDraft): QueryStatusState {
   if (!draft.startVerseText) {
     return {
       tone: "info",
-      label: `Link ${displayBookName(draft.book)} ${draft.chapterText}, or keep typing a verse.`,
+      label: `Link ${formatTypedVerseRef(draft.book, draft.chapterText, draft.startVerseText)}, or keep typing a verse.`,
       description:
         "Press Enter to link the chapter, or type :16 (or a range) for a specific verse.",
     };
@@ -195,14 +191,14 @@ function buildDraftStatus(draft: ReferenceDraft): QueryStatusState {
   if (draft.endVerseText !== null && draft.endVerseText.length === 0) {
     return {
       tone: "info",
-      label: `Keep typing the end of the range for ${displayBookName(draft.book)} ${draft.chapterText}:${draft.startVerseText}.`,
+      label: `Keep typing the end of the range for ${formatTypedVerseRef(draft.book, draft.chapterText, draft.startVerseText)}.`,
       description: "Finish the ending verse to insert a range.",
     };
   }
 
   return {
     tone: "info",
-    label: `Keep refining ${displayBookName(draft.book)} ${draft.chapterText}:${draft.startVerseText}.`,
+    label: `Keep refining ${formatTypedVerseRef(draft.book, draft.chapterText, draft.startVerseText)}.`,
     description: "Press Enter once the reference validates.",
   };
 }
@@ -210,36 +206,23 @@ function buildDraftStatus(draft: ReferenceDraft): QueryStatusState {
 function getDraftChapterErrorMessage(
   draft: ReferenceDraft | null,
 ): string | null {
-  if (!draft?.chapterText) {
-    return null;
-  }
-
+  if (!draft?.chapterText) return null;
   const chapter = Number.parseInt(draft.chapterText, 10);
-  if (Number.isNaN(chapter)) {
-    return null;
-  }
-
+  if (Number.isNaN(chapter)) return null;
   const bookInfo = getBookInfo(draft.book);
-  if (!bookInfo) {
-    return null;
-  }
+  if (!bookInfo) return null;
 
-  if (chapter < 1 || chapter > bookInfo.chapters) {
-    return `${draft.book} has ${bookInfo.chapters} chapter${
-      bookInfo.chapters === 1 ? "" : "s"
-    }.`;
-  }
-
-  return null;
+  if (chapter >= 1 && chapter <= bookInfo.chapters) return null;
+  return `${draft.book} has ${bookInfo.chapters} chapter${
+    bookInfo.chapters === 1 ? "" : "s"
+  }.`;
 }
 
 function buildPreviewSnippet(
   refValue: VerseRef,
   verses: Array<{ number: number; text: string }>,
 ): string | null {
-  if (verses.length === 0) {
-    return null;
-  }
+  if (verses.length === 0) return null;
 
   const previewVerses = isChapterScopeRef(refValue)
     ? verses.slice(0, 3)
@@ -320,6 +303,18 @@ function appendSegmentsToEditor(root: HTMLElement, body: NoteBody) {
   }
 }
 
+/** The verse a pill made by `createPillElement` points at. */
+function readPillRef(pill: HTMLElement): VerseRef {
+  const { book, chapter, startVerse, endVerse, scope } = pill.dataset;
+  return {
+    book: book ?? "",
+    chapter: Number(chapter),
+    startVerse: Number(startVerse),
+    endVerse: Number(endVerse),
+    ...(scope === "chapter" ? { scope } : {}),
+  };
+}
+
 function parseSegmentsFromNodeList(
   nodes: NodeListOf<ChildNode> | ChildNode[],
 ): NoteBodySegment[] {
@@ -328,11 +323,6 @@ function parseSegmentsFromNodeList(
 
   const pushText = (text: string) => {
     if (!text) return;
-    const previous = segments[segments.length - 1];
-    if (previous?.type === "text") {
-      previous.text += text;
-      return;
-    }
     segments.push({ type: "text", text });
   };
 
@@ -351,20 +341,6 @@ function parseSegmentsFromNodeList(
     }
   };
 
-  const appendSegments = (nextSegments: NoteBodySegment[]) => {
-    for (const segment of nextSegments) {
-      if (segment.type === "text") {
-        pushText(segment.text);
-        continue;
-      }
-      if (segment.type === "lineBreak") {
-        pushLineBreak();
-        continue;
-      }
-      segments.push(segment);
-    }
-  };
-
   const nodeHasMeaningfulContent = (node: ChildNode): boolean => {
     if (node.nodeType === Node.TEXT_NODE) {
       return (node.textContent ?? "").length > 0;
@@ -376,15 +352,26 @@ function parseSegmentsFromNodeList(
       return true;
     }
     if (node.tagName === "BR") {
-      return true;
+      return node.dataset.noteBreakSentinel !== "true";
     }
     return Array.from(node.childNodes).some((child) =>
       nodeHasMeaningfulContent(child),
     );
   };
 
-  for (let index = 0; index < nodeArray.length; index += 1) {
-    const node = nodeArray[index];
+  // A block starts a new line, and so does whatever follows it.
+  let hasContent = false;
+  let followsBlock = false;
+
+  for (const node of nodeArray) {
+    if (!nodeHasMeaningfulContent(node)) continue;
+    const isBlock =
+      node instanceof HTMLElement &&
+      (node.tagName === "DIV" || node.tagName === "P");
+    if (hasContent && (isBlock || followsBlock)) pushLineBreak();
+    hasContent = true;
+    followsBlock = isBlock;
+
     if (node.nodeType === Node.TEXT_NODE) {
       pushTextWithLineBreaks(node.textContent ?? "");
       continue;
@@ -396,45 +383,20 @@ function parseSegmentsFromNodeList(
 
     if (node.dataset.noteVersePill === "true") {
       segments.push(
-        createVerseRefSegment(
-          {
-            book: node.dataset.book ?? "",
-            chapter: Number.parseInt(node.dataset.chapter ?? "0", 10),
-            startVerse: Number.parseInt(node.dataset.startVerse ?? "0", 10),
-            endVerse: Number.parseInt(node.dataset.endVerse ?? "0", 10),
-            ...(node.dataset.scope === "chapter"
-              ? { scope: "chapter" as const }
-              : {}),
-          },
-          node.dataset.label ?? "",
-        ),
+        createVerseRefSegment(readPillRef(node), node.dataset.label ?? ""),
       );
       continue;
     }
 
     if (node.tagName === "BR") {
-      if (node.dataset.noteBreakSentinel === "true") {
-        continue;
-      }
       pushLineBreak();
       continue;
     }
 
-    if (node.tagName === "DIV" || node.tagName === "P") {
-      if (segments.length > 0) {
-        pushLineBreak();
-      }
-      appendSegments(parseSegmentsFromNodeList(node.childNodes));
-      const hasFollowingContent = nodeArray
-        .slice(index + 1)
-        .some((child) => nodeHasMeaningfulContent(child));
-      if (hasFollowingContent) {
-        pushLineBreak();
-      }
-      continue;
-    }
-
-    appendSegments(parseSegmentsFromNodeList(node.childNodes));
+    const children = Array.from(node.childNodes);
+    // A line break that ends a block isn't a line of its own.
+    if (isBlock && children.at(-1)?.nodeName === "BR") children.pop();
+    segments.push(...parseSegmentsFromNodeList(children));
   }
 
   return segments;
@@ -444,54 +406,6 @@ function readBodyFromEditor(root: HTMLElement): NoteBody {
   return normalizeNoteBody({
     version: 1,
     segments: parseSegmentsFromNodeList(root.childNodes),
-  });
-}
-
-const NOTE_INLINE_DEBUG_CHANNEL = "noteInlineEditor";
-
-/** Top-level DOM shape for devLog (contenteditable quirks / DIV+BR). */
-function summarizeEditorDomSnapshot(root: HTMLElement, maxNodes = 28): string {
-  const parts: string[] = [];
-  let count = 0;
-  for (const node of Array.from(root.childNodes)) {
-    if (count >= maxNodes) {
-      parts.push("…");
-      break;
-    }
-    count += 1;
-    if (node.nodeType === Node.TEXT_NODE) {
-      parts.push(`T${(node as Text).data.length}`);
-      continue;
-    }
-    if (node instanceof HTMLElement) {
-      const pill = node.dataset.noteVersePill === "true" ? ":v" : "";
-      parts.push(`${node.tagName}${pill}`);
-      continue;
-    }
-    parts.push(node.nodeName);
-  }
-  return parts.join(",");
-}
-
-function logNoteInlineEditorParse(
-  seq: number,
-  source: string,
-  root: HTMLElement,
-  body: NoteBody,
-): void {
-  const plain = noteBodyToPlainText(body);
-  const lineBreakSegments = body.segments.filter(
-    (s) => s.type === "lineBreak",
-  ).length;
-  devLog.debug(NOTE_INLINE_DEBUG_CHANNEL, {
-    seq,
-    source,
-    plainLen: plain.length,
-    newlineCount: plain.split("\n").length - 1,
-    lineBreakSegments,
-    segmentCount: body.segments.length,
-    domSnapshot: summarizeEditorDomSnapshot(root),
-    preview: plain.length > 180 ? `${plain.slice(0, 180)}…` : plain,
   });
 }
 
@@ -543,10 +457,8 @@ function readActiveQueryMatch(root: HTMLElement): ActiveQueryMatch | null {
   }
 
   const prefix = node.data.slice(0, offset);
-  const match = prefix.match(/(^|[\s])@([^\n@]*)$/);
-  if (!match) {
-    return null;
-  }
+  const match = prefix.match(/(^|[^\p{L}\p{N}])@([^\n@)]*)$/u);
+  if (!match) return null;
 
   return {
     node,
@@ -576,7 +488,9 @@ function replaceQueryWithPill(match: ActiveQueryMatch, refValue: VerseRef) {
   const label = formatVerseRef(refValue);
   const before = match.node.data.slice(0, match.startOffset);
   const after = match.node.data.slice(match.endOffset);
-  const afterNode = documentRef.createTextNode(` ${after}`);
+  const afterNode = documentRef.createTextNode(
+    `${after === "" ? " " : ""}${after}`,
+  );
   const pill = createPillElement(documentRef, label, refValue);
 
   match.node.data = before;
@@ -656,7 +570,7 @@ function insertPlainTextAtCursor(root: HTMLElement, text: string) {
   const range = selection.getRangeAt(0);
   range.deleteContents();
 
-  const pieces = text.split("\n");
+  const pieces = text.split(/\r\n?|\n/);
   let lastInserted: Node | null = null;
   for (let index = 0; index < pieces.length; index += 1) {
     const textNode = document.createTextNode(pieces[index]);
@@ -683,16 +597,11 @@ export function InlineVerseEditor({
   currentChapter,
   placeholder = "Write your note…",
   className,
-  editorChrome: editorChromeProp,
   tourId,
   tutorialPreviewText,
-  tutorialAnimateText = false,
-  tutorialPreviewQuery,
+  autoFocus = true,
   onChange,
 }: InlineVerseEditorProps) {
-  const editorChrome = editorChromeProp ?? "candlelight";
-  const isCandlelight = editorChrome === "candlelight";
-
   const wrapperRef = useRef<HTMLDivElement>(null);
   const navigateToVerse = useVerseLinkNavigation(currentChapter);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -707,43 +616,21 @@ export function InlineVerseEditor({
     null,
   );
   const activeQueryMatchRef = useRef<ActiveQueryMatch | null>(null);
-  /** Monotonic id for devLog correlation (note newline debugging). */
-  const noteInlineDebugSeqRef = useRef(0);
+  /** Start offset of the query closed with Escape. */
+  const dismissedQueryStartRef = useRef<number | null>(null);
   const showTutorialText = !!tutorialPreviewText;
-  const isTutorialLinkStep =
-    !!tutorialPreviewText && !!tutorialPreviewQuery && !tutorialAnimateText;
-  const effectiveQuery =
-    isQueryActive || !tutorialPreviewQuery ? activeQuery : tutorialPreviewQuery;
-  const trimmedEffectiveQuery = effectiveQuery.trim();
+  const trimmedQuery = activeQuery.trim();
   const {
     visibleText: animatedTutorialText,
     isComplete: isTutorialTextComplete,
   } = useTypedText({
-    active: showTutorialText && tutorialAnimateText,
+    active: showTutorialText,
     text: tutorialPreviewText ?? "",
     charIntervalMs: 18,
     startDelayMs: 120,
     loop: true,
     pauseAtEndMs: 1400,
   });
-  const {
-    visibleText: animatedTutorialQuery,
-    isComplete: isTutorialQueryComplete,
-  } = useTypedText({
-    active: isTutorialLinkStep,
-    text: tutorialPreviewQuery ? `@${tutorialPreviewQuery}` : "",
-    charIntervalMs: 52,
-    startDelayMs: 260,
-    loop: true,
-    pauseAtEndMs: 1800,
-  });
-  const [isTutorialLinkInserted, setIsTutorialLinkInserted] = useState(false);
-  const showTutorialQueryPreview =
-    !isQueryActive &&
-    isTutorialLinkStep &&
-    isTutorialQueryComplete &&
-    !isTutorialLinkInserted;
-  const showSuggestionPopover = isQueryActive || showTutorialQueryPreview;
 
   const parserDefaults = useMemo(
     () => ({
@@ -759,12 +646,12 @@ export function InlineVerseEditor({
     [verseRef.book],
   );
   const parsedRef = useMemo(
-    () => parseVerseRef(effectiveQuery, parserDefaults),
-    [effectiveQuery, parserDefaults],
+    () => parseVerseRef(activeQuery, parserDefaults),
+    [activeQuery, parserDefaults],
   );
   const draft = useMemo(
-    () => readReferenceDraft(effectiveQuery, parserDefaults),
-    [effectiveQuery, parserDefaults],
+    () => readReferenceDraft(activeQuery, parserDefaults),
+    [activeQuery, parserDefaults],
   );
   const localValidationMessage = useMemo(
     () => (parsedRef ? getVerseRefBoundsErrorMessage(parsedRef) : null),
@@ -774,55 +661,34 @@ export function InlineVerseEditor({
     () => getDraftChapterErrorMessage(draft),
     [draft],
   );
-  const validation = useDebouncedEsvReferenceValidation(
-    parsedRef && !localValidationMessage ? parsedRef : null,
-  );
+  /** The typed reference, once it names a real chapter or verse. */
+  const insertableRef = localValidationMessage ? null : parsedRef;
+  const validation = useDebouncedEsvReferenceValidation(insertableRef);
 
   const hasStructuredReferenceInput = useMemo(() => {
     if (parsedRef || draft) return true;
-    if (!effectiveQuery.endsWith(" ")) return false;
-    return resolveCanonicalBookName(trimmedEffectiveQuery) !== null;
-  }, [draft, effectiveQuery, parsedRef, trimmedEffectiveQuery]);
+    if (!activeQuery.endsWith(" ")) return false;
+    return resolveCanonicalBookName(trimmedQuery) !== null;
+  }, [draft, activeQuery, parsedRef, trimmedQuery]);
 
   const bookSuggestions = useMemo(() => {
-    if (!trimmedEffectiveQuery) return starterSuggestions;
+    if (!trimmedQuery) return starterSuggestions;
     if (hasStructuredReferenceInput) return [];
-    return buildVerseSuggestions(effectiveQuery, parserDefaults)
-      .filter((item): item is VerseSuggestionItem => item.kind === "book")
-      .slice(0, 6);
+    return buildBookSuggestions(activeQuery).slice(0, 6);
   }, [
-    effectiveQuery,
+    activeQuery,
     hasStructuredReferenceInput,
-    parserDefaults,
     starterSuggestions,
-    trimmedEffectiveQuery,
+    trimmedQuery,
   ]);
 
-  const referenceSuggestion = useMemo(() => {
-    if (!parsedRef || localValidationMessage) {
-      return null;
-    }
-
-    return {
-      kind: "reference" as const,
-      key: `ref:${formatVerseRef(parsedRef)}`,
-      label: formatVerseRef(parsedRef),
-      description: isChapterScopeRef(parsedRef)
-        ? "Insert chapter link"
-        : "Insert verse link",
-      ref: parsedRef,
-    };
-  }, [localValidationMessage, parsedRef]);
-
-  const actionableSuggestions = bookSuggestions;
-
   const activeHighlightedIndex =
-    actionableSuggestions.length === 0
+    bookSuggestions.length === 0
       ? 0
-      : Math.min(highlightedIndex, actionableSuggestions.length - 1);
+      : Math.min(highlightedIndex, bookSuggestions.length - 1);
 
   const queryStatus = useMemo<QueryStatusState>(() => {
-    if (!trimmedEffectiveQuery) {
+    if (!trimmedQuery) {
       return {
         tone: "info",
         label: "Type a chapter like John 3, or a verse like John 3:16.",
@@ -890,8 +756,8 @@ export function InlineVerseEditor({
     }
 
     const bookOnlyMatch =
-      effectiveQuery.endsWith(" ") && !draft
-        ? resolveCanonicalBookName(trimmedEffectiveQuery)
+      activeQuery.endsWith(" ") && !draft
+        ? resolveCanonicalBookName(trimmedQuery)
         : null;
     if (bookOnlyMatch) {
       return {
@@ -924,28 +790,35 @@ export function InlineVerseEditor({
     bookSuggestions.length,
     draft,
     draftChapterErrorMessage,
-    effectiveQuery,
+    activeQuery,
     localValidationMessage,
     parsedRef,
-    trimmedEffectiveQuery,
+    trimmedQuery,
     validation.data,
     validation.status,
   ]);
 
-  const refreshQueryState = useCallback(() => {
-    if (!editorRef.current) return;
-    const nextMatch = readActiveQueryMatch(editorRef.current);
-    const nextQuery = nextMatch?.query ?? "";
-    const nextIsQueryActive =
-      nextMatch !== null && isPotentialVerseQuery(nextQuery, parserDefaults);
-    const resolvedQuery = nextIsQueryActive ? nextQuery : "";
-    setHighlightedIndex((current) =>
-      resolvedQuery === activeQuery ? current : 0,
-    );
-    activeQueryMatchRef.current = nextIsQueryActive ? nextMatch : null;
-    setIsQueryActive(nextIsQueryActive);
-    setActiveQuery(resolvedQuery);
-  }, [activeQuery, parserDefaults]);
+  const refreshQueryState = useCallback(
+    (edited = false) => {
+      if (!editorRef.current) return;
+      const nextMatch = readActiveQueryMatch(editorRef.current);
+      const nextQuery = nextMatch?.query ?? "";
+      let nextIsQueryActive =
+        nextMatch !== null && isPotentialVerseQuery(nextQuery, parserDefaults);
+      if (nextMatch?.startOffset === dismissedQueryStartRef.current) {
+        if (!edited || !nextIsQueryActive) nextIsQueryActive = false;
+        else dismissedQueryStartRef.current = null;
+      }
+      const resolvedQuery = nextIsQueryActive ? nextQuery : "";
+      setHighlightedIndex((current) =>
+        resolvedQuery === activeQuery ? current : 0,
+      );
+      activeQueryMatchRef.current = nextIsQueryActive ? nextMatch : null;
+      setIsQueryActive(nextIsQueryActive);
+      setActiveQuery(resolvedQuery);
+    },
+    [activeQuery, parserDefaults],
+  );
 
   const clearHoverPreview = useCallback(() => {
     setHoverPreview(null);
@@ -955,67 +828,41 @@ export function InlineVerseEditor({
     const container = wrapperRef.current;
     if (!container) return;
 
-    const book = pill.dataset.book;
-    const chapter = Number.parseInt(pill.dataset.chapter ?? "", 10);
-    const startVerse = Number.parseInt(pill.dataset.startVerse ?? "", 10);
-    const endVerse = Number.parseInt(pill.dataset.endVerse ?? "", 10);
-    if (
-      !book ||
-      Number.isNaN(chapter) ||
-      Number.isNaN(startVerse) ||
-      Number.isNaN(endVerse)
-    ) {
-      return;
-    }
-
     const containerRect = container.getBoundingClientRect();
     const pillRect = pill.getBoundingClientRect();
     const previewWidth = 320;
     const maxLeft = Math.max(containerRect.width - previewWidth - 8, 8);
 
     setHoverPreview({
-      refValue: {
-        book,
-        chapter,
-        startVerse,
-        endVerse,
-        ...(pill.dataset.scope === "chapter"
-          ? { scope: "chapter" as const }
-          : {}),
-      },
+      refValue: readPillRef(pill),
       left: Math.min(Math.max(pillRect.left - containerRect.left, 8), maxLeft),
       top: pillRect.bottom - containerRect.top + 8,
     });
   }, []);
 
-  const emitChange = useCallback(
-    (source: string) => {
-      if (!editorRef.current) return;
-      noteInlineDebugSeqRef.current += 1;
-      const seq = noteInlineDebugSeqRef.current;
-      const nextBody = readBodyFromEditor(editorRef.current);
-      logNoteInlineEditorParse(seq, source, editorRef.current, nextBody);
-      setIsEmpty(nextBody.segments.length === 0);
-      onChange(nextBody);
-      refreshQueryState();
-    },
-    [onChange, refreshQueryState],
-  );
+  const emitChange = useCallback(() => {
+    if (!editorRef.current) return;
+    const nextBody = readBodyFromEditor(editorRef.current);
+    setIsEmpty(nextBody.segments.length === 0);
+    onChange(nextBody);
+    refreshQueryState(true);
+  }, [onChange, refreshQueryState]);
 
-  const handleSelectSuggestion = useCallback(
-    (item: VerseSuggestionItem, match: ActiveQueryMatch) => {
-      if (item.kind === "book" && item.book) {
-        replaceTextInRange(match, `@${item.book} `);
-      }
+  function insertBook(book: string) {
+    const match = activeQueryMatchRef.current;
+    if (!match) return;
+    replaceTextInRange(match, `@${book} `);
+    emitChange();
+    editorRef.current?.focus();
+  }
 
-      if (item.kind === "reference" && item.ref) {
-        replaceQueryWithPill(match, item.ref);
-      }
-
-      emitChange("verseSuggest");
-    },
-    [emitChange],
-  );
+  function insertReference(ref: VerseRef) {
+    const match = activeQueryMatchRef.current;
+    if (!match) return;
+    replaceQueryWithPill(match, ref);
+    emitChange();
+    editorRef.current?.focus();
+  }
 
   useEffect(() => {
     if (!editorRef.current) return;
@@ -1023,60 +870,13 @@ export function InlineVerseEditor({
     appendSegmentsToEditor(editorRef.current, initialBody ?? EMPTY_NOTE_BODY);
     const trailingTextNode = document.createTextNode("");
     editorRef.current.append(trailingTextNode);
-    placeCaretAfterNode(trailingTextNode);
-    noteInlineDebugSeqRef.current += 1;
-    const seq = noteInlineDebugSeqRef.current;
-    const synced = readBodyFromEditor(editorRef.current);
-    logNoteInlineEditorParse(
-      seq,
-      "initialBodyEffect",
-      editorRef.current,
-      synced,
-    );
-    onChange(synced);
-  }, [initialBody, onChange]);
+    if (autoFocus) placeCaretAfterNode(trailingTextNode);
+    onChange(readBodyFromEditor(editorRef.current));
+  }, [autoFocus, initialBody, onChange]);
 
   useEffect(() => {
-    if (!showTutorialText && !tutorialPreviewQuery) return;
-    const editor = editorRef.current;
-    if (!editor) return;
-    editor.focus();
-  }, [showTutorialText, tutorialPreviewQuery]);
-
-  useEffect(() => {
-    let timeoutId: number | null = null;
-
-    if (!isTutorialLinkStep) {
-      timeoutId = window.setTimeout(() => {
-        setIsTutorialLinkInserted(false);
-      }, 0);
-      return;
-    }
-    if (!isTutorialQueryComplete) {
-      timeoutId = window.setTimeout(() => {
-        setIsTutorialLinkInserted(false);
-      }, 0);
-      return;
-    }
-
-    timeoutId = window.setTimeout(() => {
-      setIsTutorialLinkInserted(true);
-    }, 650);
-
-    return () => {
-      if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
-      }
-    };
-  }, [isTutorialLinkStep, isTutorialQueryComplete]);
-
-  const displayedTutorialText =
-    showTutorialText && tutorialAnimateText
-      ? animatedTutorialText
-      : (tutorialPreviewText ?? "");
-  const shouldShowTutorialCursor =
-    (showTutorialText && tutorialAnimateText && !isTutorialTextComplete) ||
-    (isTutorialLinkStep && !isTutorialLinkInserted);
+    if (showTutorialText) editorRef.current?.focus();
+  }, [showTutorialText]);
 
   return (
     <div ref={wrapperRef} className={cn("relative", className)}>
@@ -1097,24 +897,10 @@ export function InlineVerseEditor({
             "inset-x-3 top-2.5",
           )}
         >
-          {displayedTutorialText}
-          {isTutorialLinkStep ? (
-            <>
-              {"\n"}
-              {isTutorialLinkInserted ? (
-                <span className={EDITOR_PILL_CLASSNAME}>
-                  {tutorialPreviewQuery}
-                </span>
-              ) : (
-                <span className="font-mono text-sky-700 dark:text-sky-300">
-                  {animatedTutorialQuery}
-                </span>
-              )}
-            </>
-          ) : null}
-          {shouldShowTutorialCursor ? (
+          {animatedTutorialText}
+          {isTutorialTextComplete ? null : (
             <span className="ml-0.5 inline-block h-[1.05em] w-px translate-y-0.5 animate-pulse bg-foreground/70 align-bottom" />
-          ) : null}
+          )}
         </div>
       ) : null}
       <div
@@ -1125,16 +911,9 @@ export function InlineVerseEditor({
         aria-multiline="true"
         className={cn(
           "min-h-[96px] text-sm leading-relaxed whitespace-pre-wrap",
-          isCandlelight
-            ? cn(
-                "rounded-md border-0 bg-muted/30 px-3 py-2.5 outline-hidden dark:bg-muted/20",
-                "cl-well transition-colors duration-150",
-                "focus:bg-muted/40 focus:outline-none focus:ring-0 dark:focus:bg-muted/25",
-              )
-            : cn(
-                "rounded-md border bg-background px-3 py-2.5 outline-hidden",
-                "focus:border-ring focus:ring-ring/50 focus:ring-[3px]",
-              ),
+          "rounded-md border-0 bg-muted/30 px-3 py-2.5 outline-hidden dark:bg-muted/20",
+          "cl-well transition-colors duration-150",
+          "focus:bg-muted/40 focus:outline-none focus:ring-0 dark:focus:bg-muted/25",
         )}
         {...(tourId ? { "data-tour-id": tourId } : {})}
         onFocus={() => setIsFocused(true)}
@@ -1146,7 +925,7 @@ export function InlineVerseEditor({
             clearHoverPreview();
           }, 120);
         }}
-        onInput={() => emitChange("input")}
+        onInput={emitChange}
         onKeyUp={() => refreshQueryState()}
         onMouseUp={() => refreshQueryState()}
         onPaste={(event) => {
@@ -1155,7 +934,7 @@ export function InlineVerseEditor({
             event.currentTarget,
             event.clipboardData.getData("text/plain"),
           );
-          emitChange("paste");
+          emitChange();
         }}
         onClick={(event) => {
           const target = event.target as HTMLElement;
@@ -1167,38 +946,16 @@ export function InlineVerseEditor({
             event.stopPropagation();
             removeButton.closest("[data-note-verse-pill='true']")?.remove();
             clearHoverPreview();
-            emitChange("pillRemove");
+            emitChange();
             return;
           }
           const pill = target.closest<HTMLElement>(
             "[data-note-verse-pill='true']",
           );
           if (pill && currentChapter) {
-            const book = pill.dataset.book;
-            const chapter = Number.parseInt(pill.dataset.chapter ?? "", 10);
-            const startVerse = Number.parseInt(
-              pill.dataset.startVerse ?? "",
-              10,
-            );
-            const endVerse = Number.parseInt(pill.dataset.endVerse ?? "", 10);
-            if (
-              book &&
-              !Number.isNaN(chapter) &&
-              !Number.isNaN(startVerse) &&
-              !Number.isNaN(endVerse)
-            ) {
-              event.preventDefault();
-              event.stopPropagation();
-              navigateToVerse({
-                book,
-                chapter,
-                startVerse,
-                endVerse,
-                ...(pill.dataset.scope === "chapter"
-                  ? { scope: "chapter" as const }
-                  : {}),
-              });
-            }
+            event.preventDefault();
+            event.stopPropagation();
+            navigateToVerse(readPillRef(pill));
           }
         }}
         onMouseOver={(event) => {
@@ -1242,6 +999,8 @@ export function InlineVerseEditor({
           if (event.key === "Escape" && isQueryActive) {
             event.preventDefault();
             event.stopPropagation();
+            const match = activeQueryMatchRef.current;
+            if (match) dismissedQueryStartRef.current = match.startOffset;
             setIsQueryActive(false);
             setActiveQuery("");
             setHighlightedIndex(0);
@@ -1251,26 +1010,14 @@ export function InlineVerseEditor({
 
           if (
             isQueryActive &&
-            event.key === "ArrowDown" &&
-            actionableSuggestions.length > 0
+            (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+            bookSuggestions.length > 0
           ) {
             event.preventDefault();
+            const count = bookSuggestions.length;
+            const delta = event.key === "ArrowDown" ? 1 : -1;
             setHighlightedIndex(
-              (activeHighlightedIndex + 1) % actionableSuggestions.length,
-            );
-            return;
-          }
-
-          if (
-            isQueryActive &&
-            event.key === "ArrowUp" &&
-            actionableSuggestions.length > 0
-          ) {
-            event.preventDefault();
-            setHighlightedIndex(
-              activeHighlightedIndex === 0
-                ? actionableSuggestions.length - 1
-                : activeHighlightedIndex - 1,
+              (activeHighlightedIndex + delta + count) % count,
             );
             return;
           }
@@ -1278,31 +1025,20 @@ export function InlineVerseEditor({
           if (
             isQueryActive &&
             (event.key === "Enter" || event.key === "Tab") &&
-            referenceSuggestion
+            insertableRef
           ) {
             event.preventDefault();
-            const match = activeQueryMatchRef.current;
-            if (match) {
-              handleSelectSuggestion(referenceSuggestion, match);
-              editorRef.current?.focus();
-            }
+            insertReference(insertableRef);
             return;
           }
 
           if (
             isQueryActive &&
             (event.key === "Enter" || event.key === "Tab") &&
-            actionableSuggestions.length > 0
+            bookSuggestions.length > 0
           ) {
             event.preventDefault();
-            const match = activeQueryMatchRef.current;
-            const suggestion =
-              actionableSuggestions[activeHighlightedIndex] ??
-              actionableSuggestions[0];
-            if (match && suggestion) {
-              handleSelectSuggestion(suggestion, match);
-              editorRef.current?.focus();
-            }
+            insertBook(bookSuggestions[activeHighlightedIndex].book);
             return;
           }
 
@@ -1316,29 +1052,23 @@ export function InlineVerseEditor({
             const editor = editorRef.current;
             if (editor) {
               insertLineBreakAtCursor(editor);
-              emitChange("enterKey");
+              emitChange();
             }
             return;
           }
         }}
       />
 
-      {showSuggestionPopover && (
+      {isQueryActive && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1">
           <div className="rounded-md border bg-popover p-1 shadow-lg">
-            {showTutorialQueryPreview ? (
-              <div className="mb-1 rounded-sm border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-700 dark:text-sky-300">
-                Preview of the verse-link suggestion for what you typed above.
-              </div>
-            ) : null}
             <button
               type="button"
-              disabled={!isQueryActive || !referenceSuggestion}
+              disabled={!insertableRef}
               className={cn(
                 "w-full rounded-sm px-2 py-2 text-left",
-                actionableSuggestions.length > 0 && "mb-1",
-                isQueryActive &&
-                  referenceSuggestion &&
+                bookSuggestions.length > 0 && "mb-1",
+                insertableRef &&
                   "cursor-pointer transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 queryStatus.tone === "error" &&
                   "bg-destructive/10 text-destructive",
@@ -1349,15 +1079,10 @@ export function InlineVerseEditor({
                 queryStatus.tone === "info" && "bg-muted/70 text-foreground",
               )}
               onMouseDown={(event) => {
-                if (!referenceSuggestion) return;
-                event.preventDefault();
+                if (insertableRef) event.preventDefault();
               }}
               onClick={() => {
-                const match = activeQueryMatchRef.current;
-                if (referenceSuggestion && match) {
-                  handleSelectSuggestion(referenceSuggestion, match);
-                  editorRef.current?.focus();
-                }
+                if (insertableRef) insertReference(insertableRef);
               }}
             >
               <div className="flex items-start gap-2">
@@ -1392,8 +1117,8 @@ export function InlineVerseEditor({
               </div>
             </button>
 
-            {actionableSuggestions.length > 0
-              ? actionableSuggestions.map((suggestion, index) => (
+            {bookSuggestions.length > 0
+              ? bookSuggestions.map((suggestion, index) => (
                   <button
                     key={suggestion.key}
                     type="button"
@@ -1405,11 +1130,7 @@ export function InlineVerseEditor({
                     onMouseDown={(event) => {
                       event.preventDefault();
                       setHighlightedIndex(index);
-                      const match = activeQueryMatchRef.current;
-                      if (match) {
-                        handleSelectSuggestion(suggestion, match);
-                        editorRef.current?.focus();
-                      }
+                      insertBook(suggestion.book);
                     }}
                   >
                     <BookOpen className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1417,11 +1138,9 @@ export function InlineVerseEditor({
                       <div className="truncate font-medium">
                         {suggestion.label}
                       </div>
-                      {suggestion.description ? (
-                        <div className="text-xs text-muted-foreground">
-                          {suggestion.description}
-                        </div>
-                      ) : null}
+                      <div className="text-xs text-muted-foreground">
+                        {suggestion.description}
+                      </div>
                     </div>
                   </button>
                 ))

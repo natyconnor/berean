@@ -6,11 +6,6 @@ export type MemorizeTransition = {
   result: MemorizeSpanResult;
   /** Status after memorizing. Moving from `new` to `learning` also makes it due now. */
   status: MemoryStatus;
-  /**
-   * Where the verse was in the in-Memory stats before: `null` when it was not
-   * in Memory. Equal to `status` when nothing changes.
-   */
-  statsFrom: MemoryStatus | null;
 };
 
 /**
@@ -27,21 +22,12 @@ export function planMemorizeTransition(
   upNext: boolean,
 ): MemorizeTransition {
   if (!existing) {
-    return {
-      result: "added",
-      status: upNext ? "new" : "learning",
-      statsFrom: null,
-    };
+    return { result: "added", status: upNext ? "new" : "learning" };
   }
 
   const startLearning = existing.status === "new" && !upNext;
   const status = startLearning ? "learning" : existing.status;
 
-  if (existing.inMemory !== true) {
-    return { result: "resumed", status, statsFrom: null };
-  }
-  if (startLearning) {
-    return { result: "promoted", status, statsFrom: "new" };
-  }
-  return { result: "already", status, statsFrom: status };
+  if (existing.inMemory !== true) return { result: "resumed", status };
+  return { result: startLearning ? "promoted" : "already", status };
 }

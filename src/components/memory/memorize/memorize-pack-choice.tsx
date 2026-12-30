@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import type { MemorizePackChoice } from "@/hooks/use-join-memorize-pack";
 import { MAX_PACK_NAME_LENGTH } from "@/lib/memorize-status";
+import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 /**
  * "Add to a pack (optional)" under a verse's plan. Picks one of your custom
@@ -189,7 +190,7 @@ function PackChoiceItems({
   const tzOffsetMinutes = new Date(now).getTimezoneOffset();
   const { results, status, loadMore } = usePaginatedQuery(
     api.packs.listMine,
-    { now, tzOffsetMinutes },
+    { now, tzOffsetMinutes, timeZone: getViewerTimeZone() },
     { initialNumItems: 25 },
   );
   const packs = results.filter((pack) => pack.kind === "custom");
@@ -201,7 +202,12 @@ function PackChoiceItems({
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         </div>
       ) : packs.length === 0 ? (
-        <p className="px-2 py-2 text-xs text-muted-foreground">No packs yet.</p>
+        // Other kinds of pack can fill the first pages.
+        status === "Exhausted" ? (
+          <p className="px-2 py-2 text-xs text-muted-foreground">
+            No packs yet.
+          </p>
+        ) : null
       ) : (
         <DropdownMenuRadioGroup
           value={choice?.kind === "pack" ? String(choice.packId) : ""}

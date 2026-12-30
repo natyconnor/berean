@@ -20,13 +20,6 @@ export const VERSE_LINKS_MIN_NOTES = 2;
 export const STARTER_TAGS_MIN_TAGGED_NOTES = 1;
 
 /**
- * Minimum total notes before revealing Study. Study drills the notes you've
- * already captured, so it only becomes meaningful once there are a few notes to
- * review and teach. (This reveal used to be hearts-based; it now keys on notes.)
- */
-export const STUDY_MIN_NOTES = 4;
-
-/**
  * Note library thresholds for revealing Search in the toolbar. Search becomes
  * meaningful once there are enough notes (or enough tagged notes) to query.
  */
@@ -35,12 +28,12 @@ export const SEARCH_MIN_NOTES_WITH_TAGS = 5;
 export const SEARCH_MIN_DISTINCT_TAGS = 2;
 
 /**
- * Library thresholds for revealing Reading Mode. Reading Mode is most useful
- * when there are several notes to review beside the passage text.
+ * Library thresholds for pointing out Expand (every note open). Expanding is
+ * most useful when there are several notes to review beside the passage text.
  */
-export const READING_MIN_TOTAL_NOTES = 12;
-export const READING_MIN_CHAPTER_NOTES = 5;
-export const READING_MIN_NOTES_PER_VERSE = 2;
+export const EXPAND_NOTES_MIN_TOTAL_NOTES = 12;
+export const EXPAND_NOTES_MIN_CHAPTER_NOTES = 5;
+export const EXPAND_NOTES_MIN_NOTES_PER_VERSE = 2;
 
 /**
  * Library snapshot returned by the onboarding status query. Counts are bounded
@@ -51,11 +44,9 @@ export interface OnboardingMilestones {
   notesCount: number;
   taggedNotesCount: number;
   distinctTagCount: number;
-  heartsCount: number;
   hasInlineVerseLink: boolean;
   hasExplicitVerseLink: boolean;
   starterTagCount: number;
-  customTagCount: number;
 }
 
 /** Was Wave 1 (verse-link education) reached based on library state? */
@@ -79,11 +70,6 @@ export function shouldRevealStarterTags(
   );
 }
 
-/** Was the Study reveal reached (enough notes to drill)? */
-export function shouldRevealStudy(milestones: OnboardingMilestones): boolean {
-  return milestones.notesCount >= STUDY_MIN_NOTES;
-}
-
 /** Was Wave 4 (Search reveal) reached based on library state? */
 export function shouldRevealSearch(milestones: OnboardingMilestones): boolean {
   if (milestones.notesCount >= SEARCH_MIN_NOTES_TOTAL) return true;
@@ -97,18 +83,18 @@ export function shouldRevealSearch(milestones: OnboardingMilestones): boolean {
 }
 
 /**
- * Was Wave 5 (Reading Mode) reached based on library state? Chapter-specific
+ * Was Wave 5 (Expand all notes) reached based on library state? Chapter-specific
  * checks live with the passage view because they depend on the current chapter.
  */
-export function shouldRevealReadingMode(
+export function shouldRevealExpandAllNotes(
   milestones: OnboardingMilestones,
   chapterContext?: { chapterNotesCount: number; maxNotesPerVerse: number },
 ): boolean {
-  if (milestones.notesCount >= READING_MIN_TOTAL_NOTES) return true;
+  if (milestones.notesCount >= EXPAND_NOTES_MIN_TOTAL_NOTES) return true;
   if (!chapterContext) return false;
-  if (chapterContext.chapterNotesCount >= READING_MIN_CHAPTER_NOTES)
+  if (chapterContext.chapterNotesCount >= EXPAND_NOTES_MIN_CHAPTER_NOTES)
     return true;
-  if (chapterContext.maxNotesPerVerse >= READING_MIN_NOTES_PER_VERSE) {
+  if (chapterContext.maxNotesPerVerse >= EXPAND_NOTES_MIN_NOTES_PER_VERSE) {
     return true;
   }
   return false;

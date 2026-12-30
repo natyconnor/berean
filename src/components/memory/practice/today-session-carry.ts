@@ -1,3 +1,10 @@
+import { useState } from "react";
+
+import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
 import { NO_GROUP_DONE, type TodayGroupDone } from "@/lib/memory-today-session";
 import type { ReviewSessionAttempt } from "@/lib/review-session-attempts";
 
@@ -6,8 +13,9 @@ import type { SessionCompleteVerse } from "./session-complete";
 /**
  * What a Today session finished on earlier visits the same day, so leaving
  * and coming back keeps the count and the summary whole. One record per
- * session scope (all of today, one pack, or one half), kept in localStorage
- * and dropped once the day changes.
+ * session scope (all of today, one pack, or one half), kept in localStorage.
+ * A read or empty write for a different day leaves the stored record, so a
+ * wrong device clock cannot wipe the real day's carry before check-in.
  */
 export interface TodaySessionCarry {
   /** Queue items finished, as counted in "Today · 4 of 12". */
@@ -61,30 +69,54 @@ export function mergeTodayCarry(
   };
 }
 
+/**
+ * The day this visit's work counts for: the day its first work was done, even
+ * when the page is left open past midnight. Before that, the current day.
+ */
+export function useTodayWorkDay(dayKey: number, hasWork: boolean): number {
+  const [work, setWork] = useState({ dayKey, started: hasWork });
+  if (!work.started && (hasWork || work.dayKey !== dayKey)) {
+    setWork({ dayKey, started: hasWork });
+    return dayKey;
+  }
+  return work.dayKey;
+}
+
+/** Re-reads when `dayKey` changes, including the first server-clock gap. */
+export function useTodayCarry(
+  scope: string,
+  dayKey: number,
+): TodaySessionCarry {
+  const [snapshot, setSnapshot] = useState(() => ({
+    scope,
+    dayKey,
+    value: readTodayCarry(scope, dayKey),
+  }));
+  if (snapshot.scope !== scope || snapshot.dayKey !== dayKey) {
+    const value = readTodayCarry(scope, dayKey);
+    setSnapshot({ scope, dayKey, value });
+    return value;
+  }
+  return snapshot.value;
+}
+
+/** What is stored for `scope`, whatever day it is for. */
+function readCarryRecord(scope: string): CarryRecord | null {
+  const raw = readStorageItem("local", KEY_PREFIX + scope);
+  if (!raw) return null;
+  try {
+    return toCarryRecord(JSON.parse(raw) as unknown);
+  } catch {
+    return null;
+  }
+}
+
 export function readTodayCarry(
   scope: string,
   dayKey: number,
 ): TodaySessionCarry {
-  const store = localStore();
-  if (!store) return EMPTY_TODAY_CARRY;
-  try {
-    const raw = store.getItem(KEY_PREFIX + scope);
-    if (!raw) return EMPTY_TODAY_CARRY;
-    const record = toCarryRecord(JSON.parse(raw) as unknown);
-    if (!record || record.day !== dayKey) {
-      store.removeItem(KEY_PREFIX + scope);
-      return EMPTY_TODAY_CARRY;
-    }
-    return {
-      doneItems: record.doneItems,
-      groupDone: record.groupDone,
-      passages: record.passages,
-      learned: record.learned,
-      attempts: record.attempts,
-    };
-  } catch {
-    return EMPTY_TODAY_CARRY;
-  }
+  const record = readCarryRecord(scope);
+  return record?.day === dayKey ? record : EMPTY_TODAY_CARRY;
 }
 
 export function writeTodayCarry(
@@ -92,27 +124,15 @@ export function writeTodayCarry(
   dayKey: number,
   carry: TodaySessionCarry,
 ): void {
-  try {
-    const store = localStore();
-    if (!store) return;
-    if (!hasTodayCarry(carry)) {
-      store.removeItem(KEY_PREFIX + scope);
-      return;
-    }
-    const record: CarryRecord = { day: dayKey, ...carry };
-    store.setItem(KEY_PREFIX + scope, JSON.stringify(record));
-  } catch {
-    // Ignore quota and private-mode failures; this visit still counts.
+  if (!hasTodayCarry(carry)) {
+    const stored = readCarryRecord(scope);
+    if (stored && stored.day !== dayKey) return;
+    removeStorageItem("local", KEY_PREFIX + scope);
+    return;
   }
-}
-
-function localStore(): Storage | null {
-  try {
-    if (typeof localStorage === "undefined") return null;
-    return localStorage;
-  } catch {
-    return null;
-  }
+  const record: CarryRecord = { ...carry, day: dayKey };
+  // If storage is blocked or full, this visit still counts.
+  writeStorageItem("local", KEY_PREFIX + scope, JSON.stringify(record));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

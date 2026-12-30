@@ -23,12 +23,16 @@ export function draftDockLayoutGroupId(editorKey: string): string {
   return `draft-dock-${editorKey}`;
 }
 
-/** Stable AnimatePresence key so 16–17 → 15–17 keeps the same group mounted. */
+/**
+ * Stable AnimatePresence key so 16–17 → 15–17 keeps the same group mounted. A
+ * one-verse editor sits inside a group some other note opened, so it doesn't
+ * change the key, which would redraw the whole group around it.
+ */
 export function draftGroupPresenceKey(
   anchorVerse: number,
-  drafts: ReadonlyArray<{ editorKey: string }>,
+  drafts: ReadonlyArray<{ editorKey: string; verseRef: OpenDraftSpan }>,
 ): string {
-  const draft = drafts[0];
+  const draft = drafts.find(({ verseRef }) => isMultiVerseSpan(verseRef));
   if (draft) return draftSpanLayoutId(draft.editorKey);
   return `passage-group-${anchorVerse}`;
 }
@@ -172,22 +176,10 @@ export function groupListPresenceMotion(
   ownsRetarget: boolean,
   reduceMotion: boolean,
 ): PresenceMotion {
-  if (!ownsRetarget) {
-    return {
-      initial: { opacity: 0 },
-      animate: { opacity: 1 },
-      exit: { opacity: 0 },
-      transition: CROSSFADE_TRANSITION,
-    };
-  }
-
-  return {
-    initial: false,
-    animate: { opacity: 1 },
-    exit: { opacity: reduceMotion ? 1 : 0 },
-    transition: retargetLayoutTransition(reduceMotion),
-    layout: true,
-  };
+  return singleVersePresenceMotion(
+    ownsRetarget ? "draft-host" : "reenter",
+    reduceMotion,
+  );
 }
 
 export function draftComposerMotionProps(

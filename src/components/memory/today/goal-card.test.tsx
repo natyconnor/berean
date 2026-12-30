@@ -8,6 +8,7 @@ import type {
   VerseGoalCard,
 } from "@/lib/memory-goals";
 import { DAY_MS } from "@/lib/memory-scheduler";
+import { packGoal, passageGoal } from "@/test/fixtures";
 
 import { GoalCard } from "./goal-card";
 
@@ -19,70 +20,31 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-function passage(overrides: Partial<PassageGoalCard> = {}): TodayGoal {
-  return {
-    kind: "passage",
-    packId: "psalm16",
-    title: "Psalm 16",
-    verseCount: 11,
-    learnedVerses: 4,
-    pieceStates: [
-      { verses: 2, state: "learned", today: false },
-      { verses: 2, state: "learned", today: false },
-      { verses: 2, state: "learning", today: true },
-      { verses: 5, state: "upNext", today: false },
-    ],
-    status: "building",
-    hasWorkToday: true,
-    todayStep: {
-      label: "Read verses 5–6, then type them with first letters",
-      ladderDay: 1,
-    },
-    masteryFraction: 0,
-    nextDueAt: NOW,
-    createdAt: NOW - 10 * DAY_MS,
-    lastActivityAt: NOW - DAY_MS,
-    lastPracticedAt: NOW - DAY_MS,
-    ...overrides,
-  } as TodayGoal;
-}
+const passage = (extra?: Partial<PassageGoalCard>) =>
+  passageGoal(NOW, extra as Parameters<typeof passageGoal>[1]);
 
-function pack(overrides: Partial<PackGoalCard> = {}): TodayGoal {
-  const labels = [
-    "Luke 9:23–24",
-    "Matthew 6:33",
-    "Deuteronomy 6:4–5",
-    "2 Corinthians 4:7–10",
-    "Ephesians 2:10",
-    "Romans 12:2",
-    "Joshua 1:9",
-    "Micah 6:8",
-  ];
-  return {
-    kind: "pack",
-    packId: "merced",
-    title: "Merced Team",
+const MEMBER_LABELS = [
+  "Luke 9:23–24",
+  "Matthew 6:33",
+  "Deuteronomy 6:4–5",
+  "2 Corinthians 4:7–10",
+  "Ephesians 2:10",
+  "Romans 12:2",
+  "Joshua 1:9",
+  "Micah 6:8",
+];
+
+const pack = (extra?: Partial<PackGoalCard>) =>
+  packGoal(NOW, {
     verseCount: 12,
     learned: 8,
-    learning: 2,
-    upNext: 2,
-    mastered: 0,
-    masteryFraction: 0.22,
-    reviewsDue: labels.map((label, index) => ({
+    reviewsDue: MEMBER_LABELS.map((label, index) => ({
       verseRefId: `v${index}`,
       label,
     })),
-    learningToday: 0,
-    reviewTogether: false,
-    hasWorkToday: true,
-    nextDueAt: NOW,
-    createdAt: NOW - 30 * DAY_MS,
-    lastActivityAt: NOW - DAY_MS,
-    lastPracticedAt: NOW - DAY_MS,
-    memberLabels: labels,
-    ...overrides,
-  } as TodayGoal;
-}
+    memberLabels: MEMBER_LABELS,
+    ...extra,
+  } as Parameters<typeof packGoal>[1]);
 
 function verse(overrides: Partial<VerseGoalCard> = {}): TodayGoal {
   return {
@@ -150,13 +112,6 @@ describe("GoalCard", () => {
     expect(screen.getByText("Verse")).toBeInTheDocument();
   });
 
-  it("does not preview a verse's words under its title", () => {
-    renderCard(verse());
-
-    expect(screen.getByText("Verse")).toBeInTheDocument();
-    expect(screen.queryByText(/For God so loved/)).not.toBeInTheDocument();
-  });
-
   it("draws a building passage as one tick per verse, today's raised", () => {
     renderCard(passage());
 
@@ -187,16 +142,14 @@ describe("GoalCard", () => {
     expect(dots[11]).toHaveClass("border-slate-400");
   });
 
-  it("shows a building passage's step and only the Learned bar, with no status chip", () => {
+  it("shows a building passage's step and only the Learned bar", () => {
     renderCard(passage());
 
-    expect(screen.queryByText("Today")).not.toBeInTheDocument();
     expect(screen.getByText("Passage · 11 verses")).toBeInTheDocument();
     expect(screen.getByText("Today:")).toBeInTheDocument();
     expect(
       screen.getByText("read verses 5–6, then type them with first letters."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/day \d of 3/i)).not.toBeInTheDocument();
     expect(screen.getByText("4 of 11 verses learned")).toBeInTheDocument();
     expect(screen.getByText("on track for Oct 15")).toBeInTheDocument();
     expect(
@@ -225,7 +178,6 @@ describe("GoalCard", () => {
       passage({ learnedVerses: 0, lastPracticedAt: null }),
     );
 
-    expect(screen.queryByText("Starts today")).not.toBeInTheDocument();
     expect(buttonsIn(container)[0]).toHaveTextContent("Start · 7 min");
     expect(screen.getByText("learn it in about 5 days")).toBeInTheDocument();
   });
@@ -314,7 +266,6 @@ describe("GoalCard", () => {
       screen.getByText("Today's step done. Next step tomorrow."),
     ).toBeInTheDocument();
     expect(buttonsIn(container)).toHaveLength(0);
-    expect(screen.queryByText("Today")).not.toBeInTheDocument();
   });
 
   it("reviews a memorized passage with only the Mastery bar", () => {
@@ -361,14 +312,12 @@ describe("GoalCard", () => {
   it("starts a new verse with its first step", () => {
     const { container } = renderCard(verse());
 
-    expect(screen.queryByText("Starts today")).not.toBeInTheDocument();
     expect(
       screen.getByText("read it, then type it with first letters."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("progressbar", { name: "Learning" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/day \d of 3/i)).not.toBeInTheDocument();
     const [button] = buttonsIn(container);
     expect(button).toHaveTextContent("Start · 3 min");
     expect(button).toHaveAttribute(

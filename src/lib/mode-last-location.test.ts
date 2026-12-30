@@ -6,7 +6,6 @@ import {
   isValidModeHref,
   MODE_LAST_LOCATION_STORAGE_KEY,
   modeForPathname,
-  modeNavigateTargetFromHref,
   readModeLastLocations,
   rememberModeLocation,
   resolveModeHref,
@@ -24,8 +23,6 @@ describe("mode-last-location", () => {
     expect(modeForPathname("/memory/")).toBe("memory");
     expect(modeForPathname("/memory/review")).toBe("memory");
     expect(modeForPathname("/memory/abc/practice")).toBe("memory");
-    expect(modeForPathname("/study")).toBe("study");
-    expect(modeForPathname("/study/new")).toBe("study");
     expect(modeForPathname("/settings")).toBeNull();
     expect(modeForPathname("/search")).toBeNull();
     expect(modeForPathname("/memory-leak")).toBeNull();
@@ -174,15 +171,6 @@ describe("mode-last-location", () => {
     expect(readModeLastLocations()).toEqual({ memory: "/memory" });
   });
 
-  it("does not rewrite a stored mode when visiting a different mode", () => {
-    rememberModeLocation("/memory/review", "/memory/review?book=John");
-    expect(rememberModeLocation("/passage/Genesis-1", "/passage/Genesis-1"));
-    expect(readModeLastLocations()).toEqual({
-      memory: "/memory/review?book=John",
-      notes: "/passage/Genesis-1",
-    });
-  });
-
   it("resolves stored hrefs and falls back when nothing is remembered", () => {
     expect(resolveModeHref("memory", {})).toBe(DEFAULT_MODE_HREFS.memory);
     expect(resolveModeHref("notes", {}, "/passage/Romans-8")).toBe(
@@ -194,57 +182,5 @@ describe("mode-last-location", () => {
     expect(
       resolveModeHref("notes", { notes: "/settings" }, "/passage/John-1"),
     ).toBe("/passage/John-1");
-  });
-
-  it("parses stored hrefs into typed navigate targets", () => {
-    expect(modeNavigateTargetFromHref("/memory")).toEqual({ to: "/memory" });
-    expect(modeNavigateTargetFromHref("/memory/presets")).toEqual({
-      to: "/memory/presets",
-    });
-    expect(modeNavigateTargetFromHref("/memory/presets/psalm-23")).toEqual({
-      to: "/memory/presets/$presetId",
-      params: { presetId: "psalm-23" },
-    });
-    expect(modeNavigateTargetFromHref("/memory/pack-abc")).toEqual({
-      to: "/memory/$packId",
-      params: { packId: "pack-abc" },
-      search: {},
-    });
-    expect(
-      modeNavigateTargetFromHref(
-        "/passage/Romans-8?startVerse=28&mode=compose",
-      ),
-    ).toEqual({
-      to: "/passage/$passageId",
-      params: { passageId: "Romans-8" },
-      search: {
-        startVerse: 28,
-        endVerse: 28,
-        mode: "compose",
-      },
-    });
-    expect(
-      modeNavigateTargetFromHref(
-        "/memory/review?book=John&chapter=3&startVerse=16",
-      ),
-    ).toEqual({
-      to: "/memory/review",
-      search: {
-        book: "John",
-        chapter: 3,
-        startVerse: 16,
-        endVerse: 16,
-      },
-    });
-    expect(modeNavigateTargetFromHref("/settings")).toBeNull();
-  });
-
-  it("leaves static Memory pages to href navigation instead of pack ids", () => {
-    expect(
-      modeNavigateTargetFromHref("/memory/today?packId=p1&return=%2Fmemory"),
-    ).toBeNull();
-    expect(modeNavigateTargetFromHref("/memory/verses")).toBeNull();
-    expect(modeNavigateTargetFromHref("/memory/progress")).toBeNull();
-    expect(modeNavigateTargetFromHref("/memory/verse/v1")).toBeNull();
   });
 });

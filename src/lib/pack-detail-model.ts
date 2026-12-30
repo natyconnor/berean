@@ -1,4 +1,3 @@
-import { packAllowsUnifiedRecitation } from "./contiguous-spans";
 import {
   PRACTICE_ANYTIME_LABEL,
   EXTRA_PRACTICE_TOOLTIP,
@@ -9,6 +8,8 @@ import {
 import {
   goalLearnPace,
   type GoalCard,
+  type GoalPassageInput,
+  type GoalVerseInput,
   type PackGoalCard,
   type PassageGoalCard,
 } from "./memory-goals";
@@ -17,7 +18,6 @@ import { formatNextReviewDay } from "./memory-today";
 import {
   isDueForReview,
   isLearningLocked,
-  isReviewPhase,
   type MemoryStatus,
 } from "./memory-scheduler";
 import type { MemorySessionKind } from "./memory-session-path";
@@ -31,7 +31,6 @@ import {
   formatShortDate,
   projectedMasteryDate,
 } from "./memorize-plan";
-import type { PassageDueStatus } from "./passage-due";
 import {
   packAllowsPassageMode,
   rangeAllowsPassageMode,
@@ -40,7 +39,6 @@ import {
   coerceUnstartedLearningPieces,
   isPassagePieceLocked,
 } from "./passage-frontier";
-import type { PassagePiece } from "./passage-pieces";
 import type { PassageRange } from "./passage-range";
 import type { VerseScope } from "./verse-scope-match";
 
@@ -59,38 +57,13 @@ export interface PackDetailPack {
   scope?: VerseScope;
   passageRange?: PassageRange;
   createdAt: number;
-  unifiedReviewEnabled?: boolean;
 }
 
 /** A pack member in pack order (`packs.resolveMembers`). */
-export interface PackDetailMember {
-  verseRefId: string;
-  book: string;
-  chapter: number;
-  startVerse: number;
-  endVerse: number;
-  status: MemoryStatus;
-  learnStage: number;
-  intervalDays: number;
-  stageReps: number;
-  ease: number;
-  dueAt: number;
-  lastReviewedAt?: number;
-}
+export type PackDetailMember = Omit<GoalVerseInput, "createdAt">;
 
 /** A started passage (`passageMemory.getForPack`). */
-export interface PackDetailPassage {
-  status: PassageDueStatus;
-  pieces: readonly PassagePiece[];
-  addsOnDay: number;
-  addDayKey?: number;
-  intervalDays: number;
-  stageReps: number;
-  ease: number;
-  dueAt: number;
-  lastSessionAt?: number;
-  createdAt: number;
-}
+export type PackDetailPassage = Omit<GoalPassageInput, "packId" | "title">;
 
 export type PackDetailGoal = PassageGoalCard | PackGoalCard;
 
@@ -162,7 +135,6 @@ export type PackDetailSession = MemorySessionKind | "today";
 export type PackDetailMainAction =
   | {
       kind: "session";
-      emphasis: "primary" | "secondary";
       label: string;
       session: PackDetailSession;
       tooltip?: string;
@@ -180,7 +152,6 @@ export interface PackDetailActions {
 
 const PRACTICE_ACTION: PackDetailMainAction = {
   kind: "session",
-  emphasis: "secondary",
   label: PRACTICE_ANYTIME_LABEL,
   session: "practice",
   tooltip: EXTRA_PRACTICE_TOOLTIP,
@@ -217,7 +188,6 @@ export function passageDetailActions(
     return {
       main: {
         kind: "session",
-        emphasis: "primary",
         label: `${nothingReached ? "Start" : "Continue"} · about ${minutes} min`,
         session: "learn",
       },
@@ -230,7 +200,6 @@ export function passageDetailActions(
     return {
       main: {
         kind: "session",
-        emphasis: "primary",
         label: `Review ${goal.title}`,
         session: "review",
       },
@@ -277,7 +246,6 @@ export function packDetailActions(
     return {
       main: {
         kind: "session",
-        emphasis: "primary",
         label: `Continue · ${verseCountLabel(count)} today`,
         session: packTodaySession(goal),
       },
@@ -307,7 +275,8 @@ export interface PackDetailProgress {
   masteryNote: string | null;
 }
 
-function percent(fraction: number): number {
+/** A 0–1 share as a whole percent. */
+export function percent(fraction: number): number {
   return Math.round(Math.min(Math.max(fraction, 0), 1) * 100);
 }
 
@@ -336,10 +305,7 @@ export function packDetailProgress(
     return { learned, mastery: null, masteryNote: null };
   }
 
-  const firstMastered = projectedMasteryDate(
-    { mode: "verse", verseCount: 1, learnedCount: 1 },
-    now,
-  );
+  const firstMastered = projectedMasteryDate(now);
   return {
     learned,
     mastery: {
@@ -384,14 +350,7 @@ export function passageDetailProgress(
     };
   }
 
-  const mastered = projectedMasteryDate(
-    {
-      mode: "passage",
-      verseCount: goal.verseCount,
-      learnedCount: goal.verseCount,
-    },
-    now,
-  );
+  const mastered = projectedMasteryDate(now);
   return {
     learned: null,
     mastery: {
@@ -415,11 +374,7 @@ export interface PackMemberRow {
 /** One pack verse: its status line and the sessions it offers. */
 export function packMemberRow(
   member: PackDetailMember,
-  {
-    now,
-    timeZone,
-    reviewTogether = false,
-  }: { now: number; timeZone?: string; reviewTogether?: boolean },
+  { now, timeZone }: { now: number; timeZone?: string },
 ): PackMemberRow {
   const { status } = member;
   if (status === "new") {
@@ -468,7 +423,7 @@ export function packMemberRow(
   return {
     status,
     line: parts.join(" · "),
-    actions: due && !reviewTogether ? ["review", "practice"] : ["practice"],
+    actions: due ? ["review", "practice"] : ["practice"],
   };
 }
 
@@ -547,31 +502,4 @@ export function offersLearnAsPassage(
     (pack.passageRange === undefined ||
       rangeAllowsPassageMode(pack.passageRange))
   );
-}
-
-export interface ReviewTogetherOption {
-  checked: boolean;
-  /** Turning it on needs every verse memorized; turning it off always works. */
-  disabled: boolean;
-}
-
-/**
- * The ⋯ "Review together as one recitation" checkbox: legacy chapter packs
- * whose verses form one block. `null` when it does not apply.
- */
-export function reviewTogetherOption(
-  pack: PackDetailPack,
-  passage: PackDetailPassage | null,
-  members: readonly PackDetailMember[],
-): ReviewTogetherOption | null {
-  if (passage !== null || pack.kind !== "scope" || !pack.scope) return null;
-  const checked = pack.unifiedReviewEnabled === true;
-  if (checked) return { checked, disabled: false };
-  if (members.length < 2 || !packAllowsUnifiedRecitation(members, pack.scope)) {
-    return null;
-  }
-  return {
-    checked,
-    disabled: !members.every((member) => isReviewPhase(member.status)),
-  };
 }

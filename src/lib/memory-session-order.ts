@@ -2,25 +2,24 @@ import {
   compareVerseRefs,
   sortByVerseRef,
 } from "../../shared/compare-verse-refs";
-import type { VerseRefKeyInput } from "../../shared/verse-ref-key";
+import type { VerseRef } from "../../shared/verse-ref";
 
-import { buildPracticeOrder, type PracticeOrder } from "./practice-order";
+import { seededShuffle, type PracticeOrder } from "./practice-order";
 
 /**
- * A session card's ordering key: an ordinary verse, or a unified pack whose
- * members should sit at the earliest verse in that passage.
+ * A session card's ordering key: an ordinary verse, or a passage whose
+ * members should sit at its earliest verse.
  */
 export type SessionOrderItem = {
-  reference: VerseRefKeyInput;
-  composite?: { members: readonly VerseRefKeyInput[] };
+  reference: VerseRef;
+  composite?: { members: readonly VerseRef[] };
 };
 
 /**
- * Verse used to place a card in Scripture order. Unified packs sort by their
- * earliest member so the pack stays with that passage instead of the lead
- * row Convex happened to emit.
+ * Verse used to place a card in Scripture order. Passages sort by their
+ * earliest member instead of the lead row Convex happened to emit.
  */
-export function sessionOrderRef(item: SessionOrderItem): VerseRefKeyInput {
+export function sessionOrderRef(item: SessionOrderItem): VerseRef {
   if (item.composite && item.composite.members.length > 0) {
     const earliest = sortByVerseRef(item.composite.members)[0];
     if (earliest) return earliest;
@@ -74,8 +73,8 @@ export function groupSessionVersesByChapter<T extends SessionOrderItem>(
 }
 
 /**
- * How many shuffleable sets are in this queue. One chapter (or one unified
- * pack card) is one set — Shuffle is a no-op when this is 0 or 1.
+ * How many shuffleable sets are in this queue. One chapter (or one passage
+ * card) is one set — Shuffle is a no-op when this is 0 or 1.
  */
 export function sessionClusterCount(
   items: readonly SessionOrderItem[],
@@ -100,9 +99,7 @@ export function orderSessionVerses<T extends SessionOrderItem>(
   if (order === "in-order" || sorted.length <= 1) return sorted;
   const clusters = groupSessionVersesByChapter(sorted);
   if (clusters.length <= 1) return sorted;
-  return buildPracticeOrder(clusters, "shuffle", seed).flatMap(
-    (cluster) => cluster.items,
-  );
+  return seededShuffle(clusters, seed).flatMap((cluster) => cluster.items);
 }
 
 /**

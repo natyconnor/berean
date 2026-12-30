@@ -16,18 +16,20 @@ import {
   isDueForReview,
   isLearningPhase,
   isReviewPhase,
+  zonedCalendarDueAt,
   type MemoryStatus,
 } from "./memory-scheduler";
+import type { PassageStatus } from "./memory-status";
 import {
   isPassageDueForLearning,
   isPassageDueForReview,
   passageLearningDueAt,
-  type PassageDueStatus,
 } from "./passage-due";
 import {
   coerceUnstartedLearningPieces,
   dueFrontierIndex,
   localDayIndex,
+  passageTodayKey,
   remainingIntroduces,
 } from "./passage-frontier";
 import type { PassagePiece, PieceAttachment } from "./passage-pieces";
@@ -79,7 +81,7 @@ export interface GoalPackInput<
 export interface GoalPassageInput<P extends string = string> {
   packId: P;
   title: string;
-  status: PassageDueStatus;
+  status: PassageStatus;
   pieces: readonly PassagePiece[];
   addsOnDay: number;
   addDayKey?: number;
@@ -104,13 +106,6 @@ export interface GoalsInput<
   passages: readonly GoalPassageInput<P>[];
   /** Each pack's Up-next verses joining learning today (before dedupe). */
   upNextByPackId: ReadonlyMap<P, readonly V[]>;
-  /**
-   * Packs reviewed together as one recitation, mapped to when that recitation
-   * is due (`null` when it is not due).
-   */
-  reviewTogether: ReadonlyMap<P, number | null>;
-  /** Review-phase members of those packs; they are never reviewed alone. */
-  reviewTogetherVerseRefIds: ReadonlySet<string>;
 }
 
 export interface PassageTodayStep {
@@ -139,7 +134,7 @@ export interface PassageGoalCard<P extends string = string> {
   /** Verses joined into the passage (attached or solid). */
   learnedVerses: number;
   pieceStates: PassageGoalPiece[];
-  status: PassageDueStatus;
+  status: PassageStatus;
   hasWorkToday: boolean;
   /** While building with a session today: the verses that session starts on. */
   todayStep: PassageTodayStep | null;
@@ -175,8 +170,6 @@ export interface PackGoalCard<
   reviewsDue: PackGoalReview<V>[];
   /** Learning members open today plus Up-next members joining today. */
   learningToday: number;
-  /** Reviewed as one recitation instead of verse by verse. */
-  reviewTogether: boolean;
   hasWorkToday: boolean;
   /** Soonest due time among members that have started. */
   nextDueAt: number | null;
@@ -218,7 +211,7 @@ export function localDayStart(now: number, tzOffsetMinutes: number): number {
 }
 
 function masteryFor(row: {
-  status: MemoryStatus | PassageDueStatus;
+  status: MemoryStatus | PassageStatus;
   intervalDays: number;
   stageReps: number;
   ease: number;
@@ -313,13 +306,14 @@ export function passageTodayPieceIndex(
   pieces: readonly PassagePiece[],
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): number | null {
   const openIndex = dueFrontierIndex(pieces, now);
   if (openIndex !== null) return openIndex;
   const remaining = remainingIntroduces({
     addsOnDay: passage.addsOnDay,
     addDayKey: passage.addDayKey,
-    todayKey: localDayIndex(now, tzOffsetMinutes),
+    todayKey: passageTodayKey(now, tzOffsetMinutes, timeZone),
   });
   if (remaining <= 0) return null;
   const nextIndex = pieces.findIndex(
@@ -380,6 +374,7 @@ export function passageGoal<P extends string>(
   passage: GoalPassageInput<P>,
   now: number,
   tzOffsetMinutes: number,
+  timeZone?: string,
 ): PassageGoalCard<P> {
   const pieces = coerceUnstartedLearningPieces(passage.pieces);
   let verseCount = 0;
@@ -394,12 +389,18 @@ export function passageGoal<P extends string>(
 
   const building = passage.status === "building";
   const hasWorkToday = building
-    ? isPassageDueForLearning({ ...passage, pieces }, now, tzOffsetMinutes)
+    ? isPassageDueForLearning(
+        { ...passage, pieces },
+        now,
+        tzOffsetMinutes,
+        timeZone,
+      )
     : isPassageDueForReview(passage, now);
-  const tomorrowStart = localDayStart(now, tzOffsetMinutes) + DAY_MS;
+  const tomorrowStart =
+    zonedCalendarDueAt(now, 1, tzOffsetMinutes, timeZone) ?? now + DAY_MS;
   const todayIndex =
     building && hasWorkToday
-      ? passageTodayPieceIndex(passage, pieces, now, tzOffsetMinutes)
+      ? passageTodayPieceIndex(passage, pieces, now, tzOffsetMinutes, timeZone)
       : null;
 
   return {
@@ -438,8 +439,6 @@ function packGoal<P extends string, V extends string>(
   input: GoalsInput<P, V>,
 ): PackGoalCard<P, V> {
   const { now } = input;
-  const reviewTogether = input.reviewTogether.has(pack.packId);
-  const togetherDue = input.reviewTogether.get(pack.packId) ?? null;
 
   let learned = 0;
   let learning = 0;
@@ -461,11 +460,7 @@ function packGoal<P extends string, V extends string>(
     if (member.status !== "new") nextDueAt = minOrNull(nextDueAt, member.dueAt);
     lastPracticedAt = maxOrNull(lastPracticedAt, member.lastReviewedAt);
 
-    const reviewDue = reviewTogether
-      ? togetherDue !== null && isDueForReview(member, now)
-      : isDueForReview(member, now) &&
-        !input.reviewTogetherVerseRefIds.has(member.verseRefId);
-    if (reviewDue) {
+    if (isDueForReview(member, now)) {
       reviewsDue.push({
         verseRefId: member.verseRefId,
         label: formatVerseRefTitle(member),
@@ -488,7 +483,6 @@ function packGoal<P extends string, V extends string>(
     masteryFraction: members.length === 0 ? 0 : masterySum / members.length,
     reviewsDue,
     learningToday,
-    reviewTogether,
     hasWorkToday: learningToday > 0 || reviewsDue.length > 0,
     nextDueAt,
     createdAt: pack.createdAt,

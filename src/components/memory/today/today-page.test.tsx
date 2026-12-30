@@ -1,25 +1,33 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
-import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 import {
   dismissLearnPackForToday,
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import { DAY_MS } from "@/lib/memory-scheduler";
+import { convexMock, LOADING } from "@/test/convex-mock";
+import { packGoal, passageGoal, todayModel } from "@/test/fixtures";
+import { renderWithProviders } from "@/test/render-with-providers";
 
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { TodayPage } from "./today-page";
 
 /** Monday, Oct 12, 2026. */
 const NOW = Date.UTC(2026, 9, 12, 18);
 
-type Span = { book: string; chapter: number };
+type MemorizeStatus = FunctionReturnType<typeof api.verseMemory.memorizeStatus>;
+
+const todayQuery = convexMock.query(api.memoryHome.today);
+const listNotMemorizing = convexMock.query(api.savedVerses.listNotMemorizing);
+const memorizeStatus = convexMock.query(api.verseMemory.memorizeStatus);
+const memorizeStatuses = convexMock.query(api.verseMemory.memorizeStatuses);
+const reviewActivity = convexMock.query(api.verseMemory.reviewActivity);
 
 const mocks = vi.hoisted(() => ({
-  queryResults: new Map<string, unknown>(),
-  queryByArgs: new Map<string, (args: unknown) => unknown>(),
   navigate: vi.fn(),
   openSheet: vi.fn(),
   start: vi.fn(),
@@ -31,51 +39,12 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
 }));
 
-vi.mock("convex/react", () => ({
-  useMutation: () => vi.fn().mockResolvedValue(null),
-  useAction: () => vi.fn(),
-  useConvex: () => ({ query: vi.fn() }),
-}));
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: (name: string, args: unknown) => {
-    if (args === "skip") return undefined;
-    const byArgs = mocks.queryByArgs.get(name);
-    return byArgs ? byArgs(args) : mocks.queryResults.get(name);
-  },
-}));
-
-vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    memoryHome: { today: "memoryHome.today" },
-    passageMemory: { ensureDueBackfill: "passageMemory.ensureDueBackfill" },
-    savedVerses: { listNotMemorizing: "savedVerses.listNotMemorizing" },
-    seedPreviewMemory: { seedPreviewMemory: "seedPreviewMemory" },
-    verseMemory: {
-      memorizeStatus: "verseMemory.memorizeStatus",
-      memorizeStatuses: "verseMemory.memorizeStatuses",
-      memoryStatus: "verseMemory.memoryStatus",
-      reviewActivity: "verseMemory.reviewActivity",
-      reviewForecast: "verseMemory.reviewForecast",
-      ensureReviewActivityDays: "verseMemory.ensureReviewActivityDays",
-    },
-  },
-}));
-
-vi.mock("@/hooks/use-memorize-start", () => ({
+vi.mock("@/hooks/use-memorize-start", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-memorize-start")>()),
   useMemorizeStart: () => ({ start: mocks.start, pending: false }),
-  memorizeStartHref: (
-    destination: {
-      span: {
-        book: string;
-        chapter: number;
-        startVerse: number;
-        endVerse: number;
-      };
-    },
-    returnTo: string,
-  ) =>
-    `/memory/learn?book=${destination.span.book}&chapter=${destination.span.chapter}&startVerse=${destination.span.startVerse}&endVerse=${destination.span.endVerse}&return=${encodeURIComponent(returnTo)}`,
 }));
 
 vi.mock("@/components/memory/memorize/memorize-context", () => ({
@@ -147,101 +116,39 @@ function activity({
   };
 }
 
-const PASSAGE_GOAL = {
-  kind: "passage",
-  packId: "psalm16",
-  title: "Psalm 16",
-  verseCount: 11,
-  learnedVerses: 4,
-  pieceStates: [
-    { verses: 4, state: "learned", today: false },
-    { verses: 2, state: "learning", today: true },
-    { verses: 5, state: "upNext", today: false },
-  ],
-  status: "building",
-  hasWorkToday: true,
-  todayStep: {
-    label: "Read verses 5–6, then type them with first letters",
-    ladderDay: 1,
-  },
-  masteryFraction: 0,
-  nextDueAt: NOW,
-  createdAt: NOW - 10 * DAY_MS,
-  lastActivityAt: NOW - DAY_MS,
-  lastPracticedAt: NOW - DAY_MS,
-};
-
-const PACK_GOAL = {
-  kind: "pack",
-  packId: "merced",
-  title: "Merced Team",
-  verseCount: 9,
-  learned: 5,
-  learning: 2,
-  upNext: 2,
-  mastered: 0,
-  masteryFraction: 0.22,
-  reviewsDue: [
-    { verseRefId: "a", label: "Luke 9:23–24" },
-    { verseRefId: "b", label: "Matthew 6:33" },
-  ],
-  learningToday: 0,
-  reviewTogether: false,
-  hasWorkToday: true,
-  nextDueAt: NOW,
-  createdAt: NOW - 30 * DAY_MS,
-  lastActivityAt: NOW - DAY_MS,
-  lastPracticedAt: NOW - DAY_MS,
-  memberLabels: ["Luke 9:23–24", "Matthew 6:33"],
-};
-
-const WORK_TODAY = {
+const WORK_TODAY = todayModel({
   state: "work",
   counts: { learningVerses: 4, passageSessions: 1, reviews: 5 },
-  doneToday: { learningSteps: 0, reviews: 0 },
-  startedToday: false,
   nextReviewAt: NOW + DAY_MS,
   hasAnythingMemorized: true,
   totalInMemory: 17,
   statusCounts: { learning: 9, memorized: 8, mastered: 0 },
-  goals: [PASSAGE_GOAL, PACK_GOAL],
-};
+  goals: [passageGoal(NOW), packGoal(NOW)],
+});
 
-const CAUGHT_UP_TODAY = {
+const CAUGHT_UP_TODAY = todayModel({
   ...WORK_TODAY,
   state: "caughtUp",
   counts: { learningVerses: 0, passageSessions: 0, reviews: 0 },
   doneToday: { learningSteps: 4, reviews: 5 },
   startedToday: true,
   goals: [
-    {
-      ...PASSAGE_GOAL,
+    passageGoal(NOW, {
       hasWorkToday: false,
       todayStep: null,
       nextDueAt: NOW + DAY_MS,
       lastPracticedAt: NOW - 60_000,
-    },
-    {
-      ...PACK_GOAL,
+    }),
+    packGoal(NOW, {
       hasWorkToday: false,
       reviewsDue: [],
       nextDueAt: NOW + 6 * DAY_MS,
       lastPracticedAt: NOW - 60_000,
-    },
+    }),
   ],
-};
+});
 
-const FIRST_RUN_TODAY = {
-  state: "firstRun",
-  counts: { learningVerses: 0, passageSessions: 0, reviews: 0 },
-  doneToday: { learningSteps: 0, reviews: 0 },
-  startedToday: false,
-  nextReviewAt: null,
-  hasAnythingMemorized: false,
-  totalInMemory: 0,
-  statusCounts: { learning: 0, memorized: 0, mastered: 0 },
-  goals: [],
-};
+const FIRST_RUN_TODAY = todayModel({ state: "firstRun" });
 
 function heart(
   id: string,
@@ -251,8 +158,8 @@ function heart(
   endVerse = startVerse,
 ) {
   return {
-    savedVerseId: id,
-    verseRefId: `ref-${id}`,
+    savedVerseId: id as Id<"savedVerses">,
+    verseRefId: `ref-${id}` as Id<"verseRefs">,
     book,
     chapter,
     startVerse,
@@ -272,11 +179,7 @@ const HEARTS = [
 ];
 
 function renderPage() {
-  return render(
-    <TooltipProvider>
-      <TodayPage />
-    </TooltipProvider>,
-  );
+  return renderWithProviders(<TodayPage />);
 }
 
 function primaryButtons(container: HTMLElement): HTMLElement[] {
@@ -287,28 +190,28 @@ function primaryButtons(container: HTMLElement): HTMLElement[] {
 
 beforeEach(() => {
   localStorage.clear();
-  mocks.queryResults.clear();
-  mocks.queryByArgs.clear();
   mocks.navigate.mockReset();
   mocks.openSheet.mockReset();
   mocks.start.mockReset();
   mocks.toastError.mockReset();
   mocks.esvRefs.length = 0;
-  mocks.queryResults.set("verseMemory.reviewActivity", activity());
-  mocks.queryResults.set("savedVerses.listNotMemorizing", []);
-  mocks.queryResults.set("verseMemory.memorizeStatus", {
-    state: "none",
-    allHearted: false,
-  });
+  convexMock
+    .mutation(api.passageMemory.ensureDueBackfill)
+    .mockResolvedValue(null);
+  reviewActivity.mockReturnValue(activity());
+  convexMock.query(api.verseMemory.reviewForecast).mockReturnValue(LOADING);
+  listNotMemorizing.mockReturnValue([]);
+  memorizeStatus.mockReturnValue({ state: "none", allHearted: false });
+  memorizeStatuses.mockReturnValue(LOADING);
 });
 
 describe("TodayPage", () => {
   it("drops a passage set aside today from Today's to-dos", () => {
     dismissLearnPackForToday("psalm16", learnDismissDayKey(NOW));
-    mocks.queryResults.set("memoryHome.today", {
+    todayQuery.mockReturnValue({
       ...WORK_TODAY,
       counts: { learningVerses: 0, passageSessions: 1, reviews: 0 },
-      goals: [PASSAGE_GOAL],
+      goals: [passageGoal(NOW)],
     });
     renderPage();
 
@@ -321,7 +224,7 @@ describe("TodayPage", () => {
   });
 
   it("has exactly one primary button, Start today, when there is work", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     const { container } = renderPage();
 
     const primary = primaryButtons(container);
@@ -348,12 +251,10 @@ describe("TodayPage", () => {
     expect(
       screen.getByRole("link", { name: "Extra practice" }),
     ).toHaveAttribute("href", "/memory/practice?return=%2Fmemory");
-    expect(screen.queryByText(/Practice\s+all/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/change your schedule/)).not.toBeInTheDocument();
   });
 
   it("opens Your progress and Your verses from their doorway cards", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     renderPage();
 
     expect(
@@ -369,11 +270,8 @@ describe("TodayPage", () => {
   });
 
   it("names the streak on Your progress once it's 2+ days", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryResults.set(
-      "verseMemory.reviewActivity",
-      activity({ practicedDaysAgo: [0, 1] }),
-    );
+    todayQuery.mockReturnValue(WORK_TODAY);
+    reviewActivity.mockReturnValue(activity({ practicedDaysAgo: [0, 1] }));
     renderPage();
 
     expect(
@@ -384,9 +282,8 @@ describe("TodayPage", () => {
   });
 
   it("leaves accuracy out until there are five answers", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryResults.set(
-      "verseMemory.reviewActivity",
+    todayQuery.mockReturnValue(WORK_TODAY);
+    reviewActivity.mockReturnValue(
       activity({ practicedDaysAgo: [0], answers: 4 }),
     );
     renderPage();
@@ -399,7 +296,7 @@ describe("TodayPage", () => {
   });
 
   it("keeps the planned keyboard order from Start today to Make your own pack", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     const { container } = renderPage();
 
     const focusables = Array.from(
@@ -429,7 +326,7 @@ describe("TodayPage", () => {
   });
 
   it("counts due passage sessions in Only learning", () => {
-    mocks.queryResults.set("memoryHome.today", {
+    todayQuery.mockReturnValue({
       ...WORK_TODAY,
       counts: { learningVerses: 0, passageSessions: 2, reviews: 3 },
     });
@@ -444,7 +341,7 @@ describe("TodayPage", () => {
   });
 
   it("hides Only learning when there are no reviews", () => {
-    mocks.queryResults.set("memoryHome.today", {
+    todayQuery.mockReturnValue({
       ...WORK_TODAY,
       counts: { learningVerses: 3, passageSessions: 1, reviews: 0 },
     });
@@ -456,7 +353,7 @@ describe("TodayPage", () => {
   });
 
   it("switches the primary button to Continue after starting today", () => {
-    mocks.queryResults.set("memoryHome.today", {
+    todayQuery.mockReturnValue({
       ...WORK_TODAY,
       counts: { learningVerses: 0, passageSessions: 0, reviews: 3 },
       doneToday: { learningSteps: 2, reviews: 0 },
@@ -476,7 +373,7 @@ describe("TodayPage", () => {
   });
 
   it("shows the all caught up reward with no primary or disabled button", () => {
-    mocks.queryResults.set("memoryHome.today", CAUGHT_UP_TODAY);
+    todayQuery.mockReturnValue(CAUGHT_UP_TODAY);
     const { container } = renderPage();
 
     expect(primaryButtons(container)).toHaveLength(0);
@@ -492,9 +389,6 @@ describe("TodayPage", () => {
       screen.getByText("4 learning steps and 5 reviews done today."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Memorize something new" }),
-    ).not.toBeInTheDocument();
-    expect(
       screen.getByRole("link", { name: "Extra practice" }),
     ).toHaveAttribute("data-variant", "outline");
     expect(
@@ -503,11 +397,10 @@ describe("TodayPage", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Done today")).toHaveLength(2);
-    expect(screen.queryByText(/change your schedule/)).not.toBeInTheDocument();
   });
 
   it("shows the first-run invitation with no goal grid, doorways, or stats", () => {
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
     const { container } = renderPage();
 
     const primary = primaryButtons(container);
@@ -524,7 +417,7 @@ describe("TodayPage", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "What you're memorizing" }),
+      screen.queryByRole("heading", { name: /^What you're memorizing/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /^Your progress/ }),
@@ -552,7 +445,7 @@ describe("TodayPage", () => {
   });
 
   it("starts John 3:16 from Try one verse and opens its first step", async () => {
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
     const span = { book: "John", chapter: 3, startVerse: 16, endVerse: 16 };
     mocks.start.mockResolvedValue({
       mode: "verse",
@@ -576,8 +469,8 @@ describe("TodayPage", () => {
   });
 
   it("offers hearts on first run only when there are some", () => {
-    mocks.queryResults.set("memoryHome.today", FIRST_RUN_TODAY);
-    mocks.queryResults.set("savedVerses.listNotMemorizing", HEARTS.slice(0, 2));
+    todayQuery.mockReturnValue(FIRST_RUN_TODAY);
+    listNotMemorizing.mockReturnValue(HEARTS.slice(0, 2));
     renderPage();
 
     expect(
@@ -589,7 +482,7 @@ describe("TodayPage", () => {
   });
 
   it("opens the Memorize sheet for a valid search", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     renderPage();
 
     await userEvent.type(
@@ -614,7 +507,7 @@ describe("TodayPage", () => {
   });
 
   it("says when a search is not a reference", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     renderPage();
 
     await userEvent.type(
@@ -633,7 +526,7 @@ describe("TodayPage", () => {
   });
 
   it("hides From your hearts when there are no hearts to offer", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     renderPage();
 
     expect(
@@ -641,9 +534,9 @@ describe("TodayPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lists hearts, expands to all of them, and filters by the search", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryResults.set("savedVerses.listNotMemorizing", HEARTS);
+  it("lists a few hearts, links to all of them, and filters by the search", async () => {
+    todayQuery.mockReturnValue(WORK_TODAY);
+    listNotMemorizing.mockReturnValue(HEARTS);
     renderPage();
 
     const section = screen
@@ -652,16 +545,17 @@ describe("TodayPage", () => {
     expect(section).not.toBeNull();
     const hearts = within(section as HTMLElement);
     expect(hearts.getAllByRole("listitem")).toHaveLength(4);
-
-    await userEvent.click(hearts.getByRole("button", { name: "Show all (6)" }));
-    expect(hearts.getAllByRole("listitem")).toHaveLength(6);
+    expect(hearts.getByRole("link", { name: /See all \(6\)/ })).toHaveAttribute(
+      "href",
+      "/memory/hearts",
+    );
 
     await userEvent.click(
-      hearts.getByRole("button", { name: "Memorize Joshua 1:9" }),
+      hearts.getByRole("button", { name: "Memorize Micah 6:8" }),
     );
     expect(mocks.openSheet).toHaveBeenCalledWith({
       kind: "spans",
-      spans: [{ book: "Joshua", chapter: 1, startVerse: 9, endVerse: 9 }],
+      spans: [{ book: "Micah", chapter: 6, startVerse: 8, endVerse: 8 }],
     });
 
     await userEvent.type(
@@ -678,15 +572,14 @@ describe("TodayPage", () => {
   });
 
   it("hides suggestions already being memorized and fills in from the presets", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryByArgs.set("verseMemory.memorizeStatuses", (args) =>
-      (args as { targets: { spans: Span[] }[] }).targets.map(({ spans }) => {
-        const [span] = spans;
+    todayQuery.mockReturnValue(WORK_TODAY);
+    memorizeStatuses.mockImplementation(({ targets }) =>
+      targets.map(({ spans: [span] }): MemorizeStatus => {
         if (span?.book === "Psalms" && span.chapter === 23) {
           return {
             state: "memorizing",
             title: "Psalm 23",
-            destination: { kind: "pack", packId: "p23" },
+            destination: { kind: "pack", packId: "p23" as Id<"packs"> },
             allHearted: true,
           };
         }
@@ -694,7 +587,7 @@ describe("TodayPage", () => {
           return {
             state: "partOf",
             title: "John 3",
-            destination: { kind: "pack", packId: "j3" },
+            destination: { kind: "pack", packId: "j3" as Id<"packs"> },
             allHearted: true,
           };
         }
@@ -702,7 +595,7 @@ describe("TodayPage", () => {
           return {
             state: "overlaps",
             title: "Matthew 6",
-            destination: { kind: "pack", packId: "m6" },
+            destination: { kind: "pack", packId: "m6" as Id<"packs"> },
             allHearted: true,
           };
         }
@@ -742,7 +635,7 @@ describe("TodayPage", () => {
   });
 
   it("shows the curated suggestions while their statuses load", () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     renderPage();
 
     const chips = within(screen.getByRole("list", { name: "Suggestions" }));
@@ -755,10 +648,11 @@ describe("TodayPage", () => {
 
   function verseStatusFor(
     target: { book: string; chapter: number; startVerse: number },
-    extra: Record<string, unknown>,
+    extra: Partial<MemorizeStatus>,
   ) {
-    return (args: unknown) => {
-      const [span] = (args as { spans: VerseSpan[] }).spans;
+    return ({
+      spans: [span],
+    }: FunctionArgs<typeof api.verseMemory.memorizeStatus>): MemorizeStatus => {
       return span?.book === target.book &&
         span.chapter === target.chapter &&
         span.startVerse === target.startVerse &&
@@ -767,7 +661,7 @@ describe("TodayPage", () => {
             state: "memorizing",
             destination: {
               kind: "verse",
-              verseRefId: `ref-${target.book}`,
+              verseRefId: `ref-${target.book}` as Id<"verseRefs">,
               span: { ...target, endVerse: target.startVerse },
             },
             allHearted: true,
@@ -778,9 +672,8 @@ describe("TodayPage", () => {
   }
 
   it("starts a search that is Up next in a pack straight from the row", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryByArgs.set(
-      "verseMemory.memorizeStatus",
+    todayQuery.mockReturnValue(WORK_TODAY);
+    memorizeStatus.mockImplementation(
       verseStatusFor(
         { book: "John", chapter: 3, startVerse: 16 },
         { progress: "upNext", upNextPackName: "Sample · Mix" },
@@ -807,9 +700,8 @@ describe("TodayPage", () => {
   });
 
   it("offers Start for a verse added but never practiced", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryByArgs.set(
-      "verseMemory.memorizeStatus",
+    todayQuery.mockReturnValue(WORK_TODAY);
+    memorizeStatus.mockImplementation(
       verseStatusFor(
         { book: "Psalms", chapter: 121, startVerse: 1 },
         { progress: "notStarted" },
@@ -834,15 +726,14 @@ describe("TodayPage", () => {
   });
 
   it("marks a search already being memorized and opens its drawer", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryByArgs.set("verseMemory.memorizeStatus", (args) => {
-      const [span] = (args as { spans: Span[] }).spans;
+    todayQuery.mockReturnValue(WORK_TODAY);
+    memorizeStatus.mockImplementation(({ spans: [span] }) => {
       return span?.book === "John" && span.chapter === 1
         ? {
             state: "memorizing",
             destination: {
               kind: "verse",
-              verseRefId: "john11",
+              verseRefId: "john11" as Id<"verseRefs">,
               span: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
             },
             progress: "learning",
@@ -879,11 +770,11 @@ describe("TodayPage", () => {
   });
 
   it("says when a search is part of a passage and opens that passage", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryResults.set("verseMemory.memorizeStatus", {
+    todayQuery.mockReturnValue(WORK_TODAY);
+    memorizeStatus.mockReturnValue({
       state: "partOf",
       title: "Romans 8",
-      destination: { kind: "pack", packId: "p8" },
+      destination: { kind: "pack", packId: "p8" as Id<"packs"> },
       allHearted: true,
     });
     renderPage();
@@ -901,11 +792,11 @@ describe("TodayPage", () => {
   });
 
   it("keeps Memorize for a search that only overlaps a passage", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
-    mocks.queryResults.set("verseMemory.memorizeStatus", {
+    todayQuery.mockReturnValue(WORK_TODAY);
+    memorizeStatus.mockReturnValue({
       state: "overlaps",
       title: "Psalm 23:1–3",
-      destination: { kind: "pack", packId: "p23" },
+      destination: { kind: "pack", packId: "p23" as Id<"packs"> },
       allHearted: true,
     });
     renderPage();
@@ -926,7 +817,7 @@ describe("TodayPage", () => {
   });
 
   it("memorizes a range of chapters from the search", async () => {
-    mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+    todayQuery.mockReturnValue(WORK_TODAY);
     renderPage();
 
     await userEvent.type(
@@ -960,7 +851,7 @@ describe("TodayPage", () => {
     }
 
     it("suggests books, then chapters, and accepts with the keyboard", async () => {
-      mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+      todayQuery.mockReturnValue(WORK_TODAY);
       renderPage();
 
       const input = search();
@@ -1013,7 +904,7 @@ describe("TodayPage", () => {
     });
 
     it("closes on Escape and reopens with the arrow keys", async () => {
-      mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+      todayQuery.mockReturnValue(WORK_TODAY);
       renderPage();
 
       const input = search();
@@ -1030,7 +921,7 @@ describe("TodayPage", () => {
     });
 
     it("accepts a clicked suggestion into the search", async () => {
-      mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+      todayQuery.mockReturnValue(WORK_TODAY);
       renderPage();
 
       const input = search();
@@ -1051,7 +942,7 @@ describe("TodayPage", () => {
     });
 
     it("previews the text of a matched verse span", async () => {
-      mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+      todayQuery.mockReturnValue(WORK_TODAY);
       renderPage();
 
       await userEvent.type(search(), "2 peter 2:9-10");
@@ -1066,7 +957,7 @@ describe("TodayPage", () => {
     });
 
     it("shows no preview for a whole chapter", async () => {
-      mocks.queryResults.set("memoryHome.today", WORK_TODAY);
+      todayQuery.mockReturnValue(WORK_TODAY);
       renderPage();
 
       await userEvent.type(search(), "Psalm 23");

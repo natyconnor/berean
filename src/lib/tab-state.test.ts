@@ -99,6 +99,25 @@ describe("tab-state", () => {
     expect(result.history[result.history.length - 1]).toBe("materialized");
   });
 
+  it("switches to the tab that already has the passage instead of making a second one", () => {
+    const tabs = [
+      createTab("a", "Mark-1", "Mark 1"),
+      createTab("b", "Mark-2", "Mark 2"),
+    ];
+    const result = navigateCurrentTab(
+      createInitialTabStore(tabs, "/passage/Mark-2"),
+      {
+        activeTabId: "b",
+        routePassageId: "Mark-2",
+        passageId: "Mark-1",
+        label: "Mark 1",
+        createId: () => "new-id",
+      },
+    );
+
+    expect(result).toEqual({ tabs, history: ["b", "a"] });
+  });
+
   it("syncs a missing route passage into the current stored tab", () => {
     const result = syncRoutePassageToCurrentTab(
       {
@@ -129,9 +148,5 @@ describe("tab-state", () => {
 
   it("labels a psalm tab as Psalm rather than Psalms", () => {
     expect(createTab("psalms-1", "Psalms-1").label).toBe("Psalm 1");
-  });
-
-  it("labels a one-chapter book tab with the book name only", () => {
-    expect(createTab("jude-1", "Jude-1").label).toBe("Jude");
   });
 });

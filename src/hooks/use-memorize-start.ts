@@ -9,6 +9,7 @@ import {
   planPassagePieces,
   startPassageForPack,
 } from "@/hooks/use-start-passage";
+import { syncSessionNow } from "@/hooks/use-live-now";
 import { useSingleFlight } from "@/hooks/use-submit-lock";
 import { logInteraction } from "@/lib/dev-log";
 import type { VerseSpan } from "@/lib/hearted-verse-coverage";
@@ -19,6 +20,7 @@ import {
   type ResolvedMemorize,
 } from "@/lib/memorize-target";
 import { MAX_GROUP_VERSES } from "@/lib/memory-span-group";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 /** Where a memorized target lives. A verse carries its span for session URLs. */
@@ -44,7 +46,8 @@ export type MemorizeStartOptions = {
   name?: string;
 };
 
-const INVALID_TARGET_MESSAGES: Record<
+/** Why a target can't be memorized, in words for the reader. */
+export const INVALID_TARGET_MESSAGES: Record<
   Extract<ResolvedMemorize, { mode: "invalid" }>["reason"],
   string
 > = {
@@ -59,12 +62,17 @@ export function overlapsMessage(overlapping: string, target: string): string {
 }
 
 /**
- * The overlap sentence from a start error (ours, or `passageMemory.start`'s
- * inside Convex's wrapper), or null for any other failure.
+ * The overlap sentence from a start error (ours, or the `ConvexError` from
+ * `passageMemory.start`), or null for any other failure. The raw message is
+ * searched too, for errors still wrapped as "[CONVEX M(…)] … Uncaught Error:".
  */
 export function overlapErrorMessage(error: unknown): string | null {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = userFacingErrorMessage(error, "") || rawMessage(error);
   return /This overlaps .*?Stop it first[^.]*\./.exec(message)?.[0] ?? null;
+}
+
+function rawMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -126,7 +134,7 @@ export function useMemorizeStart(): {
       resolved: ResolvedMemorize,
       opts?: MemorizeStartOptions,
     ): Promise<MemorizeResult> => {
-      const now = Date.now();
+      const now = syncSessionNow();
       const memorizeVerse = async (
         span: VerseSpan,
       ): Promise<MemorizeResult> => {
@@ -204,6 +212,7 @@ export function useMemorizeStart(): {
               packId,
               now,
               tzOffsetMinutes,
+              timeZone: getViewerTimeZone(),
             });
             if (!existing && planned) {
               await startPassage({

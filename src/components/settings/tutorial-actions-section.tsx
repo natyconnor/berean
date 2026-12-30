@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { logInteraction } from "@/lib/dev-log";
 import { FEATURE_HINTS } from "@/lib/feature-hints";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { api } from "../../../convex/_generated/api";
 
 interface TutorialActionsSectionProps {
@@ -32,6 +34,13 @@ export function TutorialActionsSection({
       logInteraction("settings", "feature-hints-reset", {
         count: RESETTABLE_HINTS.length,
       });
+    } catch (caught) {
+      toast.error(
+        userFacingErrorMessage(
+          caught,
+          "Couldn't reset the hints. Please try again.",
+        ),
+      );
     } finally {
       setIsResettingHints(false);
     }

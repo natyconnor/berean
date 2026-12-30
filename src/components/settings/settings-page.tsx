@@ -2,14 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { api } from "../../../convex/_generated/api";
 import type { TutorialStatus } from "../../../convex/lib/tutorial";
 import { ImportExportSection } from "@/components/settings/import-export-section";
 import { useTutorial } from "@/components/tutorial/tutorial-context";
 import { useTabs } from "@/lib/use-tabs";
+import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
+import { isMacBrowser } from "@/lib/desktop-platform";
 import {
   ALL_STARTER_TAGS,
   DEFAULT_STARTER_TAG_CATEGORY_COLORS,
@@ -17,27 +20,17 @@ import {
 import { normalizeTag } from "@/lib/tag-utils";
 import { CustomTagsSection } from "@/components/settings/custom-tags-section";
 import { StarterTagsSection } from "@/components/settings/starter-tags-section";
-import { DevSeedSection } from "@/components/settings/dev-seed-section";
+import {
+  DevSeedSection,
+  type SeedResultSummary,
+} from "@/components/settings/dev-seed-section";
 import { TutorialActionsSection } from "@/components/settings/tutorial-actions-section";
 import { DeleteCustomTagDialog } from "@/components/settings/delete-custom-tag-dialog";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
+import { DesktopUpdatesSection } from "@/components/settings/desktop-updates-section";
+import { YearInReviewEntry } from "@/components/settings/year-in-review-entry";
 import { logInteraction } from "@/lib/dev-log";
-
-interface SeedResultSummary {
-  seed: number;
-  selectedChapters: number;
-  heavyChapters: number;
-  notesCreated: number;
-  verseRefsCreated: number;
-  linksCreated: number;
-  testamentDistribution: { ot: number; nt: number };
-  cleanup: {
-    notesDeleted: number;
-    linksDeleted: number;
-    verseRefsDeleted: number;
-  };
-  usedTags: string[];
-}
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 
 export function SettingsPage() {
   const catalog = useQuery(api.tags.listCatalog);
@@ -71,6 +64,7 @@ export function SettingsPage() {
     null,
   );
   const [seedResult, setSeedResult] = useState<SeedResultSummary | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
 
   const catalogByTag = useMemo(() => {
     const entries = catalog ?? [];
@@ -125,13 +119,14 @@ export function SettingsPage() {
     [setupStatus?.categoryColors],
   );
 
-  const [draftCategoryColors, setDraftCategoryColors] =
-    useState(categoryColors);
-  const [prevCategoryColors, setPrevCategoryColors] = useState(categoryColors);
-  if (categoryColors !== prevCategoryColors) {
-    setPrevCategoryColors(categoryColors);
-    setDraftCategoryColors(categoryColors);
-  }
+  /** Colors picked here that the server doesn't have yet, by category id. */
+  const [unsavedColors, setUnsavedColors] = useState<Record<string, string>>(
+    {},
+  );
+  const draftCategoryColors = useMemo(
+    () => ({ ...categoryColors, ...unsavedColors }),
+    [categoryColors, unsavedColors],
+  );
 
   const selectedStarterCount = useMemo(() => {
     let count = 0;
@@ -144,29 +139,40 @@ export function SettingsPage() {
   const isLoading = catalog === undefined || setupStatus === undefined;
   const isDev = import.meta.env.DEV;
 
-  const handleAddAll = async () => {
-    setBusyAction("add-all");
+  /** Shows `action` as busy until `work` settles, and says so if it failed. */
+  const runBusy = async (action: string, work: () => Promise<void>) => {
+    setBusyAction(action);
     try {
-      await addMany({ tags: ALL_STARTER_TAGS, source: "starter" });
-      logInteraction("settings", "starter-tags-added-all", {
-        tagCount: ALL_STARTER_TAGS.length,
-      });
+      await work();
+    } catch (caught) {
+      toast.error(
+        userFacingErrorMessage(
+          caught,
+          "Couldn't update your tags. Please try again.",
+        ),
+      );
     } finally {
       setBusyAction(null);
     }
   };
 
+  const handleAddAll = async () => {
+    await runBusy("add-all", async () => {
+      await addMany({ tags: ALL_STARTER_TAGS, source: "starter" });
+      logInteraction("settings", "starter-tags-added-all", {
+        tagCount: ALL_STARTER_TAGS.length,
+      });
+    });
+  };
+
   const handleAddCategory = async (categoryId: string, tags: string[]) => {
-    setBusyAction(`add-category:${categoryId}`);
-    try {
+    await runBusy(`add-category:${categoryId}`, async () => {
       await addMany({ tags, source: "starter" });
       logInteraction("settings", "starter-tag-category-added", {
         categoryId,
         tagCount: tags.length,
       });
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
   const handleToggleTag = async (tag: string) => {
@@ -176,8 +182,7 @@ export function SettingsPage() {
 
     if (isCustomTagInCatalog) return;
 
-    setBusyAction(`toggle:${tag}`);
-    try {
+    await runBusy(`toggle:${tag}`, async () => {
       if (isStarterTagInCatalog) {
         await removeMany({ tags: [tag] });
         logInteraction("settings", "starter-tag-removed");
@@ -185,18 +190,39 @@ export function SettingsPage() {
         await addMany({ tags: [tag], source: "starter" });
         logInteraction("settings", "starter-tag-added");
       }
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
-  const colorSaveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>(
-    {},
+  /** Colors picked but not sent yet, by category id. */
+  const pendingColors = useRef(
+    new Map<string, { color: string; timer: ReturnType<typeof setTimeout> }>(),
   );
 
-  const saveCategoryColor = useCallback(
-    (categoryId: string, color: string) => {
-      void setCategoryColor({ categoryId, color });
+  const savePendingColor = useCallback(
+    (categoryId: string) => {
+      const pending = pendingColors.current.get(categoryId);
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      pendingColors.current.delete(categoryId);
+      void setCategoryColor({ categoryId, color: pending.color })
+        .catch((caught: unknown) => {
+          toast.error(
+            userFacingErrorMessage(
+              caught,
+              "Couldn't save that color. Please try again.",
+            ),
+          );
+        })
+        // Saved or not, show what the server has.
+        .then(() => {
+          setUnsavedColors((prev) => {
+            // Picked again while this one was saving.
+            if (prev[categoryId] !== pending.color) return prev;
+            const next = { ...prev };
+            delete next[categoryId];
+            return next;
+          });
+        });
     },
     [setCategoryColor],
   );
@@ -206,34 +232,43 @@ export function SettingsPage() {
       logInteraction("settings", "starter-tag-category-color-changed", {
         categoryId,
       });
-      setDraftCategoryColors((prev) => ({ ...prev, [categoryId]: color }));
+      setUnsavedColors((prev) => ({ ...prev, [categoryId]: color }));
 
-      if (colorSaveTimers.current[categoryId]) {
-        clearTimeout(colorSaveTimers.current[categoryId]);
-      }
-      colorSaveTimers.current[categoryId] = setTimeout(() => {
-        saveCategoryColor(categoryId, color);
-        delete colorSaveTimers.current[categoryId];
-      }, 500);
+      clearTimeout(pendingColors.current.get(categoryId)?.timer);
+      pendingColors.current.set(categoryId, {
+        color,
+        timer: setTimeout(() => savePendingColor(categoryId), 500),
+      });
     },
-    [saveCategoryColor],
+    [savePendingColor],
   );
 
+  // Leaving the page, or closing or hiding the tab, sends what is still
+  // waiting. A closing tab may not get the save out, but it is the best chance.
   useEffect(() => {
-    const timers = colorSaveTimers.current;
-    return () => {
-      for (const timer of Object.values(timers)) {
-        clearTimeout(timer);
+    const pending = pendingColors.current;
+    const saveAll = () => {
+      for (const categoryId of [...pending.keys()]) {
+        savePendingColor(categoryId);
       }
     };
-  }, []);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") saveAll();
+    };
+    window.addEventListener("pagehide", saveAll);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", saveAll);
+      document.removeEventListener("visibilitychange", onVisibility);
+      saveAll();
+    };
+  }, [savePendingColor]);
 
   const handleAddCustomTags = async () => {
     const tags = parsedCustomTagInput.tagsToAdd;
     if (tags.length === 0) return;
 
-    setBusyAction("add-custom");
-    try {
+    await runBusy("add-custom", async () => {
       await addMany({ tags, source: "custom" });
       logInteraction("settings", "custom-tags-added", {
         duplicateInCatalogCount:
@@ -242,49 +277,36 @@ export function SettingsPage() {
         tagCount: tags.length,
       });
       setCustomTagInput("");
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
   const handleConfirmDeleteCustomTag = async () => {
     if (!deleteTagCandidate) return;
 
-    setBusyAction(`delete-custom:${deleteTagCandidate}`);
-    try {
+    await runBusy(`delete-custom:${deleteTagCandidate}`, async () => {
       await removeCustomTagAndDetach({ tag: deleteTagCandidate });
       logInteraction("settings", "custom-tag-deleted");
       setDeleteTagCandidate(null);
-    } finally {
-      setBusyAction(null);
-    }
+    });
   };
 
   const handleRunDevSeed = async () => {
-    setBusyAction("seed-dev-notes");
-    try {
-      const result = await seedDevChapterNotes({
-        confirmReplace: true,
-      });
-      logInteraction("settings", "dev-seed-completed", {
-        chapters: result.selectedChapters,
-        linksCreated: result.linksCreated,
-        notesCreated: result.notesCreated,
-      });
-      setSeedResult({
-        seed: result.seed,
-        selectedChapters: result.selectedChapters,
-        heavyChapters: result.heavyChapters,
-        notesCreated: result.notesCreated,
-        verseRefsCreated: result.verseRefsCreated,
-        linksCreated: result.linksCreated,
-        testamentDistribution: result.testamentDistribution,
-        cleanup: result.cleanup,
-        usedTags: result.usedTags,
-      });
-    } finally {
-      setBusyAction(null);
-    }
+    setSeedError(null);
+    await runBusy("seed-dev-notes", async () => {
+      try {
+        const result = await seedDevChapterNotes({ confirmReplace: true });
+        logInteraction("settings", "dev-seed-completed", {
+          chapters: result.selectedChapters,
+          linksCreated: result.linksCreated,
+          notesCreated: result.notesCreated,
+        });
+        setSeedResult(result);
+      } catch (caught) {
+        setSeedError(
+          userFacingErrorMessage(caught, "Couldn't generate dev test notes."),
+        );
+      }
+    });
   };
 
   if (isLoading) {
@@ -326,7 +348,28 @@ export function SettingsPage() {
           </p>
         </div>
 
+        {isMacBrowser() ? (
+          <section className="rounded-lg border bg-card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold">Berean for Mac</h2>
+                <p className="text-xs text-muted-foreground">
+                  All of Berean, in its own app on your Mac.
+                </p>
+              </div>
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/download">
+                  <Download aria-hidden />
+                  Download for Mac
+                </Link>
+              </Button>
+            </div>
+          </section>
+        ) : null}
+
         <ImportExportSection />
+
+        <YearInReviewEntry />
 
         <section className="rounded-lg border bg-card p-5 space-y-6">
           <div className="space-y-1">
@@ -365,6 +408,7 @@ export function SettingsPage() {
           isDev={isDev}
           busyAction={busyAction}
           seedResult={seedResult}
+          error={seedError}
           onRunDevSeed={handleRunDevSeed}
         />
 
@@ -385,6 +429,8 @@ export function SettingsPage() {
         />
 
         <DeleteAccountSection />
+
+        <DesktopUpdatesSection />
 
         <section className="rounded-lg border border-border/60 bg-muted/30 px-4 py-3 text-center text-sm text-muted-foreground">
           <Link

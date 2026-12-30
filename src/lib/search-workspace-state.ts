@@ -1,3 +1,5 @@
+import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
+
 export interface SearchWorkspaceStoredParams {
   q?: string;
   tags?: string;
@@ -19,12 +21,6 @@ const DEFAULT_STATE: SearchWorkspaceStoredState = {
 
 function parseStoredJson(value: string): unknown {
   return JSON.parse(value) as unknown;
-}
-
-function hasWindow(): boolean {
-  return (
-    typeof window !== "undefined" && typeof window.localStorage !== "undefined"
-  );
 }
 
 function normalizeParams(raw: unknown): SearchWorkspaceStoredParams {
@@ -65,48 +61,38 @@ function normalizeState(raw: unknown): SearchWorkspaceStoredState {
 }
 
 export function readSearchWorkspaceState(): SearchWorkspaceStoredState {
-  if (!hasWindow()) return DEFAULT_STATE;
+  const saved = readStorageItem("local", SEARCH_WORKSPACE_STORAGE_KEY);
+  if (!saved) return DEFAULT_STATE;
   try {
-    const saved = window.localStorage.getItem(SEARCH_WORKSPACE_STORAGE_KEY);
-    if (!saved) return DEFAULT_STATE;
     return normalizeState(parseStoredJson(saved));
   } catch {
     return DEFAULT_STATE;
   }
 }
 
+function writeState(next: SearchWorkspaceStoredState): void {
+  writeStorageItem("local", SEARCH_WORKSPACE_STORAGE_KEY, JSON.stringify(next));
+}
+
+/** A scroll position belongs to its search, so a different search drops it. */
 export function writeSearchWorkspaceParams(
   params: SearchWorkspaceStoredParams,
 ) {
-  if (!hasWindow()) return;
-  const existing = readSearchWorkspaceState();
-  const next: SearchWorkspaceStoredState = {
-    ...existing,
-    params: normalizeParams(params),
-  };
-  try {
-    window.localStorage.setItem(
-      SEARCH_WORKSPACE_STORAGE_KEY,
-      JSON.stringify(next),
-    );
-  } catch {
-    // ignore localStorage write failures
-  }
+  const saved = readSearchWorkspaceState();
+  const next = normalizeParams(params);
+  const isSameSearch =
+    next.q === saved.params.q &&
+    next.tags === saved.params.tags &&
+    next.mode === saved.params.mode;
+  writeState({
+    params: next,
+    scrollTop: isSameSearch ? saved.scrollTop : 0,
+  });
 }
 
 export function writeSearchWorkspaceScroll(scrollTop: number) {
-  if (!hasWindow()) return;
-  const existing = readSearchWorkspaceState();
-  const next: SearchWorkspaceStoredState = {
-    ...existing,
+  writeState({
+    ...readSearchWorkspaceState(),
     scrollTop: Number.isFinite(scrollTop) && scrollTop > 0 ? scrollTop : 0,
-  };
-  try {
-    window.localStorage.setItem(
-      SEARCH_WORKSPACE_STORAGE_KEY,
-      JSON.stringify(next),
-    );
-  } catch {
-    // ignore localStorage write failures
-  }
+  });
 }

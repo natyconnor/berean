@@ -3,8 +3,8 @@ import { motion, useReducedMotion, type HTMLMotionProps } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 /**
- * Shared hover surfaces for Memory UI — soft spring lift + CSS shadow, matching
- * the Study session card pattern (`whileHover` + `useReducedMotion`).
+ * Shared hover surfaces for Memory UI — soft spring lift + CSS shadow
+ * (`whileHover` + `useReducedMotion`).
  */
 
 const DASHBOARD_SPRING = {
@@ -51,23 +51,6 @@ export function MemoryListRow({ className, ...props }: HTMLMotionProps<"div">) {
 
   return (
     <motion.div
-      className={cn(listClassName, className)}
-      whileHover={
-        reduceMotion
-          ? undefined
-          : { y: -2, scale: 1.005, transition: LIST_SPRING }
-      }
-      {...props}
-    />
-  );
-}
-
-/** Pack member rows that are themselves list items. */
-export function MemoryListItem({ className, ...props }: HTMLMotionProps<"li">) {
-  const reduceMotion = useReducedMotion();
-
-  return (
-    <motion.li
       className={cn(listClassName, className)}
       whileHover={
         reduceMotion

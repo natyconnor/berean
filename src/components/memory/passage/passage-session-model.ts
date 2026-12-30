@@ -1,8 +1,8 @@
-import { verseAttemptAccuracy } from "@/components/study/study-attempt-quality";
-import type { CardReference } from "@/components/study/study-card-model";
+import { verseAttemptAccuracy } from "@/components/memory/attempt/verse-attempt-quality";
 import { countDiffWords, type DiffToken } from "@/lib/diff-words";
 import type { PassageVerseKey, PassageVerseScore } from "@/lib/passage-shaky";
 import { displayBookName } from "@/lib/bible-books";
+import { isSingleChapterBook } from "../../../../shared/esv-query";
 import {
   countVerseWords,
   hintForProgress,
@@ -12,10 +12,8 @@ import {
 import {
   dueFrontierIndex,
   rehearsalStartIndex,
-  remainingIntroduces,
   ropePieceIndexes,
   sectionStartIndex,
-  localDayIndex,
   isPassagePieceLocked,
   PASSAGE_MAX_ADDS_PER_DAY,
 } from "@/lib/passage-frontier";
@@ -47,6 +45,12 @@ export const PASSAGE_SESSION_PHASE_LABELS: Record<PassageSessionPhase, string> =
     "budget-exhausted": "Learn",
     "frontier-locked": "Learn",
   };
+
+/** Shown under the header when a try, or starting a verse, doesn't save. */
+export const SAVE_ATTEMPT_ERROR =
+  "Couldn't save that attempt. Please try again.";
+export const START_VERSE_ERROR =
+  "Couldn't start the next verse. Please try again.";
 
 /** Soft-locked current verse; no more work on it today. */
 export const FRONTIER_LOCKED_COPY =
@@ -82,7 +86,9 @@ function verseSpan(ref: ConnectRef): string {
 }
 
 function chapterVerseSpan(ref: ConnectRef): string {
-  return `${ref.chapter}:${verseSpan(ref)}`;
+  return isSingleChapterBook(ref.book)
+    ? verseSpan(ref)
+    : `${ref.chapter}:${verseSpan(ref)}`;
 }
 
 /**
@@ -249,15 +255,6 @@ export function ropeWindowPieceIndexes(
   return rope.filter((index) => index >= start);
 }
 
-export function pieceReference(piece: PassagePiece): CardReference {
-  return {
-    book: piece.book,
-    chapter: piece.chapter,
-    startVerse: piece.startVerse,
-    endVerse: piece.endVerse,
-  };
-}
-
 export function joinPieceTexts(
   pieces: readonly PassagePiece[],
   indexes: readonly number[],
@@ -312,13 +309,6 @@ export function verseScores(
             accuracy: verseAttemptAccuracy(byVerse[index] ?? []),
           },
         ],
-  );
-}
-
-export function verseCountIn(pieces: readonly PassagePiece[]): number {
-  return pieces.reduce(
-    (sum, piece) => sum + (piece.endVerse - piece.startVerse + 1),
-    0,
   );
 }
 
@@ -431,14 +421,6 @@ export function tzOffsetMinutesAt(now: number): number {
   return new Date(now).getTimezoneOffset();
 }
 
-export function remainingAddsIn(state: PassageSessionState): number {
-  return remainingIntroduces({
-    addsOnDay: state.addsOnDay,
-    addDayKey: state.addDayKey,
-    todayKey: localDayIndex(state.now, state.tzOffsetMinutes),
-  });
-}
-
 export function hasStartedPassage(pieces: readonly PassagePiece[]): boolean {
   return pieces.some((piece) => piece.attachment !== "unreached");
 }
@@ -459,15 +441,3 @@ export function latestLockedPiece(
   }
   return undefined;
 }
-
-export function sectionIndexes(pieces: readonly PassagePiece[]): number[] {
-  const lastSolid = [...pieces]
-    .reverse()
-    .find((piece) => piece.attachment === "solid");
-  if (!lastSolid) return [];
-  return pieces
-    .filter((piece) => piece.sectionIndex === lastSolid.sectionIndex)
-    .map((piece) => piece.index);
-}
-
-export { connectPairIndexes } from "@/lib/passage-frontier";

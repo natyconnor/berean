@@ -18,16 +18,18 @@ import { useTabs } from "@/lib/use-tabs";
 import { logInteraction } from "@/lib/dev-log";
 import { useStarterTagBadgeStyle } from "@/lib/tag-color-styles";
 import { normalizeTags, type TagMatchMode } from "@/lib/tag-utils";
-import { formatBookChapter, toPassageId } from "@/lib/verse-ref-utils";
+import {
+  formatBookChapter,
+  isChapterScopeRef,
+  toPassageId,
+  type VerseRef,
+} from "@/lib/verse-ref-utils";
 import { HighlightedText } from "@/components/search/highlighted-text";
 import { TagFilterControl } from "@/components/search/tag-filter-control";
-import { formatCommandOrControlShortcut } from "@/lib/keyboard-shortcuts";
+import { useCloseOnHistoryNavigation } from "@/hooks/use-close-on-history-navigation";
 
-interface SearchDialogProps {
-  showTrigger?: boolean;
-}
-
-export function SearchDialog({ showTrigger = true }: SearchDialogProps) {
+/** Quick search, opened with Cmd/Ctrl+K. */
+export function SearchDialog() {
   const navigate = useNavigate();
   const { openTab } = useTabs();
   const [open, setOpen] = useState(false);
@@ -37,7 +39,6 @@ export function SearchDialog({ showTrigger = true }: SearchDialogProps) {
   const attemptedBackfillRef = useRef(false);
   const backfillCatalog = useMutation(api.tags.backfillCatalogFromNotes);
   const resolveTagStyle = useStarterTagBadgeStyle();
-  const searchShortcutLabel = formatCommandOrControlShortcut("K");
   const setDialogOpen = useCallback(
     (nextOpen: boolean, trigger: string) => {
       if (nextOpen !== open) {
@@ -51,6 +52,8 @@ export function SearchDialog({ showTrigger = true }: SearchDialogProps) {
     },
     [open],
   );
+
+  useCloseOnHistoryNavigation(open, () => setDialogOpen(false, "history"));
 
   // Keyboard shortcut
   useEffect(() => {
@@ -132,15 +135,7 @@ export function SearchDialog({ showTrigger = true }: SearchDialogProps) {
   );
 
   const jumpToSearchResultVerse = useCallback(
-    (
-      noteId: string,
-      primaryRef: {
-        book: string;
-        chapter: number;
-        startVerse: number;
-        endVerse: number;
-      } | null,
-    ) => {
+    (noteId: string, primaryRef: VerseRef | null) => {
       if (!primaryRef) {
         openAdvancedSearch(noteId);
         return;
@@ -156,9 +151,12 @@ export function SearchDialog({ showTrigger = true }: SearchDialogProps) {
       });
       openTab(passageId, label, {
         source: "search",
-        mode: "read",
-        startVerse: primaryRef.startVerse,
-        endVerse: primaryRef.endVerse,
+        ...(isChapterScopeRef(primaryRef)
+          ? {}
+          : {
+              startVerse: primaryRef.startVerse,
+              endVerse: primaryRef.endVerse,
+            }),
       });
       setDialogOpen(false, "result");
     },
@@ -166,175 +164,144 @@ export function SearchDialog({ showTrigger = true }: SearchDialogProps) {
   );
 
   return (
-    <>
-      {showTrigger ? (
-        <button
-          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-md border bg-muted/30 hover:bg-muted cursor-pointer"
-          onClick={() => setDialogOpen(true, "button")}
-        >
-          <Search className="h-3.5 w-3.5" />
-          <span>Search notes…</span>
-          <kbd className="ml-auto text-xs bg-muted px-1.5 py-0.5 rounded">
-            {searchShortcutLabel}
-          </kbd>
-        </button>
-      ) : null}
-
-      <Dialog
-        open={open}
-        onOpenChange={(nextOpen) => setDialogOpen(nextOpen, "dialog")}
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => setDialogOpen(nextOpen, "dialog")}
+    >
+      <DialogContent
+        className="sm:max-w-xl p-0 gap-0"
+        data-passage-dismiss-exempt
       >
-        <DialogContent
-          className="sm:max-w-xl p-0 gap-0"
-          data-passage-dismiss-exempt
-        >
-          <div className="flex items-center border-b px-3">
-            <Search className="h-4 w-4 text-muted-foreground shrink-0" />
-            <Input
-              placeholder="Search notes…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  openAdvancedSearch();
-                }
-              }}
-              className="border-0 focus-visible:ring-0 shadow-none"
-              autoFocus
-            />
-          </div>
+        <div className="flex items-center border-b px-3">
+          <Search className="h-4 w-4 text-muted-foreground shrink-0" />
+          <Input
+            placeholder="Search notes…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                openAdvancedSearch();
+              }
+            }}
+            className="border-0 focus-visible:ring-0 shadow-none"
+            autoFocus
+          />
+        </div>
 
-          {availableTags.length > 0 && (
-            <div className="px-3 py-2 border-b space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Match
-                </span>
-                <div className="flex gap-1">
-                  <Tooltip>
+        {availableTags.length > 0 && (
+          <div className="px-3 py-2 border-b space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                Match
+              </span>
+              <div className="flex gap-1">
+                {(["any", "all"] as const).map((mode) => (
+                  <Tooltip key={mode}>
                     <TooltipTrigger asChild>
                       <Badge
-                        variant={matchMode === "any" ? "default" : "outline"}
+                        variant={matchMode === mode ? "default" : "outline"}
                         className="text-xs cursor-pointer"
                         onClick={() => {
                           logInteraction("quick-search", "match-mode-changed", {
-                            matchMode: "any",
+                            matchMode: mode,
                           });
-                          setMatchMode("any");
+                          setMatchMode(mode);
                         }}
                       >
-                        Any
+                        {mode === "any" ? "Any" : "All"}
                       </Badge>
                     </TooltipTrigger>
                     <TooltipContent>
-                      Match notes containing any selected tag
+                      Match notes containing {mode === "any" ? "any" : "every"}{" "}
+                      selected tag
                     </TooltipContent>
                   </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Badge
-                        variant={matchMode === "all" ? "default" : "outline"}
-                        className="text-xs cursor-pointer"
-                        onClick={() => {
-                          logInteraction("quick-search", "match-mode-changed", {
-                            matchMode: "all",
-                          });
-                          setMatchMode("all");
-                        }}
-                      >
-                        All
-                      </Badge>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      Match notes containing every selected tag
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-              </div>
-              <TagFilterControl
-                availableTags={availableTags}
-                selectedTags={selectedTags}
-                onToggleTag={toggleTag}
-                onClear={() => {
-                  logInteraction("quick-search", "tag-filters-cleared");
-                  setSelectedTags([]);
-                }}
-                resolveTagStyle={resolveTagStyle}
-                popoverDropdown
-              />
-            </div>
-          )}
-
-          <ScrollArea className="max-h-80 min-w-0">
-            {!shouldSearch ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">
-                Type at least 2 characters or choose one or more tags.
-              </div>
-            ) : searchResults === undefined ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">
-                Searching…
-              </div>
-            ) : searchResults.length === 0 ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">
-                {hasTagFilters
-                  ? "No results match your selected tags."
-                  : "No results found for that query."}
-              </div>
-            ) : (
-              <div className="p-1 min-w-0 overflow-hidden">
-                {searchResults.map((note, index) => (
-                  <motion.div
-                    key={note.noteId}
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.15, delay: index * 0.03 }}
-                  >
-                    <button
-                      className="w-full text-left px-3 py-2 rounded-sm hover:bg-muted transition-colors cursor-pointer"
-                      onClick={() =>
-                        jumpToSearchResultVerse(
-                          String(note.noteId),
-                          note.primaryRef,
-                        )
-                      }
-                    >
-                      <p className="text-sm line-clamp-2">
-                        <HighlightedText
-                          text={note.content}
-                          query={normalizedQuery}
-                        />
-                      </p>
-                      {note.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {note.tags.map((tag) => (
-                            <Badge
-                              key={tag}
-                              variant="outline"
-                              className="text-xs"
-                              style={resolveTagStyle(tag)}
-                            >
-                              {tag}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                    </button>
-                  </motion.div>
                 ))}
               </div>
-            )}
-          </ScrollArea>
-          <div className="border-t px-3 py-2">
-            <button
-              className="w-full rounded-md border bg-muted/30 px-3 py-1.5 text-sm text-left hover:bg-muted transition-colors cursor-pointer"
-              onClick={() => openAdvancedSearch()}
-            >
-              Open advanced search
-            </button>
+            </div>
+            <TagFilterControl
+              availableTags={availableTags}
+              selectedTags={selectedTags}
+              onToggleTag={toggleTag}
+              onClear={() => {
+                logInteraction("quick-search", "tag-filters-cleared");
+                setSelectedTags([]);
+              }}
+              resolveTagStyle={resolveTagStyle}
+              popoverDropdown
+            />
           </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        )}
+
+        <ScrollArea className="max-h-80 min-w-0">
+          {!shouldSearch ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              Type at least 2 characters or choose one or more tags.
+            </div>
+          ) : searchResults === undefined ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              Searching…
+            </div>
+          ) : searchResults.length === 0 ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              {hasTagFilters
+                ? "No results match your selected tags."
+                : "No results found for that query."}
+            </div>
+          ) : (
+            <div className="p-1 min-w-0 overflow-hidden">
+              {searchResults.map((note, index) => (
+                <motion.div
+                  key={note.noteId}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.15, delay: index * 0.03 }}
+                >
+                  <button
+                    className="w-full text-left px-3 py-2 rounded-sm hover:bg-muted transition-colors cursor-pointer"
+                    onClick={() =>
+                      jumpToSearchResultVerse(
+                        String(note.noteId),
+                        note.primaryRef,
+                      )
+                    }
+                  >
+                    <p className="text-sm line-clamp-2">
+                      <HighlightedText
+                        text={note.content}
+                        query={normalizedQuery}
+                      />
+                    </p>
+                    {note.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {note.tags.map((tag) => (
+                          <Badge
+                            key={tag}
+                            variant="outline"
+                            className="text-xs"
+                            style={resolveTagStyle(tag)}
+                          >
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </button>
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
+        <div className="border-t px-3 py-2">
+          <button
+            className="w-full rounded-md border bg-muted/30 px-3 py-1.5 text-sm text-left hover:bg-muted transition-colors cursor-pointer"
+            onClick={() => openAdvancedSearch()}
+          >
+            Open advanced search
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

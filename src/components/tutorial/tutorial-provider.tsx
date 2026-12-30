@@ -17,6 +17,7 @@ import { MEMORIZE_LABEL, memorizeTitleLabel } from "@/lib/memory-copy";
 import { writeSearchWorkspaceParams } from "@/lib/search-workspace-state";
 import { formatBookChapter, parsePassageId } from "@/lib/verse-ref-utils";
 import { api } from "../../../convex/_generated/api";
+import type { TutorialStatus } from "../../../convex/lib/tutorial";
 import { useOptionalStagedOnboarding } from "./staged-onboarding-context";
 import {
   TutorialContext,
@@ -35,12 +36,7 @@ import {
   type TutorialTourName,
 } from "./tutorial-session";
 
-interface TutorialStatus {
-  mainTutorialCompletedAt?: number;
-  advancedSearchTutorialCompletedAt?: number;
-  focusModeTutorialCompletedAt?: number;
-  categoryColors: Record<string, string>;
-}
+type FinishedTours = Omit<TutorialStatus, "categoryColors">;
 
 /** "John 1" for `/passage/John-1`; `null` off a chapter route. */
 function chapterTitleFromPath(pathname: string): string | null {
@@ -70,6 +66,9 @@ function memorizeStepDescription({ pathname }: TutorialStepContext) {
     </>
   );
 }
+
+/** v1.18.0, the first release whose main tour has the Memorize step. */
+const MEMORIZE_STEP_RELEASED_AT = Date.UTC(2026, 9, 20, 20, 7);
 
 const MAIN_TOUR_STEPS: TourStep[] = [
   {
@@ -276,7 +275,7 @@ export function TutorialProvider({
   tutorialStatus,
 }: {
   children: ReactNode;
-  tutorialStatus: TutorialStatus;
+  tutorialStatus: FinishedTours;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -306,6 +305,10 @@ export function TutorialProvider({
   const isMainComplete =
     locallyCompletedTours.main === true ||
     tutorialStatus.mainTutorialCompletedAt !== undefined;
+  const finishedMainTourBeforeMemorizeStep =
+    locallyCompletedTours.main !== true &&
+    tutorialStatus.mainTutorialCompletedAt !== undefined &&
+    tutorialStatus.mainTutorialCompletedAt < MEMORIZE_STEP_RELEASED_AT;
   const isSearchComplete =
     locallyCompletedTours.search === true ||
     tutorialStatus.advancedSearchTutorialCompletedAt !== undefined;
@@ -383,14 +386,6 @@ export function TutorialProvider({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- external onboarding sync
       setPendingTour("main");
       setStepIndex(0);
-      if (!isPassageRoute) {
-        void navigate({
-          to: "/passage/$passageId",
-          params: { passageId: "John-1" },
-          search: {},
-          replace: true,
-        });
-      }
       return;
     }
 
@@ -414,7 +409,6 @@ export function TutorialProvider({
     isPassageRoute,
     isSearchComplete,
     isSearchRoute,
-    navigate,
     pendingTour,
     stagedOnboarding,
   ]);
@@ -483,12 +477,16 @@ export function TutorialProvider({
       }
 
       try {
-        if (tour === "main") {
-          await completeMainTutorial({});
-        } else if (tour === "search") {
-          await completeAdvancedSearchTutorial({});
-        } else if (tour === "focusMode") {
-          await completeFocusModeTutorial({});
+        switch (tour) {
+          case "main":
+            await completeMainTutorial({});
+            break;
+          case "search":
+            await completeAdvancedSearchTutorial({});
+            break;
+          case "focusMode":
+            await completeFocusModeTutorial({});
+            break;
         }
       } finally {
         finishingTourRef.current = null;
@@ -510,32 +508,32 @@ export function TutorialProvider({
       setPendingTour(null);
       writeActiveTutorialTour(tour);
 
-      if (tour === "main") {
-        setActiveTour(null);
-        if (isPassageRoute) {
-          setActiveTour("main");
-        } else {
-          setPendingTour("main");
-          void navigate({
-            to: "/passage/$passageId",
-            params: { passageId: "John-1" },
-            search: {},
-          });
-        }
-        return;
-      }
-
-      if (tour === "focusMode") {
-        setActiveTour("focusMode");
-        return;
-      }
-
-      setActiveTour(null);
-      if (isSearchRoute) {
-        setActiveTour("search");
-      } else {
-        setPendingTour("search");
-        void navigate({ to: "/search", search: {} });
+      switch (tour) {
+        case "main":
+          if (isPassageRoute) {
+            setActiveTour("main");
+          } else {
+            setActiveTour(null);
+            setPendingTour("main");
+            void navigate({
+              to: "/passage/$passageId",
+              params: { passageId: "John-1" },
+              search: {},
+            });
+          }
+          break;
+        case "search":
+          if (isSearchRoute) {
+            setActiveTour("search");
+          } else {
+            setActiveTour(null);
+            setPendingTour("search");
+            void navigate({ to: "/search", search: {} });
+          }
+          break;
+        case "focusMode":
+          setActiveTour("focusMode");
+          break;
       }
     },
     [isPassageRoute, isSearchRoute, navigate],
@@ -575,23 +573,19 @@ export function TutorialProvider({
     () => ({
       activeTour,
       activeStep,
-      stepIndex,
-      stepCount: activeSteps.length,
       startTour,
       isTourActive: (tour) => activeTour === tour,
       isStepActive: (tour, stepId) =>
         activeTour === tour && activeStep?.id === stepId,
-      isMainTutorialComplete: isMainComplete,
+      finishedMainTourBeforeMemorizeStep,
       isFocusModeTutorialComplete,
     }),
     [
       activeStep,
-      activeSteps.length,
       activeTour,
+      finishedMainTourBeforeMemorizeStep,
       isFocusModeTutorialComplete,
-      isMainComplete,
       startTour,
-      stepIndex,
     ],
   );
 
@@ -658,12 +652,6 @@ export function TutorialProvider({
                 </p>
               </div>
 
-              {activeStepRequiresTarget && currentTargetRect === null ? (
-                <p className="text-xs text-muted-foreground">
-                  Preparing this step…
-                </p>
-              ) : null}
-
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground">
                   {stepIndex + 1} / {activeSteps.length}
@@ -690,13 +678,7 @@ export function TutorialProvider({
                       Back
                     </Button>
                   ) : null}
-                  <Button
-                    size="sm"
-                    onClick={handleNext}
-                    disabled={
-                      activeStepRequiresTarget && currentTargetRect === null
-                    }
-                  >
+                  <Button size="sm" onClick={handleNext}>
                     {stepIndex === activeSteps.length - 1 ? "Done" : "Next"}
                   </Button>
                 </div>

@@ -226,13 +226,20 @@ export function parseImportWorkbook(
     }
 
     const worksheet = workbook.Sheets[sheetName];
+    const rowOptions = { raw: false, defval: "", blankrows: false };
     const rawRows = utils.sheet_to_json<unknown[]>(worksheet, {
+      ...rowOptions,
       header: 1,
-      raw: false,
-      defval: "",
-      blankrows: false,
     });
     const rows = trimTrailingEmptyRows(rawRows);
+    // Blank rows are left out, so a row's index isn't its row in Excel. Only
+    // rows read as objects say where they came from (`__rowNum__`, from 0).
+    const sheetRowNumbers = utils
+      .sheet_to_json<{ __rowNum__: number }>(worksheet, {
+        ...rowOptions,
+        header: "A",
+      })
+      .map((row) => row.__rowNum__ + 1);
 
     if (rows.length === 0) {
       issues.push(
@@ -261,7 +268,7 @@ export function parseImportWorkbook(
 
     for (let rowIndex = 0; rowIndex < dataRows.length; rowIndex += 1) {
       const row = dataRows[rowIndex] ?? [];
-      const rowNumber = rowIndex + (headerRowPresent ? 2 : 1);
+      const rowNumber = sheetRowNumbers[rowIndex + (headerRowPresent ? 1 : 0)];
       const verseCell = toCellString(row[0]);
       const verseNumber = parseLeadingVerseNumber(verseCell);
 

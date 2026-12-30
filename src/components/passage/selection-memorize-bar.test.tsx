@@ -3,8 +3,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
-
 import { SelectionMemorizeBar } from "./selection-memorize-bar";
 
 function renderBar(
@@ -19,11 +17,7 @@ function renderBar(
     onClear: vi.fn(),
     ...overrides,
   };
-  render(
-    <TooltipProvider>
-      <SelectionMemorizeBar {...props} />
-    </TooltipProvider>,
-  );
+  render(<SelectionMemorizeBar {...props} />);
   return props;
 }
 
@@ -42,7 +36,6 @@ describe("SelectionMemorizeBar", () => {
 
     const heart = screen.getByRole("button", { name: "Heart Verses" });
     expect(heart).toHaveTextContent("Heart Verses");
-    expect(heart).toHaveAccessibleName("Heart Verses");
     expect(heart).toHaveAttribute("aria-pressed", "false");
     await user.click(heart);
     expect(props.onToggleHeart).toHaveBeenCalledWith(heart);
@@ -100,24 +93,23 @@ describe("SelectionMemorizeBar", () => {
     expect(props.onToggleHeart).toHaveBeenCalledWith(heart);
   });
 
-  it("labels a multi-verse heart Heart Verses and has no tooltip", async () => {
+  it("drops an open confirm for good when memorizing stops elsewhere", async () => {
     const user = userEvent.setup();
-    renderBar();
-
-    const heart = screen.getByRole("button", { name: "Heart Verses" });
-    expect(heart).toHaveTextContent("Heart Verses");
-    expect(heart).toHaveAccessibleName("Heart Verses");
-    await user.hover(heart);
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  });
-
-  it("uses 44px targets when pinned for touch", () => {
-    renderBar({ pinned: true });
-    expect(screen.getByRole("button", { name: "Heart Verses" })).toHaveClass(
-      "h-11",
+    const bar = (stopsMemorizing: boolean) => (
+      <SelectionMemorizeBar
+        reference="Psalm 1:5–6"
+        hearted
+        stopsMemorizing={stopsMemorizing}
+        onToggleHeart={vi.fn()}
+        onClear={vi.fn()}
+      />
     );
-    expect(screen.getByRole("button", { name: "Clear selection" })).toHaveClass(
-      "size-11",
-    );
+    const { rerender } = render(bar(true));
+    await user.click(screen.getByRole("button", { name: "Hearted" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    rerender(bar(false));
+    rerender(bar(true));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });

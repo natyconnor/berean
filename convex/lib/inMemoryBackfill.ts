@@ -14,6 +14,7 @@ import {
 import type { VerseScope } from "../../src/lib/verse-scope-match";
 import { ensurePassageHearts } from "./memorize";
 import { loadUserHeartSpans } from "./savedVerses";
+import { rebuildYearStats } from "./yearStats";
 
 export type InMemoryBackfillCounts = {
   rows: number;
@@ -131,6 +132,8 @@ export async function backfillInMemoryForUser(
     })),
   );
 
+  // Patches rows directly, not through `patchVerseMemory`: this recounts every
+  // row and replaces the stats below, so a wrong total is repaired.
   const stats = { new: 0, learning: 0, reviewing: 0, mastered: 0, total: 0 };
   let inMemory = 0;
   let heartedOnly = 0;
@@ -164,6 +167,9 @@ export async function backfillInMemoryForUser(
       heartedOnly += 1;
     }
   }
+
+  // Year stats count only in-Memory verses, so count them again.
+  if (changed > 0) await rebuildYearStats(ctx, userId, now);
 
   const existingStats = await findUserMemoryStats(ctx, userId);
   if (existingStats) {

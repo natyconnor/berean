@@ -1,49 +1,22 @@
-export function assertDevOnlySeedAllowed(): void {
-  const deployment = process.env.CONVEX_DEPLOYMENT;
-  if (deployment?.startsWith("prod:")) {
-    throw new Error(
-      "This seed mutation is dev-only and cannot run on production deployments.",
-    );
-  }
-}
+import { ConvexError } from "convex/values";
 
-export function normalizeTag(rawTag: string): string {
-  return rawTag.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 48);
-}
+/**
+ * Convex env var that turns the sample data tools on for one deployment.
+ * `scripts/vercel-build.sh` sets it on every preview. Never set it on
+ * production: the seeds replace the caller's own data.
+ */
+export const SAMPLE_DATA_FLAG = "BEREAN_ALLOW_PREVIEW_SEED";
 
-export function normalizeTags(rawTags: string[]): string[] {
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const rawTag of rawTags) {
-    const tag = normalizeTag(rawTag);
-    if (!tag || seen.has(tag)) continue;
-    seen.add(tag);
-    tags.push(tag);
-  }
-  return tags;
-}
-
-export function clampInteger(
-  value: number | undefined,
-  min: number,
-  max: number,
-  fallback: number,
-): number {
-  if (typeof value !== "number" || Number.isNaN(value)) return fallback;
-  const normalized = Math.floor(value);
-  if (normalized < min) return min;
-  if (normalized > max) return max;
-  return normalized;
-}
-
-export function createRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/**
+ * Every seed mutation calls this first. It fails closed: Convex functions
+ * can't tell which deployment they run on, so an unset flag means no.
+ */
+export function assertSampleDataAllowed(): void {
+  const flag = process.env[SAMPLE_DATA_FLAG];
+  if (flag === "1" || flag === "true") return;
+  throw new ConvexError(
+    `Sample data is off on this deployment. To turn it on for dev, run: pnpm exec convex env set ${SAMPLE_DATA_FLAG} 1`,
+  );
 }
 
 export function randomInt(rng: () => number, min: number, max: number): number {
@@ -89,13 +62,9 @@ export function pickBalancedVerseAnchor(
   anchors: number[],
   verseUsage: Map<number, number>,
 ): number {
-  let minUsage = Number.POSITIVE_INFINITY;
-  for (const anchor of anchors) {
-    const usage = verseUsage.get(anchor) ?? 0;
-    if (usage < minUsage) {
-      minUsage = usage;
-    }
-  }
+  const minUsage = Math.min(
+    ...anchors.map((anchor) => verseUsage.get(anchor) ?? 0),
+  );
 
   const leastUsedAnchors = anchors.filter(
     (anchor) => (verseUsage.get(anchor) ?? 0) === minUsage,

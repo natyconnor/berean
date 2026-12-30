@@ -3,7 +3,6 @@ import {
   EASE_START,
   MASTERED_INTERVAL_DAYS,
   MAX_LEARN_STAGE,
-  MIN_LEARNING_LOCK_MS,
   initialSchedule,
   type MemorySchedule,
   type MemoryStatus,
@@ -44,6 +43,8 @@ export interface PreviewMemorySeedVerse {
 }
 
 export interface PreviewMemorySeedPack {
+  /** `previewSeed` token, e.g. `sample-review-queue`. */
+  slug: string;
   name: string;
   description: string;
   verseIds: string[];
@@ -72,7 +73,7 @@ interface VerseSpec {
   reference: PreviewMemoryReference;
   /** Days from `now` until `dueAt`. Negative = overdue. */
   dueOffsetDays?: number;
-  /** With the stale fixture, the two newest reviews miss under 60%. */
+  /** The two newest reviews miss under 60%, which makes the verse stale. */
   recentMisses?: boolean;
 }
 
@@ -203,6 +204,7 @@ const VERSE_SPECS: readonly VerseSpec[] = [
 
 const PACKS: readonly PreviewMemorySeedPack[] = [
   {
+    slug: "sample-review-queue",
     name: "Sample · Review queue",
     description:
       "Due and overdue review-phase verses — the Continue/summary path.",
@@ -215,6 +217,7 @@ const PACKS: readonly PreviewMemorySeedPack[] = [
     ],
   },
   {
+    slug: "sample-learning",
     name: "Sample · Learning",
     description:
       "New through From Memory, plus one verse locked until tomorrow.",
@@ -228,6 +231,7 @@ const PACKS: readonly PreviewMemorySeedPack[] = [
     ],
   },
   {
+    slug: "sample-mix",
     name: "Sample · Mix",
     description:
       "One due review, one in-progress learn, one mastered, one new.",
@@ -392,14 +396,21 @@ function historyForVerse(
  *
  * `now` should be the same session clock the UI passes to Convex (`useLiveNow`)
  * so due/locked verses line up with the frozen client clock.
- * `staleFixture` (non-production deployments only) makes Matthew 6:33 and
- * Joshua 1:9 stale; without it the set is unchanged.
+ * Matthew 6:33 and Joshua 1:9 are stale.
+ * `only` keeps just those verses and packs (a preview small set); a pack's
+ * verses must be listed in `verseIds` too ({@link resolvePreviewSeedSet}).
  */
 export function buildPreviewMemorySeed(
   now: number,
-  options: { staleFixture?: boolean } = {},
+  only?: { verseIds: ReadonlySet<string>; packSlugs: ReadonlySet<string> },
 ): PreviewMemorySeedPlan {
-  const verses = VERSE_SPECS.map((spec) => {
+  const specs = only
+    ? VERSE_SPECS.filter((spec) => only.verseIds.has(spec.id))
+    : VERSE_SPECS;
+  const packs = only
+    ? PACKS.filter((pack) => only.packSlugs.has(pack.slug))
+    : PACKS;
+  const verses = specs.map((spec) => {
     const { schedule, lastReviewedAt } = scheduleForRole(spec, now);
     return {
       id: spec.id,
@@ -415,44 +426,18 @@ export function buildPreviewMemorySeed(
 
   return {
     verses,
-    packs: PACKS.map((pack) => ({ ...pack, verseIds: [...pack.verseIds] })),
+    packs: packs.map((pack) => ({ ...pack, verseIds: [...pack.verseIds] })),
     reviews: verses.flatMap((verse, index) =>
-      historyForVerse(
-        verse,
-        now,
-        options.staleFixture === true &&
-          VERSE_SPECS[index]?.recentMisses === true,
-      ),
+      historyForVerse(verse, now, specs[index]?.recentMisses === true),
     ),
   };
 }
 
-export function countPreviewMemoryRoles(
-  verses: ReadonlyArray<Pick<PreviewMemorySeedVerse, "role">>,
-): Record<PreviewMemoryRole, number> {
-  const counts: Record<PreviewMemoryRole, number> = {
-    new: 0,
-    learningRead: 0,
-    learningGuided: 0,
-    learningChallenge: 0,
-    learningMemory: 0,
-    learningLocked: 0,
-    reviewDue: 0,
-    reviewOverdue: 0,
-    reviewLater: 0,
-    masteredDue: 0,
-    masteredLater: 0,
-  };
-  for (const verse of verses) {
-    counts[verse.role] += 1;
-  }
-  return counts;
-}
-
-/** Locked learning needs a real next-session gap, not an in-progress stamp. */
-export function assertLearningLockGap(verse: PreviewMemorySeedVerse): boolean {
-  if (verse.role !== "learningLocked" || verse.lastReviewedAt === undefined) {
-    return false;
-  }
-  return verse.schedule.dueAt - verse.lastReviewedAt >= MIN_LEARNING_LOCK_MS;
-}
+/** Every verse id and verse pack a preview small set can name. */
+export const PREVIEW_MEMORY_VERSE_IDS: readonly string[] = VERSE_SPECS.map(
+  (spec) => spec.id,
+);
+export const PREVIEW_MEMORY_PACKS: readonly Pick<
+  PreviewMemorySeedPack,
+  "slug" | "verseIds"
+>[] = PACKS;

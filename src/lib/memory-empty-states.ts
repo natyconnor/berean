@@ -4,12 +4,10 @@ import {
   nextStepCopy,
   type NextStepSchedule,
 } from "./memorize-plan";
+import { dueInReviewLine } from "./memory-copy";
+import type { GoalCard } from "./memory-goals";
 import { formatNextReviewDay } from "./memory-today";
-import {
-  isLearningLocked,
-  isReviewPhase,
-  type MemoryStatus,
-} from "./memory-scheduler";
+import { isLearningLocked, isReviewPhase } from "./memory-scheduler";
 
 /**
  * What an empty Memory screen says, so it always ends with a next step:
@@ -21,16 +19,9 @@ export interface EmptyStateCopy {
   body: string | null;
 }
 
-export interface ScheduledVerse {
-  status: MemoryStatus;
-  learnStage: number;
-  dueAt: number;
-  lastReviewedAt?: number;
-}
-
-/** When the soonest memorized verse comes back after `now`, or `null`. */
+/** When the soonest memorized verse or passage comes back after `now`, or `null`. */
 export function soonestReviewAt(
-  verses: readonly ScheduledVerse[],
+  verses: readonly Pick<NextStepSchedule, "status" | "dueAt">[],
   now: number,
 ): number | null {
   let soonest: number | null = null;
@@ -43,10 +34,10 @@ export function soonestReviewAt(
 
 /** The learning verse whose next step opens soonest, or `null`. */
 export function soonestLearningUnlock(
-  verses: readonly ScheduledVerse[],
+  verses: readonly NextStepSchedule[],
   now: number,
-): ScheduledVerse | null {
-  let soonest: ScheduledVerse | null = null;
+): NextStepSchedule | null {
+  let soonest: NextStepSchedule | null = null;
   for (const verse of verses) {
     if (!isLearningLocked(verse, now)) continue;
     if (soonest === null || verse.dueAt < soonest.dueAt) soonest = verse;
@@ -71,12 +62,44 @@ export interface LearnEmptyCopy extends EmptyStateCopy {
   startSomethingNew: boolean;
 }
 
+/** A passage being learned, and when its next session opens. */
+export interface PassageSession {
+  title: string;
+  nextDueAt: number;
+}
+
+/** The passage whose next learning session opens soonest, or `null`. */
+export function soonestPassageSession(
+  goals: readonly GoalCard[],
+  now: number,
+): PassageSession | null {
+  let soonest: PassageSession | null = null;
+  for (const goal of goals) {
+    if (goal.kind !== "passage" || goal.status !== "building") continue;
+    const { title, nextDueAt } = goal;
+    if (nextDueAt === null || nextDueAt <= now) continue;
+    if (soonest === null || nextDueAt < soonest.nextDueAt) {
+      soonest = { title, nextDueAt };
+    }
+  }
+  return soonest;
+}
+
 /** Learn with nothing open: what unlocks next, else start something new. */
 export function learnEmptyCopy(
   unlock: NextStepSchedule | null,
   now: number,
   timeZone?: string,
+  passage: PassageSession | null = null,
 ): LearnEmptyCopy {
+  if (passage && (!unlock || passage.nextDueAt < unlock.dueAt)) {
+    const day = formatNextReviewDay(passage.nextDueAt, now, timeZone);
+    return {
+      title: "Nothing new today",
+      body: `Your next session on ${passage.title} is ${day}.`,
+      startSomethingNew: false,
+    };
+  }
   return unlock
     ? {
         title: "Nothing new today",
@@ -97,6 +120,22 @@ export function practiceEmptyCopy(scopeLabel?: string): EmptyStateCopy {
     body: scopeLabel
       ? `Practice opens once ${scopeLabel} is memorized.`
       : "Practice opens once you've memorized your first verse.",
+  };
+}
+
+/**
+ * Practice with nothing to run because everything is due. `scopeLabel` names
+ * one verse or passage.
+ */
+export function practiceAllDueCopy(
+  dueCount: number,
+  scopeLabel?: string,
+): EmptyStateCopy {
+  return {
+    title: "Due for review",
+    body: scopeLabel
+      ? `${scopeLabel} is due, so it's in Review.`
+      : dueInReviewLine(dueCount),
   };
 }
 

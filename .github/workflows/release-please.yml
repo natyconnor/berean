@@ -14,19 +14,54 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    # Web (".") and desktop ("electron") each have their own config, manifest
+    # and PR labels, so merging one release PR never conflicts with or blocks
+    # the other.
+    #
+    # Each run releases every merged release PR it finds, including one merged
+    # just after the commit that started the run. The jobs below must build
+    # the released commit (*_release_sha), not github.sha, which can still
+    # have the old version.
     outputs:
-      releases_created: ${{ steps.release.outputs.releases_created }}
+      web_release_created: ${{ steps.web.outputs.release_created }}
+      web_release_sha: ${{ steps.web.outputs.sha }}
+      desktop_release_created: ${{ steps.desktop.outputs['electron--release_created'] }}
+      desktop_release_sha: ${{ steps.desktop.outputs['electron--sha'] }}
     steps:
-      - id: release
-        uses: googleapis/release-please-action@v4
+      - name: Release Please (web)
+        id: web
+        uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      - name: Release Please (desktop)
+        id: desktop
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: electron/release-please-config.json
+          manifest-file: electron/.release-please-manifest.json
+
+  # A desktop release is built and published to natyconnor/berean-desktop.
+  # If it fails (say notarization times out), use "Re-run failed jobs" on
+  # this run, or Actions → Desktop release → Run workflow on main. "Re-run
+  # all jobs" does not work: release-please has already made the release, so
+  # the second run reports none created and skips this job.
+  desktop-release:
+    needs: release-please
+    if: needs.release-please.outputs.desktop_release_created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-release.yml
+    with:
+      release_sha: ${{ needs.release-please.outputs.desktop_release_sha }}
+    secrets: inherit
+
   deploy:
     needs: release-please
-    if: needs.release-please.outputs.releases_created == 'true'
+    if: needs.release-please.outputs.web_release_created == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,16 +69,18 @@ jobs:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
-      - name: Check out repo
-        uses: actions/checkout@v4
+      - name: Check out the released commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.web_release_sha }}
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install dependencies
@@ -55,8 +92,13 @@ jobs:
       - name: Pull Vercel production env
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
+      # A prebuilt build gets no Vercel system env (VERCEL_DEPLOYMENT_ID is
+      # empty), so pass the commit SHA for the /version.json build ID (#456).
+      # It is set in the command because GitHub ignores GITHUB_* under `env:`.
       - name: Build
-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          RELEASE_SHA: ${{ needs.release-please.outputs.web_release_sha }}
+        run: GITHUB_SHA="$RELEASE_SHA" vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy to production
         run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}

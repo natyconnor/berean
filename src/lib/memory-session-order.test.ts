@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  compareSessionOrderItems,
   groupSessionVersesByChapter,
   orderRemainingSessionItems,
   orderSessionVerses,
@@ -26,7 +25,7 @@ describe("sessionOrderRef", () => {
     );
   });
 
-  it("uses the earliest member of a unified pack, not Convex lead order", () => {
+  it("uses the earliest member of a passage, not Convex lead order", () => {
     expect(
       sessionOrderRef({
         reference: ref("Psalms", 8, 5),
@@ -70,7 +69,7 @@ describe("sortSessionVerses", () => {
     expect(input).toEqual(original);
   });
 
-  it("places a unified pack with its passage among mixed due verses", () => {
+  it("places a passage in Bible order among mixed due verses", () => {
     const psalmPack = {
       id: "pack",
       reference: ref("Psalms", 8, 5),
@@ -88,17 +87,6 @@ describe("sortSessionVerses", () => {
     expect(
       sortSessionVerses([luke, psalmPack, gen]).map((item) => item.id),
     ).toEqual(["gen", "pack", "luke"]);
-  });
-});
-
-describe("compareSessionOrderItems", () => {
-  it("orders Psalms before Luke", () => {
-    expect(
-      compareSessionOrderItems(
-        { reference: ref("Psalms", 8, 5) },
-        { reference: ref("Luke", 9, 23, 24) },
-      ),
-    ).toBeLessThan(0);
   });
 });
 

@@ -3,13 +3,19 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { v, type Infer } from "convex/values";
 import { ensurePassageDueBackfill } from "./lib/passageDue";
-import { freezeScopePacksForUser } from "./lib/freezeScopePacks";
+import { recountNoteMilestonesPage } from "./lib/onboarding";
 import {
   backfillInMemoryForUser,
   checkInMemoryInvariantForUser,
   hasInMemoryBackfill,
   type InMemoryInvariantReport,
 } from "./lib/inMemoryBackfill";
+import { hasPracticeLogs, startPracticeBackfill } from "./lib/practiceBackfill";
+import { readUserTimeState } from "./lib/dayStamp";
+import { buildMissingYears } from "./lib/yearStats";
+
+const REVIEW_MINIMUM_JOB = "recheckListedYearsForReviewMinimum";
+const REVIEW_MINIMUM_BATCH_SIZE = 50;
 
 const DEFAULT_BACKFILL_BATCH_SIZE = 200;
 // One user per transaction: a user's backfill reads every row they own, so
@@ -17,95 +23,14 @@ const DEFAULT_BACKFILL_BATCH_SIZE = 200;
 const IN_MEMORY_BACKFILL_BATCH_SIZE = 1;
 const IN_MEMORY_CHECK_BATCH_SIZE = 25;
 const MAX_IN_MEMORY_CHECK_SAMPLES = 20;
-// One user per transaction: freezing reads every in-Memory verse they own.
-const FREEZE_SCOPE_PACKS_BATCH_SIZE = 1;
-
-/**
- * Backfill the denormalized `verseMemory.isHearted` flag from the canonical
- * `savedVerses` table in bounded batches. Each invocation paginates a single
- * batch, then self-schedules the next one (`ctx.scheduler.runAfter(0, ...)`)
- * until the table is exhausted. Idempotent; runs globally across all users,
- * so it is an `internalMutation` — kick it off from the Convex dashboard or
- * `convex run` with no args.
- */
-export const backfillVerseMemoryIsHearted = internalMutation({
-  args: {
-    cursor: v.optional(v.union(v.string(), v.null())),
-    batchSize: v.optional(v.number()),
-    scannedSoFar: v.optional(v.number()),
-    patchedSoFar: v.optional(v.number()),
-    unchangedSoFar: v.optional(v.number()),
-  },
-  returns: v.object({
-    batchScanned: v.number(),
-    batchPatched: v.number(),
-    batchUnchanged: v.number(),
-    totalScanned: v.number(),
-    totalPatched: v.number(),
-    totalUnchanged: v.number(),
-    isDone: v.boolean(),
-    continueCursor: v.union(v.string(), v.null()),
-  }),
-  handler: async (ctx, args) => {
-    const batchSize = args.batchSize ?? DEFAULT_BACKFILL_BATCH_SIZE;
-
-    const { page, isDone, continueCursor } = await ctx.db
-      .query("verseMemory")
-      .paginate({ cursor: args.cursor ?? null, numItems: batchSize });
-
-    let patched = 0;
-    let unchanged = 0;
-
-    for (const row of page) {
-      const saved = await ctx.db
-        .query("savedVerses")
-        .withIndex("by_userId_verseRefId", (q) =>
-          q.eq("userId", row.userId).eq("verseRefId", row.verseRefId),
-        )
-        .unique();
-      const isHearted = saved !== null;
-      if (row.isHearted === isHearted) {
-        unchanged += 1;
-        continue;
-      }
-      await ctx.db.patch(row._id, { isHearted });
-      patched += 1;
-    }
-
-    const totalScanned = (args.scannedSoFar ?? 0) + page.length;
-    const totalPatched = (args.patchedSoFar ?? 0) + patched;
-    const totalUnchanged = (args.unchangedSoFar ?? 0) + unchanged;
-
-    if (!isDone) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.migrations.backfillVerseMemoryIsHearted,
-        {
-          cursor: continueCursor,
-          batchSize: args.batchSize,
-          scannedSoFar: totalScanned,
-          patchedSoFar: totalPatched,
-          unchangedSoFar: totalUnchanged,
-        },
-      );
-    }
-
-    return {
-      batchScanned: page.length,
-      batchPatched: patched,
-      batchUnchanged: unchanged,
-      totalScanned,
-      totalPatched,
-      totalUnchanged,
-      isDone,
-      continueCursor: isDone ? null : continueCursor,
-    };
-  },
-});
+// Each user costs a few small row reads and one scheduled job per missing year.
+const YEAR_STATS_BACKFILL_BATCH_SIZE = 50;
 
 /**
  * Rebuild denormalized `userMemoryStats` from in-Memory `verseMemory` rows.
- * Patches the existing row so `inMemoryBackfilledAt` survives.
+ * Patches the existing row so `inMemoryBackfilledAt` survives. Counts from
+ * scratch and changes no `verseMemory` row, so it doesn't use
+ * `patchVerseMemory`.
  */
 export const backfillUserMemoryStats = internalMutation({
   args: {
@@ -237,70 +162,199 @@ export const backfillPassageMemoryDue = internalMutation({
   },
 });
 
-const freezeScopePacksTotalsValidator = v.object({
-  usersScanned: v.number(),
-  packsFrozen: v.number(),
-  packsKept: v.number(),
-  versesListed: v.number(),
+const noteMilestonesTotalsValidator = v.object({
+  usersBuilt: v.number(),
+  usersSkipped: v.number(),
+  pages: v.number(),
 });
 
 /**
- * Stop scope packs from collecting verses by range: every scope pack that
- * isn't a passage becomes a custom pack listing the in-Memory verses its
- * scope holds now (see `freezeScopePacksForUser`). Self-schedules through
- * the users table; safe to run twice.
+ * Build `userOnboardingMilestones` for every user, so the app shell can show
+ * the tutorial from one row. Runs one note page (`NOTE_RECOUNT_PAGE_SIZE`)
+ * per transaction: a user with more notes keeps the same users cursor until
+ * their row is complete, then the walk moves on. Users with a complete row
+ * are skipped, so reruns are cheap and safe alongside the app's own
+ * `onboarding.ensureNoteMilestones`.
+ *
+ * Kicked off by `scripts/vercel-build.sh` after each Convex deploy. To rerun:
+ * `pnpm exec convex run migrations:backfillNoteMilestones '{}' --prod`
+ * (or `--preview-name <name>` for a preview deployment).
  */
-export const freezeScopePacks = internalMutation({
+export const backfillNoteMilestones = internalMutation({
   args: {
     cursor: v.optional(v.union(v.string(), v.null())),
-    batchSize: v.optional(v.number()),
-    totals: v.optional(freezeScopePacksTotalsValidator),
+    totals: v.optional(noteMilestonesTotalsValidator),
   },
   returns: v.object({
-    totals: freezeScopePacksTotalsValidator,
+    totals: noteMilestonesTotalsValidator,
     isDone: v.boolean(),
-    continueCursor: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => {
-    const now = Date.now();
+    const cursor = args.cursor ?? null;
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("users")
+      .paginate({ cursor, numItems: 1 });
+
+    const totals = {
+      ...(args.totals ?? { usersBuilt: 0, usersSkipped: 0, pages: 0 }),
+    };
+    let userDone = true;
+    for (const user of page) {
+      const row = await ctx.db
+        .query("userOnboardingMilestones")
+        .withIndex("by_userId", (q) => q.eq("userId", user._id))
+        .unique();
+      if (row?.builtAt !== undefined) {
+        totals.usersSkipped += 1;
+        continue;
+      }
+      userDone = await recountNoteMilestonesPage(ctx, user._id);
+      totals.pages += 1;
+      if (userDone) totals.usersBuilt += 1;
+    }
+    console.log("backfillNoteMilestones batch", totals);
+
+    const allDone = isDone && userDone;
+    if (allDone) {
+      console.log("backfillNoteMilestones done", totals);
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.backfillNoteMilestones,
+        { cursor: userDone ? continueCursor : cursor, totals },
+      );
+    }
+    return { totals, isDone: allDone };
+  },
+});
+
+const yearStatsTotalsValidator = v.object({
+  users: v.number(),
+  yearsStarted: v.number(),
+});
+
+/**
+ * Build the `userYearStats` rows each user is missing, up to the newest year
+ * with a recap (this year in December, otherwise last year). Each batch only
+ * schedules its users' builds, which read history a page at a time. Built
+ * years are never touched, so reruns are cheap and final numbers stay final.
+ *
+ * Kicked off by `scripts/vercel-build.sh` after each Convex deploy. To rerun:
+ * `pnpm exec convex run migrations:backfillYearStats '{}' --prod`
+ * Everyone is built once a rerun logs `yearsStarted: 0`.
+ */
+export const backfillYearStats = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    totals: v.optional(yearStatsTotalsValidator),
+  },
+  returns: v.object({
+    totals: yearStatsTotalsValidator,
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
     const { page, isDone, continueCursor } = await ctx.db
       .query("users")
       .paginate({
         cursor: args.cursor ?? null,
-        numItems: args.batchSize ?? FREEZE_SCOPE_PACKS_BATCH_SIZE,
+        numItems: YEAR_STATS_BACKFILL_BATCH_SIZE,
       });
 
-    const totals = {
-      ...(args.totals ?? {
-        usersScanned: 0,
-        packsFrozen: 0,
-        packsKept: 0,
-        versesListed: 0,
-      }),
-    };
+    const now = Date.now();
+    const totals = { ...(args.totals ?? { users: 0, yearsStarted: 0 }) };
     for (const user of page) {
-      const counts = await freezeScopePacksForUser(ctx, user._id, now);
-      totals.usersScanned += 1;
-      totals.packsFrozen += counts.packsFrozen;
-      totals.packsKept += counts.packsKept;
-      totals.versesListed += counts.versesListed;
+      totals.users += 1;
+      totals.yearsStarted += await buildMissingYears(ctx, user, now);
     }
 
     if (isDone) {
-      console.log("freezeScopePacks done", totals);
+      console.log("backfillYearStats done", totals);
     } else {
-      await ctx.scheduler.runAfter(0, internal.migrations.freezeScopePacks, {
+      await ctx.scheduler.runAfter(0, internal.migrations.backfillYearStats, {
         cursor: continueCursor,
-        batchSize: args.batchSize,
         totals,
       });
     }
+    return { totals, isDone };
+  },
+});
 
-    return {
-      totals,
-      isDone,
-      continueCursor: isDone ? null : continueCursor,
-    };
+const reviewMinimumTotalsValidator = v.object({
+  rows: v.number(),
+  yearsStarted: v.number(),
+});
+
+/**
+ * Recheck listed years against the 3-of-12 minimum, once. Hide-only: saved
+ * counts stay. A `jobCompletions` row records that this deploy kickoff has
+ * finished, so later deploys skip it. Safe to rerun with `{ force: true }`.
+ *
+ * Kicked off by `scripts/vercel-build.sh` after each Convex deploy.
+ */
+export const recheckListedYearsForReviewMinimum = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    totals: v.optional(reviewMinimumTotalsValidator),
+    force: v.optional(v.boolean()),
+  },
+  returns: v.object({
+    totals: reviewMinimumTotalsValidator,
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const cursor = args.cursor ?? null;
+    if (cursor === null && args.force !== true) {
+      const done = await ctx.db
+        .query("jobCompletions")
+        .withIndex("by_name", (q) => q.eq("name", REVIEW_MINIMUM_JOB))
+        .unique();
+      if (done) {
+        return {
+          totals: args.totals ?? { rows: 0, yearsStarted: 0 },
+          isDone: true,
+        };
+      }
+    }
+
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("userYearStats")
+      .paginate({
+        cursor,
+        numItems: REVIEW_MINIMUM_BATCH_SIZE,
+      });
+
+    const totals = { ...(args.totals ?? { rows: 0, yearsStarted: 0 }) };
+    for (const row of page) {
+      totals.rows += 1;
+      if (!row.hasActivity) continue;
+      await ctx.scheduler.runAfter(0, internal.yearStats.buildYear, {
+        userId: row.userId,
+        year: row.year,
+        onlyHideIfEmpty: true,
+      });
+      totals.yearsStarted += 1;
+    }
+
+    if (isDone) {
+      const existing = await ctx.db
+        .query("jobCompletions")
+        .withIndex("by_name", (q) => q.eq("name", REVIEW_MINIMUM_JOB))
+        .unique();
+      if (!existing) {
+        await ctx.db.insert("jobCompletions", {
+          name: REVIEW_MINIMUM_JOB,
+          completedAt: Date.now(),
+        });
+      }
+      console.log("recheckListedYearsForReviewMinimum done", totals);
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.recheckListedYearsForReviewMinimum,
+        { cursor: continueCursor, totals, force: args.force },
+      );
+    }
+    return { totals, isDone };
   },
 });
 
@@ -477,6 +531,148 @@ export const checkInMemoryInvariant = internalQuery({
       ),
       isDone,
       continueCursor,
+    };
+  },
+});
+
+const PRACTICE_DAYS_BACKFILL_BATCH_SIZE = 1;
+const PRACTICE_DAYS_CHECK_BATCH_SIZE = 25;
+const MAX_PRACTICE_BACKFILL_SAMPLES = 8;
+
+const practiceDaysTotalsValidator = v.object({
+  scanned: v.number(),
+  started: v.number(),
+  skipped: v.number(),
+});
+
+type PracticeDaysTotals = Infer<typeof practiceDaysTotalsValidator>;
+
+const EMPTY_PRACTICE_DAYS_TOTALS: PracticeDaysTotals = {
+  scanned: 0,
+  started: 0,
+  skipped: 0,
+};
+
+/**
+ * Finish the per-person practice-day backfill for every user who does not yet
+ * have `practiceBackfilledAt`. One user per transaction by default (a user's
+ * backfill may read every log they own). Users with practice logs are dated
+ * in UTC; users with none are marked done without a legacy zone. Idempotent.
+ *
+ * Kicked off by `scripts/vercel-build.sh` after each Convex deploy. To rerun:
+ * `pnpm exec convex run migrations:backfillPracticeDays '{}' --prod`
+ * Confirm with `migrations:checkPracticeBackfill` until `isDone` and
+ * `notBackfilled` is 0 on every page.
+ */
+export const backfillPracticeDays = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+    totals: v.optional(practiceDaysTotalsValidator),
+  },
+  returns: v.object({
+    totals: practiceDaysTotalsValidator,
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("users")
+      .paginate({
+        cursor: args.cursor ?? null,
+        numItems: args.batchSize ?? PRACTICE_DAYS_BACKFILL_BATCH_SIZE,
+      });
+
+    const totals = { ...(args.totals ?? EMPTY_PRACTICE_DAYS_TOTALS) };
+    const nextStep = internal.serverClock.continuePracticeBackfill;
+    for (const user of page) {
+      totals.scanned += 1;
+      const existing = await readUserTimeState(ctx, user._id);
+      if (existing?.practiceBackfilledAt !== undefined) {
+        totals.skipped += 1;
+        continue;
+      }
+      await startPracticeBackfill(ctx, user._id, nextStep);
+      totals.started += 1;
+    }
+    console.log("backfillPracticeDays batch", totals);
+
+    if (isDone) {
+      console.log("backfillPracticeDays done", totals);
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.backfillPracticeDays,
+        {
+          cursor: continueCursor,
+          batchSize: args.batchSize,
+          totals,
+        },
+      );
+    }
+
+    return {
+      totals,
+      isDone,
+      continueCursor: isDone ? null : continueCursor,
+    };
+  },
+});
+
+/**
+ * Count users the practice-day backfill has not finished. Page with `cursor`
+ * until `isDone`. Done means `notBackfilled` is 0 on every page.
+ */
+export const checkPracticeBackfill = internalQuery({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    usersScanned: v.number(),
+    notBackfilled: v.number(),
+    notBackfilledWithPracticeLogs: v.number(),
+    sampleNotBackfilled: v.array(v.id("users")),
+    sampleNotBackfilledWithPracticeLogs: v.array(v.id("users")),
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const result = await ctx.db.query("users").paginate({
+      cursor: args.cursor ?? null,
+      numItems: args.batchSize ?? PRACTICE_DAYS_CHECK_BATCH_SIZE,
+    });
+    const sampleNotBackfilled: Id<"users">[] = [];
+    const sampleNotBackfilledWithPracticeLogs: Id<"users">[] = [];
+    let notBackfilled = 0;
+    let notBackfilledWithPracticeLogs = 0;
+
+    for (const user of result.page) {
+      const state = await readUserTimeState(ctx, user._id);
+      if (state?.practiceBackfilledAt !== undefined) continue;
+      notBackfilled += 1;
+      if (sampleNotBackfilled.length < MAX_PRACTICE_BACKFILL_SAMPLES) {
+        sampleNotBackfilled.push(user._id);
+      }
+      if (await hasPracticeLogs(ctx, user._id)) {
+        notBackfilledWithPracticeLogs += 1;
+        if (
+          sampleNotBackfilledWithPracticeLogs.length <
+          MAX_PRACTICE_BACKFILL_SAMPLES
+        ) {
+          sampleNotBackfilledWithPracticeLogs.push(user._id);
+        }
+      }
+    }
+
+    return {
+      usersScanned: result.page.length,
+      notBackfilled,
+      notBackfilledWithPracticeLogs,
+      sampleNotBackfilled,
+      sampleNotBackfilledWithPracticeLogs,
+      isDone: result.isDone,
+      continueCursor: result.isDone ? null : result.continueCursor,
     };
   },
 });

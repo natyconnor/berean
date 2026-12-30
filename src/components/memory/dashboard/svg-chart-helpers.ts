@@ -1,5 +1,5 @@
 /**
- * Framework-free SVG helpers shared by the Study dashboard charts.
+ * Framework-free SVG helpers shared by the Memory dashboard charts.
  *
  * These build path strings and scale numbers into pixel space. All chart color
  * comes from the theme's `--chart-1..5` tokens (see `src/index.css`); reference
@@ -41,36 +41,8 @@ export function scaleLinear(
   return rMin + t * (rMax - rMin);
 }
 
-/**
- * SVG path for a bar with rounded top corners. Bottoms stay square so bars sit
- * flush on the axis. Radius is clamped so it never exceeds half the width or
- * the full height.
- */
-export function roundedTopBarPath(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): string {
-  if (height <= 0 || width <= 0) return "";
-  const r = Math.max(0, Math.min(radius, width / 2, height));
-  const right = x + width;
-  const bottom = y + height;
-  return [
-    `M ${x} ${bottom}`,
-    `L ${x} ${y + r}`,
-    `Q ${x} ${y} ${x + r} ${y}`,
-    `L ${right - r} ${y}`,
-    `Q ${right} ${y} ${right} ${y + r}`,
-    `L ${right} ${bottom}`,
-    "Z",
-  ].join(" ");
-}
-
 /** Build a polyline `d` attribute from pixel-space points. */
 export function linePath(points: readonly { x: number; y: number }[]): string {
-  if (points.length === 0) return "";
   return points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
 }
 
@@ -85,8 +57,30 @@ export function areaPath(
   if (points.length === 0) return "";
   const first = points[0];
   const last = points[points.length - 1];
-  const top = points
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
-    .join(" ");
-  return `${top} L ${last.x} ${baselineY} L ${first.x} ${baselineY} Z`;
+  return `${linePath(points)} L ${last.x} ${baselineY} L ${first.x} ${baselineY} Z`;
+}
+
+/** "Fri, Oct 9", in the browser's time zone unless one is given. */
+export function formatDay(dayStart: number, timeZone?: string): string {
+  return new Date(dayStart).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone,
+  });
+}
+
+/** "Oct 9", for a chart's axis. */
+export function formatDayTick(dayStart: number): string {
+  return new Date(dayStart).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Keeps a tooltip at `x` inside a chart `width` wide near its edges. */
+export function tooltipTranslateX(x: number, width: number): string {
+  if (x < 48) return "0%";
+  if (x > width - 48) return "-100%";
+  return "-50%";
 }

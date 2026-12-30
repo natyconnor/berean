@@ -1,11 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { memo, useCallback, useRef, useState, type RefObject } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ChevronUp, Heart, Plus } from "lucide-react";
 import {
@@ -14,14 +7,15 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { VERSE_ASIDE_ATTRIBUTE } from "@/lib/highlight-selection";
 import {
   splitSegmentsByHeadings,
   splitTextByHighlights,
-  VERSE_ASIDE_ATTRIBUTE,
   type HighlightRange,
   type VerseHeadingAtOffset,
 } from "@/lib/highlight-utils";
 import { getHighlightColor } from "@/lib/highlight-colors";
+import { isApplePlatform } from "@/lib/keyboard-shortcuts";
 import { READER_VERSE_TEXT_CLASS } from "@/lib/reader-typography";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import {
@@ -30,6 +24,7 @@ import {
 } from "@/lib/heart-memory-copy";
 import { VERSE_EXPAND_TRANSITION } from "./note-animation-config";
 import { UnheartMemorizingDialog } from "./unheart-memorizing-dialog";
+import { VerseGlint, type VerseGlintHandle } from "./verse-glint";
 
 export interface VerseSelectionState {
   isSelected: boolean;
@@ -41,6 +36,8 @@ export interface VerseNoteIndicatorState {
   hasOwnNote: boolean;
   isPassageAnchor: boolean;
   isInPassageRange: boolean;
+  /** Hollow ring: unfinished verse or range draft. Last in the ember column. */
+  draftRing?: "verse" | "range" | null;
 }
 
 export interface VerseHoverState {
@@ -56,13 +53,15 @@ export interface VerseInteractionHandlers {
   onAddNote: (verseNumber: number) => void;
   onMouseDown: (verseNumber: number) => void;
   onMouseEnter: (verseNumber: number) => void;
-  onMouseLeave: () => void;
 }
 
 export interface PassageHeartControl {
   filled: boolean;
-  /** `anchor` is the heart button, for a popover that points at it. */
-  onToggle: (anchor: HTMLElement) => void;
+  /**
+   * `anchor` is the heart button, for a popover that points at it. Resolves to
+   * false when the change could not be saved.
+   */
+  onToggle: (anchor: HTMLElement) => Promise<boolean> | void;
   alwaysVisible?: boolean;
   /**
    * Mastery-ring fill fraction (0..1) drawn subtly around the heart to reflect
@@ -80,7 +79,10 @@ export interface PassageHeartControl {
   onOfferChoices?: (anchor: HTMLElement, unheart: () => void) => void;
   /** Set while the verse is in Memory: replaces "Heart Verse" / "Unheart". */
   memoryCopy?: HeartMemoryCopy;
-  /** True while this heart's memorize popover is open. Keeps the tooltip closed. */
+  /**
+   * True while this heart's memorize popover is open. Keeps the heart in view
+   * and its tooltip closed.
+   */
   nudgeOpen?: boolean;
 }
 
@@ -112,7 +114,6 @@ interface VerseRowLeftProps {
   isInHoveredSavedPassage?: boolean;
   handlers: VerseInteractionHandlers;
   variant?: "default" | "groupedPassage";
-  density?: "default" | "reading";
 }
 
 // Explicit pixel values for each expand state. Editing these two objects is the
@@ -125,16 +126,6 @@ const COLLAPSED = {
   verseNumberFontSize: "0.75rem", // text-xs
   textFontSize: "1rem", // text-base
   verseNumberPaddingTop: "0.125rem", // pt-0.5
-} as const;
-
-const COLLAPSED_READING = {
-  paddingTop: "0.625rem",
-  paddingBottom: "0.625rem",
-  paddingLeft: "0.75rem",
-  paddingRight: "0.75rem",
-  verseNumberFontSize: "0.8125rem", // ~13px, between text-xs and text-sm
-  textFontSize: "1.1875rem", // ~19px, between text-lg and text-xl
-  verseNumberPaddingTop: "0.1875rem",
 } as const;
 
 const EXPANDED = {
@@ -256,6 +247,13 @@ export const PassageHeartAnimatedButton = memo(
       setPrevServerFilled(passageHeart.filled);
       setOptimisticFilled(passageHeart.filled);
     }
+    /** Shows the change at once, and takes it back if it could not be saved. */
+    const toggleTo = (filled: boolean, anchor: HTMLElement) => {
+      setOptimisticFilled(filled);
+      void Promise.resolve(passageHeart.onToggle(anchor)).then((saved) => {
+        if (saved === false) setOptimisticFilled(!filled);
+      });
+    };
 
     const masteryFraction = Math.max(
       0,
@@ -272,6 +270,10 @@ export const PassageHeartAnimatedButton = memo(
       Boolean(offerChoices),
       memoryCopy,
     );
+    // Nothing to confirm once memorizing stopped, such as on another device.
+    if (confirmUnheartOpen && !passageHeart.stopsMemorizing) {
+      setConfirmUnheartOpen(false);
+    }
     const suppressTooltip =
       confirmUnheartOpen || playHeartAnim || Boolean(passageHeart.nudgeOpen);
     if (suppressTooltip && tooltipOpen) {
@@ -282,7 +284,10 @@ export const PassageHeartAnimatedButton = memo(
       <div
         className={cn(
           "relative flex w-full min-h-8 items-center justify-center overflow-visible transition-opacity",
-          alwaysVisible || passageHeart.alwaysVisible || optimisticFilled
+          alwaysVisible ||
+            passageHeart.alwaysVisible ||
+            passageHeart.nudgeOpen ||
+            optimisticFilled
             ? "opacity-100"
             : "opacity-0 group-hover:opacity-100",
         )}
@@ -364,19 +369,15 @@ export const PassageHeartAnimatedButton = memo(
                 }
                 if (offerChoices) {
                   const anchor = e.currentTarget;
-                  offerChoices(anchor, () => {
-                    setOptimisticFilled(false);
-                    passageHeart.onToggle(anchor);
-                  });
+                  offerChoices(anchor, () => toggleTo(false, anchor));
                   return;
                 }
                 const nextFilled = !optimisticFilled;
-                setOptimisticFilled(nextFilled);
                 if (nextFilled && !reduceMotion) {
                   setFxKey((k) => k + 1);
                   setPlayHeartAnim(true);
                 }
-                passageHeart.onToggle(e.currentTarget);
+                toggleTo(nextFilled, e.currentTarget);
               }}
               whileTap={
                 reduceMotion
@@ -447,8 +448,7 @@ export const PassageHeartAnimatedButton = memo(
             onOpenChange={setConfirmUnheartOpen}
             reference={passageHeart.reference ?? "this verse"}
             onConfirm={() => {
-              setOptimisticFilled(false);
-              if (buttonRef.current) passageHeart.onToggle(buttonRef.current);
+              if (buttonRef.current) toggleTo(false, buttonRef.current);
             }}
           />
         ) : null}
@@ -481,59 +481,26 @@ export const VerseRowLeft = memo(function VerseRowLeft({
   isInHoveredSavedPassage = false,
   handlers,
   variant = "default",
-  density = "default",
 }: VerseRowLeftProps) {
   const { isSelected, isInSelectionRange, isPassageSelection } = selection;
-  const { hasOwnNote, isPassageAnchor, isInPassageRange } = noteIndicator;
+  const { hasOwnNote, isPassageAnchor, isInPassageRange, draftRing } =
+    noteIndicator;
   const { isPassageRangeActive, isNoteBubbleHovered } = hover;
   const isFocusTarget = focus?.isTarget ?? false;
   const shouldFlipTooltipBelow = verseNumber <= 2;
   const addNoteLabel = addNoteButtonName(verseNumber, book, chapter);
-  const { onAddNote, onMouseDown, onMouseEnter, onMouseLeave } = handlers;
+  const { onAddNote, onMouseDown, onMouseEnter } = handlers;
 
-  const glintRef = useRef<{ x: number; y: number } | null>(null);
-  const [glintPos, setGlintPos] = useState<{ x: number; y: number } | null>(
-    null,
-  );
-  const warmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isWarmed, setIsWarmed] = useState(false);
-
+  const glintRef = useRef<VerseGlintHandle>(null);
   const showGlint =
     !isFocusTarget &&
     !isNoteBubbleHovered &&
     !isPassageRangeActive &&
     (isExpanded || (!isSelected && !isInSelectionRange));
 
-  const handleGlintMove = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!showGlint) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      glintRef.current = { x, y };
-      setGlintPos({ x, y });
-    },
-    [showGlint],
-  );
-
-  const handleGlintLeave = useCallback(() => {
-    glintRef.current = null;
-    setGlintPos(null);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (warmTimerRef.current) clearTimeout(warmTimerRef.current);
-    };
-  }, []);
-
-  const sizes = isExpanded
-    ? variant === "groupedPassage"
-      ? GROUPED_EXPANDED
-      : EXPANDED
-    : density === "reading"
-      ? COLLAPSED_READING
-      : COLLAPSED;
+  const expandedSizes =
+    variant === "groupedPassage" ? GROUPED_EXPANDED : EXPANDED;
+  const sizes = isExpanded ? expandedSizes : COLLAPSED;
 
   const segments =
     highlights && highlights.length > 0
@@ -638,6 +605,18 @@ export const VerseRowLeft = memo(function VerseRowLeft({
     [activeHighlightId, contentParts, text, onMarkClick],
   );
 
+  const verseNumberLabel = (
+    <span
+      style={{
+        fontSize: sizes.verseNumberFontSize,
+        transition: "font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
+      }}
+      className="font-semibold text-muted-foreground tabular-nums min-w-6 text-right"
+    >
+      {verseNumber}
+    </span>
+  );
+
   return (
     // No `layout` here — padding and font-size are driven by explicit `animate`
     // values so Framer Motion never needs to use scale-based projection to
@@ -663,11 +642,6 @@ export const VerseRowLeft = memo(function VerseRowLeft({
       transition={VERSE_EXPAND_TRANSITION}
       data-verse-number={verseNumber}
       {...(rowTourId ? { "data-tour-id": rowTourId } : {})}
-      style={
-        showGlint && glintPos
-          ? ({ "--specular-x": `${glintPos.x}px` } as React.CSSProperties)
-          : undefined
-      }
       className={cn(
         "group relative h-full rounded-sm transition-[color,border-color,box-shadow] duration-200 ease-out",
         !isExpanded && "cl-verse-glint",
@@ -708,60 +682,22 @@ export const VerseRowLeft = memo(function VerseRowLeft({
         isExpanded
           ? undefined
           : (e) => {
+              // Control-click opens the context menu on a Mac.
+              const opensContextMenu = e.ctrlKey && isApplePlatform();
+              if (e.button !== 0 || opensContextMenu) return;
               e.preventDefault();
               onMouseDown(verseNumber);
             }
       }
       onMouseUp={isExpanded ? onTextMouseUp : undefined}
-      onMouseMove={handleGlintMove}
+      onMouseMove={(event) => glintRef.current?.move(event)}
       onMouseEnter={() => {
         onMouseEnter(verseNumber);
-        if (showGlint) {
-          warmTimerRef.current = setTimeout(() => setIsWarmed(true), 800);
-        }
+        glintRef.current?.enter();
       }}
-      onMouseLeave={() => {
-        onMouseLeave();
-        handleGlintLeave();
-        if (warmTimerRef.current) {
-          clearTimeout(warmTimerRef.current);
-          warmTimerRef.current = null;
-        }
-        setIsWarmed(false);
-      }}
+      onMouseLeave={() => glintRef.current?.leave()}
     >
-      {showGlint && (
-        <>
-          <div
-            className="absolute inset-0 pointer-events-none rounded-[inherit] overflow-hidden"
-            style={{
-              backgroundImage: glintPos
-                ? `radial-gradient(ellipse ${isExpanded ? "360px 240px" : "220px 140px"} at ${glintPos.x}px ${glintPos.y}px, var(--cl-glint), transparent 70%)`
-                : undefined,
-              opacity: glintPos ? 1 : 0,
-              transition: glintPos
-                ? "opacity 150ms ease-out"
-                : "opacity 200ms ease-out",
-            }}
-          />
-          <div
-            className="absolute inset-0 pointer-events-none rounded-[inherit] overflow-hidden"
-            style={{
-              backgroundImage: glintPos
-                ? `radial-gradient(ellipse ${isExpanded ? "500px 340px" : "320px 210px"} at ${glintPos.x}px ${glintPos.y}px, var(--cl-glint-warm), transparent 70%)`
-                : undefined,
-              opacity: isWarmed ? 1 : 0,
-              transition: "opacity 2.5s ease-out",
-            }}
-          />
-        </>
-      )}
-      {!isExpanded && (
-        <div
-          className="cl-verse-specular-strip rounded-[inherit]"
-          aria-hidden
-        />
-      )}
+      <VerseGlint ref={glintRef} enabled={showGlint} isExpanded={isExpanded} />
       <div
         className={cn(
           "absolute left-0 top-0 bottom-0 w-28 pointer-events-none rounded-l-sm bg-gradient-to-r from-red-500/[0.12] to-transparent dark:from-red-400/10 transition-opacity duration-300 ease-out",
@@ -790,16 +726,7 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                       onCollapseVerse(verseNumber);
                     }}
                   >
-                    <span
-                      style={{
-                        fontSize: sizes.verseNumberFontSize,
-                        transition:
-                          "font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
-                      }}
-                      className="font-semibold text-muted-foreground tabular-nums min-w-6 text-right"
-                    >
-                      {verseNumber}
-                    </span>
+                    {verseNumberLabel}
                     <span className="mt-1 flex min-w-[6px] flex-col items-center gap-0.5">
                       <ChevronUp className="h-3 w-3 text-muted-foreground opacity-0 group-hover/collapse:opacity-100 transition-opacity" />
                     </span>
@@ -809,16 +736,7 @@ export const VerseRowLeft = memo(function VerseRowLeft({
               </Tooltip>
             ) : (
               <span className="flex items-start gap-1">
-                <span
-                  style={{
-                    fontSize: sizes.verseNumberFontSize,
-                    transition:
-                      "font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
-                  }}
-                  className="font-semibold text-muted-foreground tabular-nums min-w-6 text-right"
-                >
-                  {verseNumber}
-                </span>
+                {verseNumberLabel}
                 <span className="mt-1 flex min-w-[6px] flex-col items-center gap-0.5">
                   {hasOwnNote && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60 cl-ember-single" />
@@ -829,6 +747,21 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                   {isInPassageRange && !isPassageAnchor && (
                     <span className="mt-0.5 h-0.5 w-2 shrink-0 rounded bg-amber-300/70 dark:bg-[var(--cl-passage-ink-dim)] cl-ember-range" />
                   )}
+                  {draftRing === "verse" && (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 rounded-full border-[1.5px] border-primary"
+                    />
+                  )}
+                  {draftRing === "range" && (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 rounded-full border-[1.5px] border-amber-500 dark:border-[var(--cl-passage-ink)]"
+                    />
+                  )}
+                  {draftRing ? (
+                    <span className="sr-only">Unfinished draft</span>
+                  ) : null}
                 </span>
               </span>
             )}
@@ -840,14 +773,13 @@ export const VerseRowLeft = memo(function VerseRowLeft({
             )}
           </motion.span>
           <div className="relative flex-1 min-w-0">
+            {/* Only the visible copy can be selected, so copying takes the
+                verse once. */}
             {/* Collapsed copy — drives layout when not expanded */}
             <span
               aria-hidden={isExpanded}
               style={{
-                fontSize: (density === "reading"
-                  ? COLLAPSED_READING
-                  : COLLAPSED
-                ).textFontSize,
+                fontSize: COLLAPSED.textFontSize,
                 opacity: isExpanded ? 0 : 1,
                 pointerEvents: isExpanded ? "none" : undefined,
                 transition: "opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
@@ -855,7 +787,10 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                   ? { position: "absolute" as const, top: 0, left: 0, right: 0 }
                   : {}),
               }}
-              className={READER_VERSE_TEXT_CLASS}
+              className={cn(
+                READER_VERSE_TEXT_CLASS,
+                isExpanded && "select-none",
+              )}
             >
               {renderHighlightedText(false)}
             </span>
@@ -865,10 +800,7 @@ export const VerseRowLeft = memo(function VerseRowLeft({
               ref={verseTextRef}
               aria-hidden={!isExpanded}
               style={{
-                fontSize: (variant === "groupedPassage"
-                  ? GROUPED_EXPANDED
-                  : EXPANDED
-                ).textFontSize,
+                fontSize: expandedSizes.textFontSize,
                 opacity: isExpanded ? 1 : 0,
                 pointerEvents: isExpanded ? undefined : "none",
                 transition: "opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
@@ -876,7 +808,10 @@ export const VerseRowLeft = memo(function VerseRowLeft({
                   ? { position: "absolute" as const, top: 0, left: 0, right: 0 }
                   : {}),
               }}
-              className={READER_VERSE_TEXT_CLASS}
+              className={cn(
+                READER_VERSE_TEXT_CLASS,
+                !isExpanded && "select-none",
+              )}
             >
               {renderHighlightedText(isExpanded)}
             </span>

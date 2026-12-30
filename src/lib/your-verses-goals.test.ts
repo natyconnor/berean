@@ -46,7 +46,6 @@ function pack(overrides: Partial<PackGoalCard> = {}): PackGoalCard {
     masteryFraction: 0.26,
     reviewsDue: [],
     learningToday: 0,
-    reviewTogether: false,
     hasWorkToday: false,
     nextDueAt: NOW + DAY_MS,
     createdAt: NOW - 10 * DAY_MS,

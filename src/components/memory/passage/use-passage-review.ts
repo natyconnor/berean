@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
 
 import type { PassageView } from "@/components/memory/passage/passage-session-types";
-import type { VerseAttemptQuality } from "@/components/study/study-attempt-quality";
+import type { VerseAttemptQuality } from "@/components/memory/attempt/verse-attempt-quality";
 import type { CompositePassageSegment } from "@/hooks/use-esv-composite-passage";
 import {
   missedVerses,
@@ -12,6 +12,7 @@ import {
   type PassageVerseScore,
 } from "@/lib/passage-shaky";
 import { isStaleVerse } from "@/lib/memory-stale";
+import { checkedNow, saveStamp } from "@/lib/server-clock";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 
 import { api } from "../../../../convex/_generated/api";
@@ -151,7 +152,7 @@ export function usePassageReview() {
       verseScores: save.verseScores,
       now: save.now,
       tzOffsetMinutes: tzOffsetMinutesAt(save.now),
-      timeZone: getViewerTimeZone(),
+      ...saveStamp(save.now),
       durationMs: save.durationMs,
     });
     setHeldMiss({ packId, heldId, save });
@@ -170,12 +171,13 @@ export function usePassageReview() {
     if (!held) return null;
     heldRef.current = null;
     try {
-      const now = Date.now();
+      const now = checkedNow();
       const view = await applyHeldAttempt({
         heldId: held.heldId,
         packId: held.packId,
         now,
         tzOffsetMinutes: tzOffsetMinutesAt(now),
+        timeZone: getViewerTimeZone(),
       });
       setHeldMiss(null);
       return { save: held.save, view };
@@ -202,7 +204,7 @@ export function usePassageReview() {
       accuracy: save.accuracy,
       now: save.now,
       tzOffsetMinutes: tzOffsetMinutesAt(save.now),
-      timeZone: getViewerTimeZone(),
+      ...saveStamp(save.now),
       durationMs: save.durationMs,
       verseScores: save.verseScores,
       refresherUsed: save.refresherUsed,
@@ -221,11 +223,13 @@ export function usePassageReview() {
     save: ReviewSave,
   ): Promise<PassageView | null> {
     try {
+      const now = checkedNow();
       return await notePracticeRecital({
         packId,
         verseScores: save.verseScores,
-        now: save.now,
-        tzOffsetMinutes: tzOffsetMinutesAt(save.now),
+        now,
+        tzOffsetMinutes: tzOffsetMinutesAt(now),
+        timeZone: getViewerTimeZone(),
       });
     } catch {
       return null;

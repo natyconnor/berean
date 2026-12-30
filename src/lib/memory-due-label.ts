@@ -6,8 +6,8 @@ import {
   type MemoryStatus,
 } from "@/lib/memory-scheduler";
 
-function lockedLearningDueLabel(days: number): string {
-  if (days <= 0) return "Later today";
+function daysAwayLabel(days: number, today: string): string {
+  if (days <= 0) return today;
   if (days === 1) return "Tomorrow";
   return `In ${days} days`;
 }
@@ -44,16 +44,16 @@ export function formatMemoryDueLabel(
 ): string | null {
   if (isLearningPhase(status)) {
     if (!isLearningLocked({ status, dueAt, lastReviewedAt }, now)) return null;
-    return lockedLearningDueLabel(calendarDaysBetween(now, dueAt, timeZone));
+    return daysAwayLabel(
+      calendarDaysBetween(now, dueAt, timeZone),
+      "Later today",
+    );
   }
 
   const diff = dueAt - now;
   if (diff <= 0) return "Due now";
 
-  const days = calendarDaysBetween(now, dueAt, timeZone);
-  if (days <= 0) return "Due today";
-  if (days === 1) return "Tomorrow";
-  return `In ${days} days`;
+  return daysAwayLabel(calendarDaysBetween(now, dueAt, timeZone), "Due today");
 }
 
 /**
@@ -109,29 +109,10 @@ export function formatMemoryStatusCaption({
 
   const days = calendarDaysBetween(now, dueAt, timeZone);
   const time = formatUnlockClock(dueAt, timeZone);
-  if (days <= 0) {
-    return {
-      text,
-      title: `Unlocks at ${time}`,
-      accessibleName: `${statusLabel}, unlocks later today at ${time}`,
-    };
-  }
-  if (days === 1) {
-    return {
-      text,
-      title: `Unlocks tomorrow at ${time}`,
-      accessibleName: `${statusLabel}, unlocks tomorrow at ${time}`,
-    };
-  }
+  const day = days <= 0 ? "" : days === 1 ? "tomorrow " : `in ${days} days `;
   return {
     text,
-    title: `Unlocks in ${days} days at ${time}`,
-    accessibleName: `${statusLabel}, unlocks in ${days} days at ${time}`,
+    title: `Unlocks ${day}at ${time}`,
+    accessibleName: `${statusLabel}, unlocks ${day || "later today "}at ${time}`,
   };
-}
-
-export function formatMemoryStatusSubtitle(
-  input: MemoryStatusLabelInput,
-): string {
-  return formatMemoryStatusCaption(input).text;
 }

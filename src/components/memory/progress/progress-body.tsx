@@ -19,6 +19,8 @@ import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { ProgressCharts } from "./progress-charts";
 import { progressKpis, useProgressActivity } from "./use-progress-activity";
 
+const FORECAST_DAYS = 14;
+
 /**
  * Your progress: the KPI row, the four charts (2×2, one column on mobile),
  * and learning and mastery by goal. Each part loads on its own.
@@ -32,7 +34,12 @@ export function ProgressBody() {
     tzOffsetMinutes: new Date(now).getTimezoneOffset(),
     dismissedPackIds,
   });
-  const { activity, forecast } = useProgressActivity(now);
+  const activity = useProgressActivity(now);
+  const forecast = useQuery(api.verseMemory.reviewForecast, {
+    now,
+    timeZone: getViewerTimeZone() ?? "UTC",
+    days: FORECAST_DAYS,
+  });
   const today = useTodayModel(now);
 
   if (
@@ -96,7 +103,7 @@ function GoalProgressTable({
           Learning and mastery by goal
         </h3>
         <span className="text-xs text-muted-foreground">
-          Mastered means {MASTERED_INTERVAL_DAYS}+ days between reviews
+          Mastered means every {MASTERED_INTERVAL_DAYS} days
         </span>
       </div>
       <div className="rounded-xl border bg-card">

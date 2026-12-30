@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { PassageHeartInfo } from "@/lib/passage-heart-info";
+import { setDesktopViewport } from "@/test/viewport-size";
 
 import type { PassageNotesInteraction } from "./hooks/use-passage-notes-interaction";
 import { PassageViewBody } from "./passage-view-body";
@@ -39,11 +40,13 @@ function interaction(): PassageNotesInteraction {
     expandedPassageRanges: [],
     hasDirtyEditors: false,
     notifyEditorDirty: vi.fn(),
-    hoveredVerse: null,
     hoveredSingleBubble: null,
     hoveredPassageBubble: null,
     openVerseKeys: new Set(),
     openPassageKeys: new Set(),
+    areAllNotesExpanded: false,
+    expandAllNotes: vi.fn(),
+    openNotesInSpan: vi.fn(),
     openEditors: new Map(),
     currentFocusTarget: null,
     editingNoteIds: new Set(),
@@ -53,7 +56,9 @@ function interaction(): PassageNotesInteraction {
     retargetingEditorKey: null,
     inPlaceRetargetActive: false,
     isPassageSelection: false,
+    chapterNotesReady: true,
     chapterScopedNotes: [],
+    chapterDrafts: [],
     // ChapterNotesChrome is mocked, so the panel is never read.
     chapterNotesPanel: {} as PassageNotesInteraction["chapterNotesPanel"],
     singleVerseNotes: new Map(),
@@ -64,7 +69,6 @@ function interaction(): PassageNotesInteraction {
     isInSelection: () => false,
     handleVerseMouseDown: vi.fn(),
     handleMouseEnter: vi.fn(),
-    handleMouseLeave: vi.fn(),
     handleMouseUp: vi.fn(),
     handleSingleBubbleMouseEnter: vi.fn(),
     handleSingleBubbleMouseLeave: vi.fn(),
@@ -77,21 +81,19 @@ function interaction(): PassageNotesInteraction {
     handleSaveEdit: vi.fn().mockResolvedValue(undefined),
     handleDelete: vi.fn().mockResolvedValue(undefined),
     handleNoteDeleteCleanup: vi.fn(),
-    handleClickAway: vi.fn(),
+    closeNotesAndEditors: vi.fn(),
     requestClearSelection: vi.fn(),
     cancelEditor: vi.fn(),
     openVerseNotes: vi.fn(),
     closeVerseNotes: vi.fn(),
     openPassageNotes: vi.fn(),
     closePassageNotes: vi.fn(),
+    closeNotesInSpan: vi.fn(),
     startEditingNote: vi.fn(),
     startCreatingPassageNote: vi.fn(),
     handleEditorFocus: vi.fn(),
     normalizeForFocusMode: vi.fn(),
-    showDiscardConfirmation: false,
-    confirmDiscard: vi.fn(),
-    cancelDiscard: vi.fn(),
-    setViewModeWithNotesReset: vi.fn(),
+    collapseAllNotes: vi.fn(),
   };
 }
 
@@ -121,7 +123,6 @@ function psalm16Passage(): PassageHeartInfo {
     totalVerses: 11,
     chapterCount: 1,
     isFirstChapter: true,
-    isLastChapter: true,
     startVerse: 1,
     endVerse: 11,
     verseStates: Array.from({ length: 11 }, (_, i) => ({
@@ -136,7 +137,7 @@ function renderBody(
   filteredVerses = Array.from({ length: 11 }, (_, i) => verse(i + 1)),
   interactionOverrides: Partial<PassageNotesInteraction> = {},
 ) {
-  const onToggleSaved = vi.fn();
+  const onToggleSaved = vi.fn<(startVerse: number, endVerse: number) => void>();
   const props: BodyProps = {
     book: "Psalms",
     chapter: 16,
@@ -149,7 +150,6 @@ function renderBody(
     filteredVerses,
     showSectionHeaders: true,
     passageNotesInteraction: { ...interaction(), ...interactionOverrides },
-    effectiveViewMode: "read",
     isFocusMode: false,
     focusGlowAmount: 0,
     hasFocusRange: false,
@@ -161,7 +161,10 @@ function renderBody(
     onDeleteHighlight: vi.fn(),
     onRecolorHighlight: vi.fn(),
     savedVersesForChapter,
-    onToggleSaved,
+    onToggleSaved: (startVerse, endVerse) => {
+      onToggleSaved(startVerse, endVerse);
+      return Promise.resolve(true);
+    },
     tourActive: false,
   };
   const body = (saved: SavedSpan[]) => (
@@ -197,18 +200,7 @@ function savedPopover() {
   return screen.queryByRole("dialog", { name: "Saved to your hearts" });
 }
 
-beforeAll(() => {
-  // `hideWhenDetached` clips to the viewport, which jsdom sizes 0×0.
-  for (const [key, value] of [
-    ["clientWidth", 1024],
-    ["clientHeight", 768],
-  ] as const) {
-    Object.defineProperty(document.documentElement, key, {
-      configurable: true,
-      value,
-    });
-  }
-});
+beforeAll(setDesktopViewport);
 
 beforeEach(() => {
   openSheet.mockReset();
@@ -336,24 +328,63 @@ describe("PassageViewBody – memorized passage heart and rail", () => {
   });
 });
 
+const LEARNING_VERSE_2_HEART: SavedSpan = {
+  startVerse: 2,
+  endVerse: 2,
+  stopsMemorizing: true,
+  memory: {
+    status: "learning",
+    learnStage: 2,
+    stageReps: 0,
+    intervalDays: 0,
+    dueAt: NOW - 1,
+    inMemory: true,
+  },
+};
+
+/** A hearted range, that range selected, and the reader showing it grouped. */
+const HEART_5_6: SavedSpan = {
+  startVerse: 5,
+  endVerse: 6,
+  stopsMemorizing: false,
+};
+const SELECTING_5_6: Partial<PassageNotesInteraction> = {
+  selectedVerses: new Set([5, 6]),
+  isPassageSelection: true,
+};
+const GROUPED_5_6: BodyProps["filteredVerses"] = [
+  verse(4),
+  {
+    kind: "passageGroup",
+    anchorVerse: 5,
+    verses: [5, 6].map((verseNumber) => ({
+      verseNumber,
+      text: `Psalm 16 verse ${verseNumber}`,
+    })),
+    passageNotes: [],
+    closedPassageGroups: [],
+    singleNotesByVerse: new Map(),
+  },
+  verse(7),
+];
+
+/** A verse's own heart, unhearted or hearted unless `name` says otherwise. */
+function verseHeart(
+  container: HTMLElement,
+  verseNumber: number,
+  name: string | RegExp = /^(Heart Verse|Memorize or unheart)$/,
+) {
+  return placeOnScreen(
+    within(verseRow(container, verseNumber)).getByRole("button", {
+      name,
+    }),
+  );
+}
+
 describe("PassageViewBody – memorizing verse hearts", () => {
   it("names the step on a learning verse's heart", async () => {
     const user = userEvent.setup();
-    const { container } = renderBody([
-      {
-        startVerse: 2,
-        endVerse: 2,
-        stopsMemorizing: true,
-        memory: {
-          status: "learning",
-          learnStage: 2,
-          stageReps: 0,
-          intervalDays: 0,
-          dueAt: NOW - 1,
-          inMemory: true,
-        },
-      },
-    ]);
+    const { container } = renderBody([LEARNING_VERSE_2_HEART]);
 
     const heart = within(verseRow(container, 2)).getByRole("button", {
       name: "Memorizing: Fill in the blanks. Unheart",
@@ -401,26 +432,12 @@ describe("PassageViewBody – memorizing verse hearts", () => {
 
   it("asks the memorizing confirm before unhearting a learning verse", async () => {
     const user = userEvent.setup();
-    const { container, onToggleSaved } = renderBody([
-      {
-        startVerse: 2,
-        endVerse: 2,
-        stopsMemorizing: true,
-        memory: {
-          status: "learning",
-          learnStage: 2,
-          stageReps: 0,
-          intervalDays: 0,
-          dueAt: NOW - 1,
-          inMemory: true,
-        },
-      },
-    ]);
+    const { container, onToggleSaved } = renderBody([LEARNING_VERSE_2_HEART]);
 
-    const heart = placeOnScreen(
-      within(verseRow(container, 2)).getByRole("button", {
-        name: "Memorizing: Fill in the blanks. Unheart",
-      }),
+    const heart = verseHeart(
+      container,
+      2,
+      "Memorizing: Fill in the blanks. Unheart",
     );
     await user.click(heart);
     expect(
@@ -438,11 +455,7 @@ describe("PassageViewBody – hearts not being memorized", () => {
     const user = userEvent.setup();
     const { container, onToggleSaved } = renderBody([VERSE_8_HEART]);
 
-    const heart = placeOnScreen(
-      within(verseRow(container, 8)).getByRole("button", {
-        name: "Memorize or unheart",
-      }),
-    );
+    const heart = verseHeart(container, 8, "Memorize or unheart");
     expect(heart.querySelector("[data-mastery-ring]")).toBeNull();
     expect(heart).toHaveAttribute("aria-pressed", "true");
     await user.hover(heart);
@@ -468,11 +481,7 @@ describe("PassageViewBody – hearts not being memorized", () => {
     const user = userEvent.setup();
     const { container, onToggleSaved } = renderBody([VERSE_8_HEART]);
 
-    const heart = placeOnScreen(
-      within(verseRow(container, 8)).getByRole("button", {
-        name: "Memorize or unheart",
-      }),
-    );
+    const heart = verseHeart(container, 8);
     await user.click(heart);
     await user.click(screen.getByRole("button", { name: "Memorize" }));
 
@@ -488,9 +497,7 @@ describe("PassageViewBody – hearts not being memorized", () => {
 
   it("offers the same on a range pill instead of Remove this passage?", async () => {
     const user = userEvent.setup();
-    const { onToggleSaved } = renderBody([
-      { startVerse: 5, endVerse: 6, stopsMemorizing: false },
-    ]);
+    const { onToggleSaved } = renderBody([HEART_5_6]);
 
     await user.click(
       placeOnScreen(
@@ -513,22 +520,9 @@ describe("PassageViewBody – hearts not being memorized", () => {
   it("offers the same from the selection bar, which has no Memorize", async () => {
     const user = userEvent.setup();
     const { onToggleSaved } = renderBody(
-      [{ startVerse: 5, endVerse: 6, stopsMemorizing: false }],
-      [
-        verse(4),
-        {
-          kind: "passageGroup",
-          anchorVerse: 5,
-          verses: [5, 6].map((verseNumber) => ({
-            verseNumber,
-            text: `Psalm 16 verse ${verseNumber}`,
-          })),
-          passageNotes: [],
-          singleNotesByVerse: new Map(),
-        },
-        verse(7),
-      ],
-      { selectedVerses: new Set([5, 6]), isPassageSelection: true },
+      [HEART_5_6],
+      GROUPED_5_6,
+      SELECTING_5_6,
     );
 
     const bar = screen.getByRole("toolbar", {
@@ -559,13 +553,7 @@ describe("PassageViewBody – hearts not being memorized", () => {
       VERSE_8_HEART,
     ]);
 
-    await user.click(
-      placeOnScreen(
-        within(verseRow(container, 8)).getByRole("button", {
-          name: "Unheart",
-        }),
-      ),
-    );
+    await user.click(verseHeart(container, 8, "Unheart"));
     expect(onToggleSaved).toHaveBeenCalledExactlyOnceWith(8, 8);
     expect(heartPopover()).not.toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -573,38 +561,6 @@ describe("PassageViewBody – hearts not being memorized", () => {
 });
 
 describe("PassageViewBody – clicking a heart again while Saved to your hearts shows", () => {
-  const HEART_5_6: SavedSpan = {
-    startVerse: 5,
-    endVerse: 6,
-    stopsMemorizing: false,
-  };
-  const SELECTING_5_6: Partial<PassageNotesInteraction> = {
-    selectedVerses: new Set([5, 6]),
-    isPassageSelection: true,
-  };
-  const GROUPED_5_6: BodyProps["filteredVerses"] = [
-    verse(4),
-    {
-      kind: "passageGroup",
-      anchorVerse: 5,
-      verses: [5, 6].map((verseNumber) => ({
-        verseNumber,
-        text: `Psalm 16 verse ${verseNumber}`,
-      })),
-      passageNotes: [],
-      singleNotesByVerse: new Map(),
-    },
-    verse(7),
-  ];
-
-  function verseHeart(container: HTMLElement, verseNumber: number) {
-    return placeOnScreen(
-      within(verseRow(container, verseNumber)).getByRole("button", {
-        name: /^(Heart Verse|Memorize or unheart)$/,
-      }),
-    );
-  }
-
   function barHeart() {
     const bar = screen.getByRole("toolbar", {
       name: "Selected verses, Psalm 16:5–6",
@@ -737,11 +693,7 @@ describe("PassageViewBody – verse heart tooltip", () => {
     const user = userEvent.setup();
     const { container } = renderBody([]);
 
-    const verse1 = placeOnScreen(
-      within(verseRow(container, 1)).getByRole("button", {
-        name: "Heart Verse",
-      }),
-    );
+    const verse1 = verseHeart(container, 1, "Heart Verse");
     expect(verse1).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 
@@ -754,11 +706,7 @@ describe("PassageViewBody – verse heart tooltip", () => {
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     });
 
-    const verse5 = placeOnScreen(
-      within(verseRow(container, 5)).getByRole("button", {
-        name: "Heart Verse",
-      }),
-    );
+    const verse5 = verseHeart(container, 5);
     await user.hover(verse5);
     const above = await screen.findByRole("tooltip", { name: "Heart Verse" });
     expect(above).toHaveAttribute("data-side", "top");
@@ -767,11 +715,7 @@ describe("PassageViewBody – verse heart tooltip", () => {
   it("keeps the tooltip closed while Saved to your hearts is open", async () => {
     const user = userEvent.setup();
     const { container } = renderBody([]);
-    const heart = placeOnScreen(
-      within(verseRow(container, 5)).getByRole("button", {
-        name: "Heart Verse",
-      }),
-    );
+    const heart = verseHeart(container, 5);
 
     await user.hover(heart);
     expect(

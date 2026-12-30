@@ -12,7 +12,7 @@ import type { VerseSpan } from "@/lib/hearted-verse-coverage";
 
 import { api } from "../../../convex/_generated/api";
 import { PackVersePicker } from "./packs/pack-verse-picker";
-import type { HeartedVerse, PackableVerse } from "./packs/pack-verse-types";
+import type { HeartedVerse } from "./packs/pack-verse-types";
 
 /**
  * Library "Memorize a verse" picker: Browse-first. Picking a verse closes the
@@ -37,19 +37,13 @@ export function LearnVerseDialog({
         chapter: v.chapter,
         startVerse: v.startVerse,
         endVerse: v.endVerse,
-        memory: v.memory?.inMemory
-          ? {
-              status: v.memory.status,
-              dueAt: v.memory.dueAt,
-              lastReviewedAt: v.memory.lastReviewedAt,
-            }
-          : undefined,
+        memory: v.memory?.inMemory ? { status: v.memory.status } : undefined,
       })),
     [savedVerses],
   );
 
   const handleSelect = useCallback(
-    (verse: PackableVerse) => {
+    (verse: VerseSpan) => {
       onOpenChange(false);
       onPick({
         book: verse.book,
@@ -73,9 +67,6 @@ export function LearnVerseDialog({
         <PackVersePicker
           heartedVerses={heartedVerses}
           isLoadingHearted={open && savedVerses === undefined}
-          defaultTab="browse"
-          confirmLabel="Memorize"
-          isSelected={() => false}
           onSelect={handleSelect}
         />
       </DialogContent>

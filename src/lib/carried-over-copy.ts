@@ -3,6 +3,7 @@ import type { CarriedOverVerse } from "./memorize-status";
 import { formatSpanTitle } from "./memorize-target";
 import { listLabels } from "./memory-verses-drawer";
 import type { PassagePiece } from "./passage-pieces";
+import { isSingleChapterBook } from "../../shared/esv-query";
 
 /**
  * Copy for verses a new passage keeps from memorizing them on their own:
@@ -23,7 +24,9 @@ function sheetLabels(verses: readonly VerseSpan[]): string[] {
   return verses.map((verse, index) =>
     index === 0
       ? formatSpanTitle(verse)
-      : `${verse.chapter}:${verseRange(verse)}`,
+      : isSingleChapterBook(verse.book)
+        ? verseRange(verse)
+        : `${verse.chapter}:${verseRange(verse)}`,
   );
 }
 

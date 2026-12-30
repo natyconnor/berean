@@ -1,107 +1,299 @@
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
+import {
+  clearPracticeBackfillState,
+  startPracticeBackfill,
+} from "./lib/practiceBackfill";
+import { readUserTimeState } from "./lib/dayStamp";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
-import { adjustUserMemoryStats } from "./lib/verseMemory";
+import { insertVerseMemory } from "./lib/verseMemory";
 import { ensurePassageHearts } from "./lib/memorize";
+import { resetNoteMilestones } from "./lib/onboarding";
+import { rebuildYearStats } from "./lib/yearStats";
 import {
   ensurePassageDueBackfill,
   upsertPassageMemoryDue,
 } from "./lib/passageDue";
-import { isDueForLearning, isDueForReview } from "../src/lib/memory-scheduler";
+import { createPlainTextNoteBody } from "./lib/noteContent";
+import { assertSampleDataAllowed } from "./lib/seed/devSeedSupport";
+import {
+  DAY_MS,
+  initialSchedule,
+  isDueForLearning,
+  isDueForReview,
+} from "../src/lib/memory-scheduler";
 import { buildPreviewMemorySeed } from "../src/lib/preview-memory-seed";
 import {
-  buildPreviewPassageSeed,
+  buildPreviewPassagePacks,
   previewPassageMemoryFields,
-  testerLearningRefreshPacks,
-  testerMaintenancePacks,
-  testerRefreshPacks,
-  testerSectionRecitalPacks,
-  testerStalePacks,
 } from "../src/lib/preview-passage-seed";
+import {
+  peelPreviewOnlySeedTokens,
+  resolvePreviewSeedSet,
+} from "../src/lib/preview-seed-set";
+import {
+  buildYearInReviewPreviewSeed,
+  listableYearFromNow,
+  type YearInReviewPreviewSlideCount,
+} from "../src/lib/preview-year-in-review-seed";
 
-async function isAnonymousUser(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-): Promise<boolean> {
-  const account = await ctx.db
-    .query("authAccounts")
-    .withIndex("userIdAndProvider", (q) =>
-      q.eq("userId", userId).eq("provider", "anonymous"),
-    )
-    .unique();
-  return account !== null;
-}
-
-function isProdDeployment(): boolean {
-  return process.env.CONVEX_DEPLOYMENT?.startsWith("prod:") === true;
-}
-
-/**
- * Preview/dev sample data is meant for throwaway accounts. On a production
- * Convex deployment we only allow anonymous users (Vercel preview auto-sign-in)
- * so a Google session that happens to open a preview URL cannot wipe real
- * hearted verses.
- */
-async function assertPreviewMemorySeedAllowed(
+async function dropUserTimeState(
   ctx: MutationCtx,
   userId: Id<"users">,
 ): Promise<void> {
-  if (!isProdDeployment()) return;
-  if (await isAnonymousUser(ctx, userId)) return;
-  throw new Error(
-    "Sample memory data on production is limited to anonymous preview users.",
+  const timeState = await readUserTimeState(ctx, userId);
+  if (timeState) await ctx.db.delete(timeState._id);
+}
+
+/**
+ * After the normal seed: unstamped verse and passage tries, no
+ * `userPracticeDays`, no `userTimeState`, no backfill.
+ */
+async function leaveDormantUnbackfilled(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  now: number,
+): Promise<void> {
+  const packId = await ctx.db.insert("packs", {
+    userId,
+    name: "Dormant unstamped passage",
+    kind: "custom",
+    createdAt: now,
+    lastOpenedAt: now,
+  });
+  const passageId = await ctx.db.insert("passageMemory", {
+    userId,
+    packId,
+    status: "reviewing",
+    pieces: [],
+    addsOnDay: 0,
+    ease: 1.8,
+    intervalDays: 2,
+    dueAt: now,
+    consecutiveCorrect: 4,
+    lapses: 0,
+    stageReps: 0,
+    createdAt: now - 10 * DAY_MS,
+    updatedAt: now - 2 * DAY_MS,
+  });
+  for (const daysAgo of [3, 2]) {
+    await ctx.db.insert("passageReviews", {
+      userId,
+      packId,
+      passageMemoryId: passageId,
+      kind: "review",
+      quality: "exact",
+      accuracy: 100,
+      createdAt: now - daysAgo * DAY_MS,
+    });
+  }
+  await dropUserTimeState(ctx, userId);
+}
+
+/**
+ * Unstamped notes and highlights, no practice logs, no `userTimeState`.
+ */
+async function leaveNotesHighlightsOnly(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  now: number,
+): Promise<void> {
+  for (const row of await ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    for (const table of ["noteVerseLinks", "noteInlineVerseLinks"] as const) {
+      for (const link of await ctx.db
+        .query(table)
+        .withIndex("by_noteId", (q) => q.eq("noteId", row._id))
+        .collect()) {
+        await ctx.db.delete(link._id);
+      }
+    }
+    await ctx.db.delete(row._id);
+  }
+  for (const row of await ctx.db
+    .query("highlights")
+    .withIndex("by_userId_book_chapter", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+  const createdAt = now - DAY_MS;
+  await ctx.db.insert("notes", {
+    userId,
+    content: "Preview unstamped note",
+    body: createPlainTextNoteBody("Preview unstamped note"),
+    tags: [],
+    createdAt,
+    updatedAt: createdAt,
+  });
+  await ctx.db.insert("highlights", {
+    userId,
+    book: "John",
+    chapter: 3,
+    verse: 16,
+    startOffset: 0,
+    endOffset: 12,
+    color: "yellow",
+    createdAt,
+  });
+  await resetNoteMilestones(ctx, userId);
+  await dropUserTimeState(ctx, userId);
+}
+
+async function leaveYearInReviewSlides(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  now: number,
+  kind: YearInReviewPreviewSlideCount,
+): Promise<{ book: "John"; chapter: number; verse: number }> {
+  for (const row of await ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    for (const table of ["noteVerseLinks", "noteInlineVerseLinks"] as const) {
+      for (const link of await ctx.db
+        .query(table)
+        .withIndex("by_noteId", (q) => q.eq("noteId", row._id))
+        .collect()) {
+        await ctx.db.delete(link._id);
+      }
+    }
+    await ctx.db.delete(row._id);
+  }
+  for (const row of await ctx.db
+    .query("highlights")
+    .withIndex("by_userId_book_chapter", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of await ctx.db
+    .query("verseLinks")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  const spec = buildYearInReviewPreviewSeed(kind, listableYearFromNow(now));
+  const verseRefIds = new Map<number, Id<"verseRefs">>();
+  for (const verse of new Set([
+    ...spec.notes.map((n) => n.verse),
+    ...spec.highlights.map((h) => h.verse),
+  ])) {
+    verseRefIds.set(
+      verse,
+      await findOrCreateVerseRefId(ctx, userId, {
+        book: spec.book,
+        chapter: spec.chapter,
+        startVerse: verse,
+        endVerse: verse,
+      }),
+    );
+  }
+
+  for (const note of spec.notes) {
+    const createdAt = Date.parse(`${note.localDate}T12:00:00.000Z`);
+    const noteId = await ctx.db.insert("notes", {
+      userId,
+      content: note.content,
+      body: createPlainTextNoteBody(note.content),
+      tags: [],
+      createdAt,
+      updatedAt: createdAt,
+      localDate: note.localDate,
+      timeZone: spec.timeZone,
+    });
+    const verseRefId = verseRefIds.get(note.verse);
+    if (verseRefId) {
+      await ctx.db.insert("noteVerseLinks", {
+        userId,
+        noteId,
+        verseRefId,
+      });
+    }
+  }
+  for (const highlight of spec.highlights) {
+    const createdAt = Date.parse(`${highlight.localDate}T12:00:00.000Z`);
+    await ctx.db.insert("highlights", {
+      userId,
+      book: spec.book,
+      chapter: spec.chapter,
+      verse: highlight.verse,
+      startOffset: 0,
+      endOffset: 4,
+      color: "yellow",
+      createdAt,
+      localDate: highlight.localDate,
+      timeZone: spec.timeZone,
+    });
+  }
+
+  // Today is first-run with no verses or passages, and preview auto-seed
+  // then loads the full sample once `previewSeed` leaves the URL. One
+  // never-tried verse keeps Memory occupied without adding a slide.
+  const keepVerse = spec.notes[0]?.verse ?? 16;
+  const keepRefId =
+    verseRefIds.get(keepVerse) ??
+    (await findOrCreateVerseRefId(ctx, userId, {
+      book: spec.book,
+      chapter: spec.chapter,
+      startVerse: keepVerse,
+      endVerse: keepVerse,
+    }));
+  await insertVerseMemory(
+    ctx,
+    {
+      userId,
+      verseRefId: keepRefId,
+      ...initialSchedule(now),
+      inMemory: true,
+      createdAt: now,
+    },
+    now,
   );
+  await stampInMemoryBackfill(ctx, userId, now);
+
+  await resetNoteMilestones(ctx, userId);
+  // After this mutation commits, so the job reads the stamped rows.
+  await rebuildYearStats(ctx, userId, now);
+  return { book: spec.book, chapter: spec.chapter, verse: keepVerse };
 }
 
 async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
-  const passageReviews = await ctx.db
-    .query("passageReviews")
-    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-    .collect();
-  for (const review of passageReviews) {
-    await ctx.db.delete(review._id);
+  for (const table of [
+    "passageMemory",
+    "passageMemoryDue",
+    "userPassageDueState",
+    "savedVerses",
+    "userMemoryStats",
+  ] as const) {
+    for (const row of await ctx.db
+      .query(table)
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .collect()) {
+      await ctx.db.delete(row._id);
+    }
+  }
+  for (const table of ["passageReviews", "verseMemoryReviews"] as const) {
+    for (const row of await ctx.db
+      .query(table)
+      .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+      .collect()) {
+      await ctx.db.delete(row._id);
+    }
+  }
+  for (const memory of await ctx.db
+    .query("verseMemory")
+    .withIndex("by_userId_dueAt", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(memory._id);
   }
 
-  const passages = await ctx.db
-    .query("passageMemory")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const passage of passages) {
-    await ctx.db.delete(passage._id);
-  }
-
-  const passageDue = await ctx.db
-    .query("passageMemoryDue")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of passageDue) {
-    await ctx.db.delete(row._id);
-  }
-
-  const passageDueState = await ctx.db
-    .query("userPassageDueState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .unique();
-  if (passageDueState) await ctx.db.delete(passageDueState._id);
-
-  const reviewDays = await ctx.db
-    .query("userMemoryReviewDays")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of reviewDays) {
-    await ctx.db.delete(row._id);
-  }
-
-  const reviewDayState = await ctx.db
-    .query("userMemoryReviewDayState")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of reviewDayState) {
-    await ctx.db.delete(row._id);
-  }
+  await clearPracticeBackfillState(ctx, userId);
 
   const packs = await ctx.db
     .query("packs")
@@ -118,35 +310,8 @@ async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
     await ctx.db.delete(pack._id);
   }
 
-  const reviews = await ctx.db
-    .query("verseMemoryReviews")
-    .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-    .collect();
-  for (const review of reviews) {
-    await ctx.db.delete(review._id);
-  }
-
-  const memories = await ctx.db
-    .query("verseMemory")
-    .withIndex("by_userId_dueAt", (q) => q.eq("userId", userId))
-    .collect();
-  for (const memory of memories) {
-    await ctx.db.delete(memory._id);
-  }
-
-  const saved = await ctx.db
-    .query("savedVerses")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of saved) {
-    await ctx.db.delete(row._id);
-  }
-
-  const stats = await ctx.db
-    .query("userMemoryStats")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .unique();
-  if (stats) await ctx.db.delete(stats._id);
+  // The build runs after this mutation commits, so it reads the seeded rows.
+  await rebuildYearStats(ctx, userId, Date.now());
 }
 
 /** Seeded rows already set `inMemory`; mark the lazy backfill as done. */
@@ -178,7 +343,6 @@ async function stampInMemoryBackfill(
 const seedSummaryValidator = v.object({
   verseCount: v.number(),
   packCount: v.number(),
-  reviewLogCount: v.number(),
   dueReviewCount: v.number(),
   learningDueCount: v.number(),
   verses: v.array(
@@ -192,19 +356,10 @@ const seedSummaryValidator = v.object({
       endVerse: v.number(),
     }),
   ),
-  packs: v.array(
-    v.object({
-      name: v.string(),
-      description: v.string(),
-      verseCount: v.number(),
-    }),
-  ),
   passagePacks: v.array(
     v.object({
       name: v.string(),
-      description: v.string(),
       howToTry: v.string(),
-      role: v.string(),
     }),
   ),
 });
@@ -213,27 +368,82 @@ export const seedPreviewMemory = mutation({
   args: {
     now: v.number(),
     tzOffsetMinutes: v.optional(v.number()),
+    /** Preview small set (`previewSeed` tokens). Omitted: the full sample. */
+    tokens: v.optional(v.array(v.string())),
   },
   returns: seedSummaryValidator,
   handler: async (ctx, args) => {
+    assertSampleDataAllowed();
     const userId = await getCurrentUserId(ctx);
-    await assertPreviewMemorySeedAllowed(ctx, userId);
+    let only;
+    let dormant = false;
+    let notesOnly = false;
+    let yearInReviewSlides: YearInReviewPreviewSlideCount | null = null;
+    if (args.tokens !== undefined) {
+      const peeled = peelPreviewOnlySeedTokens(args.tokens);
+      dormant = peeled.dormant;
+      notesOnly = peeled.notesOnly;
+      yearInReviewSlides = peeled.yearInReviewSlides;
+      if (
+        !notesOnly &&
+        yearInReviewSlides === null &&
+        (peeled.rest.length > 0 || !dormant)
+      ) {
+        only = resolvePreviewSeedSet(peeled.rest);
+      }
+    }
+
+    if (yearInReviewSlides !== null) {
+      await clearUserMemory(ctx, userId);
+      const keep = await leaveYearInReviewSlides(
+        ctx,
+        userId,
+        args.now,
+        yearInReviewSlides,
+      );
+      return {
+        verseCount: 1,
+        packCount: 0,
+        dueReviewCount: 0,
+        learningDueCount: 0,
+        verses: [
+          {
+            id: "year-in-review-keep-memory",
+            label: "Up next · not started",
+            howToTry:
+              "Leave this verse in Memory so a later visit does not load the full sample.",
+            book: keep.book,
+            chapter: keep.chapter,
+            startVerse: keep.verse,
+            endVerse: keep.verse,
+          },
+        ],
+        passagePacks: [],
+      };
+    }
+
+    if (notesOnly) {
+      await clearUserMemory(ctx, userId);
+      await leaveNotesHighlightsOnly(ctx, userId, args.now);
+      return {
+        verseCount: 0,
+        packCount: 0,
+        dueReviewCount: 0,
+        learningDueCount: 0,
+        verses: [],
+        passagePacks: [],
+      };
+    }
 
     const tzOffsetMinutes =
       args.tzOffsetMinutes ?? new Date(args.now).getTimezoneOffset();
-    // The stale test fixture never reaches a production deployment.
-    const plan = buildPreviewMemorySeed(args.now, {
-      staleFixture: !isProdDeployment(),
-    });
-    const passagePlan = buildPreviewPassageSeed(args.now, tzOffsetMinutes);
-    await clearUserMemory(ctx, userId);
-    passagePlan.packs.push(
-      ...testerMaintenancePacks(args.now, process.env.CONVEX_DEPLOYMENT),
-      ...testerStalePacks(args.now, process.env.CONVEX_DEPLOYMENT),
-      ...testerRefreshPacks(args.now, process.env.CONVEX_DEPLOYMENT),
-      ...testerSectionRecitalPacks(args.now, process.env.CONVEX_DEPLOYMENT),
-      ...testerLearningRefreshPacks(args.now, process.env.CONVEX_DEPLOYMENT),
+    const plan = buildPreviewMemorySeed(args.now, only);
+    const passagePacks = buildPreviewPassagePacks(
+      args.now,
+      tzOffsetMinutes,
+      only?.passagePackIds,
     );
+    await clearUserMemory(ctx, userId);
 
     const memoryIdByVerseId = new Map<string, Id<"verseMemory">>();
     const verseRefIdByVerseId = new Map<string, Id<"verseRefs">>();
@@ -252,32 +462,18 @@ export const seedPreviewMemory = mutation({
         createdAt: args.now,
       });
 
-      const memoryId = await ctx.db.insert("verseMemory", {
-        userId,
-        verseRefId,
-        status: verse.schedule.status,
-        learnStage: verse.schedule.learnStage,
-        stageReps: verse.schedule.stageReps,
-        ease: verse.schedule.ease,
-        intervalDays: verse.schedule.intervalDays,
-        dueAt: verse.schedule.dueAt,
-        consecutiveCorrect: verse.schedule.consecutiveCorrect,
-        lapses: verse.schedule.lapses,
-        earlyReviewApplied: verse.schedule.earlyReviewApplied,
-        lastReviewedAt: verse.lastReviewedAt,
-        isHearted: true,
-        inMemory: verse.inMemory,
-        createdAt: args.now,
-      });
-      if (verse.inMemory) {
-        await adjustUserMemoryStats(
-          ctx,
+      const memoryId = await insertVerseMemory(
+        ctx,
+        {
           userId,
-          args.now,
-          null,
-          verse.schedule.status,
-        );
-      }
+          verseRefId,
+          ...verse.schedule,
+          lastReviewedAt: verse.lastReviewedAt,
+          inMemory: verse.inMemory,
+          createdAt: args.now,
+        },
+        args.now,
+      );
 
       memoryIdByVerseId.set(verse.id, memoryId);
       verseRefIdByVerseId.set(verse.id, verseRefId);
@@ -322,7 +518,7 @@ export const seedPreviewMemory = mutation({
       }
     }
 
-    for (const pack of passagePlan.packs) {
+    for (const pack of passagePacks) {
       const packId = await ctx.db.insert("packs", {
         userId,
         name: pack.name,
@@ -350,13 +546,22 @@ export const seedPreviewMemory = mutation({
       }
       const passageRow = await ctx.db.get(passageId);
       if (passageRow) {
-        await upsertPassageMemoryDue(ctx, passageRow, args.now);
+        await upsertPassageMemoryDue(ctx, passageRow);
         await ensurePassageHearts(ctx, userId, passageRow, args.now);
       }
     }
 
     await ensurePassageDueBackfill(ctx, userId, args.now);
     await stampInMemoryBackfill(ctx, userId, args.now);
+    if (dormant) {
+      await leaveDormantUnbackfilled(ctx, userId, args.now);
+    } else {
+      await startPracticeBackfill(
+        ctx,
+        userId,
+        internal.serverClock.continuePracticeBackfill,
+      );
+    }
 
     const dueReviewCount = plan.verses.filter((verse) =>
       isDueForReview(verse.schedule, args.now),
@@ -370,8 +575,7 @@ export const seedPreviewMemory = mutation({
 
     return {
       verseCount: plan.verses.length,
-      packCount: plan.packs.length + passagePlan.packs.length,
-      reviewLogCount: plan.reviews.length,
+      packCount: plan.packs.length + passagePacks.length,
       dueReviewCount,
       learningDueCount,
       verses: plan.verses.map((verse) => ({
@@ -383,16 +587,9 @@ export const seedPreviewMemory = mutation({
         startVerse: verse.reference.startVerse,
         endVerse: verse.reference.endVerse,
       })),
-      packs: plan.packs.map((pack) => ({
+      passagePacks: passagePacks.map((pack) => ({
         name: pack.name,
-        description: pack.description,
-        verseCount: pack.verseIds.length,
-      })),
-      passagePacks: passagePlan.packs.map((pack) => ({
-        name: pack.name,
-        description: pack.description,
         howToTry: pack.howToTry,
-        role: pack.role,
       })),
     };
   },

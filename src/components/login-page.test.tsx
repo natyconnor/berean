@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DESKTOP_AUTH_REDIRECT_PATH } from "@/lib/desktop-platform";
+import { STORAGE_KEY as TABS_STORAGE_KEY } from "@/lib/tab-context-internal";
+import { isWebSignInReturn } from "@/lib/web-sign-in-return";
 
 import { LoginPage } from "./login-page";
 
@@ -24,8 +26,23 @@ vi.mock("@convex-dev/auth/react", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children }: { to: string; children: ReactNode }) => (
-    <a href={to}>{children}</a>
+  Link: ({
+    to,
+    params,
+    children,
+    className,
+  }: {
+    to: string;
+    params?: { passageId: string };
+    children: ReactNode;
+    className?: string;
+  }) => (
+    <a
+      href={params ? to.replace("$passageId", params.passageId) : to}
+      className={className}
+    >
+      {children}
+    </a>
   ),
 }));
 
@@ -39,6 +56,9 @@ vi.mock("@/lib/dev-log", () => ({
 }));
 
 const WAITING_TEXT = "Finish signing in in your browser";
+const DESKTOP_REDIRECT = new RegExp(
+  `^${DESKTOP_AUTH_REDIRECT_PATH.replace(".", "\\.")}\\?signInAttempt=[\\w-]{16,64}$`,
+);
 
 function loggedActions(): string[] {
   return mocks.logInteraction.mock.calls.map(([, action]) => action);
@@ -53,6 +73,41 @@ beforeEach(() => {
 
 afterEach(() => {
   delete window.bereanDesktop;
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+describe("LoginPage signed in on the web", () => {
+  it("shows Enter Berean, linked to the first open tab, instead of Sign in", () => {
+    localStorage.setItem(
+      TABS_STORAGE_KEY,
+      JSON.stringify([{ id: "t1", passageId: "Romans-8", label: "Romans 8" }]),
+    );
+    render(<LoginPage isSignedIn />);
+
+    const enter = screen.getByRole("link", { name: "Enter Berean" });
+    expect(enter).toHaveAttribute("href", "/passage/Romans-8");
+    expect(
+      screen.queryByRole("button", { name: /Sign in with Google/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("falls back to John 1 when no tabs are saved", () => {
+    render(<LoginPage isSignedIn />);
+
+    expect(screen.getByRole("link", { name: "Enter Berean" })).toHaveAttribute(
+      "href",
+      "/passage/John-1",
+    );
+  });
+
+  it("shows only Loading… until auth is known", () => {
+    render(<LoginPage isLoading isSignedIn />);
+
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Enter Berean" })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
 });
 
 describe("LoginPage sign-in on the web", () => {
@@ -66,6 +121,8 @@ describe("LoginPage sign-in on the web", () => {
 
     expect(mocks.signIn).toHaveBeenCalledTimes(1);
     expect(mocks.signIn).toHaveBeenCalledWith("google");
+    // Coming back from Google goes into the app, not the landing page.
+    expect(isWebSignInReturn()).toBe(true);
     await waitFor(() => {
       expect(loggedActions()).toContain("sign-in-completed");
     });
@@ -76,6 +133,81 @@ describe("LoginPage sign-in on the web", () => {
       screen.queryByRole("button", { name: "Open browser again" }),
     ).not.toBeInTheDocument();
     expect(loggedActions()).not.toContain("sign-in-handed-off-to-browser");
+  });
+});
+
+const MAC_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+const WINDOWS_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+function stubUserAgent(userAgent: string) {
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(userAgent);
+}
+
+function downloadLink(): HTMLElement | null {
+  return screen.queryByRole("link", { name: "Download for Mac" });
+}
+
+describe("LoginPage Download for Mac", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("sits after Sign in with Google on a Mac, linking to /download", () => {
+    stubUserAgent(MAC_UA);
+    render(<LoginPage />);
+
+    const signIn = screen.getByRole("button", { name: "Sign in with Google" });
+    const download = downloadLink();
+    expect(download).toHaveAttribute("href", "/download");
+    expect(
+      signIn.compareDocumentPosition(download as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("sits after Enter Berean when signed in on a Mac", () => {
+    stubUserAgent(MAC_UA);
+    render(<LoginPage isSignedIn />);
+
+    const enter = screen.getByRole("link", { name: "Enter Berean" });
+    expect(enter.nextElementSibling).toBe(downloadLink());
+  });
+
+  it("stays clickable while Signing in… shows", async () => {
+    stubUserAgent(MAC_UA);
+    mocks.signIn.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Sign in with Google" }),
+    );
+
+    expect(screen.getByRole("button", { name: "Signing in…" })).toBeDisabled();
+    expect(downloadLink()).toHaveAttribute("href", "/download");
+    expect(downloadLink()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("shows with the connection trouble box too", () => {
+    stubUserAgent(MAC_UA);
+    render(<LoginPage authBootstrapStalled onRetryConnection={() => {}} />);
+
+    expect(screen.getByText(/Having trouble connecting/)).toBeInTheDocument();
+    expect(downloadLink()).toBeInTheDocument();
+  });
+
+  it("is absent off a Mac and inside the Mac app", () => {
+    stubUserAgent(WINDOWS_UA);
+    const { unmount } = render(<LoginPage />);
+    expect(downloadLink()).toBeNull();
+    unmount();
+
+    stubUserAgent(MAC_UA);
+    window.bereanDesktop = { isDesktop: true, platform: "darwin" };
+    render(<LoginPage />);
+    expect(downloadLink()).toBeNull();
   });
 });
 
@@ -94,12 +226,13 @@ describe("LoginPage sign-in in the desktop app", () => {
 
     expect(mocks.signIn).toHaveBeenCalledTimes(1);
     expect(mocks.signIn).toHaveBeenCalledWith("google", {
-      redirectTo: DESKTOP_AUTH_REDIRECT_PATH,
+      redirectTo: expect.stringMatching(DESKTOP_REDIRECT) as unknown,
     });
     expect(await screen.findByText(WAITING_TEXT)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Sign in with Google|Signing in/ }),
     ).not.toBeInTheDocument();
+    expect(isWebSignInReturn()).toBe(false);
     expect(loggedActions()).toContain("sign-in-handed-off-to-browser");
     expect(loggedActions()).not.toContain("sign-in-completed");
   });
@@ -119,9 +252,12 @@ describe("LoginPage sign-in in the desktop app", () => {
     await user.click(again);
 
     expect(mocks.signIn).toHaveBeenCalledTimes(2);
-    expect(mocks.signIn).toHaveBeenLastCalledWith("google", {
-      redirectTo: DESKTOP_AUTH_REDIRECT_PATH,
-    });
+    // Each attempt gets its own id, so only the newest tab's code is redeemed.
+    const redirects = mocks.signIn.mock.calls.map(
+      (call) => (call[1] as { redirectTo: string }).redirectTo,
+    );
+    expect(redirects[1]).toMatch(DESKTOP_REDIRECT);
+    expect(redirects[1]).not.toBe(redirects[0]);
     expect(screen.getByText(WAITING_TEXT)).toBeInTheDocument();
     expect(
       await screen.findByRole("button", { name: "Open browser again" }),

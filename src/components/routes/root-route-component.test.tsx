@@ -1,12 +1,33 @@
 import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RootRouteComponent } from "@/components/routes/root-route-component";
+import {
+  convexMock,
+  useConvexAuth,
+  useConvexConnectionState,
+} from "@/test/convex-mock";
+import { onboardingStatus } from "@/test/fixtures";
+import { api } from "../../../convex/_generated/api";
 
-const { authState, locationState } = vi.hoisted(() => ({
-  authState: { isAuthenticated: false, isLoading: false },
+const { locationState, versionState, loginPaints } = vi.hoisted(() => ({
+  loginPaints: [] as string[],
   locationState: { pathname: "/privacy", searchStr: "" },
+  versionState: {
+    latestVersion: null as { buildId: string; appVersion: string } | null,
+  },
 }));
+
+const authState = { isAuthenticated: false, isLoading: false };
+const getOnboardingStatus = convexMock.query(
+  api.onboarding.getOnboardingStatus,
+);
+const ensureNoteMilestones = convexMock.mutation(
+  api.onboarding.ensureNoteMilestones,
+);
+
+vi.mock("convex/react", () => import("@/test/convex-mock"));
+vi.mock("convex-helpers/react/cache", () => import("@/test/convex-mock"));
 
 vi.mock("@tanstack/react-router", async () => {
   const React = await import("react");
@@ -34,31 +55,6 @@ vi.mock("@tanstack/react-router", async () => {
   };
 });
 
-vi.mock("convex/react", () => ({
-  useConvexAuth: () => authState,
-  useMutation: () => vi.fn(),
-}));
-
-vi.mock("convex-helpers/react/cache", () => ({
-  useQuery: () => ({
-    mainTutorialCompletedAt: 1,
-    advancedSearchTutorialCompletedAt: 1,
-    focusModeTutorialCompletedAt: 1,
-    categoryColors: {},
-    milestones: {
-      notesCount: 0,
-      taggedNotesCount: 0,
-      distinctTagCount: 0,
-      heartsCount: 0,
-      hasInlineVerseLink: false,
-      hasExplicitVerseLink: false,
-      starterTagCount: 0,
-      customTagCount: 0,
-    },
-    hints: [],
-  }),
-}));
-
 vi.mock("@/hooks/use-dismiss-splash", () => ({
   useDismissSplashBackdrop: () => undefined,
 }));
@@ -69,21 +65,41 @@ vi.mock("@/hooks/use-preview-auto-sign-in", () => ({
 
 vi.mock("@/hooks/use-app-version-monitor", () => ({
   useAppVersionMonitor: () => ({
-    latestVersion: null,
-    showRefreshPrompt: false,
+    latestVersion: versionState.latestVersion,
+    showRefreshPrompt: versionState.latestVersion !== null,
     refreshToLatestVersion: vi.fn(),
   }),
 }));
 
 vi.mock("@/components/login-page", () => ({
-  LoginPage: ({ isLoading }: { isLoading?: boolean }) => (
-    <div data-testid="login-page">{isLoading ? "Loading…" : "Sign in"}</div>
-  ),
+  LoginPage: ({
+    isLoading,
+    isSignedIn,
+  }: {
+    isLoading?: boolean;
+    isSignedIn?: boolean;
+  }) => {
+    const text = isLoading
+      ? "Loading…"
+      : isSignedIn
+        ? "Enter Berean"
+        : "Sign in";
+    loginPaints.push(text);
+    return <div data-testid="login-page">{text}</div>;
+  },
 }));
 
 vi.mock("@/components/layout/app-shell", () => ({
-  AppShell: ({ children }: { children: ReactNode }) => (
-    <div data-testid="app-shell">{children}</div>
+  AppShell: ({
+    children,
+    webUpdate,
+  }: {
+    children: ReactNode;
+    webUpdate?: { buildId: string } | null;
+  }) => (
+    <div data-testid="app-shell" data-web-update={webUpdate?.buildId ?? ""}>
+      {children}
+    </div>
   ),
 }));
 
@@ -99,11 +115,26 @@ vi.mock("@/components/tutorial/staged-onboarding-provider", () => ({
   StagedOnboardingProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
+beforeEach(() => {
+  useConvexAuth.mockReturnValue(authState);
+  useConvexConnectionState.mockReturnValue({
+    isWebSocketConnected: false,
+    hasInflightRequests: false,
+  });
+  getOnboardingStatus.mockReturnValue(onboardingStatus());
+  ensureNoteMilestones.mockResolvedValue(null);
+});
+
 afterEach(() => {
   authState.isAuthenticated = false;
   authState.isLoading = false;
   locationState.pathname = "/privacy";
   locationState.searchStr = "";
+  versionState.latestVersion = null;
+  loginPaints.length = 0;
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
+  delete window.bereanDesktop;
   vi.useRealTimers();
 });
 
@@ -142,26 +173,6 @@ describe("RootRouteComponent legal navigation", () => {
     expect(splashOverlay()).not.toBeInTheDocument();
   });
 
-  it("loads Settings after a legal page without the splash overlay", () => {
-    authState.isAuthenticated = true;
-    const { rerender } = render(<RootRouteComponent />);
-
-    locationState.pathname = "/settings";
-    rerender(<RootRouteComponent />);
-
-    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
-    expect(splashOverlay()).not.toBeInTheDocument();
-  });
-
-  it("treats /license as a public legal page", () => {
-    locationState.pathname = "/license";
-    render(<RootRouteComponent />);
-
-    expect(screen.getByTestId("route-outlet")).toHaveTextContent("/license");
-    expect(splashOverlay()).not.toBeInTheDocument();
-    expect(screen.queryByTestId("login-page")).not.toBeInTheDocument();
-  });
-
   it("clears a protected-route splash overlay even if animationend never fires", () => {
     vi.useFakeTimers();
     locationState.pathname = "/passage/John-1";
@@ -174,5 +185,188 @@ describe("RootRouteComponent legal navigation", () => {
     expect(splashOverlay()).not.toBeInTheDocument();
     expect(screen.getByTestId("login-page")).toHaveTextContent("Sign in");
     vi.useRealTimers();
+  });
+
+  it("waits for the note totals row and asks the server to build it", () => {
+    authState.isAuthenticated = true;
+    locationState.pathname = "/passage/John-1";
+    getOnboardingStatus.mockReturnValue(null);
+    const { rerender } = render(<RootRouteComponent />);
+
+    expect(screen.queryByTestId("app-shell")).not.toBeInTheDocument();
+    expect(ensureNoteMilestones).toHaveBeenCalledTimes(1);
+
+    getOnboardingStatus.mockReturnValue(onboardingStatus());
+    rerender(<RootRouteComponent />);
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+    expect(ensureNoteMilestones).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call the note totals backfill once the row exists", () => {
+    authState.isAuthenticated = true;
+    locationState.pathname = "/passage/John-1";
+    render(<RootRouteComponent />);
+
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+    expect(ensureNoteMilestones).not.toHaveBeenCalled();
+  });
+});
+
+describe("RootRouteComponent home page", () => {
+  /** Auth resolves to signed in after the splash minimum, as on a real load. */
+  function finishSignedInLoad(rerender: () => void) {
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    authState.isLoading = false;
+    authState.isAuthenticated = true;
+    rerender();
+  }
+
+  it("keeps a signed-in website visitor on the landing page without waiting on onboarding", () => {
+    authState.isAuthenticated = true;
+    locationState.pathname = "/";
+    getOnboardingStatus.mockReturnValue(null);
+    render(<RootRouteComponent />);
+
+    expect(screen.getByTestId("login-page")).toHaveTextContent("Enter Berean");
+    expect(screen.queryByTestId("app-shell")).not.toBeInTheDocument();
+    expect(loginPaints).not.toContain("Sign in");
+  });
+
+  it("shows Loading… then Enter Berean, never Sign in, while auth loads", () => {
+    vi.useFakeTimers();
+    authState.isLoading = true;
+    locationState.pathname = "/";
+    const { rerender } = render(<RootRouteComponent />);
+    expect(screen.getByTestId("login-page")).toHaveTextContent("Loading…");
+
+    finishSignedInLoad(() => rerender(<RootRouteComponent />));
+
+    expect(screen.getByTestId("login-page")).toHaveTextContent("Enter Berean");
+    expect(loginPaints).not.toContain("Sign in");
+  });
+
+  it("sends the Mac app straight into the app from /", () => {
+    window.bereanDesktop = { isDesktop: true, platform: "darwin" };
+    authState.isAuthenticated = true;
+    locationState.pathname = "/";
+    render(<RootRouteComponent />);
+
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+    expect(screen.getByTestId("route-outlet")).toHaveTextContent("/");
+    expect(loginPaints).not.toContain("Enter Berean");
+  });
+
+  it.each([
+    ["the login page", "/"],
+    ["a legal page", "/privacy"],
+    ["a page that doesn't exist", "/no-such-page"],
+  ])(
+    "answers the Mac app's request to save drafts on %s",
+    (_page, pathname) => {
+      const stopAnswering = vi.fn();
+      const onFlushDrafts = vi.fn(() => stopAnswering);
+      window.bereanDesktop = {
+        isDesktop: true,
+        platform: "darwin",
+        onFlushDrafts,
+      };
+      locationState.pathname = pathname;
+      const { unmount } = render(<RootRouteComponent />);
+
+      expect(onFlushDrafts).toHaveBeenCalledTimes(1);
+      expect(stopAnswering).not.toHaveBeenCalled();
+      unmount();
+      expect(stopAnswering).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    [
+      "the sign-in marker",
+      () =>
+        sessionStorage.setItem("berean.webSignInStartedAt", `${Date.now()}`),
+    ],
+    [
+      "the ?code= callback",
+      () => window.history.replaceState(null, "", "/?code=abc"),
+    ],
+  ])(
+    "goes straight into the app after website sign-in (%s)",
+    (_label, arrange) => {
+      vi.useFakeTimers();
+      arrange();
+      authState.isLoading = true;
+      locationState.pathname = "/";
+      const { rerender } = render(<RootRouteComponent />);
+      expect(screen.getByTestId("login-page")).toHaveTextContent("Loading…");
+
+      finishSignedInLoad(() => rerender(<RootRouteComponent />));
+
+      expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+      expect(loginPaints).not.toContain("Enter Berean");
+    },
+  );
+
+  it("shows the landing page again on a refresh after sign-in", () => {
+    sessionStorage.setItem("berean.webSignInStartedAt", `${Date.now()}`);
+    authState.isAuthenticated = true;
+    locationState.pathname = "/";
+    const { unmount } = render(<RootRouteComponent />);
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+    unmount();
+
+    render(<RootRouteComponent />);
+    expect(screen.getByTestId("login-page")).toHaveTextContent("Enter Berean");
+  });
+
+  it("opens an app route directly for a signed-in website visitor", () => {
+    authState.isAuthenticated = true;
+    locationState.pathname = "/passage/Romans-8";
+    render(<RootRouteComponent />);
+
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+    expect(screen.getByTestId("route-outlet")).toHaveTextContent(
+      "/passage/Romans-8",
+    );
+    expect(screen.queryByTestId("login-page")).not.toBeInTheDocument();
+  });
+});
+
+describe("RootRouteComponent web update", () => {
+  const NEW_BUILD = { buildId: "build-2", appVersion: "1.23.0" };
+
+  it("keeps the website's corner card, signed in or not", () => {
+    versionState.latestVersion = NEW_BUILD;
+    locationState.pathname = "/passage/John-1";
+    const { rerender } = render(<RootRouteComponent />);
+    expect(screen.getByText("An update is available.")).toBeInTheDocument();
+
+    authState.isAuthenticated = true;
+    rerender(<RootRouteComponent />);
+    expect(screen.getByText("An update is available.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Refresh now" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hands a new build to the top bar instead of the card in the Mac app", () => {
+    window.bereanDesktop = { isDesktop: true, platform: "darwin" };
+    versionState.latestVersion = NEW_BUILD;
+    locationState.pathname = "/passage/John-1";
+    const { unmount } = render(<RootRouteComponent />);
+    // Sign-in screen: no card, and no app shell for an arrow.
+    expect(screen.queryByText("An update is available.")).toBeNull();
+    expect(screen.queryByTestId("app-shell")).toBeNull();
+    unmount();
+
+    authState.isAuthenticated = true;
+    render(<RootRouteComponent />);
+    expect(screen.queryByText("An update is available.")).toBeNull();
+    expect(screen.getByTestId("app-shell")).toHaveAttribute(
+      "data-web-update",
+      "build-2",
+    );
   });
 });

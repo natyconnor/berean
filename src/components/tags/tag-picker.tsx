@@ -1,10 +1,6 @@
-"use client";
-
 import {
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -18,11 +14,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useTypedText } from "@/components/tutorial/use-typed-text";
 import { normalizeTag } from "@/lib/tag-utils";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_MAX_SUGGESTIONS = 20;
+const MAX_SUGGESTIONS = 20;
 
 interface TagPickerProps {
   availableTags: string[];
@@ -34,13 +29,8 @@ interface TagPickerProps {
   allowCreate?: boolean;
   popoverDropdown?: boolean;
   clearInputOnEscape?: boolean;
-  showSuggestionsOnFocus?: boolean;
-  maxSuggestions?: number;
   selectedTagBadgeClassName?: string;
   inputClassName?: string;
-  tourId?: string;
-  tutorialPreviewTags?: string[];
-  tutorialAnimatePreview?: boolean;
   /** Renders after the input on the same row (e.g. Save). Narrows the dropdown anchor when using popoverDropdown. */
   trailingSlot?: ReactNode;
 }
@@ -55,70 +45,50 @@ export function TagPicker({
   allowCreate = false,
   popoverDropdown = false,
   clearInputOnEscape = false,
-  showSuggestionsOnFocus = true,
-  maxSuggestions = DEFAULT_MAX_SUGGESTIONS,
   selectedTagBadgeClassName,
   inputClassName,
-  tourId,
-  tutorialPreviewTags = [],
-  tutorialAnimatePreview = false,
   trailingSlot,
 }: TagPickerProps) {
   const [input, setInput] = useState("");
   const [isFocused, setIsFocused] = useState(false);
-  const [highlightedSuggestion, setHighlightedSuggestion] = useState(0);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const previewTags = tutorialPreviewTags.filter(
-    (tag) => !selectedTags.includes(tag),
-  );
-  const tutorialTag = previewTags[0] ?? "";
-  const shouldAnimatePreviewTag =
-    tutorialAnimatePreview && tutorialTag.length > 0;
-  const {
-    visibleText: animatedTutorialInput,
-    isComplete: isTutorialInputComplete,
-  } = useTypedText({
-    active: shouldAnimatePreviewTag,
-    text: tutorialTag,
-    charIntervalMs: 55,
-    startDelayMs: 120,
-    loop: true,
-    pauseAtEndMs: 1200,
-  });
+  /** Set by the arrow keys; null until then. */
+  const [highlightedSuggestion, setHighlightedSuggestion] = useState<
+    number | null
+  >(null);
 
+  const typedTag = normalizeTag(input);
+
+  // The typed tag itself first, then tags that start with it, then the rest.
   const suggestions = useMemo(() => {
-    const normalizedInput = input.trim().toLowerCase();
-    const shouldShowAll =
-      normalizedInput.length === 0 && showSuggestionsOnFocus;
-
-    if (normalizedInput.length === 0 && !shouldShowAll) {
-      return [];
-    }
-
-    return availableTags
+    const matches = availableTags
       .filter((tag) => !selectedTags.includes(tag))
-      .filter((tag) =>
-        normalizedInput.length === 0
-          ? true
-          : tag.toLowerCase().includes(normalizedInput),
-      )
-      .slice(0, maxSuggestions);
-  }, [
-    availableTags,
-    input,
-    maxSuggestions,
-    selectedTags,
-    showSuggestionsOnFocus,
-  ]);
+      .map((tag) => ({ tag, lower: tag.toLowerCase() }))
+      .filter(({ lower }) => lower.includes(typedTag));
+    const exact = matches.filter(({ lower }) => lower === typedTag);
+    const prefixed = matches.filter(
+      ({ lower }) => lower !== typedTag && lower.startsWith(typedTag),
+    );
+    const rest = matches.filter(({ lower }) => !lower.startsWith(typedTag));
+    return [...exact, ...prefixed, ...rest]
+      .map(({ tag }) => tag)
+      .slice(0, MAX_SUGGESTIONS);
+  }, [availableTags, selectedTags, typedTag]);
 
-  const activeSuggestionIndex =
-    suggestions.length === 0
+  // Where new tags can be made, Enter only completes what was typed: "love"
+  // must not become "beloved".
+  const defaultSuggestionIndex =
+    suggestions.length === 0 ||
+    (allowCreate && !suggestions[0].toLowerCase().startsWith(typedTag))
       ? -1
+      : 0;
+  const activeSuggestionIndex =
+    highlightedSuggestion === null
+      ? defaultSuggestionIndex
       : Math.min(highlightedSuggestion, suggestions.length - 1);
 
   const resetInput = useCallback(() => {
     setInput("");
-    setHighlightedSuggestion(0);
+    setHighlightedSuggestion(null);
   }, [setHighlightedSuggestion, setInput]);
 
   const handleSelectSuggestion = useCallback(
@@ -142,55 +112,37 @@ export function TagPicker({
     [onAddTag, resetInput, selectedTags],
   );
 
-  useEffect(() => {
-    if (!shouldAnimatePreviewTag) return;
-    inputRef.current?.focus();
-  }, [shouldAnimatePreviewTag]);
-
-  const visiblePreviewTags = shouldAnimatePreviewTag
-    ? isTutorialInputComplete
-      ? previewTags
-      : []
-    : previewTags;
-  const displayedInputValue = shouldAnimatePreviewTag
-    ? isTutorialInputComplete
-      ? ""
-      : animatedTutorialInput
-    : input;
-
   const inputAndSuggestions = (
     <>
       <Input
-        ref={inputRef}
         placeholder={inputPlaceholder}
-        value={displayedInputValue}
+        value={input}
         onChange={(event) => {
-          if (shouldAnimatePreviewTag) return;
           setInput(event.target.value);
-          setHighlightedSuggestion(0);
+          setHighlightedSuggestion(null);
         }}
         onFocus={() => setIsFocused(true)}
         onBlur={() => {
           setTimeout(() => setIsFocused(false), 120);
         }}
         onKeyDown={(event) => {
-          if (shouldAnimatePreviewTag) {
-            event.preventDefault();
-            return;
-          }
           if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
             return;
           }
           if (event.key === "ArrowDown" && suggestions.length > 0) {
             event.preventDefault();
-            setHighlightedSuggestion((prev) => (prev + 1) % suggestions.length);
+            setHighlightedSuggestion(
+              (activeSuggestionIndex + 1) % suggestions.length,
+            );
             return;
           }
 
           if (event.key === "ArrowUp" && suggestions.length > 0) {
             event.preventDefault();
-            setHighlightedSuggestion((prev) =>
-              prev === 0 ? suggestions.length - 1 : prev - 1,
+            setHighlightedSuggestion(
+              activeSuggestionIndex <= 0
+                ? suggestions.length - 1
+                : activeSuggestionIndex - 1,
             );
             return;
           }
@@ -227,8 +179,7 @@ export function TagPicker({
           }
 
           if (event.key === "Escape" && clearInputOnEscape) {
-            setInput("");
-            setHighlightedSuggestion(0);
+            resetInput();
           }
         }}
         className={cn("h-8 text-sm", inputClassName)}
@@ -266,29 +217,12 @@ export function TagPicker({
   );
 
   return (
-    <div className="space-y-2" {...(tourId ? { "data-tour-id": tourId } : {})}>
-      {(selectedTags.length > 0 ||
-        visiblePreviewTags.length > 0 ||
-        shouldAnimatePreviewTag) && (
-        <div
-          className={cn(
-            "flex flex-wrap gap-1",
-            shouldAnimatePreviewTag && "min-h-[22px]",
-          )}
-        >
-          {visiblePreviewTags.map((tag) => (
-            <Badge
-              key={`tutorial-${tag}`}
-              variant="outline"
-              className={cn("gap-1 border-dashed", selectedTagBadgeClassName)}
-              style={resolveTagStyle?.(tag)}
-            >
-              {tag}
-            </Badge>
-          ))}
+    <div className="space-y-2">
+      {selectedTags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
           {selectedTags.map((tag) => (
             <Badge
-              key={`selected-${tag}`}
+              key={tag}
               variant="outline"
               className={cn("gap-1", selectedTagBadgeClassName)}
               style={resolveTagStyle?.(tag)}

@@ -25,12 +25,12 @@ import {
 interface StagedOnboardingProviderProps {
   milestones: OnboardingMilestones;
   hints: FeatureHintRecord[];
-  isLoading: boolean;
   children: ReactNode;
 }
 
 interface HintCandidate {
-  eligible: boolean;
+  /** How many mounted components ask for this hint. */
+  requests: number;
   order: number;
 }
 
@@ -46,7 +46,6 @@ function selectHintCandidate(
   let selected: { hintId: FeatureHintId; candidate: HintCandidate } | null =
     null;
   for (const [hintId, candidate] of candidates) {
-    if (!candidate.eligible) continue;
     const priority = FEATURE_HINT_METADATA[hintId].priority;
     const selectedPriority =
       selected === null
@@ -67,7 +66,6 @@ function selectHintCandidate(
 export function StagedOnboardingProvider({
   milestones,
   hints,
-  isLoading,
   children,
 }: StagedOnboardingProviderProps) {
   const markShownMutation = useMutation(api.onboarding.markHintShown);
@@ -83,17 +81,14 @@ export function StagedOnboardingProvider({
   const hintCandidatesRef = useRef(new Map<FeatureHintId, HintCandidate>());
   const activeDisplayHintIdRef = useRef<FeatureHintId | null>(null);
   const cooldownUntilRef = useRef<number | null>(null);
-  const isLoadingRef = useRef(isLoading);
   const selectionTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    isLoadingRef.current = isLoading;
-  }, [isLoading]);
 
   useEffect(
     () => () => {
       if (selectionTimerRef.current !== null) {
         window.clearTimeout(selectionTimerRef.current);
+        // StrictMode runs this and mounts again; a leftover id blocks the queue.
+        selectionTimerRef.current = null;
       }
     },
     [],
@@ -126,22 +121,6 @@ export function StagedOnboardingProvider({
     (hintId: FeatureHintId) => hintsById.get(hintId)?.shownAt !== undefined,
     [hintsById],
   );
-  const isHintPending = useCallback(
-    (hintId: FeatureHintId, trigger: boolean) => {
-      if (!trigger) return false;
-      if (isLoading) return false;
-      const record = hintsById.get(hintId);
-      if (!record) return true;
-      // `shownAt` is exposure analytics only — do not clear pending on it.
-      // Display-queue hints call markShown as soon as the callout opens; if that
-      // flipped eligibility, releaseHintDisplay would tear the callout down
-      // immediately (the Memory first-heart reveal bug).
-      if (record.completedAt !== undefined) return false;
-      if (record.dismissedAt !== undefined) return false;
-      return true;
-    },
-    [hintsById, isLoading],
-  );
 
   const isHintDisplayActive = useCallback(
     (hintId: FeatureHintId) => activeDisplayHintId === hintId,
@@ -160,7 +139,6 @@ export function StagedOnboardingProvider({
 
   const runQueuedSelection = useCallback(() => {
     if (activeDisplayHintIdRef.current !== null) return;
-    if (isLoadingRef.current) return;
     if (cooldownUntilRef.current !== null) return;
 
     const selectedHintId = selectHintCandidate(hintCandidatesRef.current);
@@ -177,24 +155,19 @@ export function StagedOnboardingProvider({
   }, [runQueuedSelection]);
 
   const requestHintDisplay = useCallback(
-    (hintId: FeatureHintId, eligible: boolean) => {
+    (hintId: FeatureHintId) => {
       const current = hintCandidatesRef.current;
       const existing = current.get(hintId);
-      if (existing && existing.eligible === eligible) return;
-
       const next = new Map(current);
       next.set(hintId, {
-        eligible,
+        requests: (existing?.requests ?? 0) + 1,
         order: existing?.order ?? nextCandidateOrderRef.current,
       });
       if (!existing) {
         nextCandidateOrderRef.current += 1;
       }
       hintCandidatesRef.current = next;
-
-      if (eligible) {
-        scheduleQueuedSelection();
-      }
+      scheduleQueuedSelection();
     },
     [scheduleQueuedSelection],
   );
@@ -202,10 +175,15 @@ export function StagedOnboardingProvider({
   const releaseHintDisplay = useCallback(
     (hintId: FeatureHintId) => {
       const current = hintCandidatesRef.current;
-      if (current.has(hintId)) {
+      const existing = current.get(hintId);
+      if (existing) {
         const next = new Map(current);
-        next.delete(hintId);
+        const requests = existing.requests - 1;
+        if (requests > 0) next.set(hintId, { ...existing, requests });
+        else next.delete(hintId);
         hintCandidatesRef.current = next;
+        // Another open note editor still shows it.
+        if (requests > 0) return;
       }
       if (activeDisplayHintIdRef.current === hintId) {
         setActiveHint(null);
@@ -301,14 +279,12 @@ export function StagedOnboardingProvider({
       isHintCompleted,
       isHintDismissed,
       isHintShown,
-      isHintPending,
       isHintDisplayActive,
       requestHintDisplay,
       releaseHintDisplay,
       markShown,
       complete,
       dismiss,
-      isLoading,
     }),
     [
       complete,
@@ -316,9 +292,7 @@ export function StagedOnboardingProvider({
       isHintCompleted,
       isHintDismissed,
       isHintDisplayActive,
-      isHintPending,
       isHintShown,
-      isLoading,
       markShown,
       milestones,
       releaseHintDisplay,

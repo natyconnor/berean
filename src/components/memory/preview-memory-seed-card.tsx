@@ -1,53 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlaskConical, Loader2 } from "lucide-react";
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { userFacingErrorMessage } from "@/lib/user-facing-error";
 import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { MemoryDashboardCard } from "@/components/memory/memory-surface";
 
-type SeedSummary = {
-  verseCount: number;
-  packCount: number;
-  reviewLogCount: number;
-  dueReviewCount: number;
-  learningDueCount: number;
-  verses: Array<{
-    id: string;
-    label: string;
-    howToTry: string;
-    book: string;
-    chapter: number;
-    startVerse: number;
-    endVerse: number;
-  }>;
-  packs: Array<{
-    name: string;
-    description: string;
-    verseCount: number;
-  }>;
-  passagePacks: Array<{
-    name: string;
-    description: string;
-    howToTry: string;
-    role: string;
-  }>;
-};
+type SeedSummary = FunctionReturnType<
+  typeof api.seedPreviewMemory.seedPreviewMemory
+>;
 
 export function PreviewMemorySeedCard({
   now,
-  heartedTotal,
+  hasMemory,
   enabled,
   autoSeed = false,
+  seedTokens,
+  reseed = false,
+  onReseeded,
 }: {
   now: number;
-  /** Hearted verse count from `memoryStatus.total`. Undefined while loading. */
-  heartedTotal: number | undefined;
+  /**
+   * Anything in Memory: verses or passages, as Today's first run decides it.
+   * Undefined while loading.
+   */
+  hasMemory: boolean | undefined;
   /** Preview deploys and local `pnpm dev`. Hidden in production. */
   enabled: boolean;
   /** Vercel preview: load the sample set when the account is empty. */
   autoSeed?: boolean;
+  /** Preview `previewSeed` tokens: auto-seed only this small set. */
+  seedTokens?: string[];
+  /** Preview `previewReseed=1`: replace the account with `seedTokens` even if it has data. */
+  reseed?: boolean;
+  /** Called once a `reseed` succeeds, to drop `previewReseed` from the URL. */
+  onReseeded?: () => void;
 }) {
   const seedPreviewMemory = useMutation(
     api.seedPreviewMemory.seedPreviewMemory,
@@ -57,33 +47,40 @@ export function PreviewMemorySeedCard({
   const [summary, setSummary] = useState<SeedSummary | null>(null);
   const autoAttempted = useRef(false);
 
-  const runSeed = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await seedPreviewMemory({
-        now,
-        tzOffsetMinutes: new Date(now).getTimezoneOffset(),
-      });
-      setSummary(result);
-    } catch (caught) {
-      const message =
-        caught instanceof Error
-          ? caught.message
-          : "Couldn't load sample memory data.";
-      setError(message);
-    } finally {
-      setBusy(false);
-    }
-  }, [now, seedPreviewMemory]);
+  // No `tokens`: the full sample, which the button always asks for (F30).
+  // `onSeeded` runs only when the seed succeeded.
+  const runSeed = useCallback(
+    async (tokens?: string[], onSeeded?: () => void) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const result = await seedPreviewMemory({
+          now,
+          tzOffsetMinutes: new Date(now).getTimezoneOffset(),
+          ...(tokens ? { tokens } : {}),
+        });
+        setSummary(result);
+        onSeeded?.();
+      } catch (caught) {
+        setError(
+          userFacingErrorMessage(caught, "Couldn't load sample memory data."),
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [now, seedPreviewMemory],
+  );
 
   useEffect(() => {
     if (!enabled || !autoSeed) return;
-    if (heartedTotal !== 0) return;
+    if (hasMemory === undefined) return;
+    // F28: a seeded account keeps its data unless previewReseed asks.
+    if (hasMemory && !(reseed && seedTokens)) return;
     if (autoAttempted.current) return;
     autoAttempted.current = true;
-    void runSeed();
-  }, [autoSeed, enabled, heartedTotal, runSeed]);
+    void runSeed(seedTokens, reseed ? onReseeded : undefined);
+  }, [autoSeed, enabled, hasMemory, onReseeded, reseed, runSeed, seedTokens]);
 
   if (!enabled) return null;
 

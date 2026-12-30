@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  dueTodayBulkLabel,
-  libraryRow,
-  libraryRowAction,
-} from "./memory-library-row";
+import { dueTodayBulkLabel, libraryRow } from "./memory-library-row";
 import { DAY_MS, MIN_LEARNING_LOCK_MS } from "./memory-scheduler";
 
 // Tue Oct 13 2026, 09:00 in Los Angeles.
@@ -22,7 +18,7 @@ describe("libraryRow", () => {
     });
   });
 
-  it("waits without a button once today's step is done", () => {
+  it("offers Practice more once today's step is done (M3)", () => {
     expect(
       libraryRow(
         {
@@ -37,11 +33,11 @@ describe("libraryRow", () => {
     ).toEqual({
       line: "Later today you'll fill in the blanks.",
       dueToday: false,
-      action: null,
+      action: "practice-more",
     });
   });
 
-  it("waits until tomorrow when the lock is the next local day", () => {
+  it("offers Practice more until tomorrow when the lock is the next local day", () => {
     expect(
       libraryRow(
         {
@@ -56,7 +52,7 @@ describe("libraryRow", () => {
     ).toEqual({
       line: "Tomorrow you'll fill in the blanks.",
       dueToday: false,
-      action: null,
+      action: "practice-more",
     });
   });
 
@@ -81,12 +77,6 @@ describe("libraryRow", () => {
         TZ,
       ),
     ).toEqual({ line: "Next review Thu", dueToday: false, action: "practice" });
-  });
-
-  it("agrees with the action helper", () => {
-    expect(
-      libraryRowAction({ status: "reviewing", learnStage: 3, dueAt: NOW }, NOW),
-    ).toBe("review");
   });
 });
 

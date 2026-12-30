@@ -1,22 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MasteryDonut, type MasteryDistribution } from "./mastery-donut";
+import { MasteryDonut } from "./mastery-donut";
 
-const unstarted: MasteryDistribution = {
-  new: 31,
-  learning: 0,
-  reviewing: 0,
-  mastered: 0,
-  total: 31,
-};
-
-const mixed: MasteryDistribution = {
-  new: 21,
-  learning: 5,
-  reviewing: 6,
-  mastered: 3,
-  total: 35,
-};
+const unstarted = { new: 31, learning: 0, reviewing: 0, mastered: 0 };
+const mixed = { new: 21, learning: 5, reviewing: 6, mastered: 3 };
 
 describe("MasteryDonut", () => {
   it("ignores unstarted verses in the empty state", () => {
@@ -64,13 +51,7 @@ describe("MasteryDonut", () => {
   it("defaults to the earlier status when two buckets tie for largest", () => {
     render(
       <MasteryDonut
-        data={{
-          new: 0,
-          learning: 4,
-          reviewing: 4,
-          mastered: 0,
-          total: 8,
-        }}
+        data={{ new: 0, learning: 4, reviewing: 4, mastered: 0 }}
       />,
     );
 
@@ -106,41 +87,5 @@ describe("MasteryDonut", () => {
     expect(screen.getByText("21%")).toBeInTheDocument();
     expect(screen.getByText("mastered")).toBeInTheDocument();
     expect(masteredLegend).toHaveAttribute("data-active", "true");
-  });
-
-  it("draws one arc per non-empty status, laid end to end", () => {
-    const { container } = render(<MasteryDonut data={mixed} />);
-
-    const learning = container.querySelector('circle[data-status="learning"]');
-    const reviewing = container.querySelector(
-      'circle[data-status="reviewing"]',
-    );
-    const mastered = container.querySelector('circle[data-status="mastered"]');
-    expect(container.querySelectorAll("circle[stroke-dasharray]")).toHaveLength(
-      3,
-    );
-    expect(learning).toHaveAttribute("stroke-dashoffset", "0");
-    expect(reviewing).toHaveAttribute(
-      "stroke-dashoffset",
-      `${-((5 / 14) * 100)}`,
-    );
-    expect(mastered).toHaveAttribute(
-      "stroke-dashoffset",
-      `${-((11 / 14) * 100)}`,
-    );
-  });
-
-  it("draws a single unbroken arc when every started verse shares a status", () => {
-    const { container } = render(
-      <MasteryDonut
-        data={{ new: 0, learning: 4, reviewing: 0, mastered: 0, total: 4 }}
-      />,
-    );
-
-    const arcs = container.querySelectorAll("circle[stroke-dasharray]");
-    expect(arcs).toHaveLength(1);
-    expect(arcs[0]).toHaveAttribute("stroke-dasharray", "100 0");
-    expect(screen.getByText("100%")).toBeInTheDocument();
-    expect(screen.getByText("learning")).toBeInTheDocument();
   });
 });

@@ -2,11 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-colors";
-import { getSelectionOffsets } from "@/lib/highlight-utils";
-
-export interface HighlightToolbarHandle {
-  refreshPosition: () => void;
-}
+import { getSelectionOffsets } from "@/lib/highlight-selection";
 
 interface HighlightToolbarProps {
   verseTextRef: React.RefObject<HTMLSpanElement | null>;
@@ -117,6 +113,17 @@ export function HighlightToolbar({
     onVisibleChange(true);
     return () => onVisibleChange(false);
   }, [visible, onVisibleChange]);
+
+  // The toolbar is `fixed`, so it has to follow the text when the page scrolls.
+  useEffect(() => {
+    if (!visible) return;
+    const handleScroll = () => {
+      if (!isPrimaryPointerDownRef.current) updatePosition();
+    };
+    const opts = { capture: true, passive: true };
+    window.addEventListener("scroll", handleScroll, opts);
+    return () => window.removeEventListener("scroll", handleScroll, opts);
+  }, [updatePosition, visible]);
 
   const handleColorClick = useCallback(
     (colorId: string) => {

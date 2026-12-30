@@ -2,8 +2,8 @@ import {
   isDueForLearning,
   isDueForReview,
   isLearningLocked,
-  isLearningPhase,
   isReviewPhase,
+  requiredRepsFor,
   type MemoryStatus,
 } from "./memory-scheduler";
 
@@ -19,12 +19,66 @@ export interface MemorySessionCandidate {
 
 /**
  * Practice is optional extra recall for verses that have graduated from the
- * learning ladder. It intentionally excludes new and in-progress verses.
+ * learning ladder. It never changes progress, so a due verse is left to Review
+ * and can't be warmed up here first.
  */
 export function isPracticeSessionCandidate(
   candidate: MemorySessionCandidate,
+  now: number,
 ): boolean {
-  return candidate.status !== undefined && isReviewPhase(candidate.status);
+  return (
+    candidate.status !== undefined &&
+    isReviewPhase(candidate.status) &&
+    !isReviewSessionCandidate(candidate, now)
+  );
+}
+
+/** The due verses a Practice session left out, and where to review them. */
+export interface DueInReview {
+  count: number;
+  reviewHref: string;
+}
+
+/**
+ * Practice more: a single or pack verse in Learning whose step for today is
+ * done (soft-locked). It is practice only, on the step it just cleared
+ * ({@link practiceMoreStage}). Passages are not verse candidates, so they
+ * never reach this.
+ */
+export function offersPracticeMore(
+  candidate: MemorySessionCandidate,
+  now: number,
+): boolean {
+  return (
+    candidate.status === "learning" &&
+    candidate.dueAt !== undefined &&
+    isLearningLocked(
+      {
+        status: candidate.status,
+        dueAt: candidate.dueAt,
+        lastReviewedAt: candidate.lastReviewedAt,
+      },
+      now,
+    )
+  );
+}
+
+/**
+ * The step a locked Learning verse cleared today: clearing a step moves the
+ * verse up one, so it is the one below its current step.
+ */
+export function practiceMoreStage(learnStage: number): number {
+  return Math.max(0, learnStage - 1);
+}
+
+/**
+ * Banked reps behind Practice more's hints: those of the verse's last scored
+ * try of that step today. Reps rise one pass at a time and the pass that
+ * reaches the full count clears the step and locks the day, so that last try
+ * was always made with one pass to go.
+ */
+export function practiceMoreReps(stage: number, wordCount?: number): number {
+  return Math.max(0, requiredRepsFor(stage, wordCount) - 1);
 }
 
 /**
@@ -90,7 +144,7 @@ export function isMemorySessionCandidate(
   if (kind === "review") {
     return isReviewSessionCandidate(candidate, now);
   }
-  return isPracticeSessionCandidate(candidate);
+  return isPracticeSessionCandidate(candidate, now);
 }
 
 /** Something is memorized (`memoryStats`), so Extra practice has verses. */
@@ -132,15 +186,5 @@ export function hasSessionWorkLeft(
   if (kind === "practice") return true;
   if (kind === "review") return isReviewSessionCandidate(progress, now);
   if (progress.status === undefined) return false;
-  return (
-    isLearningPhase(progress.status) &&
-    !isLearningLocked(
-      {
-        status: progress.status,
-        dueAt: progress.dueAt ?? now,
-        lastReviewedAt: progress.lastReviewedAt,
-      },
-      now,
-    )
-  );
+  return isLearningSessionCandidate(progress, now, true);
 }

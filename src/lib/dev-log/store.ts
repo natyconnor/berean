@@ -1,3 +1,9 @@
+import {
+  readStorageItem,
+  removeStorageItem,
+  writeStorageItem,
+} from "@/lib/browser-storage";
+
 import type { DevLogEntry, DevLogLevel } from "./types";
 
 export const DEV_LOG_MAX_ENTRIES = 800;
@@ -9,18 +15,7 @@ let entries: DevLogEntry[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
 
-let mirrorToConsole = false;
-
-function readMirrorFromSession(): boolean {
-  if (typeof sessionStorage === "undefined") return false;
-  try {
-    return sessionStorage.getItem(MIRROR_SESSION_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-mirrorToConsole = readMirrorFromSession();
+let mirrorToConsole = readStorageItem("session", MIRROR_SESSION_KEY) === "1";
 
 function notify(): void {
   for (const listener of listeners) {
@@ -62,16 +57,10 @@ export function getMirrorToConsole(): boolean {
 
 export function setMirrorToConsole(value: boolean): void {
   mirrorToConsole = value;
-  try {
-    if (typeof sessionStorage !== "undefined") {
-      if (value) {
-        sessionStorage.setItem(MIRROR_SESSION_KEY, "1");
-      } else {
-        sessionStorage.removeItem(MIRROR_SESSION_KEY);
-      }
-    }
-  } catch {
-    /* ignore quota / private mode */
+  if (value) {
+    writeStorageItem("session", MIRROR_SESSION_KEY, "1");
+  } else {
+    removeStorageItem("session", MIRROR_SESSION_KEY);
   }
   notify();
 }

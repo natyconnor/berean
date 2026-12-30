@@ -32,17 +32,6 @@ export interface EsvChapterData {
   copyright: string;
 }
 
-/** Bumped when cached chapter shape, parsing, or cache keying changes. */
-const CACHE_PREFIX = "esv_cache_v3_";
-
-function passageCacheKey(query: string): string {
-  return `${CACHE_PREFIX}${query}`;
-}
-
-function parseStoredJson(value: string): unknown {
-  return JSON.parse(value) as unknown;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
 }
@@ -89,26 +78,6 @@ export function isEsvChapterData(value: unknown): value is EsvChapterData {
     Array.isArray(value.verses) &&
     value.verses.every(isEsvVerse)
   );
-}
-
-export function getCachedPassage(query: string): EsvChapterData | null {
-  try {
-    const cached = sessionStorage.getItem(passageCacheKey(query));
-    if (!cached) return null;
-    const parsed = parseStoredJson(cached);
-    return isEsvChapterData(parsed) ? parsed : null;
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-export function setCachedPassage(query: string, data: EsvChapterData): void {
-  try {
-    sessionStorage.setItem(passageCacheKey(query), JSON.stringify(data));
-  } catch {
-    // ignore — sessionStorage might be full
-  }
 }
 
 /** Narrow full-chapter ESV data to an inclusive verse range (for previews). */

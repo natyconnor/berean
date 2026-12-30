@@ -1,13 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BIBLE_BOOKS, displayBookName } from "@/lib/bible-books";
-import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import {
   EMPTY_NOTE_BODY,
   type NoteBody,
   noteBodyToPlainText,
 } from "@/lib/note-inline-content";
-import { formatVerseRef } from "@/lib/verse-ref-utils";
 import { InlineVerseEditor } from "./inline-verse-editor";
 
 vi.mock("@/hooks/use-esv-reference", () => ({
@@ -21,151 +18,147 @@ vi.mock("@/hooks/use-verse-link-navigation", () => ({
   useVerseLinkNavigation: () => vi.fn(),
 }));
 
-function placeCaretAtEnd(node: Text) {
+function placeCaretAt(node: Text, offset: number) {
   const selection = window.getSelection();
   if (!selection) {
     throw new Error("Selection API unavailable");
   }
 
   const range = document.createRange();
-  range.setStart(node, node.data.length);
+  range.setStart(node, offset);
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
 }
 
-function typeAtQuery(editor: HTMLElement, html: string) {
+function placeCaretAtEnd(node: Text) {
+  placeCaretAt(node, node.data.length);
+}
+
+function typeAtQuery(editor: HTMLElement, html: string, caretOffset?: number) {
   editor.innerHTML = html;
   const textNode = editor.firstChild;
   if (!(textNode instanceof Text)) {
     throw new Error("Expected text node");
   }
-  placeCaretAtEnd(textNode);
+  placeCaretAt(textNode, caretOffset ?? textNode.data.length);
   act(() => {
     fireEvent.input(editor);
   });
 }
 
-const SINGLE_CHAPTER_BOOKS = BIBLE_BOOKS.filter((book) => book.chapters === 1);
-
-function singleChapterReadyQueries(): Array<[string, RegExp]> {
-  const queries: Array<[string, RegExp]> = [];
-  for (const book of SINGLE_CHAPTER_BOOKS) {
-    const maxVerse = getChapterVerseCount(book.name, 1) ?? 0;
-    const verses = [2, 9, 10].filter((verse) => verse <= maxVerse);
-    const ranges = [
-      [2, 3],
-      [1, 3],
-      [1, 1],
-      [3, 5],
-      [10, 12],
-      [9, 10],
-    ].filter(([, end]) => end <= maxVerse);
-    for (const verse of verses) {
-      queries.push([
-        `@${book.name} ${verse}`,
-        new RegExp(
-          `${formatVerseRef({
-            book: book.name,
-            chapter: 1,
-            startVerse: verse,
-            endVerse: verse,
-          })} is ready to insert`,
-          "i",
-        ),
-      ]);
-    }
-    for (const [start, end] of ranges) {
-      queries.push([
-        `@${book.name} ${start}-${end}`,
-        new RegExp(
-          `${formatVerseRef({
-            book: book.name,
-            chapter: 1,
-            startVerse: start,
-            endVerse: end,
-          })} is ready to insert`,
-          "i",
-        ),
-      ]);
-    }
-  }
-  return queries;
+function dismissSuggestions(editor: HTMLElement) {
+  act(() => {
+    fireEvent.keyDown(editor, { key: "Escape" });
+    fireEvent.keyUp(editor);
+  });
 }
 
-function singleChapterPartialRangeQueries(): Array<[string, string]> {
-  const queries: Array<[string, string]> = [];
-  for (const book of SINGLE_CHAPTER_BOOKS) {
-    const maxVerse = getChapterVerseCount(book.name, 1) ?? 0;
-    for (const verse of [2, 3, 10, 12].filter((value) => value <= maxVerse)) {
-      queries.push([
-        `@${book.name} ${verse}-`,
-        `Keep typing the end of the range for ${displayBookName(book.name)} 1:${verse}.`,
-      ]);
-    }
+function moveCaret(editor: HTMLElement, offset: number) {
+  const textNode = editor.firstChild;
+  if (!(textNode instanceof Text)) {
+    throw new Error("Expected text node");
   }
-  return queries;
+  placeCaretAt(textNode, offset);
+}
+
+const JOHN_3_16 = {
+  book: "John",
+  chapter: 3,
+  startVerse: 16,
+  endVerse: 16,
+} as const;
+
+/** An empty note on John 3:16; `latestBody` reads what was last typed. */
+function renderEditor() {
+  let latest: NoteBody = EMPTY_NOTE_BODY;
+  render(
+    <InlineVerseEditor
+      initialBody={EMPTY_NOTE_BODY}
+      verseRef={JOHN_3_16}
+      onChange={(body) => {
+        latest = body;
+      }}
+    />,
+  );
+  return { editor: screen.getByRole("textbox"), latestBody: () => latest };
 }
 
 describe("InlineVerseEditor", () => {
-  it("reads a browser-inserted line break between inline and block content", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
+  it.each(["\n", "\r\n", "\r"])(
+    "pastes a line ending of %j as one line break",
+    (lineEnding) => {
+      const onChange = vi.fn();
+      render(
+        <InlineVerseEditor
+          initialBody={EMPTY_NOTE_BODY}
+          verseRef={JOHN_3_16}
+          onChange={onChange}
+        />,
+      );
+
+      const text = `For God${lineEnding}so loved`;
+      fireEvent.paste(screen.getByRole("textbox"), {
+        clipboardData: { getData: () => text },
+      });
+
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          segments: [
+            { type: "text", text: "For God" },
+            { type: "lineBreak" },
+            { type: "text", text: "so loved" },
+          ],
+        }),
+      );
+    },
+  );
+
+  it("does not place the caret when autoFocus is false", () => {
+    const addRange = vi.spyOn(Selection.prototype, "addRange");
 
     render(
       <InlineVerseEditor
         initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
+        verseRef={{ book: "John", chapter: 1, startVerse: 1, endVerse: 1 }}
+        autoFocus={false}
+        onChange={() => {}}
       />,
     );
 
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "Line one<div>Line two</div>";
+    expect(addRange).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).not.toHaveFocus();
+    addRange.mockRestore();
+  });
+
+  it.each([
+    ["Line one<div>Line two</div>", "Line one\nLine two"],
+    ["<div>Line one</div>Line two", "Line one\nLine two"],
+    ["a<div>b</div><div>c</div>", "a\nb\nc"],
+    ["<p>a</p><p></p><p>b</p>", "a\nb"],
+    ["<p>a</p><p><br></p><p>b</p>", "a\n\nb"],
+  ])("reads the lines of %s as the browser shows them", (html, text) => {
+    const { editor, latestBody } = renderEditor();
+    editor.innerHTML = html;
     act(() => {
       fireEvent.input(editor);
     });
 
-    expect(noteBodyToPlainText(latestBody)).toBe("Line one\nLine two");
+    expect(noteBodyToPlainText(latestBody())).toBe(text);
   });
 
   it("preserves consecutive explicit line breaks", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor, latestBody } = renderEditor();
     editor.innerHTML = "Line one<br><br>Line two";
     act(() => {
       fireEvent.input(editor);
     });
 
-    expect(noteBodyToPlainText(latestBody)).toBe("Line one\n\nLine two");
+    expect(noteBodyToPlainText(latestBody())).toBe("Line one\n\nLine two");
   });
 
   it("inserts a single line break on Enter when @ verse query is not active", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor, latestBody } = renderEditor();
     editor.innerHTML = "@John 3:16 and more";
     const textNode = editor.firstChild;
     if (!(textNode instanceof Text)) {
@@ -179,54 +172,11 @@ describe("InlineVerseEditor", () => {
     act(() => {
       fireEvent.keyDown(editor, { key: "Enter" });
     });
-    expect(noteBodyToPlainText(latestBody)).toBe("@John 3:16 and more\n");
-  });
-
-  it("inserts one line break when pressing Enter after a line of text", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "This is line 1";
-    const textNode = editor.firstChild;
-    if (!(textNode instanceof Text)) {
-      throw new Error("Expected text node");
-    }
-    placeCaretAtEnd(textNode);
-    act(() => {
-      fireEvent.input(editor);
-    });
-
-    act(() => {
-      fireEvent.keyDown(editor, { key: "Enter" });
-    });
-
-    expect(noteBodyToPlainText(latestBody)).toBe("This is line 1\n");
+    expect(noteBodyToPlainText(latestBody())).toBe("@John 3:16 and more\n");
   });
 
   it("adds a layout sentinel break at end without duplicating stored line breaks", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor, latestBody } = renderEditor();
     editor.innerHTML = "This is line 1";
     const textNode = editor.firstChild;
     if (!(textNode instanceof Text)) {
@@ -241,252 +191,61 @@ describe("InlineVerseEditor", () => {
       fireEvent.keyDown(editor, { key: "Enter" });
     });
 
-    expect(noteBodyToPlainText(latestBody)).toBe("This is line 1\n");
+    expect(noteBodyToPlainText(latestBody())).toBe("This is line 1\n");
     const sentinelBreaks = editor.querySelectorAll(
       "br[data-note-break-sentinel='true']",
     );
     expect(sentinelBreaks.length).toBe(1);
   });
 
-  it("still intercepts Enter for an active verse query", () => {
-    const onChange = vi.fn();
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={onChange}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "@John 3:16";
-    const textNode = editor.firstChild;
-    if (!(textNode instanceof Text)) {
-      throw new Error("Expected text node");
-    }
-    placeCaretAtEnd(textNode);
-    act(() => {
-      fireEvent.input(editor);
-    });
-
-    const enterEvent = new KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      cancelable: true,
-    });
-
-    let dispatchResult = true;
-    act(() => {
-      dispatchResult = editor.dispatchEvent(enterEvent);
-    });
-    expect(dispatchResult).toBe(false);
-    expect(enterEvent.defaultPrevented).toBe(true);
-  });
-
-  it("inserts a chapter link when Enter is pressed on @John 3", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "@John 3";
-    const textNode = editor.firstChild;
-    if (!(textNode instanceof Text)) {
-      throw new Error("Expected text node");
-    }
-    placeCaretAtEnd(textNode);
-    act(() => {
-      fireEvent.input(editor);
-    });
+  it.each([
+    [
+      "John 3",
+      {
+        book: "John",
+        chapter: 3,
+        startVerse: 1,
+        endVerse: 1,
+        scope: "chapter",
+      },
+    ],
+    ["Jude 2", { book: "Jude", chapter: 1, startVerse: 2, endVerse: 2 }],
+    ["Jude 1", { book: "Jude", chapter: 1, startVerse: 1, endVerse: 1 }],
+    [
+      "Jude",
+      {
+        book: "Jude",
+        chapter: 1,
+        startVerse: 1,
+        endVerse: 1,
+        scope: "chapter",
+      },
+    ],
+  ])("inserts a link when Enter is pressed on @%s", (label, ref) => {
+    const { editor, latestBody } = renderEditor();
+    typeAtQuery(editor, `@${label}`);
 
     expect(
-      screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+      screen.getByRole("button", {
+        name: new RegExp(`${label} is ready to insert`, "i"),
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Insert chapter link")).not.toBeInTheDocument();
-
-    act(() => {
-      fireEvent.keyDown(editor, { key: "Enter" });
-    });
-
-    expect(latestBody.segments).toEqual([
-      {
-        type: "verseRef",
-        label: "John 3",
-        ref: {
-          book: "John",
-          chapter: 3,
-          startVerse: 1,
-          endVerse: 1,
-          scope: "chapter",
-        },
-      },
-      {
-        type: "text",
-        text: " ",
-      },
-    ]);
-    expect(noteBodyToPlainText(latestBody)).toBe("John 3 ");
-  });
-
-  it("inserts a verse link when Enter is pressed on @Jude 2", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "@Jude 2";
-    const textNode = editor.firstChild;
-    if (!(textNode instanceof Text)) {
-      throw new Error("Expected text node");
-    }
-    placeCaretAtEnd(textNode);
-    act(() => {
-      fireEvent.input(editor);
-    });
-
-    expect(
-      screen.getByRole("button", { name: /Jude 1:2 is ready to insert/i }),
-    ).toBeInTheDocument();
-
-    act(() => {
-      fireEvent.keyDown(editor, { key: "Enter" });
-    });
-
-    expect(latestBody.segments).toEqual([
-      {
-        type: "verseRef",
-        label: "Jude 1:2",
-        ref: {
-          book: "Jude",
-          chapter: 1,
-          startVerse: 2,
-          endVerse: 2,
-        },
-      },
-      {
-        type: "text",
-        text: " ",
-      },
-    ]);
-    expect(noteBodyToPlainText(latestBody)).toBe("Jude 1:2 ");
-  });
-
-  it("inserts a verse link when Enter is pressed on @Jude 1", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    typeAtQuery(editor, "@Jude 1");
-
-    expect(
-      screen.getByRole("button", { name: /Jude 1:1 is ready to insert/i }),
-    ).toBeInTheDocument();
     expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
 
     act(() => {
       fireEvent.keyDown(editor, { key: "Enter" });
     });
 
-    expect(latestBody.segments).toEqual([
-      {
-        type: "verseRef",
-        label: "Jude 1:1",
-        ref: {
-          book: "Jude",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-        },
-      },
-      {
-        type: "text",
-        text: " ",
-      },
+    expect(latestBody().segments).toEqual([
+      { type: "verseRef", label, ref },
+      { type: "text", text: " " },
     ]);
-    expect(noteBodyToPlainText(latestBody)).toBe("Jude 1:1 ");
-  });
-
-  it("inserts a book-named chapter link when Enter is pressed on exact @Jude", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
-
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    typeAtQuery(editor, "@Jude");
-
-    expect(
-      screen.getByRole("button", { name: /Jude is ready to insert/i }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
-
-    act(() => {
-      fireEvent.keyDown(editor, { key: "Enter" });
-    });
-
-    expect(latestBody.segments).toEqual([
-      {
-        type: "verseRef",
-        label: "Jude",
-        ref: {
-          book: "Jude",
-          chapter: 1,
-          startVerse: 1,
-          endVerse: 1,
-          scope: "chapter",
-        },
-      },
-      {
-        type: "text",
-        text: " ",
-      },
-    ]);
-    expect(noteBodyToPlainText(latestBody)).toBe("Jude ");
+    expect(noteBodyToPlainText(latestBody())).toBe(`${label} `);
   });
 
   it("does not turn exact @John into a chapter link", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, "@John");
 
     expect(screen.getAllByText("Complete book name").length).toBeGreaterThan(0);
@@ -496,15 +255,7 @@ describe("InlineVerseEditor", () => {
   });
 
   it("hints a verse number on a single-chapter chapter link", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, "@Jude");
     expect(
       screen.getByText(
@@ -521,15 +272,7 @@ describe("InlineVerseEditor", () => {
   });
 
   it("keeps the colon-verse hint on a multi-chapter chapter link", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, "@John 3");
     expect(
       screen.getByText(
@@ -552,15 +295,7 @@ describe("InlineVerseEditor", () => {
     "@John 3:0-4",
     "@John 3:4-0",
   ])("says verses start at 1 for %s", (query) => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, query);
     expect(screen.getByText("Verses start at 1.")).toBeInTheDocument();
     expect(
@@ -579,15 +314,7 @@ describe("InlineVerseEditor", () => {
   it.each(["@Jude 5-3", "@John 3:5-3"])(
     "says the range is backwards for %s",
     (query) => {
-      render(
-        <InlineVerseEditor
-          initialBody={EMPTY_NOTE_BODY}
-          verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-          onChange={() => {}}
-        />,
-      );
-
-      const editor = screen.getByRole("textbox");
+      const { editor } = renderEditor();
       typeAtQuery(editor, query);
       expect(screen.getByText("That range is backwards.")).toBeInTheDocument();
       expect(
@@ -600,34 +327,8 @@ describe("InlineVerseEditor", () => {
     },
   );
 
-  it.each([
-    ["@Jude 1", /Jude 1:1 is ready to insert/i],
-    ["@Jude 2-3", /Jude 1:2-3 is ready to insert/i],
-    ["@John 3:16", /John 3:16 is ready to insert/i],
-  ])("keeps a ready insert for %s", (query, readyName) => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
-    typeAtQuery(editor, query);
-    expect(screen.getByRole("button", { name: readyName })).toBeInTheDocument();
-  });
-
   it("describes an invalid single-chapter Book N as a missing verse", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, "@Jude 26");
     expect(screen.getByText("Jude only has 25 verses.")).toBeInTheDocument();
     expect(
@@ -647,29 +348,13 @@ describe("InlineVerseEditor", () => {
   });
 
   it("keeps book plus chapter when a multi-chapter verse is out of range", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, "@John 3:37");
     expect(screen.getByText("John 3 only has 36 verses.")).toBeInTheDocument();
   });
 
   it("keeps chapter errors for John 0 and an explicit Jude chapter", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, "@John 0");
     expect(screen.getByText("John has 21 chapters.")).toBeInTheDocument();
     expect(
@@ -684,15 +369,7 @@ describe("InlineVerseEditor", () => {
   });
 
   it("keeps book-name completion for an inexact Jude prefix", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     typeAtQuery(editor, "@Jud");
 
     expect(screen.getByText("Jude")).toBeInTheDocument();
@@ -702,37 +379,32 @@ describe("InlineVerseEditor", () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each(singleChapterReadyQueries())(
+  it.each([
+    ["@2 John 2", "2 John 2"],
+    ["@2 John 10", "2 John 10"],
+    ["@2 John 1-3", "2 John 1-3"],
+    ["@2 John 9-10", "2 John 9-10"],
+    ["@Jude 2", "Jude 2"],
+    ["@Jude 10", "Jude 10"],
+    ["@Jude 1-3", "Jude 1-3"],
+    ["@Jude 9-10", "Jude 9-10"],
+  ])(
     "hides book suggestions once %s is a ready verse range",
-    (html, readyName) => {
-      render(
-        <InlineVerseEditor
-          initialBody={EMPTY_NOTE_BODY}
-          verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-          onChange={() => {}}
-        />,
-      );
-
-      const editor = screen.getByRole("textbox");
+    (html, reference) => {
+      const { editor } = renderEditor();
       typeAtQuery(editor, html);
 
       expect(
-        screen.getByRole("button", { name: readyName }),
+        screen.getByRole("button", {
+          name: new RegExp(`${reference} is ready to insert`),
+        }),
       ).toBeInTheDocument();
       expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
     },
   );
 
   it("hides book suggestions after typing @Jude 2-3 one character at a time", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 1, startVerse: 1, endVerse: 1 }}
-        onChange={() => {}}
-      />,
-    );
-
-    const editor = screen.getByRole("textbox");
+    const { editor } = renderEditor();
     const typed = "@Jude 2-3";
     let soFar = "";
     for (const character of typed) {
@@ -741,23 +413,20 @@ describe("InlineVerseEditor", () => {
     }
 
     expect(
-      screen.getByRole("button", { name: /Jude 1:2-3 is ready to insert/i }),
+      screen.getByRole("button", { name: /Jude 2-3 is ready to insert/i }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
   });
 
-  it.each(singleChapterPartialRangeQueries())(
+  it.each([
+    ["@2 John 2-", "Keep typing the end of the range for 2 John 2."],
+    ["@2 John 10-", "Keep typing the end of the range for 2 John 10."],
+    ["@Jude 2-", "Keep typing the end of the range for Jude 2."],
+    ["@Jude 10-", "Keep typing the end of the range for Jude 10."],
+  ])(
     "keeps the verse popover open for %s without a book suggestion",
     (html, status) => {
-      render(
-        <InlineVerseEditor
-          initialBody={EMPTY_NOTE_BODY}
-          verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-          onChange={() => {}}
-        />,
-      );
-
-      const editor = screen.getByRole("textbox");
+      const { editor } = renderEditor();
       typeAtQuery(editor, html);
 
       expect(screen.getByText(status)).toBeInTheDocument();
@@ -765,16 +434,33 @@ describe("InlineVerseEditor", () => {
     },
   );
 
-  it("still hides the popover for a multi-chapter Book N-M query", () => {
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={() => {}}
-      />,
-    );
+  it("drops 1: from one-chapter @-link hint lines", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "@Philemon 1:");
+    expect(
+      screen.getByText("Link Philemon, or keep typing a verse."),
+    ).toBeInTheDocument();
 
-    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@Philemon 1:3-");
+    expect(
+      screen.getByText("Keep typing the end of the range for Philemon 3."),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "@Philemon 1:5");
+    expect(
+      screen.getByRole("button", {
+        name: /Philemon 5 is ready to insert/i,
+      }),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "@John 1:5");
+    expect(
+      screen.getByRole("button", { name: /John 1:5 is ready to insert/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("still hides the popover for a multi-chapter Book N-M query", () => {
+    const { editor } = renderEditor();
     editor.innerHTML = "@John 3-5";
     const textNode = editor.firstChild;
     if (!(textNode instanceof Text)) {
@@ -791,36 +477,103 @@ describe("InlineVerseEditor", () => {
     expect(screen.queryByText("Complete book name")).not.toBeInTheDocument();
   });
 
-  it("inserts a verse link when the ready status is clicked", () => {
-    let latestBody: NoteBody = EMPTY_NOTE_BODY;
+  it("opens passage suggestions after a space or at the start of the text", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    expect(
+      screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+    ).toBeInTheDocument();
 
-    render(
-      <InlineVerseEditor
-        initialBody={EMPTY_NOTE_BODY}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
-        onChange={(body) => {
-          latestBody = body;
-        }}
-      />,
-    );
+    typeAtQuery(editor, "See @John 3");
+    expect(
+      screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+    ).toBeInTheDocument();
+  });
 
-    const editor = screen.getByRole("textbox");
-    editor.innerHTML = "@John 3:16";
-    const textNode = editor.firstChild;
-    if (!(textNode instanceof Text)) {
-      throw new Error("Expected text node");
+  it("opens passage suggestions after punctuation", () => {
+    const { editor } = renderEditor();
+    for (const prefix of ["(", "[", "{", '"', "'", "-", "/"]) {
+      typeAtQuery(editor, `${prefix}@John 3`);
+      expect(
+        screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+      ).toBeInTheDocument();
     }
-    placeCaretAtEnd(textNode);
-    act(() => {
-      fireEvent.input(editor);
-    });
+  });
 
+  it("does not open passage suggestions after a letter or number", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "name@");
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+
+    typeAtQuery(editor, "name@John 3");
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes suggestions when ) is typed and leaves the ) in the text", () => {
+    const { editor, latestBody } = renderEditor();
+    typeAtQuery(editor, "@Jude");
+    expect(
+      screen.getByRole("button", { name: /Jude is ready to insert/i }),
+    ).toBeInTheDocument();
+
+    typeAtQuery(editor, "@Jude)");
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+    expect(editor.textContent).toContain("Jude)");
+    expect(noteBodyToPlainText(latestBody())).toBe("@Jude)");
+  });
+
+  it("inserts a picked suggestion inside parentheses without a trailing space", () => {
+    const { editor, latestBody } = renderEditor();
+    const typed = "(@John 3:16)";
+    typeAtQuery(editor, typed, typed.indexOf(")"));
     fireEvent.click(
       screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
     );
 
-    expect(noteBodyToPlainText(latestBody)).toBe("John 3:16 ");
-    expect(screen.queryByText("Insert verse link")).not.toBeInTheDocument();
+    expect(noteBodyToPlainText(latestBody())).toBe("(John 3:16)");
+    expect(latestBody().segments).toEqual([
+      { type: "text", text: "(" },
+      {
+        type: "verseRef",
+        label: "John 3:16",
+        ref: {
+          book: "John",
+          chapter: 3,
+          startVerse: 16,
+          endVerse: 16,
+        },
+      },
+      { type: "text", text: ")" },
+    ]);
+  });
+
+  it("inserts a picked suggestion with a trailing space at the end", () => {
+    const { editor, latestBody } = renderEditor();
+    typeAtQuery(editor, "@John 3:16");
+    fireEvent.click(
+      screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
+    );
+
+    expect(noteBodyToPlainText(latestBody())).toBe("John 3:16 ");
+    expect(latestBody().segments).toEqual([
+      {
+        type: "verseRef",
+        label: "John 3:16",
+        ref: {
+          book: "John",
+          chapter: 3,
+          startVerse: 16,
+          endVerse: 16,
+        },
+      },
+      { type: "text", text: " " },
+    ]);
   });
 
   it("round-trips chapter pill scope through editor DOM", () => {
@@ -845,7 +598,7 @@ describe("InlineVerseEditor", () => {
     render(
       <InlineVerseEditor
         initialBody={initialBody}
-        verseRef={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+        verseRef={JOHN_3_16}
         onChange={(body) => {
           latestBody = body;
         }}
@@ -863,5 +616,216 @@ describe("InlineVerseEditor", () => {
     });
 
     expect(latestBody.segments).toEqual(initialBody.segments);
+  });
+
+  it("closes suggestions on Escape without changing the text or cancelling the editor", () => {
+    let latestBody: NoteBody = EMPTY_NOTE_BODY;
+    const onCancel = vi.fn();
+
+    render(
+      <div
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onCancel();
+        }}
+      >
+        <InlineVerseEditor
+          initialBody={EMPTY_NOTE_BODY}
+          verseRef={JOHN_3_16}
+          onChange={(body) => {
+            latestBody = body;
+          }}
+        />
+      </div>,
+    );
+
+    const editor = screen.getByRole("textbox");
+    typeAtQuery(editor, "@John 3");
+    expect(
+      screen.getByRole("button", { name: /John 3 is ready to insert/i }),
+    ).toBeInTheDocument();
+
+    dismissSuggestions(editor);
+
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+    expect(noteBodyToPlainText(latestBody)).toBe("@John 3");
+    expect(editor.textContent).toContain("@John 3");
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it("reopens suggestions after Escape when typing still leaves a valid reference", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+    typeAtQuery(editor, "@John 3:16");
+
+    expect(
+      screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps suggestions closed after Escape when typing is not a valid reference", () => {
+    const { editor, latestBody } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+    typeAtQuery(editor, "@John 3)");
+
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+    expect(noteBodyToPlainText(latestBody())).toBe("@John 3)");
+  });
+
+  it("reopens suggestions after Escape when Backspace leaves a valid reference", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+    typeAtQuery(editor, "@John ");
+
+    expect(
+      screen.getByText("Now type a chapter for John."),
+    ).toBeInTheDocument();
+  });
+
+  it("lets Enter and arrow keys do their editor jobs after Escape", () => {
+    const { editor, latestBody } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+
+    const arrowDown = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    const arrowUp = new KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      editor.dispatchEvent(arrowDown);
+      editor.dispatchEvent(arrowUp);
+    });
+    expect(arrowDown.defaultPrevented).toBe(false);
+    expect(arrowUp.defaultPrevented).toBe(false);
+
+    act(() => {
+      fireEvent.keyDown(editor, { key: "Enter" });
+    });
+
+    expect(noteBodyToPlainText(latestBody())).toBe("@John 3\n");
+    expect(
+      latestBody().segments.some((segment) => segment.type === "verseRef"),
+    ).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens suggestions for a new @ after Escape dismissed a different one", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+    typeAtQuery(editor, "@John 3 @Luke");
+
+    expect(screen.getByText("Luke")).toBeInTheDocument();
+    expect(screen.getByText("Complete book name")).toBeInTheDocument();
+  });
+
+  it("picks a suggestion before a space without adding a second space", () => {
+    const { editor, latestBody } = renderEditor();
+    typeAtQuery(editor, "See @John 3:16 more", "See @John 3:16".length);
+    fireEvent.click(
+      screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
+    );
+
+    expect(noteBodyToPlainText(latestBody())).toBe("See John 3:16 more");
+    expect(latestBody().segments).toEqual([
+      { type: "text", text: "See " },
+      {
+        type: "verseRef",
+        label: "John 3:16",
+        ref: JOHN_3_16,
+      },
+      { type: "text", text: " more" },
+    ]);
+  });
+
+  it("picks a suggestion before a letter without adding a space", () => {
+    const { editor, latestBody } = renderEditor();
+    typeAtQuery(editor, "See @John 3:16more", "See @John 3:16".length);
+    fireEvent.click(
+      screen.getByRole("button", { name: /John 3:16 is ready to insert/i }),
+    );
+    expect(noteBodyToPlainText(latestBody())).toBe("See John 3:16more");
+  });
+
+  it("keeps suggestions closed after Escape when ArrowLeft or ArrowRight move the caret", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+
+    act(() => {
+      fireEvent.keyDown(editor, { key: "ArrowLeft" });
+    });
+    moveCaret(editor, "@John ".length);
+    act(() => {
+      fireEvent.keyUp(editor, { key: "ArrowLeft" });
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      fireEvent.keyDown(editor, { key: "ArrowRight" });
+    });
+    moveCaret(editor, "@John 3".length);
+    act(() => {
+      fireEvent.keyUp(editor, { key: "ArrowRight" });
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reopens suggestions after Escape, ArrowLeft, and typing a valid reference", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "@John 3");
+    dismissSuggestions(editor);
+    act(() => {
+      fireEvent.keyDown(editor, { key: "ArrowLeft" });
+    });
+    moveCaret(editor, "@John ".length);
+    act(() => {
+      fireEvent.keyUp(editor, { key: "ArrowLeft" });
+    });
+    typeAtQuery(editor, "@John 13");
+
+    expect(
+      screen.getByRole("button", { name: /John 13 is ready to insert/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps suggestions closed after Escape when clicking away and back", () => {
+    const { editor } = renderEditor();
+    typeAtQuery(editor, "Hello @John 3");
+    dismissSuggestions(editor);
+
+    moveCaret(editor, 0);
+    act(() => {
+      fireEvent.mouseUp(editor);
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
+
+    moveCaret(editor, "Hello @John 3".length);
+    act(() => {
+      fireEvent.mouseUp(editor);
+    });
+    expect(
+      screen.queryByRole("button", { name: /ready to insert/i }),
+    ).not.toBeInTheDocument();
   });
 });
