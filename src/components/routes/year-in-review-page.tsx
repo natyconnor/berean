@@ -22,6 +22,7 @@ import {
   YearInReviewCloseButton,
   YearInReviewPlayer,
 } from "@/components/year-in-review/player";
+import type { ChapterLoad } from "@/components/year-in-review/stage-api";
 import {
   useLiveYearInReview,
   useSampleYearInReview,
@@ -176,7 +177,8 @@ function LiveView({
   card?: string;
   onClose: () => void;
 }) {
-  const { model, copyright } = useLiveYearInReview(year);
+  const { model, copyright, chapterLoad, retryChapter } =
+    useLiveYearInReview(year);
   const onCardChange = useCardInUrl();
   const markOpened = useMutation(api.yearInReview.markOpened);
   const recheckYear = useMutation(api.yearInReview.recheckYear);
@@ -201,6 +203,8 @@ function LiveView({
           onCardChange={onCardChange}
           onClose={onClose}
           notice={notice}
+          chapterLoad={chapterLoad}
+          retryChapter={retryChapter}
         />
       ) : (
         <main>
@@ -222,6 +226,8 @@ function Deck({
   onClose,
   notice,
   sampleSwitcher,
+  chapterLoad,
+  retryChapter,
 }: {
   model: YearInReviewModel;
   card?: string;
@@ -230,6 +236,8 @@ function Deck({
   onClose: () => void;
   notice: string;
   sampleSwitcher?: ReactNode;
+  chapterLoad?: (book: string, chapter: number) => ChapterLoad;
+  retryChapter?: (book: string, chapter: number) => void;
 }) {
   return (
     <main>
@@ -241,6 +249,8 @@ function Deck({
         onClose={onClose}
         notice={notice}
         sampleSwitcher={sampleSwitcher}
+        chapterLoad={chapterLoad}
+        retryChapter={retryChapter}
       />
     </main>
   );

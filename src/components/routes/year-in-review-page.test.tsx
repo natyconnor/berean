@@ -76,9 +76,13 @@ function renderAt({
 
 describe("YearInReviewPage, live", () => {
   beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
     markOpened.mockResolvedValue(null);
     recheckYear.mockResolvedValue(null);
-    convexMock.action(api.esv.getChaptersBatch).mockResolvedValue([]);
+    convexMock
+      .action(api.esv.getPassage)
+      .mockResolvedValue(esvChapter("John 3", ["For God so loved the world"]));
     vi.stubGlobal(
       "matchMedia",
       vi.fn((query: string) => ({
@@ -143,7 +147,7 @@ describe("YearInReviewPage, live", () => {
   it("keeps a three-slide year open when Bible text has not loaded", async () => {
     const router = renderAt({ input: threeSlideInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
-    expect(convexMock.action(api.esv.getChaptersBatch)).toHaveBeenCalled();
+    expect(convexMock.action(api.esv.getPassage)).toHaveBeenCalled();
     expect(router.state.location.pathname).toBe("/year-in-review");
     expect(
       screen.queryByRole("heading", { name: "Settings" }),
@@ -155,18 +159,13 @@ describe("YearInReviewPage, live", () => {
   it("marks the year opened once, though verse text rebuilds it", async () => {
     sessionStorage.clear();
     markOpened.mockRejectedValue(new Error("Server Error"));
-    const getChaptersBatch = convexMock.action(api.esv.getChaptersBatch);
-    getChaptersBatch.mockImplementation(({ book, chapters }) =>
-      Promise.resolve(
-        chapters.map((chapter) => ({
-          chapter,
-          data: esvChapter(`${book} ${chapter}`, ["In the beginning"]),
-        })),
-      ),
+    const getPassage = convexMock.action(api.esv.getPassage);
+    getPassage.mockImplementation(({ query }: { query: string }) =>
+      Promise.resolve(esvChapter(query, ["In the beginning"])),
     );
     renderAt({ input: threeSlideInput(YEAR) });
     await waitFor(() => expect(document.querySelector(".card")).not.toBeNull());
-    await waitFor(() => expect(getChaptersBatch).toHaveBeenCalled());
+    await waitFor(() => expect(getPassage).toHaveBeenCalled());
     await act(async () => {
       await Promise.resolve();
     });
