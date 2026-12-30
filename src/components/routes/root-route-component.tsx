@@ -123,8 +123,6 @@ function RootRouteShell() {
       mainTutorialCompletedAt: onboardingStatus.mainTutorialCompletedAt,
       advancedSearchTutorialCompletedAt:
         onboardingStatus.advancedSearchTutorialCompletedAt,
-      focusModeTutorialCompletedAt:
-        onboardingStatus.focusModeTutorialCompletedAt,
     };
   }, [onboardingStatus]);
   const lastAuthStateRef = useRef<string | null>(null);

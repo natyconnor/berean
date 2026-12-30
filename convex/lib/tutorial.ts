@@ -5,7 +5,6 @@ import type { Doc } from "../_generated/dataModel";
 export const tutorialStatusValue = v.object({
   mainTutorialCompletedAt: v.optional(v.number()),
   advancedSearchTutorialCompletedAt: v.optional(v.number()),
-  focusModeTutorialCompletedAt: v.optional(v.number()),
   categoryColors: v.record(v.string(), v.string()),
 });
 
@@ -18,7 +17,6 @@ export function resolveTutorialStatus(
     mainTutorialCompletedAt: settings?.mainOnboardingCompletedAt,
     advancedSearchTutorialCompletedAt:
       settings?.advancedSearchOnboardingCompletedAt,
-    focusModeTutorialCompletedAt: settings?.focusModeOnboardingCompletedAt,
     categoryColors: settings?.starterTagCategoryColors ?? {},
   };
 }

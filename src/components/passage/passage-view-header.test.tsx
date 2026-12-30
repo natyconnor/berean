@@ -27,11 +27,9 @@ const baseProps = {
   chapterNotesCount: 0,
   maxNotesPerVerse: 0,
   onToggleExpandAllNotes: vi.fn(),
-  onToggleFocusMode: vi.fn(),
   onToggleSectionHeaders: vi.fn(),
   showSectionHeaders: false,
   areAllNotesExpanded: false,
-  isFocusMode: false,
 };
 
 function renderHeader(
@@ -46,8 +44,7 @@ function renderHeader(
 
 describe("PassageViewHeader Memorize button", () => {
   it.each([
-    ["with Focus off", {}],
-    ["with Focus on", { isFocusMode: true }],
+    ["by default", {}],
     [
       "with every note expanded",
       { areAllNotesExpanded: true, hasAnyNotes: true },
@@ -91,63 +88,5 @@ describe("PassageViewHeader Expand all button", () => {
 
     await user.click(screen.getByRole("button", { name: "Expand all notes" }));
     expect(onToggleExpandAllNotes).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("PassageViewHeader accessibility and Focus tooltip", () => {
-  it("names the Focus switch from its visible label", () => {
-    renderHeader();
-
-    const focus = screen.getByRole("switch", { name: /^Focus/ });
-    expect(focus).not.toHaveAttribute("aria-label");
-    expect(screen.getByLabelText(/^Focus/)).toBe(focus);
-  });
-
-  it("shows the Focus tooltip on keyboard focus and dismisses it on Escape without toggling", async () => {
-    const user = userEvent.setup();
-    renderHeader();
-
-    const expandButton = screen.getByRole("button", {
-      name: "Expand all notes",
-    });
-    const focusSwitch = screen.getByRole("switch", { name: /Focus/ });
-    await user.tab();
-    expect(expandButton).toHaveFocus();
-    await user.tab();
-
-    expect(focusSwitch).toHaveFocus();
-    const tooltip = await screen.findByRole("tooltip", {
-      name: "Turn on focus mode",
-    });
-    expect(focusSwitch.getAttribute("aria-describedby")).toBe(tooltip.id);
-    expect(focusSwitch).toHaveAttribute("data-state", "unchecked");
-
-    await user.keyboard("{Escape}");
-
-    expect(
-      screen.queryByRole("tooltip", { name: "Turn on focus mode" }),
-    ).not.toBeInTheDocument();
-    expect(focusSwitch).toHaveAttribute("data-state", "unchecked");
-    expect(focusSwitch).toHaveFocus();
-  });
-
-  it("dismisses a hovered Focus tooltip on Escape", async () => {
-    const user = userEvent.setup();
-    renderHeader();
-
-    await user.hover(screen.getByText("Focus"));
-    expect(
-      await screen.findByRole("tooltip", { name: "Turn on focus mode" }),
-    ).toBeInTheDocument();
-
-    await user.keyboard("{Escape}");
-
-    expect(
-      screen.queryByRole("tooltip", { name: "Turn on focus mode" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: /Focus/ })).toHaveAttribute(
-      "data-state",
-      "unchecked",
-    );
   });
 });

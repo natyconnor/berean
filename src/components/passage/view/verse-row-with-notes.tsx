@@ -26,7 +26,6 @@ import type {
 } from "@/lib/highlight-utils";
 import { LAYOUT_CORRECTION_TRANSITION } from "../note-animation-config";
 import { PASSAGE_COLUMNS_CLASS } from "../passage-columns";
-import { focusDimStyle } from "../focus-dim-style";
 import { sameRowProps } from "../passage-row-drafts";
 import { Heart } from "lucide-react";
 import { formatSpanTitle } from "@/lib/memorize-target";
@@ -133,7 +132,6 @@ export interface VerseRowWithNotesProps {
   savedEditOverrides?: Map<Id<"notes">, SavedEditOverride>;
   editingNoteIds: Set<Id<"notes">>;
   isFocusTarget?: boolean;
-  focusDistance?: number | null;
   /** Saved drafts on this verse or its notes (`draftsByRow`). Drives rings. */
   drafts?: PersistableDraft[];
 
@@ -172,7 +170,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
   savedEditOverrides,
   editingNoteIds,
   isFocusTarget = false,
-  focusDistance = null,
   drafts,
   highlights,
   forceAddButtonVisible = false,
@@ -255,8 +252,6 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
     actions,
   ]);
 
-  const isFocusDimmed = focusDistance !== null && focusDistance > 0;
-
   const passageNoteJsx =
     passageNotes.length > 0 || isExitingPassageNote ? (
       <motion.div
@@ -331,11 +326,9 @@ export const VerseRowWithNotes = memo(function VerseRowWithNotes({
           "grid items-start",
           PASSAGE_COLUMNS_CLASS,
           isExpanded && "min-h-[240px]",
-          "transition-[margin,opacity,filter] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "transition-[margin] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
           isExpanded && "my-3",
-          isFocusDimmed && "pointer-events-none",
         )}
-        style={focusDimStyle(focusDistance)}
       >
         {passageRail ? <PassageRailGutter mark={passageRail} /> : null}
         {savedPassagesAtAnchor && savedPassagesAtAnchor.length > 0 && (

@@ -166,21 +166,6 @@ describe("passageNoteEditorsReducer", () => {
     );
   });
 
-  it("keeps the editors on the Focus mode target and any dirty one", () => {
-    const state = run(
-      openNew(ref(1)),
-      openNew(ref(2)),
-      openNew(ref(3, 5)),
-      { type: "setDirty", key: "new:2:2", dirty: true },
-      {
-        type: "focusOn",
-        target: { kind: "passage", anchorVerse: 3, startVerse: 3, endVerse: 5 },
-      },
-    );
-    expect([...state.editors.keys()]).toEqual(["new:2:2", "new:3:5"]);
-    expect([...state.dirty]).toEqual(["new:2:2"]);
-  });
-
   it("opens one editor when Add is clicked twice on a wider saved draft", () => {
     // A draft on 3–5 matches an Add on verse 3, so the editor opens on 3–5.
     const addOnThree: PassageNoteEditorsAction = {
@@ -266,23 +251,6 @@ describe("passageNoteEditorsReducer", () => {
       );
       expect(state).toEqual(NO_NOTE_EDITORS);
     });
-  });
-
-  it("drops the retarget on an editor Focus mode closes", () => {
-    const state = run(
-      openNew(ref(1, 2)),
-      openNew(ref(4)),
-      {
-        type: "retarget",
-        key: "new:1:2",
-        nextRef: ref(1, 3),
-        snapshot: SNAPSHOT,
-      },
-      { type: "focusOn", target: { kind: "verse", verseNumber: 4 } },
-    );
-    expect([...state.editors.keys()]).toEqual(["new:4:4"]);
-    expect(state.retargetingKey).toBeNull();
-    expect(state.inPlaceRetarget).toBe(false);
   });
 
   it("keeps a reopened draft marked as reopened when it moves", () => {

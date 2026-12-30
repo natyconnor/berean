@@ -11,7 +11,6 @@ import { useVerseRowActions } from "./hooks/use-verse-row-actions";
 import type { VerseItem } from "./passage-verse-items";
 import type { PassageNotesInteraction } from "./hooks/use-passage-notes-interaction";
 import { cn } from "@/lib/utils";
-import { useTheme } from "@/lib/use-theme";
 import { HeartMemorizeNudge } from "./heart-memorize-nudge";
 import { useChapterHearts, type SavedSpan } from "./hooks/use-chapter-hearts";
 import { draftsByRow, RowDraftsContext } from "./passage-row-drafts";
@@ -31,8 +30,6 @@ interface PassageViewBodyProps {
   filteredVerses: VerseItem[];
   showSectionHeaders: boolean;
   passageNotesInteraction: PassageNotesInteraction;
-  isFocusMode: boolean;
-  focusGlowAmount: number;
   hasFocusRange: boolean;
   focusRange: { startVerse: number; endVerse: number } | null;
   reenteringFromGroup: Set<number>;
@@ -64,8 +61,6 @@ export function PassageViewBody({
   filteredVerses,
   showSectionHeaders,
   passageNotesInteraction,
-  isFocusMode,
-  focusGlowAmount,
   hasFocusRange,
   focusRange,
   reenteringFromGroup,
@@ -92,7 +87,6 @@ export function PassageViewBody({
     openVerseKeys,
     openPassageKeys,
     openEditors,
-    currentFocusTarget,
     newDraftsByAnchor,
     editComposersByAnchor,
     savedEditOverrides,
@@ -140,7 +134,7 @@ export function PassageViewBody({
     selectedVerses,
     isPassageSelection,
     onClearSelection: requestClearSelection,
-    suppressed: isFocusMode || tourActive,
+    suppressed: tourActive,
   });
 
   const currentChapter = useMemo(() => ({ book, chapter }), [book, chapter]);
@@ -172,31 +166,8 @@ export function PassageViewBody({
       void onToggleSaved(startVerse, endVerse),
   });
 
-  const { darkMode } = useTheme();
-
-  const focusGlowStyle = useMemo(() => {
-    if (!isFocusMode || focusGlowAmount <= 0) return undefined;
-
-    // Against a dark canvas the rim needs far less primary mixed in before it
-    // registers; at light-mode strength it blooms across the whole viewport.
-    const intensity = darkMode ? 0.38 : 1;
-    const innerPercent = Math.round((10 + focusGlowAmount * 0.18) * intensity);
-    const outerPercent = Math.round((5 + focusGlowAmount * 0.1) * intensity);
-    const innerBlur = Math.round(10 + focusGlowAmount * 0.12);
-    const outerBlur = Math.round(20 + focusGlowAmount * 0.08);
-
-    return {
-      boxShadow: `inset 0 0 ${innerBlur}px color-mix(in oklab, var(--primary) ${innerPercent}%, transparent), inset 0 0 ${outerBlur}px color-mix(in oklab, var(--primary) ${outerPercent}%, transparent)`,
-    };
-  }, [darkMode, focusGlowAmount, isFocusMode]);
-
   return (
     <div className="relative flex-1 min-h-0 overflow-hidden">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-20 transition-[box-shadow] duration-300"
-        style={focusGlowStyle}
-      />
       <ScrollArea
         className={cn("relative z-10 h-full min-h-0 overflow-hidden")}
         viewportRef={viewportRef}
@@ -217,7 +188,6 @@ export function PassageViewBody({
                 items={filteredVerses}
                 currentChapter={currentChapter}
                 showSectionHeaders={showSectionHeaders}
-                isFocusMode={isFocusMode}
                 focusRange={hasFocusRange ? focusRange : null}
                 reenteringFromGroup={reenteringFromGroup}
                 highlightsByVerse={highlightsByVerse}
@@ -237,7 +207,6 @@ export function PassageViewBody({
                 openPassageKeys={openPassageKeys}
                 openEditors={openEditors}
                 editingNoteIds={editingNoteIds}
-                currentFocusTarget={currentFocusTarget}
                 retargetingEditorKey={retargetingEditorKey}
                 inPlaceRetargetActive={inPlaceRetargetActive}
                 hoveredSavedPassage={hoveredSavedPassage}

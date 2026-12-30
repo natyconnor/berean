@@ -19,7 +19,6 @@ import {
 } from "./passage-note-groups";
 
 interface UseOpenNoteGroupsOptions {
-  isFocusMode: boolean;
   /** Open the groups in this span once notes load (a search hit). */
   openNotesInRange: VerseSpan | null;
   chapterNotesReady: boolean;
@@ -49,7 +48,6 @@ function withKeys(prev: Set<number>, keys: number[]): Set<number> {
  * click-away, Esc).
  */
 export function useOpenNoteGroups({
-  isFocusMode,
   openNotesInRange,
   chapterNotesReady,
   singleVerseNotes,
@@ -110,10 +108,8 @@ export function useOpenNoteGroups({
     addGroups(allGroups);
   }, [addGroups, allGroups, closePassageNotes, openPassageKeys]);
 
-  // Focus mode shows one group at a time, so a span opens nothing there.
   const openNotesInSpan = useCallback(
     (fromVerse: number, toVerse: number) => {
-      if (isFocusMode) return;
       openGroups(
         noteGroupsToExpand(singleVerseNotes, passageNotesByAnchor, {
           startVerse: Math.min(fromVerse, toVerse),
@@ -121,12 +117,11 @@ export function useOpenNoteGroups({
         }),
       );
     },
-    [isFocusMode, openGroups, passageNotesByAnchor, singleVerseNotes],
+    [openGroups, passageNotesByAnchor, singleVerseNotes],
   );
 
   // Open the note groups in a requested span once, after notes load. Done
   // while rendering (not in an effect) so the groups open on the first paint.
-  // A span that arrives in focus mode is used up without opening anything.
   const [openedRangeKey, setOpenedRangeKey] = useState<string | null>(null);
   const pendingRangeKey =
     openNotesInRange && chapterNotesReady
@@ -142,15 +137,13 @@ export function useOpenNoteGroups({
     pendingRangeKey !== openedRangeKey
   ) {
     setOpenedRangeKey(pendingRangeKey);
-    if (!isFocusMode) {
-      openGroups(
-        noteGroupsInRange(
-          openNotesInRange,
-          singleVerseNotes,
-          passageNotesByAnchor,
-        ),
-      );
-    }
+    openGroups(
+      noteGroupsInRange(
+        openNotesInRange,
+        singleVerseNotes,
+        passageNotesByAnchor,
+      ),
+    );
   }
 
   return { areAllNotesExpanded, expandAllNotes, openNotesInSpan, openGroups };

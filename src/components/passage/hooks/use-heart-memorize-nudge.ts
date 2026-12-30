@@ -81,7 +81,7 @@ export function isSpanMemorizing(
 export function useHeartMemorizeNudge({
   suppressed,
 }: {
-  /** Focus mode or a tour: no popover after hearting. */
+  /** A tour: no popover after hearting. */
   suppressed: boolean;
 }) {
   const memorizeSheet = useMemorizeSheet();

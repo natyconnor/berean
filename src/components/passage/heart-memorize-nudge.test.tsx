@@ -164,7 +164,7 @@ describe("HeartMemorizeNudge after hearting", () => {
     expect(savedDialog()).not.toBeInTheDocument();
   });
 
-  it("does not show in Focus mode or a tour, or over another popover", async () => {
+  it("does not show during a tour, or over another popover", async () => {
     const { unmount } = render(<Harness suppressed />);
     await clickHeart();
     expect(savedDialog()).not.toBeInTheDocument();
@@ -343,7 +343,7 @@ describe("HeartMemorizeNudge on a heart already on", () => {
     expect(heartButton()).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("shows in Focus mode too, since it was asked for", async () => {
+  it("shows the already-hearted offer even when the post-heart nudge is suppressed", async () => {
     render(<Harness hearted suppressed />);
     await clickHeart();
     expect(heartedDialog()).toBeInTheDocument();

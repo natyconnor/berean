@@ -99,6 +99,8 @@ export default defineSchema({
     starterTagsSetupCompletedAt: v.optional(v.number()),
     mainOnboardingCompletedAt: v.optional(v.number()),
     advancedSearchOnboardingCompletedAt: v.optional(v.number()),
+    // Legacy Focus mode tour completion. No longer read; kept so existing
+    // documents with this field continue to validate.
     focusModeOnboardingCompletedAt: v.optional(v.number()),
     starterTagCategoryColors: v.optional(v.record(v.string(), v.string())),
     // Legacy Mode Dock preference. No longer read; kept so existing documents

@@ -4,13 +4,10 @@ import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import type { PersistableDraft } from "@/lib/note-draft";
 import type { NoteWithRef } from "@/components/notes/model/note-model";
-import { targetToFocus } from "./focus-target";
 import {
   editEditorKey,
-  focusEditors,
   type EditComposerAtAnchor,
   type EditorSlot,
-  type FocusTarget,
   type NewDraftAtAnchor,
   type NewDraftSnapshot,
   type SavedEditOverride,
@@ -41,15 +38,13 @@ export {
 interface UsePassageNotesUiStateOptions {
   book: string;
   chapter: number;
-  isFocusMode: boolean;
   /**
    * Open the note groups in this verse span once notes load (arriving from a
-   * search result). Skipped in focus mode, which shows one group at a time.
+   * search result).
    */
   openNotesInRange?: { startVerse: number; endVerse: number } | null;
   singleVerseNotes: Map<number, NoteWithRef[]>;
   passageNotesByAnchor: Map<number, NoteWithRef[]>;
-  verseToPassageAnchor: Map<number, number>;
   onSaveNewNote: SaveNewNote;
   onSaveEditNote: SaveEditNote;
   onDeleteNote: (noteId: Id<"notes">) => Promise<void>;
@@ -78,7 +73,6 @@ export interface PassageNotesUiState {
   /** Open every note group between two verses (drag or shift-click). */
   openNotesInSpan: (fromVerse: number, toVerse: number) => void;
   openEditors: ReadonlyMap<string, EditorSlot>;
-  currentFocusTarget: FocusTarget | null;
   editingNoteIds: Set<Id<"notes">>;
   newDraftsByAnchor: Map<number, NewDraftAtAnchor[]>;
   editComposersByAnchor: Map<number, EditComposerAtAnchor[]>;
@@ -141,7 +135,6 @@ export interface PassageNotesUiState {
   ) => void;
   startCreatingPassageNote: (verseRef: VerseRef) => void;
   handleEditorFocus: (key: string) => void;
-  normalizeForFocusMode: () => void;
   /** Close every open note group and clear the selection. Editors stay open. */
   collapseAllNotes: () => void;
 }
@@ -149,16 +142,14 @@ export interface PassageNotesUiState {
 /**
  * Which notes, editors and verses are open or selected in the reader. Each
  * part has its own hook; this connects them, and holds what needs several at
- * once: closing everything, and Focus mode turning on.
+ * once: closing everything.
  */
 export function usePassageNotesUiState({
   book,
   chapter,
-  isFocusMode,
   openNotesInRange = null,
   singleVerseNotes,
   passageNotesByAnchor,
-  verseToPassageAnchor,
   onSaveNewNote,
   onSaveEditNote,
   onDeleteNote,
@@ -170,12 +161,7 @@ export function usePassageNotesUiState({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const activeTarget = useActiveTarget();
-  const {
-    activeEditorKeyRef,
-    lastActiveTargetRef,
-    markTargetActive,
-    forgetActiveTarget,
-  } = activeTarget;
+  const { forgetActiveTarget } = activeTarget;
 
   const noteEditors = useNoteEditors({
     chapterDrafts,
@@ -186,7 +172,6 @@ export function usePassageNotesUiState({
     noteEditors;
 
   const visibility = useNoteVisibility({
-    isFocusMode,
     openNotesInRange,
     chapterNotesReady,
     singleVerseNotes,
@@ -202,7 +187,6 @@ export function usePassageNotesUiState({
     closePassageNotes,
     closeVerseNotes,
     openGroups,
-    showOnlyTarget,
   } = visibility;
 
   const closeNotesKeepingDirtyEditors = useCallback(() => {
@@ -214,18 +198,13 @@ export function usePassageNotesUiState({
   const pointer = usePassagePointer({
     book,
     chapter,
-    isFocusMode,
     singleVerseNotes,
-    passageNotesByAnchor,
-    verseToPassageAnchor,
     activeTarget,
     noteEditors,
     visibility,
     skipNextOutsideClick,
   });
   const {
-    selectionStart,
-    selectionEnd,
     clearSelection,
     handleSingleBubbleMouseLeave,
     handlePassageBubbleMouseLeave,
@@ -234,7 +213,6 @@ export function usePassageNotesUiState({
   const editing = useNoteEditing({
     book,
     chapter,
-    isFocusMode,
     singleVerseNotes,
     passageNotesByAnchor,
     onSaveNewNote,
@@ -333,54 +311,7 @@ export function usePassageNotesUiState({
     ],
   );
 
-  const normalizeForFocusMode = useCallback(() => {
-    const activeEditorKey = activeEditorKeyRef.current;
-    const target = targetToFocus({
-      activeEditor: activeEditorKey
-        ? editorsRef.current.editors.get(activeEditorKey)
-        : undefined,
-      selection:
-        selectionStart !== null && selectionEnd !== null
-          ? {
-              startVerse: Math.min(selectionStart, selectionEnd),
-              endVerse: Math.max(selectionStart, selectionEnd),
-            }
-          : null,
-      lastActiveTarget: lastActiveTargetRef.current,
-      openEditors,
-      openVerseKeys,
-      openPassageKeys,
-      verseToPassageAnchor,
-      passageNotesByAnchor,
-    });
-    if (!target) return;
-
-    const { editors: nextEditors } = focusEditors(editorsRef.current, target);
-    if (activeEditorKey && !nextEditors.has(activeEditorKey)) {
-      activeEditorKeyRef.current = null;
-    }
-    markTargetActive(target);
-    dispatchEditors({ type: "focusOn", target });
-    showOnlyTarget(target);
-  }, [
-    activeEditorKeyRef,
-    dispatchEditors,
-    editorsRef,
-    lastActiveTargetRef,
-    markTargetActive,
-    openEditors,
-    openPassageKeys,
-    openVerseKeys,
-    passageNotesByAnchor,
-    selectionEnd,
-    selectionStart,
-    showOnlyTarget,
-    verseToPassageAnchor,
-  ]);
-
   return {
-    currentFocusTarget: activeTarget.currentFocusTarget,
-
     openEditors,
     editingNoteIds: noteEditors.editingNoteIds,
     passageDraftVerses: noteEditors.passageDraftVerses,
@@ -427,6 +358,5 @@ export function usePassageNotesUiState({
     closeNotesAndEditors,
     requestClearSelection: closeNotesAndEditors,
     collapseAllNotes,
-    normalizeForFocusMode,
   };
 }

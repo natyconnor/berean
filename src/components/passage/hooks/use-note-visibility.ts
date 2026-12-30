@@ -10,7 +10,6 @@ import {
   createPassageTarget,
   getSelectedVersesForTarget,
 } from "./focus-target";
-import type { FocusTarget } from "./passage-note-editors";
 import {
   expandedPassageBlocks,
   spanHasVerse,
@@ -27,14 +26,12 @@ export type NoteVisibility = ReturnType<typeof useNoteVisibility>;
  * groups that open and close together are in passage-note-groups.ts.
  */
 export function useNoteVisibility({
-  isFocusMode,
   openNotesInRange,
   chapterNotesReady,
   singleVerseNotes,
   passageNotesByAnchor,
   noteEditors,
 }: {
-  isFocusMode: boolean;
   openNotesInRange: VerseSpan | null;
   chapterNotesReady: boolean;
   singleVerseNotes: Map<number, NoteWithRef[]>;
@@ -148,7 +145,6 @@ export function useNoteVisibility({
 
   const { areAllNotesExpanded, expandAllNotes, openNotesInSpan, openGroups } =
     useOpenNoteGroups({
-      isFocusMode,
       openNotesInRange,
       chapterNotesReady,
       singleVerseNotes,
@@ -245,30 +241,6 @@ export function useNoteVisibility({
     ],
   );
 
-  /** Focus mode turning on: closes everything but `target`. */
-  const showOnlyTarget = useCallback(
-    (target: FocusTarget) => {
-      if (target.kind === "verse") {
-        setOpenVerseKeys(new Set([target.verseNumber]));
-        setOpenPassageKeys(new Set());
-        setViewSelectedVerses(new Set([target.verseNumber]));
-        setIsPassageSelection(false);
-        return;
-      }
-
-      // A verse open inside the passage stays open in it.
-      setOpenVerseKeys(
-        (prev) => new Set([...prev].filter((v) => spanHasVerse(target, v))),
-      );
-      setOpenPassageKeys(new Set([target.anchorVerse]));
-      setViewSelectedVerses(
-        getSelectedVersesForTarget(target, passageNotesByAnchor),
-      );
-      setIsPassageSelection(true);
-    },
-    [passageNotesByAnchor],
-  );
-
   return {
     viewSelectedVerses,
     setViewSelectedVerses,
@@ -293,6 +265,5 @@ export function useNoteVisibility({
     openGroups,
     showEditorAtRange,
     clearCancelledDraftSelection,
-    showOnlyTarget,
   };
 }

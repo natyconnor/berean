@@ -6,10 +6,6 @@ import {
   useReducedMotion,
 } from "framer-motion";
 import { spanOfNotes } from "@/components/notes/model/note-model";
-import {
-  FOCUS_MODE_SPOTLIGHT_VERSE_END,
-  FOCUS_MODE_SPOTLIGHT_VERSE_START,
-} from "@/components/tutorial/focus-mode-tour";
 import type { HighlightRange } from "@/lib/highlight-utils";
 import {
   draftGroupPresenceKey,
@@ -40,8 +36,6 @@ import { PassageGroupWithNotes } from "./view/passage-group-with-notes";
 import { VerseRowWithNotes } from "./view/verse-row-with-notes";
 import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
 
-const EMPTY_FOCUS_MAP = new Map<string, number | null>();
-
 type NotesState = Pick<
   PassageNotesInteraction,
   | "selectedVerses"
@@ -56,7 +50,6 @@ type NotesState = Pick<
   | "openPassageKeys"
   | "openEditors"
   | "editingNoteIds"
-  | "currentFocusTarget"
   | "retargetingEditorKey"
   | "inPlaceRetargetActive"
 >;
@@ -76,7 +69,6 @@ interface PassageVerseListProps extends NotesState, HeartsState {
   items: VerseItem[];
   currentChapter: CurrentChapter;
   showSectionHeaders: boolean;
-  isFocusMode: boolean;
   focusRange: VerseSpan | null;
   reenteringFromGroup: Set<number>;
   highlightsByVerse: Map<number, HighlightRange[]>;
@@ -156,7 +148,6 @@ export const PassageVerseList = memo(function PassageVerseList({
   items,
   currentChapter,
   showSectionHeaders,
-  isFocusMode,
   focusRange,
   reenteringFromGroup,
   highlightsByVerse,
@@ -176,7 +167,6 @@ export const PassageVerseList = memo(function PassageVerseList({
   openPassageKeys,
   openEditors,
   editingNoteIds,
-  currentFocusTarget,
   retargetingEditorKey,
   inPlaceRetargetActive,
   hoveredSavedPassage,
@@ -197,46 +187,6 @@ export const PassageVerseList = memo(function PassageVerseList({
       savedEditOverrides,
     );
   }, [hoveredPassageBubble, passageNotesByAnchor, savedEditOverrides]);
-
-  const focusDistanceByKey = useMemo(() => {
-    if (!isFocusMode) return EMPTY_FOCUS_MAP;
-
-    const hasAnythingOpen =
-      openVerseKeys.size > 0 ||
-      openPassageKeys.size > 0 ||
-      newDraftsByAnchor.size > 0;
-    if (!hasAnythingOpen) return EMPTY_FOCUS_MAP;
-    if (!currentFocusTarget) return EMPTY_FOCUS_MAP;
-
-    const targetVerse =
-      currentFocusTarget.kind === "passage"
-        ? currentFocusTarget.anchorVerse
-        : currentFocusTarget.verseNumber;
-    const focusedIndex = items.findIndex((item) =>
-      spanHasVerse(verseSpanOfItem(item), targetVerse),
-    );
-
-    if (focusedIndex === -1) return EMPTY_FOCUS_MAP;
-
-    const map = new Map<string, number | null>();
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      const key =
-        item.kind === "passageGroup"
-          ? `passage-group-${item.anchorVerse}`
-          : String(item.verseNumber);
-      map.set(key, Math.abs(i - focusedIndex));
-    }
-
-    return map;
-  }, [
-    isFocusMode,
-    openVerseKeys,
-    openPassageKeys,
-    currentFocusTarget,
-    newDraftsByAnchor,
-    items,
-  ]);
 
   const reduceMotion = useReducedMotion() === true;
   const listPresenceMode = verseListPresenceMode(inPlaceRetargetActive);
@@ -332,11 +282,6 @@ export const PassageVerseList = memo(function PassageVerseList({
                     inPlaceRetargetActive={inPlaceRetargetActive}
                     savedEditOverrides={rowDrafts.savedEditOverrides}
                     drafts={rowDrafts.drafts}
-                    focusDistance={
-                      focusDistanceByKey.get(
-                        `passage-group-${item.anchorVerse}`,
-                      ) ?? null
-                    }
                     actions={actions}
                     onOpenPassageNotes={onSwitchPassage}
                     onCollapse={onCloseNotesInSpan}
@@ -413,9 +358,6 @@ export const PassageVerseList = memo(function PassageVerseList({
                   isFocusTarget={
                     focusRange !== null && spanHasVerse(focusRange, verseNumber)
                   }
-                  focusDistance={
-                    focusDistanceByKey.get(String(verseNumber)) ?? null
-                  }
                   highlights={highlightsByVerse.get(verseNumber)}
                   forceAddButtonVisible={
                     forceAddButtonVisible && verseNumber === 1
@@ -423,12 +365,7 @@ export const PassageVerseList = memo(function PassageVerseList({
                   addNoteTourId={
                     verseNumber === 1 ? "passage-add-note" : undefined
                   }
-                  rowTourId={
-                    verseNumber >= FOCUS_MODE_SPOTLIGHT_VERSE_START &&
-                    verseNumber <= FOCUS_MODE_SPOTLIGHT_VERSE_END
-                      ? `passage-verse-${verseNumber}`
-                      : undefined
-                  }
+                  rowTourId={verseNumber === 1 ? "passage-verse-1" : undefined}
                   passageHeart={heartsByVerse.get(verseNumber) ?? null}
                   isInHoveredSavedPassage={
                     hoveredSavedPassage !== null &&

@@ -32,7 +32,6 @@ import {
 import { PASSAGE_COLUMNS_CLASS } from "../passage-columns";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { CurrentChapter } from "@/hooks/use-verse-link-navigation";
-import { focusDimStyle } from "../focus-dim-style";
 import type { VerseRowActions } from "../hooks/use-verse-row-actions";
 import type {
   EditComposerAtAnchor,
@@ -75,14 +74,13 @@ interface PassageGroupWithNotesProps {
   retargetingEditorKey?: string | null;
   inPlaceRetargetActive?: boolean;
   savedEditOverrides?: Map<Id<"notes">, SavedEditOverride>;
-  focusDistance?: number | null;
   onOpenPassageNotes: (verseNumber: number) => void;
   actions: VerseRowActions;
   /** Close the notes open in this block. */
   onCollapse: (block: VerseSpan) => void;
   /**
    * Selection bar for a selected range of 2+ verses; `null` hides it (not
-   * selected, Focus mode, a tour). It also hides while a highlight toolbar is open.
+   * selected, or a tour). It also hides while a highlight toolbar is open.
    */
   selectionBar?: GroupSelectionBar | null;
   hoveredSavedPassage?: { startVerse: number; endVerse: number } | null;
@@ -126,7 +124,6 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
   editingNoteIds,
   draftsForAnchor,
   editComposersForAnchor = [],
-  focusDistance = null,
   onOpenPassageNotes,
   actions,
   onCollapse,
@@ -224,8 +221,6 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
     collapseBlock();
   };
 
-  const isFocusDimmed = focusDistance !== null && focusDistance > 0;
-
   return (
     <LayoutGroup id={`passage-group-${anchorVerse}`}>
       <div
@@ -233,10 +228,8 @@ export const PassageGroupWithNotes = memo(function PassageGroupWithNotes({
         className={cn(
           "grid items-start",
           PASSAGE_COLUMNS_CLASS,
-          "transition-[margin,opacity,filter] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] my-3",
-          isFocusDimmed && "pointer-events-none",
+          "transition-[margin] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] my-3",
         )}
-        style={focusDimStyle(focusDistance)}
         data-note-surface
       >
         {/* LEFT — stacked expanded verse rows in a shared passage shell */}

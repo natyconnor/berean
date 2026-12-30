@@ -10,7 +10,7 @@
  *    header, not the notes track. Notes cap at 440px on wide screens and
  *    floor at 17.5rem, so a query on the notes column would not match the
  *    window.
- *    - `@max-5xl` (64rem / 1024px): hide the Expand / Focus words.
+ *    - `@max-5xl` (64rem / 1024px): hide the Expand word.
  *    This width is the header's content box, inside the gutter
  *    (`pl-16` + `pr-5` = 84px). It trips around a 1108px window.
  * 3. Passage column under `@max-xs` (20rem / 320px): drop the Headers switch

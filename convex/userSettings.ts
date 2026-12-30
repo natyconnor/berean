@@ -46,10 +46,7 @@ export const getTutorialStatus = query({
 
 async function completeTutorial(
   ctx: MutationCtx,
-  field:
-    | "mainOnboardingCompletedAt"
-    | "advancedSearchOnboardingCompletedAt"
-    | "focusModeOnboardingCompletedAt",
+  field: "mainOnboardingCompletedAt" | "advancedSearchOnboardingCompletedAt",
 ): Promise<{ completedAt: number }> {
   const userId = await getCurrentUserId(ctx);
   const now = Date.now();
@@ -74,12 +71,6 @@ export const completeAdvancedSearchTutorial = mutation({
   returns: v.object({ completedAt: v.number() }),
   handler: (ctx) =>
     completeTutorial(ctx, "advancedSearchOnboardingCompletedAt"),
-});
-
-export const completeFocusModeTutorial = mutation({
-  args: {},
-  returns: v.object({ completedAt: v.number() }),
-  handler: (ctx) => completeTutorial(ctx, "focusModeOnboardingCompletedAt"),
 });
 
 export const setStarterTagCategoryColor = mutation({

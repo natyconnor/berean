@@ -1,26 +1,12 @@
-import { useCallback, useRef, useState } from "react";
-
-import { areFocusTargetsEqual } from "./focus-target";
-import type { FocusTarget } from "./passage-note-editors";
+import { useCallback, useRef } from "react";
 
 export type ActiveTarget = ReturnType<typeof useActiveTarget>;
 
 /**
- * The verse or passage the reader last touched, and the editor they are typing
- * in. Focus mode keeps these when it turns on (`targetToFocus`).
+ * The editor the reader is typing in. Closing everything forgets it.
  */
 export function useActiveTarget() {
-  const [currentFocusTarget, setCurrentFocusTarget] =
-    useState<FocusTarget | null>(null);
   const activeEditorKeyRef = useRef<string | null>(null);
-  const lastActiveTargetRef = useRef<FocusTarget | null>(null);
-
-  const markTargetActive = useCallback((target: FocusTarget) => {
-    lastActiveTargetRef.current = target;
-    setCurrentFocusTarget((prev) =>
-      areFocusTargetsEqual(prev, target) ? prev : target,
-    );
-  }, []);
 
   const clearActiveEditorFocus = useCallback(() => {
     activeEditorKeyRef.current = null;
@@ -28,15 +14,10 @@ export function useActiveTarget() {
 
   const forgetActiveTarget = useCallback(() => {
     activeEditorKeyRef.current = null;
-    lastActiveTargetRef.current = null;
-    setCurrentFocusTarget(null);
   }, []);
 
   return {
-    currentFocusTarget,
     activeEditorKeyRef,
-    lastActiveTargetRef,
-    markTargetActive,
     clearActiveEditorFocus,
     forgetActiveTarget,
   };
