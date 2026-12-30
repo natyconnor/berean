@@ -408,6 +408,12 @@
   .year-in-review .card {
     grid-template-columns: minmax(0, 1fr);
   }
+  .year-in-review .card:has(.page) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .year-in-review .vis:has(.page) {
+    min-height: 0;
+  }
   .year-in-review .has-switcher .card,
   .year-in-review .has-switcher .card:has(> .solo-in) {
     align-content: start;

@@ -9,7 +9,7 @@ import { setUpLayoutBrowser } from "@/test/layout-browser";
 import { STILL_STAGE } from "@/test/still-stage";
 import { PageCard } from "./cards-ink";
 import { CARD_COMPONENTS } from "./card-registry";
-import { StageContext } from "./stage-api";
+import { StageContext, type ChapterLoad } from "./stage-api";
 
 /**
  * jsdom doesn't apply these layout rules, so this loads the real CSS in
@@ -269,16 +269,42 @@ describe.skipIf(!layout.chromeFound)("Year in Review fullscreen shell", () => {
       );
     },
   );
+
+  it.each([
+    [1280, 800],
+    [390, 844],
+  ] as const)(
+    "keeps the Most-marked page sheet the same size while loading, failed, or loaded at %i×%i",
+    async (width, height) => {
+      const loading = await measurePageSheet("loading", width, height);
+      const failed = await measurePageSheet("failed", width, height);
+      const loaded = await measurePageSheet("loaded", width, height);
+      expect(loading.height).toBeGreaterThan(300);
+      expect(failed.height).toBe(loading.height);
+      expect(loaded.height).toBe(loading.height);
+      expect(failed.y).toBe(loading.y);
+      expect(loaded.y).toBe(loading.y);
+      expect(failed.x).toBe(loading.x);
+      expect(loaded.x).toBe(loading.x);
+    },
+  );
 });
 
-function pageLoadingMarkup(): string {
-  const model = buildYearInReview({
-    ...buildSampleInput("full", 2026),
-    texts: new Map(),
-  });
+type PageSheetState = "loading" | "failed" | "loaded";
+
+function pageCardMarkup(state: PageSheetState): string {
+  const input = buildSampleInput("full", 2026);
+  const model = buildYearInReview(
+    state === "loaded" ? input : { ...input, texts: new Map() },
+  );
+  const chapterLoad = (): ChapterLoad =>
+    state === "failed" ? "failed" : "loading";
   const inner = renderToStaticMarkup(
     <StageContext.Provider
-      value={{ ...STILL_STAGE, chapterLoad: () => "loading" }}
+      value={{
+        ...STILL_STAGE,
+        chapterLoad: state === "loaded" ? STILL_STAGE.chapterLoad : chapterLoad,
+      }}
     >
       <PageCard model={model} />
     </StageContext.Provider>,
@@ -299,7 +325,7 @@ async function measurePagePlaceholder(width: number, height: number) {
   const page = await layout.openPage({
     viewport: { width, height },
     stylesheets: [SHELL_CSS, CARDS_CSS],
-    body: pageLoadingMarkup(),
+    body: pageCardMarkup("loading"),
   });
   const report = await page.evaluate(() => {
     const ph = document.querySelector(".sheet .ph");
@@ -316,6 +342,31 @@ async function measurePagePlaceholder(width: number, height: number) {
       count: bars.length,
       still: ph?.classList.contains("still") === true,
       bars,
+    };
+  });
+  await page.close();
+  return report;
+}
+
+async function measurePageSheet(
+  state: PageSheetState,
+  width: number,
+  height: number,
+) {
+  const page = await layout.openPage({
+    viewport: { width, height },
+    stylesheets: [SHELL_CSS, CARDS_CSS],
+    body: pageCardMarkup(state),
+  });
+  const report = await page.evaluate(() => {
+    const sheet = document.querySelector(".sheet");
+    if (!(sheet instanceof HTMLElement)) throw new Error("missing sheet");
+    const box = sheet.getBoundingClientRect();
+    return {
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      width: Math.round(box.width),
+      height: Math.round(box.height),
     };
   });
   await page.close();
