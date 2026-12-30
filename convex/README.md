@@ -160,6 +160,15 @@ row yet is hidden.
   heart; `migrations:checkPracticeBackfill` counts users not yet copied into
   `userPracticeDays`. Done means `notBackfilled` is 0 on every page.
 
+## Deleting an account
+
+`users.deleteMyAccount` removes the profile and sign-ins at once, which blocks
+any later save, then `users.deleteUserData` clears the user's rows in scheduled
+batches (`lib/deleteAccount.ts`). Add a new table with a `userId` to `USER_ROWS`
+there; `src/lib/delete-account-server.test.ts` fails until you do. A background
+job that inserts rows for one user must first check that the `users` row still
+exists, as `recountNoteMilestones` does.
+
 ## Seeds
 
 - Every seed mutation calls `assertSampleDataAllowed()`
