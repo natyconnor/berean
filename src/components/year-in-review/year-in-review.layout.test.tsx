@@ -284,6 +284,35 @@ describe.skipIf(!layout.chromeFound)("Year in Review fullscreen shell", () => {
       const failed = await measurePageSheet(chapter, "failed", width, height);
       const loaded = await measurePageSheet(chapter, "loaded", width, height);
       expect(loaded.alignItems).toBe("center");
+      expect(loading.fontFamily).toMatch(/Newsreader/);
+      expect(loaded.fontFamily).toMatch(/Newsreader/);
+      expect(failed.fontFamily).toMatch(/Newsreader/);
+      expect(Number.parseFloat(loading.fontSize)).toBeGreaterThanOrEqual(16);
+      expect(Number.parseFloat(failed.fontSize)).toBeGreaterThanOrEqual(16);
+      expect(
+        Math.abs(
+          Number.parseFloat(loading.fontSize) -
+            Number.parseFloat(loaded.fontSize),
+        ),
+      ).toBeLessThanOrEqual(3);
+      expect(
+        Math.abs(
+          Number.parseFloat(failed.fontSize) -
+            Number.parseFloat(loaded.fontSize),
+        ),
+      ).toBeLessThanOrEqual(3);
+      expect(loading.overflow).toBeLessThanOrEqual(1);
+      expect(failed.overflow).toBeLessThanOrEqual(1);
+      if (width <= 700) {
+        expect(loading.maxWidth700).toBe(true);
+        expect(loaded.maxWidth700).toBe(true);
+        expect(loading.minWidth701).toBe(false);
+        expect(loading.phMarginBottom).toBe("0px");
+        expect(failed.phMarginBottom).toBe("0px");
+      } else {
+        expect(loading.maxWidth700).toBe(false);
+        expect(loading.minWidth701).toBe(true);
+      }
       if (width >= 700) {
         expect(loaded.height).toBeLessThan(loaded.visHeight - 40);
       }
@@ -316,6 +345,12 @@ type PageSheetBox = {
   visHeight: number;
   alignItems: string;
   failGap: number | null;
+  fontSize: string;
+  fontFamily: string;
+  maxWidth700: boolean;
+  minWidth701: boolean;
+  phMarginBottom: string;
+  overflow: number;
 };
 
 /** One line of the page sheet at 19px / 1.65. */
@@ -516,34 +551,48 @@ async function measurePageSheet(
       throw new Error("missing sheet");
     }
     const verseNodes = [...sheet.querySelectorAll<HTMLElement>("[data-v]")];
-    sheet.style.fontSize = "19px";
-    if (verseNodes.length > 0) {
-      const marked = verseNodes
-        .filter((s) => s.querySelector("mark"))
-        .map((s) => Number(s.dataset.v));
-      const lo = Math.max(1, (marked[0] ?? 1) - 2);
-      const hi = (marked[marked.length - 1] ?? 1) + 2;
-      const fits = () => sheet.scrollHeight <= sheet.clientHeight + 1;
-      const windowed = (on: boolean) => {
-        verseNodes.forEach((s) => {
-          const v = Number(s.dataset.v);
-          s.hidden = on && (v < lo || v > hi);
-        });
-        sheet.querySelectorAll<HTMLElement>("[data-ell]").forEach((s) => {
-          s.hidden =
-            !on || (s.dataset.ell === "lo" ? lo <= 1 : hi >= verseNodes.length);
-        });
-      };
-      windowed(false);
-      let sized = false;
-      for (let f = 19; f >= 12; f--) {
-        sheet.style.fontSize = `${f}px`;
-        if (fits()) {
-          sized = true;
-          break;
+    const marked = verseNodes
+      .filter((s) => s.querySelector("mark"))
+      .map((s) => Number(s.dataset.v));
+    const lo = Math.max(1, (marked[0] ?? 1) - 2);
+    const hi = (marked[marked.length - 1] ?? 1) + 2;
+    const fits = () => {
+      if (!sheet.querySelector("[data-v]")) {
+        const visEl = sheet.closest(".vis");
+        if (
+          !sheet.closest(".has-switcher") &&
+          visEl instanceof HTMLElement &&
+          visEl.clientHeight > 0
+        ) {
+          const lh = parseFloat(getComputedStyle(sheet).lineHeight) || 0;
+          return sheet.scrollHeight <= visEl.clientHeight - lh + 1;
         }
       }
-      if (!sized) {
+      return sheet.scrollHeight <= sheet.clientHeight + 1;
+    };
+    const windowed = (on: boolean) => {
+      verseNodes.forEach((s) => {
+        const v = Number(s.dataset.v);
+        s.hidden = on && (v < lo || v > hi);
+      });
+      sheet.querySelectorAll<HTMLElement>("[data-ell]").forEach((s) => {
+        s.hidden =
+          !on || (s.dataset.ell === "lo" ? lo <= 1 : hi >= verseNodes.length);
+      });
+    };
+    windowed(false);
+    let sized = false;
+    for (let f = 19; f >= 12; f--) {
+      sheet.style.fontSize = `${f}px`;
+      if (fits()) {
+        sized = true;
+        break;
+      }
+    }
+    if (!sized) {
+      if (!sheet.querySelector("[data-v]")) {
+        sheet.style.fontSize = "19px";
+      } else {
         windowed(true);
         for (let f = 19; f >= 11; f--) {
           sheet.style.fontSize = `${f}px`;
@@ -554,18 +603,31 @@ async function measurePageSheet(
     const box = sheet.getBoundingClientRect();
     const sub = sheet.querySelector(".load-fail-copy .sub");
     const btn = sheet.querySelector(".load-fail-copy .btn");
+    const phSize = sheet.querySelector(".ph-size");
     const failGap =
       sub instanceof HTMLElement && btn instanceof HTMLElement
         ? btn.getBoundingClientRect().top - sub.getBoundingClientRect().bottom
         : null;
+    const ink =
+      sheet.querySelector(".ph-size") ?? sheet.querySelector("p:not(.sub)");
+    const inkStyle = getComputedStyle(ink instanceof Element ? ink : sheet);
     return {
-      x: Math.round(box.x),
-      y: Math.round(box.y),
-      width: Math.round(box.width),
-      height: Math.round(box.height),
-      visHeight: Math.round(vis.getBoundingClientRect().height),
+      x: Math.round(box.x * 10) / 10,
+      y: Math.round(box.y * 10) / 10,
+      width: Math.round(box.width * 10) / 10,
+      height: Math.round(box.height * 10) / 10,
+      visHeight: Math.round(vis.getBoundingClientRect().height * 10) / 10,
       alignItems: getComputedStyle(pageEl).alignItems,
       failGap,
+      fontSize: inkStyle.fontSize,
+      fontFamily: inkStyle.fontFamily,
+      maxWidth700: matchMedia("(max-width: 700px)").matches,
+      minWidth701: matchMedia("(min-width: 701px)").matches,
+      phMarginBottom:
+        phSize instanceof HTMLElement
+          ? getComputedStyle(phSize).marginBottom
+          : "none",
+      overflow: sheet.scrollHeight - sheet.clientHeight,
     };
   });
   await page.close();

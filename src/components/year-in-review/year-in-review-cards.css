@@ -96,11 +96,6 @@
     padding-bottom: calc(max(0, var(--page-lines, 6) - 6) * 2lh);
   }
 }
-@media (max-width: 700px) {
-  .year-in-review .sheet .ph-size {
-    margin-bottom: -1.7lh;
-  }
-}
 .year-in-review .sheet .load-fail .ph-size {
   justify-self: stretch;
 }

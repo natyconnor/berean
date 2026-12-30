@@ -162,7 +162,22 @@ export function PageCard({ model }: CardProps) {
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
-    const fits = () => el.scrollHeight <= el.clientHeight + 1;
+    const fits = () => {
+      if (!el.querySelector("[data-v]")) {
+        const visEl = el.closest(".vis");
+        // Live (no sample switcher) vis is leftover column space. Leave
+        // one line so the sizer uses the same 19→ shrink as loaded text.
+        if (
+          !el.closest(".has-switcher") &&
+          visEl instanceof HTMLElement &&
+          visEl.clientHeight > 0
+        ) {
+          const lh = parseFloat(getComputedStyle(el).lineHeight) || 0;
+          return el.scrollHeight <= visEl.clientHeight - lh + 1;
+        }
+      }
+      return el.scrollHeight <= el.clientHeight + 1;
+    };
     const windowed = (on: boolean) => {
       el.querySelectorAll<HTMLElement>("[data-v]").forEach((s) => {
         const v = Number(s.dataset.v);
@@ -178,6 +193,12 @@ export function PageCard({ model }: CardProps) {
       for (let f = 19; f >= 12; f--) {
         el.style.fontSize = `${f}px`;
         if (fits()) return;
+      }
+      // Placeholder sizer, not chapter text: keep 19px / 1.65. The
+      // windowed 11px pass is for verses.
+      if (!el.querySelector("[data-v]")) {
+        el.style.fontSize = "19px";
+        return;
       }
       windowed(true);
       for (let f = 19; f >= 11; f--) {
