@@ -2,31 +2,32 @@ import { describe, expect, it } from "vitest";
 import { excerptAround, findWordOfYear, sentences } from "./words";
 
 describe("findWordOfYear", () => {
-  it("counts a word once per item and needs two sources", () => {
+  it("counts a word once per note and needs it in two notes", () => {
     const word = findWordOfYear([
       {
         id: "n1",
-        source: "notes",
         text: "Grace, grace, grace and more grace.",
       },
-      { id: "n2", source: "notes", text: "Peace again. Peace. Peace." },
-      { id: "n3", source: "notes", text: "Peace in the morning." },
-      {
-        id: "h1",
-        source: "highlights",
-        text: "My grace is sufficient for you",
-      },
-      { id: "v1", source: "verses", text: "full of grace and truth" },
+      { id: "n2", text: "Peace again. Peace. Peace." },
+      { id: "n3", text: "Peace in the morning." },
     ]);
-    expect(word?.word).toBe("grace");
-    expect(word?.counts).toEqual({ notes: 1, highlights: 1, verses: 1 });
+    expect(word?.word).toBe("peace");
+    expect(word?.count).toBe(2);
+  });
+
+  it("skips a word that only appears in one note", () => {
+    expect(
+      findWordOfYear([
+        { id: "n1", text: "Grace, grace, grace and more grace." },
+        { id: "n2", text: "Peace in the morning." },
+      ]),
+    ).toBeNull();
   });
 
   it("merges plurals and skips common words", () => {
     const word = findWordOfYear([
-      { id: "n1", source: "notes", text: "His mercies are new." },
-      { id: "n2", source: "notes", text: "The Lord and God of mercy." },
-      { id: "h1", source: "highlights", text: "mercy and the Lord God" },
+      { id: "n1", text: "His mercies are new." },
+      { id: "n2", text: "The Lord and God of mercy." },
     ]);
     expect(word?.word).toBe("mercy");
   });
@@ -34,9 +35,9 @@ describe("findWordOfYear", () => {
   it("ignores quoted verse lines inside notes", () => {
     expect(
       findWordOfYear([
-        { id: "n1", source: "notes", text: "> shepherd\n> shepherd" },
-        { id: "n2", source: "notes", text: "> shepherd" },
-        { id: "h1", source: "highlights", text: "shepherd" },
+        { id: "n1", text: "> shepherd\n> shepherd" },
+        { id: "n2", text: "> shepherd" },
+        { id: "n3", text: "A thought with no repeat." },
       ]),
     ).toBeNull();
   });

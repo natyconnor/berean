@@ -12,6 +12,7 @@ import {
   EndCard,
   LetterCard,
   ReciteCard,
+  VerseCard,
   WordCard,
 } from "./cards-reflect";
 
@@ -34,6 +35,22 @@ function verseOfYearNotMemorized() {
   return buildYearInReview({ ...input, memory: { ...input.memory, verses } });
 }
 
+describe("VerseCard", () => {
+  it("keeps the reference and chips when the verse failed to load", () => {
+    const model = buildYearInReview({
+      ...buildSampleInput("full", 2026),
+      texts: new Map(),
+    });
+    renderYearInReviewCard(VerseCard, model, {
+      chapterLoad: () => "failed",
+    });
+    expect(screen.getByText("Your verse of the year")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load this verse.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.getByText("Romans 8:28")).toBeInTheDocument();
+  });
+});
+
 describe("ReciteCard", () => {
   it("says why when it asks for a verse other than the verse of the year", () => {
     const model = verseOfYearNotMemorized();
@@ -54,6 +71,27 @@ describe("ReciteCard", () => {
       "Can you still say Romans 8:28?",
     );
     expect(screen.queryByText(WHY)).not.toBeInTheDocument();
+  });
+
+  it("keeps the heading while the verse loads", () => {
+    const model = verseOfYearNotMemorized();
+    const recite = model.recite;
+    if (!recite) throw new Error("no Recite slide");
+    renderYearInReviewCard(
+      ReciteCard,
+      {
+        ...model,
+        recite: { ...recite, text: null },
+      },
+      { chapterLoad: () => "loading" },
+    );
+    expect(screen.getByRole("heading")).toHaveTextContent(
+      "Can you still say Romans 12:1?",
+    );
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -206,20 +244,20 @@ describe("EndCard", () => {
 });
 
 describe("WordCard", () => {
-  it("puts one pair of quote marks around a highlight that opens a quotation", () => {
+  it("puts one pair of quote marks around a note that opens a quotation", () => {
     const model = buildYearInReview(buildSampleInput("full", 2026));
     if (!model.word) throw new Error("no word of the year");
-    const examples = {
-      ...model.word.examples,
-      highlights: [
-        { text: "“For God so loved the world", meta: "John 3:16" },
-        { text: "“The LORD is my portion,”", meta: "Lamentations 3:24" },
-      ],
-    };
     renderYearInReviewCard(WordCard, {
       ...model,
-      word: { ...model.word, examples },
+      word: {
+        ...model.word,
+        examples: [
+          { text: "“For God so loved the world", meta: "John 3:16" },
+          { text: "“The LORD is my portion,”", meta: "Lamentations 3:24" },
+        ],
+      },
     });
+    expect(screen.getByText(/It came up in/)).toBeInTheDocument();
     const items = screen
       .getAllByRole("listitem")
       .map((li) => li.firstChild?.textContent);

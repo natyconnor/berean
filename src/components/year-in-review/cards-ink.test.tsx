@@ -1,29 +1,46 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { renderYearInReviewCard } from "@/test/render-year-in-review-card";
-import { PoemCard } from "./cards-ink";
+import { PageCard } from "./cards-ink";
 
-describe("PoemCard", () => {
-  const model = buildYearInReview(buildSampleInput("reduced", 2026));
-
-  /** Renders the poem with one copy `poemHeight` tall in a 400px box. */
-  function marksShown(poemHeight: number): number {
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
-      poemHeight,
-    );
-    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(400);
-    const { container } = renderYearInReviewCard(PoemCard, model);
-    return container.querySelectorAll("mark").length;
-  }
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it("shows each highlight once when they all fit in the box", () => {
-    expect(marksShown(300)).toBe(model.phrases.length);
+describe("PageCard", () => {
+  it("keeps the sheet and Retry when the chapter failed to load", () => {
+    const retry = vi.fn();
+    const model = buildYearInReview({
+      ...buildSampleInput("full", 2026),
+      texts: new Map(),
+    });
+    renderYearInReviewCard(PageCard, model, {
+      chapterLoad: () => "failed",
+      retryChapter: retry,
+    });
+    expect(
+      screen.getByRole("heading", {
+        name: /You highlighted Psalm 23 more than any other chapter/,
+      }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".sheet h3")).toHaveTextContent("Psalm 23");
+    expect(screen.getByText("Couldn't load this chapter.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   });
 
-  it("repeats the highlights to scroll in a loop when they don't fit", () => {
-    expect(marksShown(900)).toBe(model.phrases.length * 2);
+  it("dims Retry while a retry is in flight and ignores a second press", async () => {
+    const retry = vi.fn();
+    const model = buildYearInReview({
+      ...buildSampleInput("full", 2026),
+      texts: new Map(),
+    });
+    const user = userEvent.setup();
+    renderYearInReviewCard(PageCard, model, {
+      chapterLoad: () => "retrying",
+      retryChapter: retry,
+    });
+    const button = screen.getByRole("button", { name: "Retry" });
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(retry).not.toHaveBeenCalled();
   });
 });

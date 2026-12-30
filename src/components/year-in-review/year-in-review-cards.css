@@ -1,36 +1,73 @@
 /* Card graphics for the Year in review preview (scoped under .year-in-review). */
 
-/* Found poem: scrolls in an endless loop. */
-.year-in-review .poembox {
-  position: relative;
-  flex: 1;
-  min-height: 280px;
-  overflow: auto;
-  scrollbar-width: none;
-  mask-image: linear-gradient(transparent, #000 8%, #000 90%, transparent);
+/* Soft bars while a verse or chapter loads. */
+.year-in-review .ph {
+  display: grid;
+  gap: 0.55em;
+  width: min(100%, 28em);
 }
-.year-in-review .poembox::-webkit-scrollbar {
-  display: none;
-}
-.year-in-review .poem {
-  font: 400 clamp(18px, 1.75cqw, 22px) / 1.9 var(--serif);
-  margin: 0;
-  padding: 14px 4px;
-}
-.year-in-review .poem mark {
-  color: #2a1d10;
-  padding: 2px 4px;
-  border-radius: 3px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  cursor: default;
-}
-.year-in-review .poem mark:hover {
-  outline: 2px solid #2e2216;
-}
-.year-in-review .poem .sep {
+.year-in-review .ph i {
   display: block;
-  height: 1.2em;
+  height: 0.72em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--i) 10%, transparent);
+  width: 100%;
+  animation: year-in-review-ph 2.8s ease-in-out infinite;
+}
+.year-in-review .ph i:nth-child(2) {
+  width: 86%;
+}
+.year-in-review .ph i:nth-child(3) {
+  width: 72%;
+}
+.year-in-review .ph i:nth-child(4) {
+  width: 90%;
+}
+.year-in-review .ph i:nth-child(5) {
+  width: 64%;
+}
+.year-in-review .ph i:nth-child(6) {
+  width: 78%;
+}
+.year-in-review .ph.still i {
+  animation: none;
+}
+@keyframes year-in-review-ph {
+  50% {
+    opacity: 0.4;
+  }
+}
+.year-in-review .yir-in {
+  animation: year-in-review-in 0.2s ease both;
+}
+@keyframes year-in-review-in {
+  from {
+    opacity: 0;
+  }
+}
+.year-in-review .load-fail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.year-in-review .load-fail .sub {
+  margin: 0;
+}
+.year-in-review .sheet .load-fail,
+.year-in-review .sheet .ph {
+  align-items: center;
+  text-align: center;
+  margin: 1.5em auto 0;
+  min-height: 8em;
+  justify-content: center;
+}
+.year-in-review .sheet .ph {
+  display: grid;
+  min-height: 0;
+}
+.year-in-review .sheet .ph i {
+  background: color-mix(in srgb, #2e2216 10%, transparent);
 }
 
 /* Shelf: testament totals in the text column, level with each shelf. */
@@ -735,6 +772,12 @@
 .year-in-review .lanes.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.year-in-review .lanes.one {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 22em);
+  margin-inline: auto;
+  justify-self: center;
+}
 .year-in-review .lane h3 {
   font: 500 15px var(--sans);
   margin: 0 0 10px;
@@ -967,6 +1010,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .year-in-review .ph i,
+  .year-in-review .yir-in {
+    animation: none;
+  }
   .year-in-review .reveal span {
     animation: none;
     opacity: 1;

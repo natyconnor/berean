@@ -103,9 +103,7 @@ function pickSentences(
   const out: string[] = mustInclude ? [mustInclude] : [];
   let count = mustInclude ? mustInclude.split(/\s+/).length : 0;
   while (count < words) {
-    const s =
-      NOTE_SENTENCES[3 + Math.floor(rand() * (NOTE_SENTENCES.length - 3))] ??
-      "";
+    const s = NOTE_SENTENCES[Math.floor(rand() * NOTE_SENTENCES.length)] ?? "";
     out.push(s);
     count += s.split(/\s+/).length;
   }

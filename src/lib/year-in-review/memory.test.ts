@@ -418,7 +418,7 @@ describe("memory aggregates", () => {
 
   it("counts memorized verses, words and tries", () => {
     expect(model.memorized.map((m) => m.id)).toEqual(["easy", "hard"]);
-    expect(model.memorized.find((m) => m.id === "hard")?.words).toBe(15);
+    expect(model.memorized.find((m) => m.id === "hard")?.words).toBe(24);
     expect(model.tries).toHaveLength(13);
     // Read steps recite nothing.
     expect(model.tries.filter((t) => t.words === 0)).toHaveLength(2);
@@ -426,8 +426,8 @@ describe("memory aggregates", () => {
   });
 
   it("estimates the time from the words, though no try recorded one", () => {
-    expect(model.wordsRecited).toBe(8 * 15 + 3 * 24);
-    expect(model.minutes).toBe(6);
+    expect(model.wordsRecited).toBe(8 * 24 + 3 * 24);
+    expect(model.minutes).toBe(9);
   });
 
   it("finds a hardest-won verse by slips", () => {

@@ -114,7 +114,7 @@ async function measure(width: number, height: number) {
 const SAMPLE_MODEL = buildYearInReview(buildSampleInput("full", 2026));
 
 function switcherSlideMarkup(
-  cardId: "home" | "poem" | "word" | "line",
+  cardId: "home" | "page" | "word" | "line",
 ): string {
   const Comp = CARD_COMPONENTS[cardId];
   const inner = renderToStaticMarkup(
@@ -142,12 +142,12 @@ function switcherSlideMarkup(
 function lastContentSelector(cardId: string): string {
   if (cardId === "home")
     return ".ranks .rank:last-child .rows > div:last-child";
-  if (cardId === "poem") return ".poembox";
+  if (cardId === "page") return ".sheet";
   if (cardId === "word") return ".lane:last-child li:last-child";
   return ".opt:last-child";
 }
 
-async function measurePillClearance(cardId: "home" | "poem" | "word" | "line") {
+async function measurePillClearance(cardId: "home" | "page" | "word" | "line") {
   const page = await layout.openPage({
     viewport: { width: 390, height: 844 },
     stylesheets: [SHELL_CSS, CARDS_CSS],
@@ -158,7 +158,6 @@ async function measurePillClearance(cardId: "home" | "poem" | "word" | "line") {
     const card = document.querySelector(".card");
     const pill = document.querySelector(".seg");
     const last = document.querySelector(lastSel);
-    const poembox = document.querySelector(".poembox");
     if (
       !(card instanceof HTMLElement) ||
       !(pill instanceof HTMLElement) ||
@@ -167,8 +166,6 @@ async function measurePillClearance(cardId: "home" | "poem" | "word" | "line") {
       throw new Error("missing slide, pill, or last content");
     }
     card.scrollTop = card.scrollHeight;
-    if (poembox instanceof HTMLElement)
-      poembox.scrollTop = poembox.scrollHeight;
     await new Promise((r) => requestAnimationFrame(r));
     const lastBox = last.getBoundingClientRect();
     const pillBox = pill.getBoundingClientRect();
@@ -243,7 +240,7 @@ describe.skipIf(!layout.chromeFound)("Year in Review fullscreen shell", () => {
     for (const overflow of overflows) expect(overflow).toBeLessThanOrEqual(1);
   });
 
-  it.each(["home", "poem", "word", "line"] as const)(
+  it.each(["home", "page", "word", "line"] as const)(
     "scrolls %s content above the sample pill at 390×844",
     async (cardId) => {
       const report = await measurePillClearance(cardId);

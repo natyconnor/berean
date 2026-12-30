@@ -9,7 +9,7 @@ import type {
   YearInReviewTry,
 } from "@/lib/year-in-review/types";
 import { renderYearInReviewCard } from "@/test/render-year-in-review-card";
-import { ColorCard, PageCard, PoemCard } from "./cards-ink";
+import { ColorCard, PageCard } from "./cards-ink";
 import { ClimbCard, HeartCard } from "./cards-memory";
 import { HardCard, RhythmCard } from "./cards-practice";
 import { HomeCard } from "./cards-where";
@@ -120,8 +120,7 @@ describe("one-chapter books", () => {
   it("leaves the chapter out of labels the model builds", () => {
     const model = judeYear();
     expect(model.noteOfYear[0]?.meta).toMatch(/^Your note on Jude 24 · /);
-    expect(model.word?.examples.notes[0]?.meta).toBe("Jude 24");
-    expect(model.word?.examples.highlights[0]?.meta).toBe("Jude 24");
+    expect(model.word?.examples[0]?.meta).toBe("Jude 24");
   });
 
   it("names a whole-chapter note by the book alone", () => {
@@ -165,11 +164,6 @@ describe("one-chapter books", () => {
 });
 
 describe("card tips for items stamped in another zone", () => {
-  it("dates a highlight by its stamp", () => {
-    const mark = () => document.querySelector("mark");
-    expect(tipText(PoemCard, mark)).toBe("Jude 24Highlighted Nov 30");
-  });
-
   it("dates a highlight on the page by its stamp", () => {
     const mark = () => document.querySelector("mark");
     expect(tipText(PageCard, mark)).toBe("Jude 24Yellow · Highlighted Nov 30");
@@ -177,7 +171,7 @@ describe("card tips for items stamped in another zone", () => {
 
   it("dates a color tile by its stamp", () => {
     const tile = () => document.querySelector(".stack i");
-    expect(tipText(ColorCard, tile)).toMatch(/^Jude 24 · Nov 30/);
+    expect(tipText(ColorCard, tile)).toBe("Jude 24 · Nov 30");
   });
 
   it("dates a memorized verse by its stamp", () => {

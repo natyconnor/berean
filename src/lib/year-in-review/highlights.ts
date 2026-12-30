@@ -20,61 +20,6 @@ export function highlightHex(color: string): string {
   return getHighlightColor(color)?.paperHex ?? "#f5d96a";
 }
 
-/**
- * The highlighted words. Offsets index into the verse's ESV `text`, exactly
- * as the reader slices them (`splitTextByHighlights` in `highlight-utils`).
- * Null while the chapter text hasn't loaded.
- */
-export function highlightPhrase(
-  h: YearInReviewHighlight,
-  texts: YearInReviewTexts,
-): string | null {
-  const text = texts.get(verseKey(h.book, h.chapter, h.verse));
-  if (text === undefined) return null;
-  const start = Math.max(0, Math.min(text.length, h.startOffset));
-  const end = Math.max(start, Math.min(text.length, h.endOffset));
-  const phrase = text.slice(start, end).replace(/\s+/g, " ").trim();
-  return phrase.length > 0 ? phrase : null;
-}
-
-export type Phrase = {
-  id: string;
-  text: string;
-  color: string;
-  book: string;
-  chapter: number;
-  verse: number;
-  /** Start offset in the verse, to order phrases within a verse. */
-  start: number;
-  /** Day-of-year it was made, by its stamp. */
-  day: number;
-};
-
-/** Every highlight with loaded text, in Bible order (then by offset). */
-export function buildPhrases(
-  highlights: readonly YearInReviewHighlight[],
-  texts: YearInReviewTexts,
-  clock: YearInReviewClock,
-): Phrase[] {
-  const out: Phrase[] = [];
-  for (const h of highlights) {
-    const text = highlightPhrase(h, texts);
-    if (!text) continue;
-    out.push({
-      id: h.id,
-      text,
-      color: h.color,
-      book: h.book,
-      chapter: h.chapter,
-      verse: h.verse,
-      day: stampedParts(h, clock.timeZone).dayOfYear,
-      start: h.startOffset,
-    });
-  }
-  out.sort((a, b) => compareBibleOrder(a, b) || a.start - b.start);
-  return out;
-}
-
 export type MarkedPage = {
   book: string;
   chapter: number;

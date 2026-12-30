@@ -19,6 +19,8 @@ import { dayLabel } from "@/lib/year-in-review/year-range";
 
 export type PointerLike = { clientX: number; clientY: number };
 
+export type ChapterLoad = "loading" | "ready" | "failed" | "retrying";
+
 export type StageApi = {
   tip: (e: PointerLike, content: ReactNode) => void;
   hideTip: () => void;
@@ -31,6 +33,10 @@ export type StageApi = {
   sample: boolean;
   /** ESV copyright line. EndCard is the only card that draws it. */
   notice?: string;
+  /** Load state of a chapter the verse, page, or Recite slides quote. */
+  chapterLoad: (book: string, chapter: number) => ChapterLoad;
+  /** Re-fetch one chapter. A shared chapter fills every slide that uses it. */
+  retryChapter: (book: string, chapter: number) => void;
 };
 
 export const StageContext = createContext<StageApi | null>(null);

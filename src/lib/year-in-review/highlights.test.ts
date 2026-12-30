@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeClock } from "./context";
-import {
-  buildPhrases,
-  colorMonths,
-  findMarkedPage,
-  highlightPhrase,
-  pageSegments,
-} from "./highlights";
+import { colorMonths, findMarkedPage, pageSegments } from "./highlights";
 import { verseKey, type YearInReviewHighlight } from "./types";
 
 const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 1));
@@ -42,37 +36,13 @@ const hl = (
   createdAt: Date.UTC(2026, month, 3 + Number(id.slice(1))),
 });
 
-describe("highlightPhrase", () => {
-  it("slices the verse text by offsets, like the reader", () => {
-    expect(highlightPhrase(hl("h1", "Psalms", 23, 1, 0, 23), texts)).toBe(
-      "The LORD is my shepherd",
-    );
-    expect(highlightPhrase(hl("h2", "Psalms", 23, 2, 40, 999), texts)).toBe(
-      "He leads me beside still waters.",
-    );
-  });
-
-  it("waits for missing text", () => {
-    expect(highlightPhrase(hl("h3", "John", 1, 1, 0, 5), texts)).toBeNull();
-  });
-});
-
-describe("phrases and pages", () => {
+describe("pages and colors", () => {
   const list = [
     hl("h1", "Psalms", 23, 3, 0, 20, 4, "green"),
     hl("h2", "Genesis", 1, 1, 0, 16, 1),
     hl("h3", "Psalms", 23, 1, 0, 23, 7, "blue"),
     hl("h4", "Psalms", 23, 2, 40, 72, 7, "pink"),
   ];
-
-  it("orders phrases in Bible order", () => {
-    expect(buildPhrases(list, texts, clock).map((p) => p.id)).toEqual([
-      "h2",
-      "h3",
-      "h4",
-      "h1",
-    ]);
-  });
 
   it("finds the chapter marked most, once it has three", () => {
     expect(findMarkedPage(list)).toEqual({

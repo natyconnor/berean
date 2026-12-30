@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { CardId } from "@/lib/year-in-review/cards";
 import { WebCard } from "./card-web";
-import { ColorCard, PageCard, PoemCard, WordsCard } from "./cards-ink";
+import { ColorCard, PageCard, WordsCard } from "./cards-ink";
 import { ClimbCard, HeartCard, StrengthCard } from "./cards-memory";
 import {
   CarriedCard,
@@ -29,7 +29,6 @@ export const CARD_COMPONENTS: Record<CardId, ComponentType<CardProps>> = {
   home: HomeCard,
   words: WordsCard,
   web: WebCard,
-  poem: PoemCard,
   page: PageCard,
   color: ColorCard,
   heart: HeartCard,

@@ -16,6 +16,7 @@ import {
   buildYearInReview,
   isEmptyYear,
   repeatedActivitySlideCount,
+  yearInReviewTextChapters,
 } from "./model";
 import type {
   YearInReviewHighlight,
@@ -81,7 +82,7 @@ describe("buildYearInReview", () => {
       ...n,
       text: `> ${verse}\n${n.text}`,
     }));
-    const examples = buildYearInReview(input).word?.examples.notes ?? [];
+    const examples = buildYearInReview(input).word?.examples ?? [];
     expect(examples).toHaveLength(2);
     for (const example of examples) {
       expect(example.text).toMatch(/grace/i);
@@ -89,11 +90,49 @@ describe("buildYearInReview", () => {
     }
   });
 
-  it("skips a card with too little data", () => {
+  it("skips Word of the year when no word repeats across notes", () => {
     const input = buildSampleInput("reduced", 2026);
-    expect(shown(input)).toContain("poem");
-    input.highlights = input.highlights.slice(0, 8);
-    expect(shown(input)).not.toContain("poem");
+    const hapax = [
+      "alpaca",
+      "badger",
+      "cougar",
+      "dingo",
+      "ermine",
+      "ferret",
+      "gibbon",
+      "heron",
+      "ibex",
+      "jackal",
+      "koala",
+      "lemur",
+    ];
+    input.notes = input.notes.map((n, i) => ({
+      ...n,
+      text: hapax[i] ?? `hapax${"abcdefghijklmnopqrstuvwxyz"[i % 26]}`,
+    }));
+    expect(shown(input)).not.toContain("word");
+  });
+
+  it("keeps page and Recite in the deck before Bible text loads", () => {
+    const input = { ...buildSampleInput("full", 2026), texts: new Map() };
+    const ids = shown(input);
+    expect(ids).toContain("page");
+    expect(ids).toContain("verse");
+    expect(ids).toContain("recite");
+    expect(ids).not.toContain("poem");
+    const model = buildYearInReview(input);
+    expect(model.page?.lines).toBeNull();
+    expect(model.recite?.text).toBeNull();
+    expect(yearInReviewTextChapters(model).length).toBeLessThanOrEqual(3);
+  });
+
+  it("does not change the shown cards or carried count when text arrives", () => {
+    const base = buildSampleInput("full", 2026);
+    const without = buildYearInReview({ ...base, texts: new Map() });
+    const withText = buildYearInReview(base);
+    expect(shown({ ...base, texts: new Map() })).toEqual(shown(base));
+    expect(without.memory.wordsRecited).toBe(withText.memory.wordsRecited);
+    expect(without.word?.word).toBe(withText.word?.word);
   });
 
   it("skips Average time to learn a verse when no verse was started and memorized", () => {

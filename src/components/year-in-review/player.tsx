@@ -12,11 +12,11 @@ import type { CardId } from "@/lib/year-in-review/cards";
 import { STRENGTH_EXIT_MS } from "@/lib/year-in-review/learn-grid";
 import type { YearInReviewModel } from "@/lib/year-in-review/model";
 import { CARD_COMPONENTS } from "./card-registry";
-import { StageContext, type StageApi } from "./stage-api";
+import { StageContext, type ChapterLoad, type StageApi } from "./stage-api";
 import { Tip, type TipHandle } from "./stage";
 
 const INTERACTIVE =
-  "button,textarea,input,canvas,a,label,.poembox,.wall,.cal,.months,.sheet,.opts,.lanes,.cats";
+  "button,textarea,input,canvas,a,label,.wall,.cal,.months,.sheet,.opts,.lanes,.cats";
 
 /** Quiet × in the frame, outside `.host` so it never pages the deck. */
 export function YearInReviewCloseButton({ onClose }: { onClose: () => void }) {
@@ -41,6 +41,8 @@ export function YearInReviewPlayer({
   notice,
   sampleSwitcher,
   sample = false,
+  chapterLoad = () => "ready",
+  retryChapter = () => undefined,
 }: {
   model: YearInReviewModel;
   sample?: boolean;
@@ -49,6 +51,8 @@ export function YearInReviewPlayer({
   onClose: () => void;
   notice: string;
   sampleSwitcher?: ReactNode;
+  chapterLoad?: (book: string, chapter: number) => ChapterLoad;
+  retryChapter?: (book: string, chapter: number) => void;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<TipHandle>(null);
@@ -57,9 +61,8 @@ export function YearInReviewPlayer({
     () => model.cards.filter((c) => c.shown),
     [model.cards],
   );
-  // The linked card may join the deck later (cards that quote Bible text wait
-  // for it), so keep asking for it until the person moves on their own.
-  // Until then the deck shows its first card.
+  // An unknown `?card=` (including the retired Found poem) stays on Slide 1
+  // until the person moves, then is left alone.
   const [currentId, setCurrentId] = useState<string | undefined>(initialCard);
   const [leaving, setLeaving] = useState(false);
   const leavingRef = useRef(false);
@@ -127,6 +130,8 @@ export function YearInReviewPlayer({
     next: () => go(index + 1),
     sample,
     notice,
+    chapterLoad,
+    retryChapter,
   };
 
   const onHostClick = (e: ReactMouseEvent<HTMLDivElement>) => {
