@@ -1,49 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { useVerseSelection } from "@/hooks/use-verse-selection";
-import { logInteraction } from "@/lib/dev-log";
-import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
-import {
-  editDraftClientKey,
-  editDraftHasChanges,
-  separateDraftClientKey,
-  snapshotFromDraft,
-  type PersistableDraft,
-  type SavedNoteBaseline,
-} from "@/lib/note-draft";
-import {
-  openPassageAnchorsIntersectingRange,
-  type NoteWithRef,
-} from "@/components/notes/model/note-model";
-import {
-  areFocusTargetsEqual,
-  createPassageTarget,
-  createVerseTarget,
-  getSelectedVersesForTarget,
-  targetFromSelection,
-  targetFromVerseRef,
-} from "./focus-target";
+import type { PersistableDraft } from "@/lib/note-draft";
+import type { NoteWithRef } from "@/components/notes/model/note-model";
+import { targetToFocus } from "./focus-target";
 import {
   editEditorKey,
-  editorViews,
-  findNewDraftKey,
   focusEditors,
-  matchingNewDraft,
-  newEditorKeyFor,
-  NO_NOTE_EDITORS,
-  passageNoteEditorsReducer,
-  targetMatchesEditorSlot,
-  verseRefsMatch,
   type EditComposerAtAnchor,
   type EditorSlot,
   type FocusTarget,
@@ -51,22 +15,18 @@ import {
   type NewDraftSnapshot,
   type SavedEditOverride,
 } from "./passage-note-editors";
+import type { ExpandedPassageRange, VerseSpan } from "./passage-note-groups";
+import { useActiveTarget } from "./use-active-target";
 import {
-  isInsideDismissExemptChrome,
-  isInsideInteractiveSurface,
-} from "./passage-outside-click";
-import { withLatestDraftText } from "./latest-draft-text";
-import {
-  expandedPassageBlocks,
-  spanHasVerse,
-  verseKeptInPassage,
-  versesOutside,
-  withVerseOpen,
-  type ExpandedPassageRange,
-  type VerseSpan,
-} from "./passage-note-groups";
+  useNoteEditing,
+  type SaveEditNote,
+  type SaveNewNote,
+} from "./use-note-editing";
+import { useNoteEditors } from "./use-note-editors";
+import { useNoteVisibility } from "./use-note-visibility";
+import { useOutsideClick } from "./use-outside-click";
 import { usePassageDraftSync } from "./use-passage-draft-sync";
-import { useOpenNoteGroups } from "./use-open-note-groups";
+import { usePassagePointer } from "./use-passage-pointer";
 
 export {
   editorKey,
@@ -90,17 +50,8 @@ interface UsePassageNotesUiStateOptions {
   singleVerseNotes: Map<number, NoteWithRef[]>;
   passageNotesByAnchor: Map<number, NoteWithRef[]>;
   verseToPassageAnchor: Map<number, number>;
-  onSaveNewNote: (
-    verseRef: VerseRef,
-    body: NoteBody,
-    tags: string[],
-  ) => Promise<void>;
-  onSaveEditNote: (
-    noteId: Id<"notes">,
-    body: NoteBody,
-    tags: string[],
-    verseRef?: VerseRef,
-  ) => Promise<void>;
+  onSaveNewNote: SaveNewNote;
+  onSaveEditNote: SaveEditNote;
   onDeleteNote: (noteId: Id<"notes">) => Promise<void>;
   chapterDrafts?: PersistableDraft[];
   /** Server draft query has returned. Until then, keep opening as rows arrive. */
@@ -195,58 +146,11 @@ export interface PassageNotesUiState {
   collapseAllNotes: () => void;
 }
 
-function findSavedNote(
-  noteId: Id<"notes">,
-  singleVerseNotes: Map<number, NoteWithRef[]>,
-  passageNotesByAnchor: Map<number, NoteWithRef[]>,
-): NoteWithRef | undefined {
-  for (const notes of singleVerseNotes.values()) {
-    const note = notes.find((entry) => entry.noteId === noteId);
-    if (note) return note;
-  }
-  for (const notes of passageNotesByAnchor.values()) {
-    const note = notes.find((entry) => entry.noteId === noteId);
-    if (note) return note;
-  }
-  return undefined;
-}
-
-function baselineFromNote(
-  note: NoteWithRef | undefined,
-  verseRef: VerseRef,
-): SavedNoteBaseline {
-  if (!note) {
-    return { content: "", tags: [], verseRef };
-  }
-  return {
-    content: note.content,
-    ...(note.body ? { body: note.body } : {}),
-    tags: note.tags,
-    verseRef: note.verseRef,
-  };
-}
-
-function matchingEditDraft(
-  drafts: PersistableDraft[] | undefined,
-  noteId: Id<"notes">,
-): PersistableDraft | undefined {
-  if (!drafts) return undefined;
-  const key = editDraftClientKey(noteId);
-  return drafts.find(
-    (draft) => draft.noteId === noteId || draft.clientKey === key,
-  );
-}
-
-function getVerseRefLogDetails(verseRef: VerseRef) {
-  return {
-    book: verseRef.book,
-    chapter: verseRef.chapter,
-    startVerse: verseRef.startVerse,
-    endVerse: verseRef.endVerse,
-    isPassage: verseRef.startVerse !== verseRef.endVerse,
-  };
-}
-
+/**
+ * Which notes, editors and verses are open or selected in the reader. Each
+ * part has its own hook; this connects them, and holds what needs several at
+ * once: closing everything, and Focus mode turning on.
+ */
 export function usePassageNotesUiState({
   book,
   chapter,
@@ -263,629 +167,82 @@ export function usePassageNotesUiState({
   chapterNotesReady = true,
   userId,
 }: UsePassageNotesUiStateOptions): PassageNotesUiState {
-  // The open note editors. Every change to them is a reducer action in
-  // passage-note-editors.ts.
-  const [editorState, dispatchEditors] = useReducer(
-    passageNoteEditorsReducer,
-    NO_NOTE_EDITORS,
-  );
-  const {
-    editors: openEditors,
-    retargetingKey: retargetingEditorKey,
-    inPlaceRetarget: inPlaceRetargetActive,
-  } = editorState;
-  // Callbacks read the editors from here so they don't change identity on
-  // every keystroke-level editor update.
-  const editorsRef = useRef(editorState);
-  useLayoutEffect(() => {
-    editorsRef.current = editorState;
-  }, [editorState]);
-  const [viewSelectedVerses, setViewSelectedVerses] = useState<Set<number>>(
-    new Set(),
-  );
-  const [hoveredSingleBubble, setHoveredSingleBubble] = useState<number | null>(
-    null,
-  );
-  const [hoveredPassageBubble, setHoveredPassageBubble] = useState<
-    number | null
-  >(null);
-  const [openVerseKeys, setOpenVerseKeys] = useState<Set<number>>(new Set());
-  const [openPassageKeys, setOpenPassageKeys] = useState<Set<number>>(
-    new Set(),
-  );
-  const [isPassageSelection, setIsPassageSelection] = useState(false);
-  const [currentFocusTarget, setCurrentFocusTarget] =
-    useState<FocusTarget | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const suppressNextDocumentClickRef = useRef(false);
-  const activeEditorKeyRef = useRef<string | null>(null);
-  const lastActiveTargetRef = useRef<FocusTarget | null>(null);
-  const chapterDraftsRef = useRef(chapterDrafts);
-  useLayoutEffect(() => {
-    chapterDraftsRef.current = chapterDrafts;
-  }, [chapterDrafts]);
 
-  const { editingNoteIds, draftCoveredVerses, passageDraftVerses } = useMemo(
-    () => editorViews(openEditors),
-    [openEditors],
-  );
-  // Separate, because drafts change on every keystroke.
-  const { newDraftsByAnchor, editComposersByAnchor, savedEditOverrides } =
-    useMemo(
-      () => editorViews(withLatestDraftText(openEditors, chapterDrafts)),
-      [chapterDrafts, openEditors],
-    );
+  const activeTarget = useActiveTarget();
+  const {
+    activeEditorKeyRef,
+    lastActiveTargetRef,
+    markTargetActive,
+    forgetActiveTarget,
+  } = activeTarget;
 
-  const hasDirtyEditors = editorState.dirty.size > 0;
+  const noteEditors = useNoteEditors({
+    chapterDrafts,
+    chapterDraftsReady,
+    activeTarget,
+  });
+  const { openEditors, editorsRef, dispatchEditors, removeEditor } =
+    noteEditors;
 
-  const expandedPassageRanges = useMemo(
-    () =>
-      expandedPassageBlocks(
-        openPassageKeys,
-        passageNotesByAnchor,
-        openEditors.values(),
-        editingNoteIds,
-      ),
-    [openPassageKeys, passageNotesByAnchor, openEditors, editingNoteIds],
-  );
+  const visibility = useNoteVisibility({
+    isFocusMode,
+    openNotesInRange,
+    chapterNotesReady,
+    singleVerseNotes,
+    passageNotesByAnchor,
+    noteEditors,
+  });
+  const {
+    viewSelectedVerses,
+    openVerseKeys,
+    openPassageKeys,
+    setIsPassageSelection,
+    closeAllNotes,
+    closePassageNotes,
+    closeVerseNotes,
+    openGroups,
+    showOnlyTarget,
+  } = visibility;
 
-  const markTargetActive = useCallback((target: FocusTarget) => {
-    lastActiveTargetRef.current = target;
-    setCurrentFocusTarget((prev) =>
-      areFocusTargetsEqual(prev, target) ? prev : target,
-    );
-  }, []);
+  const closeNotesKeepingDirtyEditors = useCallback(() => {
+    closeAllNotes();
+    dispatchEditors({ type: "keepDirty" });
+  }, [closeAllNotes, dispatchEditors]);
+  const skipNextOutsideClick = useOutsideClick(closeNotesKeepingDirtyEditors);
 
-  const clearActiveEditorFocus = useCallback(() => {
-    activeEditorKeyRef.current = null;
-  }, []);
-
-  const selectedVerses = useMemo(() => {
-    if (draftCoveredVerses.size === 0) return viewSelectedVerses;
-    if (viewSelectedVerses.size === 0) return draftCoveredVerses;
-    const s = new Set(viewSelectedVerses);
-    for (const v of draftCoveredVerses) s.add(v);
-    return s;
-  }, [draftCoveredVerses, viewSelectedVerses]);
-
-  // --- Outside click ---
-
-  useEffect(() => {
-    function handleOutsideClick(event: MouseEvent) {
-      if (suppressNextDocumentClickRef.current) {
-        suppressNextDocumentClickRef.current = false;
-        return;
-      }
-
-      const textSelection = window.getSelection();
-      if (textSelection && !textSelection.isCollapsed) {
-        return;
-      }
-
-      if (isInsideInteractiveSurface(event)) return;
-      if (isInsideDismissExemptChrome(event)) return;
-
-      setOpenVerseKeys(new Set());
-      setOpenPassageKeys(new Set());
-      setViewSelectedVerses(new Set());
-      setIsPassageSelection(false);
-      dispatchEditors({ type: "keepDirty" });
-    }
-
-    document.addEventListener("click", handleOutsideClick);
-    return () => document.removeEventListener("click", handleOutsideClick);
-  }, []);
-
-  // --- Helpers ---
-
-  const getSelectedVersesForPassageAnchor = useCallback(
-    (anchorVerse: number) => {
-      return getSelectedVersesForTarget(
-        createPassageTarget(anchorVerse, anchorVerse, anchorVerse),
-        passageNotesByAnchor,
-      );
-    },
-    [passageNotesByAnchor],
-  );
-
-  /** Collapse on an open block: closes every note open in it, but no editor. */
-  const closeNotesInSpan = useCallback((span: VerseSpan) => {
-    setOpenPassageKeys((prev) => versesOutside(prev, span));
-    setOpenVerseKeys((prev) => versesOutside(prev, span));
-    setViewSelectedVerses((prev) => versesOutside(prev, span));
-  }, []);
-
-  const closePassageNotes = useCallback(
-    (anchorVerse: number) => {
-      const span = {
-        startVerse: anchorVerse,
-        endVerse: Math.max(...getSelectedVersesForPassageAnchor(anchorVerse)),
-      };
-      setOpenPassageKeys((prev) => {
-        const next = new Set(prev);
-        next.delete(anchorVerse);
-        return next;
-      });
-      setOpenVerseKeys((prev) => versesOutside(prev, span));
-      setViewSelectedVerses((prev) => versesOutside(prev, span));
-    },
-    [getSelectedVersesForPassageAnchor],
-  );
-
-  const { areAllNotesExpanded, expandAllNotes, openNotesInSpan, openGroups } =
-    useOpenNoteGroups({
-      isFocusMode,
-      openNotesInRange,
-      chapterNotesReady,
-      singleVerseNotes,
-      passageNotesByAnchor,
-      openVerseKeys,
-      openPassageKeys,
-      setOpenVerseKeys,
-      setOpenPassageKeys,
-      closePassageNotes,
-    });
-
-  /** The open block a verse is drawn in, if any. */
-  const blockAt = useCallback(
-    (verse: number) =>
-      expandedPassageRanges.find((block) => spanHasVerse(block, verse)),
-    [expandedPassageRanges],
-  );
-
-  const closePassagesIntersectingRange = useCallback(
-    (startVerse: number, endVerse: number, excludeNoteId?: Id<"notes">) => {
-      const anchors = openPassageAnchorsIntersectingRange(
-        openPassageKeys,
-        startVerse,
-        endVerse,
-        passageNotesByAnchor,
-      );
-      for (const anchor of anchors) {
-        if (excludeNoteId) {
-          const notes = passageNotesByAnchor.get(anchor) ?? [];
-          if (notes.some((note) => note.noteId === excludeNoteId)) continue;
-        }
-        closePassageNotes(anchor);
-      }
-    },
-    [closePassageNotes, openPassageKeys, passageNotesByAnchor],
-  );
-
-  const addNewDraft = useCallback(
-    (ref: VerseRef) => {
-      const persisted = matchingNewDraft(chapterDraftsRef.current, ref);
-      const verseRef = persisted?.verseRef ?? ref;
-      const { editors } = editorsRef.current;
-      if (!newEditorKeyFor(editors, ref, verseRef, persisted?.clientKey)) {
-        return;
-      }
-      markTargetActive(targetFromVerseRef(verseRef));
-      logInteraction("notes", "editor-opened", {
-        mode: "create",
-        ...getVerseRefLogDetails(verseRef),
-      });
-      dispatchEditors({
-        type: "openNew",
-        ref,
-        verseRef,
-        snapshot: persisted ? snapshotFromDraft(persisted) : undefined,
-        draftClientKey:
-          persisted?.clientKey ??
-          (chapterDraftsReady === false
-            ? separateDraftClientKey(ref)
-            : undefined),
-      });
-    },
-    [chapterDraftsReady, markTargetActive],
-  );
-
-  /** Opens `nextRef` for an editor that moved there, and closes `oldRef`. */
-  const showEditorAtRange = useCallback(
-    (
-      editedNoteId: Id<"notes"> | undefined,
-      oldRef: VerseRef,
-      nextRef: VerseRef,
-    ) => {
-      const nextIsRange = nextRef.startVerse !== nextRef.endVerse;
-      setIsPassageSelection(nextIsRange);
-      setViewSelectedVerses((prev) => {
-        const next = versesOutside(prev, oldRef);
-        for (
-          let verse = nextRef.startVerse;
-          verse <= nextRef.endVerse;
-          verse += 1
-        ) {
-          next.add(verse);
-        }
-        return next;
-      });
-      if (editedNoteId) {
-        const oldStart = oldRef.startVerse;
-        setOpenVerseKeys((prev) => {
-          const next = new Set(prev);
-          next.delete(oldStart);
-          if (!nextIsRange) next.add(nextRef.startVerse);
-          return next;
-        });
-        setOpenPassageKeys((prev) => {
-          const next = new Set(prev);
-          next.delete(oldStart);
-          if (nextIsRange) next.add(nextRef.startVerse);
-          return next;
-        });
-      }
-      if (nextIsRange) {
-        closePassagesIntersectingRange(
-          nextRef.startVerse,
-          nextRef.endVerse,
-          editedNoteId,
-        );
-      }
-    },
-    [closePassagesIntersectingRange],
-  );
-
-  const retargetOpenEditor = useCallback(
-    (key: string, nextRef: VerseRef, snapshot: NewDraftSnapshot) => {
-      const slot = editorsRef.current.editors.get(key);
-      if (!slot) return;
-      if (verseRefsMatch(slot.verseRef, nextRef)) return;
-
-      markTargetActive(targetFromVerseRef(nextRef));
-      dispatchEditors({ type: "retarget", key, nextRef, snapshot });
-      showEditorAtRange(
-        slot.kind === "edit" ? slot.noteId : undefined,
-        slot.verseRef,
-        nextRef,
-      );
-    },
-    [markTargetActive, showEditorAtRange],
-  );
-
-  const retargetNewDraft = useCallback(
-    (key: string, nextRef: VerseRef, snapshot: NewDraftSnapshot) => {
-      const slot = editorsRef.current.editors.get(key);
-      if (!slot || slot.kind !== "new") return;
-      retargetOpenEditor(key, nextRef, snapshot);
-    },
-    [retargetOpenEditor],
-  );
-
-  const retargetEditNote = useCallback(
-    (noteId: Id<"notes">, nextRef: VerseRef, snapshot: NewDraftSnapshot) => {
-      retargetOpenEditor(editEditorKey(noteId), nextRef, snapshot);
-    },
-    [retargetOpenEditor],
-  );
-
-  const removeEditor = useCallback((key: string) => {
-    if (activeEditorKeyRef.current === key) {
-      activeEditorKeyRef.current = null;
-    }
-    dispatchEditors({ type: "remove", keys: [key] });
-  }, []);
-
-  // --- Selection complete ---
-
-  const handleSelectionComplete = useCallback(
-    (selection: { startVerse: number; endVerse: number }) => {
-      const executeSelection = () => {
-        clearActiveEditorFocus();
-        markTargetActive(
-          targetFromSelection(
-            selection.startVerse,
-            selection.endVerse,
-            verseToPassageAnchor,
-            passageNotesByAnchor,
-          ),
-        );
-
-        if (selection.startVerse === selection.endVerse) {
-          const verseNumber = selection.startVerse;
-          const singleNotes = singleVerseNotes.get(verseNumber) ?? [];
-
-          setIsPassageSelection(false);
-
-          if (singleNotes.length > 0) {
-            if (isFocusMode) {
-              setOpenVerseKeys(new Set([verseNumber]));
-              setOpenPassageKeys(new Set());
-              setViewSelectedVerses(new Set([verseNumber]));
-            } else {
-              setViewSelectedVerses((prev) => new Set(prev).add(verseNumber));
-              setOpenVerseKeys((prev) => new Set(prev).add(verseNumber));
-            }
-          } else {
-            if (isFocusMode) {
-              setOpenVerseKeys(new Set());
-              setOpenPassageKeys(new Set());
-            }
-            addNewDraft({
-              book,
-              chapter,
-              startVerse: verseNumber,
-              endVerse: verseNumber,
-            });
-            setViewSelectedVerses(
-              isFocusMode
-                ? new Set([verseNumber])
-                : (prev) => new Set(prev).add(verseNumber),
-            );
-          }
-          return;
-        }
-
-        if (isFocusMode) {
-          setOpenVerseKeys(new Set());
-          setOpenPassageKeys(new Set());
-        }
-        addNewDraft({
-          book,
-          chapter,
-          startVerse: selection.startVerse,
-          endVerse: selection.endVerse,
-        });
-        setIsPassageSelection(true);
-        closePassagesIntersectingRange(
-          selection.startVerse,
-          selection.endVerse,
-        );
-      };
-
-      executeSelection();
-    },
-    [
-      addNewDraft,
-      book,
-      chapter,
-      clearActiveEditorFocus,
-      closePassagesIntersectingRange,
-      isFocusMode,
-      markTargetActive,
-      passageNotesByAnchor,
-      singleVerseNotes,
-      verseToPassageAnchor,
-    ],
-  );
-
-  // --- Mouse/selection ---
-
+  const pointer = usePassagePointer({
+    book,
+    chapter,
+    isFocusMode,
+    singleVerseNotes,
+    passageNotesByAnchor,
+    verseToPassageAnchor,
+    activeTarget,
+    noteEditors,
+    visibility,
+    skipNextOutsideClick,
+  });
   const {
     selectionStart,
     selectionEnd,
-    isDragging,
-    isInSelection,
-    handleMouseDown,
-    handleMouseEnter,
-    handleMouseUp: selectionHandleMouseUp,
     clearSelection,
-  } = useVerseSelection(handleSelectionComplete);
+    handleSingleBubbleMouseLeave,
+    handlePassageBubbleMouseLeave,
+  } = pointer;
 
-  const handleVerseMouseDown = useCallback(
-    (verseNumber: number) => {
-      clearActiveEditorFocus();
-      markTargetActive(createVerseTarget(verseNumber));
-      if (selectedVerses.has(verseNumber)) return;
-      handleMouseDown(verseNumber);
-    },
-    [clearActiveEditorFocus, handleMouseDown, markTargetActive, selectedVerses],
-  );
-
-  const handleMouseUp = useCallback(() => {
-    const didCompleteSelection = selectionHandleMouseUp();
-    if (didCompleteSelection) {
-      suppressNextDocumentClickRef.current = true;
-    }
-  }, [selectionHandleMouseUp]);
-
-  const collapseAllNotes = useCallback(() => {
-    setOpenVerseKeys(new Set());
-    setOpenPassageKeys(new Set());
-    setViewSelectedVerses(new Set());
-    setIsPassageSelection(false);
-    clearSelection();
-  }, [clearSelection]);
-
-  const handleSingleBubbleMouseEnter = useCallback((verseNumber: number) => {
-    setHoveredSingleBubble(verseNumber);
-  }, []);
-
-  const handleSingleBubbleMouseLeave = useCallback(() => {
-    setHoveredSingleBubble(null);
-  }, []);
-
-  const handlePassageBubbleMouseEnter = useCallback((verseNumber: number) => {
-    setHoveredPassageBubble(verseNumber);
-  }, []);
-
-  const handlePassageBubbleMouseLeave = useCallback(() => {
-    setHoveredPassageBubble(null);
-  }, []);
-
-  // --- Note actions ---
-
-  const handleAddNote = useCallback(
-    (verseNumber: number) => {
-      clearActiveEditorFocus();
-      markTargetActive(createVerseTarget(verseNumber));
-      if (isFocusMode) {
-        setOpenPassageKeys(new Set());
-      }
-      addNewDraft({
-        book,
-        chapter,
-        startVerse: verseNumber,
-        endVerse: verseNumber,
-      });
-      const existingNotes = singleVerseNotes.get(verseNumber) ?? [];
-      if (existingNotes.length > 0) {
-        if (isFocusMode) {
-          setOpenVerseKeys(new Set([verseNumber]));
-        } else {
-          setOpenVerseKeys((prev) => new Set(prev).add(verseNumber));
-        }
-      } else if (isFocusMode) {
-        setOpenVerseKeys(new Set());
-      }
-      setViewSelectedVerses(
-        isFocusMode
-          ? new Set([verseNumber])
-          : (prev) => new Set(prev).add(verseNumber),
-      );
-      setIsPassageSelection(false);
-    },
-    [
-      addNewDraft,
-      book,
-      chapter,
-      clearActiveEditorFocus,
-      isFocusMode,
-      markTargetActive,
-      singleVerseNotes,
-    ],
-  );
-
-  const notifyEditorDirty = useCallback((key: string, isDirty: boolean) => {
-    dispatchEditors({ type: "setDirty", key, dirty: isDirty });
-  }, []);
-
-  const handleSaveNew = useCallback(
-    async (verseRef: VerseRef, body: NoteBody, tags: string[]) => {
-      await onSaveNewNote(verseRef, body, tags);
-      const slotKey = findNewDraftKey(editorsRef.current.editors, verseRef);
-      if (slotKey) removeEditor(slotKey);
-      if (verseRef.startVerse !== verseRef.endVerse) {
-        if (isFocusMode) {
-          setOpenPassageKeys(new Set([verseRef.startVerse]));
-          setOpenVerseKeys(new Set());
-        } else {
-          closePassagesIntersectingRange(
-            verseRef.startVerse,
-            verseRef.endVerse,
-          );
-          setOpenPassageKeys((prev) => new Set(prev).add(verseRef.startVerse));
-        }
-      } else {
-        if (isFocusMode) {
-          const nextVerse = verseRef.startVerse + 1;
-          const chapterVerseCount = getChapterVerseCount(book, chapter);
-          if (chapterVerseCount !== null && nextVerse <= chapterVerseCount) {
-            handleAddNote(nextVerse);
-            return;
-          }
-          setOpenVerseKeys(new Set([verseRef.startVerse]));
-          setOpenPassageKeys(new Set());
-          setViewSelectedVerses(new Set([verseRef.startVerse]));
-          setIsPassageSelection(false);
-        } else {
-          const verse = verseRef.startVerse;
-          setOpenVerseKeys((prev) =>
-            withVerseOpen(prev, verse, blockAt(verse)),
-          );
-        }
-      }
-    },
-    [
-      blockAt,
-      book,
-      chapter,
-      closePassagesIntersectingRange,
-      handleAddNote,
-      isFocusMode,
-      onSaveNewNote,
-      removeEditor,
-    ],
-  );
-
-  const handleSaveEdit = useCallback(
-    async (noteId: Id<"notes">, body: NoteBody, tags: string[]) => {
-      const slot = editorsRef.current.editors.get(editEditorKey(noteId));
-      const verseRef =
-        slot?.kind === "edit" &&
-        !verseRefsMatch(slot.verseRef, slot.originalVerseRef)
-          ? slot.verseRef
-          : undefined;
-      await onSaveEditNote(noteId, body, tags, verseRef);
-      removeEditor(editEditorKey(noteId));
-    },
-    [onSaveEditNote, removeEditor],
-  );
-
-  const handleDelete = useCallback(
-    async (noteId: Id<"notes">) => {
-      await onDeleteNote(noteId);
-    },
-    [onDeleteNote],
-  );
-
-  const clearCancelledDraftSelection = useCallback(
-    (verseRef: VerseRef) => {
-      setViewSelectedVerses((prev) => {
-        if (prev.size === 0) return prev;
-
-        const next = versesOutside(prev, verseRef);
-
-        if (
-          verseRef.startVerse === verseRef.endVerse &&
-          openVerseKeys.has(verseRef.startVerse) &&
-          (singleVerseNotes.get(verseRef.startVerse)?.length ?? 0) > 0
-        ) {
-          next.add(verseRef.startVerse);
-        }
-
-        for (const anchor of openPassageKeys) {
-          const passageVerses = getSelectedVersesForPassageAnchor(anchor);
-          const hadExplicitSelection = Array.from(passageVerses).some((verse) =>
-            prev.has(verse),
-          );
-          if (!hadExplicitSelection) continue;
-          for (const verse of passageVerses) {
-            next.add(verse);
-          }
-        }
-
-        return next;
-      });
-    },
-    [
-      getSelectedVersesForPassageAnchor,
-      openPassageKeys,
-      openVerseKeys,
-      singleVerseNotes,
-    ],
-  );
-
-  const closeNotesAndEditors = useCallback(() => {
-    activeEditorKeyRef.current = null;
-    lastActiveTargetRef.current = null;
-    setCurrentFocusTarget(null);
-    setOpenVerseKeys(new Set());
-    setOpenPassageKeys(new Set());
-    dispatchEditors({ type: "closeAll" });
-    setViewSelectedVerses(new Set());
-    setIsPassageSelection(false);
-    clearSelection();
-  }, [clearSelection]);
-
-  const cancelEditor = useCallback(
-    (key: string) => {
-      const slot = editorsRef.current.editors.get(key);
-      if (slot) {
-        logInteraction("notes", "editor-cancelled", {
-          mode: slot.kind === "new" ? "create" : "edit",
-          noteId: slot.kind === "edit" ? slot.noteId : undefined,
-          ...getVerseRefLogDetails(slot.verseRef),
-        });
-      }
-      removeEditor(key);
-      if (slot?.kind === "new") {
-        clearCancelledDraftSelection(slot.verseRef);
-        setIsPassageSelection(false);
-      }
-    },
-    [clearCancelledDraftSelection, removeEditor],
-  );
+  const editing = useNoteEditing({
+    book,
+    chapter,
+    isFocusMode,
+    singleVerseNotes,
+    passageNotesByAnchor,
+    onSaveNewNote,
+    onSaveEditNote,
+    activeTarget,
+    noteEditors,
+    visibility,
+  });
 
   // A draft saved as a note on another device: same teardown as cancel,
   // then show its note group instead.
@@ -912,14 +269,19 @@ export function usePassageNotesUiState({
     editorsRef,
     dispatch: dispatchEditors,
     onRemoteDone: reopenNoteGroups,
-    closeRemoteEditor: cancelEditor,
+    closeRemoteEditor: editing.cancelEditor,
   });
 
-  // --- Escape key ---
+  const collapseAllNotes = useCallback(() => {
+    closeAllNotes();
+    clearSelection();
+  }, [clearSelection, closeAllNotes]);
 
-  const requestClearSelection = useCallback(() => {
-    closeNotesAndEditors();
-  }, [closeNotesAndEditors]);
+  const closeNotesAndEditors = useCallback(() => {
+    forgetActiveTarget();
+    dispatchEditors({ type: "closeAll" });
+    collapseAllNotes();
+  }, [collapseAllNotes, dispatchEditors, forgetActiveTarget]);
 
   useEffect(() => {
     function handleEscapeKey(event: KeyboardEvent) {
@@ -947,97 +309,12 @@ export function usePassageNotesUiState({
     viewSelectedVerses,
   ]);
 
-  // --- Open / edit note groups ---
-
-  const openVerseNotes = useCallback(
-    (verseNumber: number) => {
-      clearActiveEditorFocus();
-      const block = blockAt(verseNumber);
-      if (block) {
-        // The block stays open around the verse, and Focus mode keeps it.
-        const anchor =
-          [...openPassageKeys].find((key) => spanHasVerse(block, key)) ??
-          block.anchorVerse;
-        markTargetActive(
-          createPassageTarget(anchor, block.startVerse, block.endVerse),
-        );
-        setOpenVerseKeys((prev) => withVerseOpen(prev, verseNumber, block));
-        return;
-      }
-      markTargetActive(createVerseTarget(verseNumber));
-      if (isFocusMode) {
-        setOpenVerseKeys(new Set([verseNumber]));
-        setOpenPassageKeys(new Set());
-        setViewSelectedVerses(new Set([verseNumber]));
-      } else {
-        setOpenVerseKeys((prev) => new Set(prev).add(verseNumber));
-        setViewSelectedVerses((prev) => new Set(prev).add(verseNumber));
-      }
-      setIsPassageSelection(false);
-    },
-    [
-      blockAt,
-      clearActiveEditorFocus,
-      isFocusMode,
-      markTargetActive,
-      openPassageKeys,
-    ],
-  );
-
-  const closeVerseNotes = useCallback(
-    (verseNumber: number) => {
-      const verse = { startVerse: verseNumber, endVerse: verseNumber };
-      setOpenVerseKeys((prev) => versesOutside(prev, verse));
-      // Inside an open block the verse stays selected with the rest of it.
-      if (blockAt(verseNumber)) return;
-      setViewSelectedVerses((prev) => versesOutside(prev, verse));
-    },
-    [blockAt],
-  );
-
-  const openPassageNotes = useCallback(
-    (verseNumber: number) => {
-      const passageVerses = getSelectedVersesForPassageAnchor(verseNumber);
-      const span = {
-        startVerse: verseNumber,
-        endVerse: Math.max(...passageVerses),
-      };
-      // Read first: closing an overlapping passage closes its verse notes too.
-      const keptVerse = verseKeptInPassage(openVerseKeys, span);
-      clearActiveEditorFocus();
-      markTargetActive(
-        createPassageTarget(verseNumber, span.startVerse, span.endVerse),
-      );
-      if (isFocusMode) {
-        setOpenPassageKeys(new Set([verseNumber]));
-        setOpenVerseKeys(new Set(keptVerse));
-        setViewSelectedVerses(new Set(passageVerses));
-      } else {
-        closePassagesIntersectingRange(span.startVerse, span.endVerse);
-        setOpenPassageKeys((prev) => new Set(prev).add(verseNumber));
-        setOpenVerseKeys(
-          (prev) => new Set([...versesOutside(prev, span), ...keptVerse]),
-        );
-        setViewSelectedVerses((prev) => new Set([...prev, ...passageVerses]));
-      }
-      setIsPassageSelection(true);
-    },
-    [
-      clearActiveEditorFocus,
-      closePassagesIntersectingRange,
-      getSelectedVersesForPassageAnchor,
-      isFocusMode,
-      markTargetActive,
-      openVerseKeys,
-    ],
-  );
-
   const handleNoteDeleteCleanup = useCallback(
     (noteId: Id<"notes">, verseNumber: number, isPassage: boolean) => {
       removeEditor(editEditorKey(noteId));
       clearSelection();
-      setHoveredSingleBubble(null);
-      setHoveredPassageBubble(null);
+      handleSingleBubbleMouseLeave();
+      handlePassageBubbleMouseLeave();
       setIsPassageSelection(false);
       if (isPassage) {
         closePassageNotes(verseNumber);
@@ -1045,291 +322,111 @@ export function usePassageNotesUiState({
         closeVerseNotes(verseNumber);
       }
     },
-    [clearSelection, closePassageNotes, closeVerseNotes, removeEditor],
-  );
-
-  const startEditingNote = useCallback(
-    (
-      noteId: Id<"notes">,
-      verseRef: VerseRef,
-      verseNumber: number,
-      isPassage: boolean,
-    ) => {
-      const key = editEditorKey(noteId);
-      if (editorsRef.current.editors.has(key)) return;
-      clearActiveEditorFocus();
-      const persisted = matchingEditDraft(chapterDraftsRef.current, noteId);
-      // The unfinished draft may have moved to another range.
-      const movedRef =
-        persisted && !verseRefsMatch(persisted.verseRef, verseRef)
-          ? persisted.verseRef
-          : null;
-      markTargetActive(
-        movedRef
-          ? targetFromVerseRef(movedRef)
-          : isPassage
-            ? createPassageTarget(
-                verseNumber,
-                verseRef.startVerse,
-                verseRef.endVerse,
-              )
-            : createVerseTarget(verseNumber),
-      );
-      logInteraction("notes", "editor-opened", {
-        mode: "edit",
-        noteId,
-        ...getVerseRefLogDetails(verseRef),
-        isPassage,
-      });
-      const savedBaseline = baselineFromNote(
-        findSavedNote(noteId, singleVerseNotes, passageNotesByAnchor),
-        verseRef,
-      );
-      dispatchEditors({
-        type: "openEdit",
-        slot: {
-          kind: "edit",
-          noteId,
-          verseRef: persisted?.verseRef ?? verseRef,
-          originalVerseRef: verseRef,
-          snapshot: persisted ? snapshotFromDraft(persisted) : undefined,
-          savedBaseline,
-        },
-        dirty:
-          persisted !== undefined &&
-          editDraftHasChanges(
-            {
-              body: persisted.body,
-              tags: persisted.tags,
-              verseRef: persisted.verseRef,
-            },
-            savedBaseline,
-          ),
-      });
-      if (movedRef) {
-        showEditorAtRange(noteId, verseRef, movedRef);
-      } else if (isPassage) {
-        if (!openPassageKeys.has(verseNumber)) {
-          closePassagesIntersectingRange(
-            verseRef.startVerse,
-            verseRef.endVerse,
-          );
-        }
-        setOpenPassageKeys((prev) => new Set(prev).add(verseNumber));
-        const passageVerses = getSelectedVersesForPassageAnchor(verseNumber);
-        setViewSelectedVerses((prev) => new Set([...prev, ...passageVerses]));
-        setIsPassageSelection(true);
-      } else {
-        setOpenVerseKeys((prev) => new Set(prev).add(verseNumber));
-        setViewSelectedVerses((prev) => new Set(prev).add(verseNumber));
-        setIsPassageSelection(false);
-      }
-    },
     [
-      clearActiveEditorFocus,
-      closePassagesIntersectingRange,
-      getSelectedVersesForPassageAnchor,
-      markTargetActive,
-      openPassageKeys,
-      passageNotesByAnchor,
-      showEditorAtRange,
-      singleVerseNotes,
+      clearSelection,
+      closePassageNotes,
+      closeVerseNotes,
+      handlePassageBubbleMouseLeave,
+      handleSingleBubbleMouseLeave,
+      removeEditor,
+      setIsPassageSelection,
     ],
   );
 
-  const startCreatingPassageNote = useCallback(
-    (verseRef: VerseRef) => {
-      clearActiveEditorFocus();
-      markTargetActive(targetFromVerseRef(verseRef));
-      addNewDraft(verseRef);
-      setIsPassageSelection(true);
-      if (verseRef.startVerse !== verseRef.endVerse) {
-        closePassagesIntersectingRange(verseRef.startVerse, verseRef.endVerse);
-      }
-    },
-    [
-      addNewDraft,
-      clearActiveEditorFocus,
-      closePassagesIntersectingRange,
-      markTargetActive,
-    ],
-  );
-
-  const resolveCurrentFocusTarget = useCallback((): FocusTarget | null => {
+  const normalizeForFocusMode = useCallback(() => {
     const activeEditorKey = activeEditorKeyRef.current;
-    if (activeEditorKey) {
-      const slot = editorsRef.current.editors.get(activeEditorKey);
-      if (slot) {
-        return targetFromVerseRef(slot.verseRef);
-      }
-    }
-
-    if (selectionStart !== null && selectionEnd !== null) {
-      return targetFromSelection(
-        Math.min(selectionStart, selectionEnd),
-        Math.max(selectionStart, selectionEnd),
-        verseToPassageAnchor,
-        passageNotesByAnchor,
-      );
-    }
-
-    const lastActiveTarget = lastActiveTargetRef.current;
-    if (lastActiveTarget) {
-      if (
-        lastActiveTarget.kind === "verse" &&
-        (openVerseKeys.has(lastActiveTarget.verseNumber) ||
-          Array.from(openEditors.values()).some((slot) =>
-            targetMatchesEditorSlot(lastActiveTarget, slot),
-          ))
-      ) {
-        return lastActiveTarget;
-      }
-
-      if (
-        lastActiveTarget.kind === "passage" &&
-        (openPassageKeys.has(lastActiveTarget.anchorVerse) ||
-          Array.from(openEditors.values()).some((slot) =>
-            targetMatchesEditorSlot(lastActiveTarget, slot),
-          ))
-      ) {
-        return lastActiveTarget;
-      }
-    }
-
-    const fallbackTargets: FocusTarget[] = [];
-    for (const slot of openEditors.values()) {
-      fallbackTargets.push(targetFromVerseRef(slot.verseRef));
-    }
-    for (const verseNumber of openVerseKeys) {
-      fallbackTargets.push(createVerseTarget(verseNumber));
-    }
-    for (const anchorVerse of openPassageKeys) {
-      const passageVerses = Array.from(
-        getSelectedVersesForPassageAnchor(anchorVerse),
-      ).sort((a, b) => a - b);
-      fallbackTargets.push(
-        createPassageTarget(
-          anchorVerse,
-          passageVerses[0] ?? anchorVerse,
-          passageVerses[passageVerses.length - 1] ?? anchorVerse,
-        ),
-      );
-    }
-
-    if (fallbackTargets.length === 0) return null;
-
-    fallbackTargets.sort((a, b) => {
-      const aStart = a.kind === "verse" ? a.verseNumber : a.startVerse;
-      const bStart = b.kind === "verse" ? b.verseNumber : b.startVerse;
-      return aStart - bStart;
+    const target = targetToFocus({
+      activeEditor: activeEditorKey
+        ? editorsRef.current.editors.get(activeEditorKey)
+        : undefined,
+      selection:
+        selectionStart !== null && selectionEnd !== null
+          ? {
+              startVerse: Math.min(selectionStart, selectionEnd),
+              endVerse: Math.max(selectionStart, selectionEnd),
+            }
+          : null,
+      lastActiveTarget: lastActiveTargetRef.current,
+      openEditors,
+      openVerseKeys,
+      openPassageKeys,
+      verseToPassageAnchor,
+      passageNotesByAnchor,
     });
-    return fallbackTargets[0] ?? null;
+    if (!target) return;
+
+    const { editors: nextEditors } = focusEditors(editorsRef.current, target);
+    if (activeEditorKey && !nextEditors.has(activeEditorKey)) {
+      activeEditorKeyRef.current = null;
+    }
+    markTargetActive(target);
+    dispatchEditors({ type: "focusOn", target });
+    showOnlyTarget(target);
   }, [
-    getSelectedVersesForPassageAnchor,
+    activeEditorKeyRef,
+    dispatchEditors,
+    editorsRef,
+    lastActiveTargetRef,
+    markTargetActive,
     openEditors,
     openPassageKeys,
     openVerseKeys,
     passageNotesByAnchor,
     selectionEnd,
     selectionStart,
+    showOnlyTarget,
     verseToPassageAnchor,
   ]);
 
-  const handleEditorFocus = useCallback(
-    (key: string) => {
-      const slot = editorsRef.current.editors.get(key);
-      if (!slot) return;
-      activeEditorKeyRef.current = key;
-      markTargetActive(targetFromVerseRef(slot.verseRef));
-    },
-    [markTargetActive],
-  );
-
-  const normalizeForFocusMode = useCallback(() => {
-    const target = resolveCurrentFocusTarget();
-    if (!target) return;
-
-    const { editors: nextEditors } = focusEditors(editorsRef.current, target);
-    activeEditorKeyRef.current =
-      activeEditorKeyRef.current && nextEditors.has(activeEditorKeyRef.current)
-        ? activeEditorKeyRef.current
-        : null;
-    lastActiveTargetRef.current = target;
-    setCurrentFocusTarget((prev) =>
-      areFocusTargetsEqual(prev, target) ? prev : target,
-    );
-    dispatchEditors({ type: "focusOn", target });
-
-    if (target.kind === "verse") {
-      setOpenVerseKeys(new Set([target.verseNumber]));
-      setOpenPassageKeys(new Set());
-      setViewSelectedVerses(new Set([target.verseNumber]));
-      setIsPassageSelection(false);
-      return;
-    }
-
-    // A verse open inside the passage stays open in it.
-    setOpenVerseKeys(
-      (prev) => new Set([...prev].filter((v) => spanHasVerse(target, v))),
-    );
-    setOpenPassageKeys(new Set([target.anchorVerse]));
-    setViewSelectedVerses(
-      getSelectedVersesForTarget(target, passageNotesByAnchor),
-    );
-    setIsPassageSelection(true);
-  }, [passageNotesByAnchor, resolveCurrentFocusTarget]);
-
   return {
-    selectedVerses,
-    passageDraftVerses,
-    expandedPassageRanges,
-    hasDirtyEditors,
-    notifyEditorDirty,
-    hoveredSingleBubble,
-    hoveredPassageBubble,
+    currentFocusTarget: activeTarget.currentFocusTarget,
+
+    openEditors,
+    editingNoteIds: noteEditors.editingNoteIds,
+    passageDraftVerses: noteEditors.passageDraftVerses,
+    newDraftsByAnchor: noteEditors.newDraftsByAnchor,
+    editComposersByAnchor: noteEditors.editComposersByAnchor,
+    savedEditOverrides: noteEditors.savedEditOverrides,
+    hasDirtyEditors: noteEditors.hasDirtyEditors,
+    retargetingEditorKey: noteEditors.retargetingEditorKey,
+    inPlaceRetargetActive: noteEditors.inPlaceRetargetActive,
+    notifyEditorDirty: noteEditors.notifyEditorDirty,
+    handleEditorFocus: noteEditors.handleEditorFocus,
+
+    selectedVerses: visibility.selectedVerses,
+    isPassageSelection: visibility.isPassageSelection,
     openVerseKeys,
     openPassageKeys,
-    areAllNotesExpanded,
-    expandAllNotes,
-    openNotesInSpan,
-    openEditors,
-    currentFocusTarget,
-    editingNoteIds,
-    newDraftsByAnchor,
-    editComposersByAnchor,
-    savedEditOverrides,
-    retargetingEditorKey,
-    inPlaceRetargetActive,
-    isPassageSelection,
-    containerRef,
-    isDragging,
-    isInSelection,
-    handleVerseMouseDown,
-    handleMouseEnter,
-    handleMouseUp,
-    handleSingleBubbleMouseEnter,
-    handleSingleBubbleMouseLeave,
-    handlePassageBubbleMouseEnter,
-    handlePassageBubbleMouseLeave,
-    handleAddNote,
-    handleSaveNew,
-    retargetNewDraft,
-    retargetEditNote,
-    handleSaveEdit,
-    handleDelete,
-    handleNoteDeleteCleanup,
-    closeNotesAndEditors,
-    requestClearSelection,
-    cancelEditor,
-    openVerseNotes,
-    closeVerseNotes,
-    openPassageNotes,
+    expandedPassageRanges: visibility.expandedPassageRanges,
+    areAllNotesExpanded: visibility.areAllNotesExpanded,
+    expandAllNotes: visibility.expandAllNotes,
+    openNotesInSpan: visibility.openNotesInSpan,
+    closeNotesInSpan: visibility.closeNotesInSpan,
     closePassageNotes,
-    closeNotesInSpan,
-    startEditingNote,
-    startCreatingPassageNote,
-    handleEditorFocus,
-    normalizeForFocusMode,
+    closeVerseNotes,
+
+    containerRef,
+    hoveredSingleBubble: pointer.hoveredSingleBubble,
+    hoveredPassageBubble: pointer.hoveredPassageBubble,
+    handleSingleBubbleMouseEnter: pointer.handleSingleBubbleMouseEnter,
+    handleSingleBubbleMouseLeave,
+    handlePassageBubbleMouseEnter: pointer.handlePassageBubbleMouseEnter,
+    handlePassageBubbleMouseLeave,
+    isDragging: pointer.isDragging,
+    isInSelection: pointer.isInSelection,
+    handleVerseMouseDown: pointer.handleVerseMouseDown,
+    handleMouseEnter: pointer.handleMouseEnter,
+    handleMouseUp: pointer.handleMouseUp,
+    openVerseNotes: pointer.openVerseNotes,
+    openPassageNotes: pointer.openPassageNotes,
+
+    ...editing,
+    handleDelete: onDeleteNote,
+    handleNoteDeleteCleanup,
+
+    closeNotesAndEditors,
+    requestClearSelection: closeNotesAndEditors,
     collapseAllNotes,
+    normalizeForFocusMode,
   };
 }
