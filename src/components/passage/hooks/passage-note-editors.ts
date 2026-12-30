@@ -14,7 +14,7 @@ import { isInPlaceGroupRetarget } from "@/components/passage/draft-retarget-pres
 /*
  * The note editors open on a passage, and the rules for changing them.
  *
- * `usePassageNotesUiState` keeps this list in a reducer: every open, close,
+ * `useNoteEditors` keeps this list in a reducer: every open, close,
  * retarget and dirty change goes through `passageNoteEditorsReducer`, so the
  * rules can be tested without rendering. `editorViews` derives the per-anchor
  * maps the passage view renders from.
