@@ -32,8 +32,11 @@ const COUNTED_TRY: CheckedTry = {
   practiceOnly: false,
   counted: true,
   practiceReview: false,
+  coldMiss: false,
   goalLabel: null,
 };
+
+const COLD_MISS: CheckedTry = { ...COUNTED_TRY, coldMiss: true };
 
 function run(...actions: PracticeCardAction[]): PracticeCardState {
   return actions.reduce(practiceCardReducer, initialPracticeCardState(NOW));
@@ -187,7 +190,7 @@ describe("practiceCardView", () => {
   it("holds a checked cold miss: the refresher offer, its date, and Continue", () => {
     const view = practiceCardView(
       viewInput({
-        state: run(checkedAction()),
+        state: run(checkedAction({ checked: COLD_MISS })),
         checkedQuality: "close",
         checkedAccuracy: 70,
       }),
@@ -195,6 +198,20 @@ describe("practiceCardView", () => {
     expect(view.showHeldOffer).toBe(true);
     expect(view.barSchedule).toBe(SCHEDULE);
     expect(view.dateOnlyClosing).toBe(nextReviewResultLine(SCHEDULE, NOW));
+    expect(view.resultAction).toBe("continue");
+  });
+
+  it("offers no refresher for a miss that was counted, not held", () => {
+    // Not due, or this card already counted a try today.
+    const view = practiceCardView(
+      viewInput({
+        state: run(checkedAction()),
+        checkedQuality: "close",
+        checkedAccuracy: 70,
+      }),
+    );
+    expect(view.showHeldOffer).toBe(false);
+    expect(view.dateOnlyClosing).toBe(null);
     expect(view.resultAction).toBe("continue");
   });
 

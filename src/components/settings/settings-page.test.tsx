@@ -19,6 +19,10 @@ const setCategoryColor = convexMock.mutation(
 );
 const seedDevChapterNotes = convexMock.mutation(api.seed.seedDevChapterNotes);
 const resetHint = convexMock.mutation(api.onboarding.resetHint);
+const addMany = convexMock.mutation(api.tags.addMany);
+const toastError = vi.hoisted(() => vi.fn());
+
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock,
@@ -79,6 +83,7 @@ describe("SettingsPage", () => {
   beforeEach(() => {
     navigateMock.mockReset();
     startTourMock.mockReset();
+    toastError.mockReset();
     convexMock.query(api.tags.listCatalog).mockReturnValue([]);
     convexMock
       .query(api.userSettings.getTutorialStatus)
@@ -266,6 +271,20 @@ describe("SettingsPage", () => {
       expect(secondInput).toHaveValue("#333333");
     });
 
+    it("says so and goes back to the saved color when a save fails", async () => {
+      setCategoryColor.mockRejectedValue(new Error("[CONVEX M] Server Error"));
+      const page = renderAndPick([first.id, "#111111"]);
+      const input = page.container.querySelector(`#category-color-${first.id}`);
+      expect(input).toHaveValue("#111111");
+
+      await act(() => vi.advanceTimersByTimeAsync(500));
+
+      expect(toastError).toHaveBeenCalledWith(
+        "Couldn't save that color. Please try again.",
+      );
+      expect(input).not.toHaveValue("#111111");
+    });
+
     it("saves colors still waiting when the page is left, once", () => {
       const page = renderAndPick(
         [first.id, "#111111"],
@@ -306,5 +325,33 @@ describe("SettingsPage", () => {
         hintId: "memory-first-open-explainer",
       });
     });
+  });
+
+  it("says so when the hints can't be reset", async () => {
+    const user = userEvent.setup();
+    resetHint.mockRejectedValue(new Error("[CONVEX M] Server Error"));
+
+    renderWithProviders(<SettingsPage />);
+    const button = screen.getByRole("button", { name: "Reset feature hints" });
+    await user.click(button);
+
+    expect(toastError).toHaveBeenCalledWith(
+      "Couldn't reset the hints. Please try again.",
+    );
+    expect(button).toBeEnabled();
+  });
+
+  it("says why a tag change was refused, then lets it be tried again", async () => {
+    const user = userEvent.setup();
+    addMany.mockRejectedValue(new ConvexError("You have too many tags."));
+
+    renderWithProviders(<SettingsPage />);
+    const button = screen.getByRole("button", {
+      name: "Add all starter tags",
+    });
+    await user.click(button);
+
+    expect(toastError).toHaveBeenCalledWith("You have too many tags.");
+    expect(button).toBeEnabled();
   });
 });

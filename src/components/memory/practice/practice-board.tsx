@@ -1343,6 +1343,7 @@ function PracticeCard({
           practiceOnly,
           counted: countedFromMemory,
           practiceReview,
+          coldMiss: holdingColdMiss,
           goalLabel: liveGoalLabel,
         },
         now: checkedNow(now),
@@ -1384,7 +1385,7 @@ function PracticeCard({
     submit(async () => {
       const now = state.saveNow ?? Date.now();
       const tokens = diffWords(state.answer, versePlainText);
-      if (!refresher.isOpen && showHeldOffer) {
+      if (showHeldOffer) {
         if (held.peek()) {
           await applyHeldAndContinue();
           return;
