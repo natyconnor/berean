@@ -4,9 +4,9 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ReviewSummary } from "@/components/memory/review-summary";
 import {
   PracticeBoard,
-  PracticeShell,
   type PracticeBoardProps,
 } from "@/components/memory/practice/practice-board";
+import { PracticeShell } from "@/components/memory/practice/practice-shell";
 
 interface MemorySessionRunnerProps extends PracticeBoardProps {
   /** Shown when the session had nothing to run in the first place. */
