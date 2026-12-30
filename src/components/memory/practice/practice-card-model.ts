@@ -209,7 +209,8 @@ export interface PracticeCardViewInput {
    * hold a cold miss and offer the refresher.
    */
   refresherCard: boolean;
-  showScheduleOutcome: boolean;
+  /** A card in Review, where a due try from memory reschedules the verse. */
+  isReview: boolean;
   practiceOnly: boolean;
   advancesOnContinue: boolean;
   offerRefresher: boolean;
@@ -233,6 +234,8 @@ export function isPracticeMore(
   return practiceOnly && !isReviewPhase(status);
 }
 
+export type PracticeCardView = ReturnType<typeof practiceCardView>;
+
 /** Everything the card shows that follows from its state and props. */
 export function practiceCardView(input: PracticeCardViewInput) {
   const { state, refresher, status, learnStage, stageReps, wordCount } = input;
@@ -244,7 +247,7 @@ export function practiceCardView(input: PracticeCardViewInput) {
   const afterMissStep2 =
     refresher.kind === "after-miss" && refresher.phase === "step2";
   const countedFromMemory =
-    input.showScheduleOutcome &&
+    input.isReview &&
     reviewPhase &&
     input.refresherCard &&
     !refresher.firstLetters &&

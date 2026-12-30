@@ -148,7 +148,7 @@ function viewInput(
     nextStep: "Next review Thu",
     composite: false,
     refresherCard: true,
-    showScheduleOutcome: true,
+    isReview: true,
     practiceOnly: false,
     advancesOnContinue: true,
     offerRefresher: true,
