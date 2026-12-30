@@ -12,6 +12,7 @@ import {
 import { ADMIN_EMAIL_ENV } from "../../convex/lib/auth";
 import {
   ADMIN_STATS_LAUNCH_JOB,
+  PRODUCTION_CONVEX_CLOUD_URL,
   isPreviewAdminStatsFlagHonored,
 } from "../../convex/lib/adminStats";
 import {
@@ -170,7 +171,7 @@ describe("admin stats access (A7)", () => {
   it("refuses the preview flag on a production deployment even if both flags are on", async () => {
     vi.stubEnv(PREVIEW_ADMIN_STATS_FLAG, "1");
     vi.stubEnv(SAMPLE_DATA_FLAG, "1");
-    vi.stubEnv("CONVEX_DEPLOYMENT", "prod:happy-animal-123");
+    vi.stubEnv("CONVEX_CLOUD_URL", PRODUCTION_CONVEX_CLOUD_URL);
     expect(isPreviewAdminStatsFlagHonored()).toBe(false);
     const fake = createFakeConvexCtx();
     const user = await insertUser(fake, { anonymous: true });
@@ -184,7 +185,7 @@ describe("admin stats access (A7)", () => {
   it("refuses the preview admin-stats flag when the preview-seed flag is off", async () => {
     vi.stubEnv(PREVIEW_ADMIN_STATS_FLAG, "1");
     vi.stubEnv(SAMPLE_DATA_FLAG, undefined);
-    vi.stubEnv("CONVEX_DEPLOYMENT", "preview:pr-test");
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://preview-stats.convex.cloud");
     expect(isPreviewAdminStatsFlagHonored()).toBe(false);
     const fake = createFakeConvexCtx();
     const user = await insertUser(fake, { anonymous: true });
@@ -192,10 +193,16 @@ describe("admin stats access (A7)", () => {
     expect(await isAllowedFn(fake.ctx, {})).toBe(false);
   });
 
+  it("refuses the preview flags when CONVEX_CLOUD_URL is missing", () => {
+    vi.stubEnv(PREVIEW_ADMIN_STATS_FLAG, "1");
+    vi.stubEnv(SAMPLE_DATA_FLAG, "1");
+    expect(isPreviewAdminStatsFlagHonored()).toBe(false);
+  });
+
   it("allows the anonymous preview user only when both preview flags are on", async () => {
     vi.stubEnv(PREVIEW_ADMIN_STATS_FLAG, "1");
     vi.stubEnv(SAMPLE_DATA_FLAG, "1");
-    vi.stubEnv("CONVEX_DEPLOYMENT", "preview:pr-test");
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://preview-stats.convex.cloud");
     const fake = createFakeConvexCtx();
     const user = await insertUser(fake, { anonymous: true });
     fake.signIn(user);
@@ -428,7 +435,7 @@ describe("backfill and nightly (A5)", () => {
   it("does not seed preview history on production", async () => {
     vi.stubEnv(PREVIEW_ADMIN_STATS_FLAG, "1");
     vi.stubEnv(SAMPLE_DATA_FLAG, "1");
-    vi.stubEnv("CONVEX_DEPLOYMENT", "prod:happy-animal-123");
+    vi.stubEnv("CONVEX_CLOUD_URL", PRODUCTION_CONVEX_CLOUD_URL);
     const fake = createFakeConvexCtx();
     const result = await seedFn(fake.ctx, { now: NOW });
     expect(result).toEqual({ seeded: false, days: 0 });

@@ -30,16 +30,20 @@ export const ADMIN_STATS_BACKFILL_JOB = "backfillAdminStats";
 
 export const PREVIEW_ADMIN_STATS_FLAG_NAME = PREVIEW_ADMIN_STATS_FLAG;
 
-/** Convex production deployments are named `prod:…`. */
+/** Public production Convex URL. Functions always see `CONVEX_CLOUD_URL`. */
+export const PRODUCTION_CONVEX_CLOUD_URL =
+  "https://honorable-kudu-771.convex.cloud";
+
 export function isConvexProductionDeployment(): boolean {
-  return (process.env.CONVEX_DEPLOYMENT ?? "").startsWith("prod:");
+  return (process.env.CONVEX_CLOUD_URL ?? "") === PRODUCTION_CONVEX_CLOUD_URL;
 }
 
 export function isPreviewAdminStatsFlagHonored(): boolean {
-  // Setting only the admin-stats preview flag on production grants nothing:
-  // production deployments are named `prod:…`, and they never have the
-  // preview-seed marker that every Vercel preview sets.
-  if (isConvexProductionDeployment()) return false;
+  // Convex functions are guaranteed `CONVEX_CLOUD_URL` and `CONVEX_SITE_URL`,
+  // not `CONVEX_DEPLOYMENT`. Missing the URL refuses rather than fail open.
+  // Matching the production cloud URL refuses even if both preview flags are on.
+  const cloudUrl = process.env.CONVEX_CLOUD_URL ?? "";
+  if (cloudUrl === "" || isConvexProductionDeployment()) return false;
   if (!envFlagOn(SAMPLE_DATA_FLAG)) return false;
   return envFlagOn(PREVIEW_ADMIN_STATS_FLAG);
 }

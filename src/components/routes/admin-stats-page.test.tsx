@@ -183,22 +183,15 @@ describe("AdminStatsPage", () => {
 
   it("shows Couldn't load stats and reloads the cards on Try again (A6)", async () => {
     const user = userEvent.setup();
-    const nows: number[] = [];
-    getStats.mockImplementation((args: { now: number }) => {
-      nows.push(args.now);
+    getStats.mockImplementation(() => {
       throw new Error("offline");
     });
     renderWithProviders(<AdminStatsPage />);
     expect(screen.getByRole("status")).toHaveTextContent(
       "Couldn't load stats.",
     );
-    const firstNow = nows[0];
-    getStats.mockImplementation((args: { now: number }) => {
-      nows.push(args.now);
-      return WEEK_STATS;
-    });
+    getStats.mockReturnValue(WEEK_STATS);
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(nows.at(-1)).not.toBe(firstNow);
     expect(
       screen.getByRole("heading", { name: "Active users" }),
     ).toBeInTheDocument();

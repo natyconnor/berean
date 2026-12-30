@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "convex-helpers/react/cache";
+import { useQuery } from "convex/react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft } from "lucide-react";
 
@@ -20,12 +20,11 @@ const ADMIN_STATS_TITLE = "Admin stats · Berean";
 
 export function AdminStatsPage() {
   const [grouping, setGrouping] = useState<AdminStatsGrouping>("week");
-  const [now, setNow] = useState(() => Date.now());
+  const [now] = useState(() => Date.now());
   const [retry, setRetry] = useState(0);
   const reduceMotion = useReducedMotion();
 
   const retryStats = () => {
-    setNow((current) => Math.max(Date.now(), current + 1));
     setRetry((value) => value + 1);
   };
 
