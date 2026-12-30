@@ -248,7 +248,6 @@ function sampleLinks(
       a: ref(a, ac, av),
       b: ref(b, bc, bv),
       createdAt: at(Math.min(today, d)),
-      source: i % 3 === 0 ? "inline" : "link",
     }),
   );
   if (small) return links;

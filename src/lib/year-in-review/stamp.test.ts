@@ -15,7 +15,7 @@ import {
 } from "@/test/year-in-review-input";
 import { makeClock } from "./context";
 import { buildMemoryModel } from "./memory-stats";
-import { buildYearInReview, isEmptyYear } from "./model";
+import { buildYearInReview } from "./model";
 import {
   calendarDaysBetween,
   stampInYear,
@@ -148,7 +148,6 @@ describe("year in review stamps", () => {
       }),
     );
     expect(model.totals.notes).toBe(1);
-    expect(isEmptyYear(model)).toBe(false);
   });
 
   it("widens createdAt bounds by two days each side", () => {
@@ -306,7 +305,6 @@ describe("year in review stamps", () => {
       a: { book: "John", chapter: 1, startVerse: 1, endVerse: 1 },
       b: { book: "John", chapter: 3, startVerse: 16, endVerse: 16 },
       createdAt: NYE_PST,
-      source: "link" as const,
       localDate: "2026-12-31",
       timeZone: LA,
     };
@@ -322,7 +320,6 @@ describe("year in review stamps", () => {
       );
       expect(model.totals.links).toBe(1);
       expect(model.totals.hearts).toBe(1);
-      expect(isEmptyYear(model)).toBe(false);
       expect(stampedParts(link, zone)).toMatchObject({
         year: 2026,
         day: 31,

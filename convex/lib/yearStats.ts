@@ -286,7 +286,7 @@ async function loadAllYearStats(
     .collect();
 }
 
-/** Built years with something to show, newest first, up to `maxYear`. */
+/** Built years that meet the 3-of-12 minimum, newest first, up to `maxYear`. */
 export async function listYearsWithActivity(
   ctx: QueryCtx,
   userId: Id<"users">,

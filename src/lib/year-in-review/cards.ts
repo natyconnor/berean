@@ -31,6 +31,29 @@ export type CardDef = { id: CardId; act: number; theme: CardTheme };
 
 export const MEMORY_ACT = 3;
 
+/**
+ * Slides that need repeated activity. A year is listed only when at least
+ * {@link MIN_REPEATED_ACTIVITY_CARDS} of these meet their own minimums.
+ * Counted before the Memory cap; `page` counts when the marked chapter exists,
+ * even if Bible text has not loaded.
+ */
+export const REPEATED_ACTIVITY_CARD_IDS = [
+  "home",
+  "words",
+  "compass",
+  "web",
+  "page",
+  "color",
+  "clock",
+  "climb",
+  "hard",
+  "rhythm",
+  "carried",
+  "ladder",
+] as const satisfies readonly CardId[];
+
+export const MIN_REPEATED_ACTIVITY_CARDS = 3;
+
 /** Memory cards are in priority order: only the first eligible ones show. */
 export const CARD_DEFS: readonly CardDef[] = [
   { id: "open", act: 0, theme: "candle" },

@@ -9,6 +9,12 @@ import {
   DORMANT_SLICE_1_SEED_TOKEN,
   NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
 } from "./preview-seed-set";
+import {
+  YEAR_IN_REVIEW_2_SEED_TOKEN,
+  YEAR_IN_REVIEW_3_SEED_TOKEN,
+  YEAR_IN_REVIEW_DROP_NOTE_CONTENT,
+} from "./preview-year-in-review-seed";
+import { drainYearStatsJobs } from "@/test/year-stats-job";
 
 const USER = "users:u" as Id<"users">;
 const NOW = Date.parse("2026-07-12T16:00:00.000Z");
@@ -34,6 +40,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 describe("the sample data setting", () => {
@@ -47,6 +54,10 @@ describe("the sample data setting", () => {
     [
       NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
       { now: NOW, tokens: [NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN] },
+    ],
+    [
+      YEAR_IN_REVIEW_3_SEED_TOKEN,
+      { now: NOW, tokens: [YEAR_IN_REVIEW_3_SEED_TOKEN] },
     ],
   ];
 
@@ -190,5 +201,108 @@ describe("notes-highlights-only preview seed", () => {
     expect(fake.rows("userOnboardingMilestones")).toMatchObject([
       { notesCount: 1, taggedNotesCount: 0, tagCounts: [] },
     ]);
+  });
+});
+
+describe("year-in-review preview seeds", () => {
+  /** One never-tried verse, so a later /memory visit is not first-run. */
+  function expectMemoryKeptFromAutoSeed(
+    fake: ReturnType<typeof createFakeConvexCtx>,
+  ) {
+    expect(fake.rows("verseMemory")).toMatchObject([
+      { inMemory: true, status: "new" },
+    ]);
+    expect(fake.rows("verseMemoryReviews")).toEqual([]);
+    expect(fake.rows("savedVerses")).toEqual([]);
+    expect(fake.rows("packs")).toEqual([]);
+  }
+
+  it("loads three qualifying slides including page, listed for the listable year", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-29T18:00:00.000Z"));
+    const fake = withAuth(createFakeConvexCtx());
+    const summary = await seedHandler(fake.ctx, {
+      now: Date.now(),
+      tokens: [YEAR_IN_REVIEW_3_SEED_TOKEN],
+    });
+    expect(summary).toMatchObject({ verseCount: 1, packCount: 0 });
+    expect(fake.rows("notes")).toHaveLength(6);
+    expect(fake.rows("highlights")).toHaveLength(3);
+    expect(
+      fake
+        .rows("notes")
+        .some((row) => row.content === YEAR_IN_REVIEW_DROP_NOTE_CONTENT),
+    ).toBe(true);
+    expectMemoryKeptFromAutoSeed(fake);
+    expectOnlyYearStatsScheduled(fake);
+    await drainYearStatsJobs(fake);
+    const row = fake.rows("userYearStats").find((r) => r.year === 2026);
+    expect(row?.hasActivity).toBe(true);
+    expect(row?.memorizedVerses).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("loads two qualifying slides that stay unlisted", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-29T18:00:00.000Z"));
+    const fake = withAuth(createFakeConvexCtx());
+    await seedHandler(fake.ctx, {
+      now: Date.now(),
+      tokens: [YEAR_IN_REVIEW_2_SEED_TOKEN],
+    });
+    expect(fake.rows("notes")).toHaveLength(3);
+    expect(fake.rows("highlights")).toHaveLength(3);
+    expectMemoryKeptFromAutoSeed(fake);
+    await drainYearStatsJobs(fake);
+    const row = fake.rows("userYearStats").find((r) => r.year === 2026);
+    expect(row?.hasActivity).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("keeps Memory occupied so a later visit does not load the full sample", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-29T18:00:00.000Z"));
+    const fake = withAuth(createFakeConvexCtx());
+    await seedHandler(fake.ctx, {
+      now: Date.now(),
+      tokens: [YEAR_IN_REVIEW_2_SEED_TOKEN],
+    });
+    expectMemoryKeptFromAutoSeed(fake);
+    await drainYearStatsJobs(fake);
+    expect(
+      fake.rows("userYearStats").find((r) => r.year === 2026)?.hasActivity,
+    ).toBe(false);
+
+    await seedHandler(fake.ctx, {
+      now: Date.now(),
+      tokens: [YEAR_IN_REVIEW_2_SEED_TOKEN],
+    });
+    expect(fake.rows("notes")).toHaveLength(3);
+    expect(fake.rows("highlights")).toHaveLength(3);
+    expectMemoryKeptFromAutoSeed(fake);
+    vi.useRealTimers();
+  });
+});
+
+describe("the full preview sample", () => {
+  it("still qualifies for Year in Review in December", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-10T18:00:00.000Z"));
+    const fake = withAuth(createFakeConvexCtx());
+    await seedHandler(fake.ctx, {
+      now: Date.now(),
+      tzOffsetMinutes: 0,
+    });
+    fake.scheduled.splice(
+      0,
+      fake.scheduled.length,
+      ...fake.scheduled.filter(([, ref]) =>
+        getFunctionName(ref as never).startsWith("yearStats:"),
+      ),
+    );
+    await drainYearStatsJobs(fake);
+    const row = fake.rows("userYearStats").find((r) => r.year === 2026);
+    expect(row?.hasActivity).toBe(true);
+    vi.useRealTimers();
   });
 });

@@ -4,14 +4,25 @@ import {
   ROMANS_8_28,
   yearInReviewInput,
 } from "@/test/year-in-review-input";
+import {
+  homeNotes,
+  threeSlideInput,
+  twoSlideInput,
+  webLinks,
+} from "@/test/year-in-review-live-queries";
 import { MEMORY_ACT } from "./cards";
 import { buildSampleInput } from "./fixture";
-import { buildYearInReview, isEmptyYear } from "./model";
+import {
+  buildYearInReview,
+  isEmptyYear,
+  repeatedActivitySlideCount,
+} from "./model";
 import type {
   YearInReviewHighlight,
   YearInReviewInput,
   YearInReviewNote,
   YearInReviewTry,
+  YearInReviewVerseMemory,
 } from "./types";
 
 const shown = (input: YearInReviewInput) =>
@@ -182,8 +193,10 @@ describe("buildYearInReview", () => {
 });
 
 describe("isEmptyYear", () => {
-  const empty = (input: YearInReviewInput) =>
-    isEmptyYear(buildYearInReview(input));
+  const modelOf = (input: YearInReviewInput) => buildYearInReview(input);
+  const countOf = (input: YearInReviewInput) =>
+    repeatedActivitySlideCount(modelOf(input));
+  const empty = (input: YearInReviewInput) => isEmptyYear(modelOf(input));
 
   it("is a year with no activity at all", () => {
     // Everything happened in 2027; look back at 2026.
@@ -193,19 +206,177 @@ describe("isEmptyYear", () => {
     );
   });
 
-  it("isn't a year with only Memory, only notes or only hearts", () => {
-    expect(empty(buildSampleInput("memory", 2026))).toBe(false);
-    expect(empty(buildSampleInput("notes", 2026))).toBe(false);
+  it("hides two qualifying slides and lists three, including page", () => {
+    expect(countOf(twoSlideInput(2026))).toBe(2);
+    expect(empty(twoSlideInput(2026))).toBe(true);
+    expect(countOf(threeSlideInput(2026))).toBe(3);
+    expect(empty(threeSlideInput(2026))).toBe(false);
+    expect(modelOf(threeSlideInput(2026)).page).not.toBeNull();
+  });
+
+  it("counts page the same with and without Bible text", () => {
+    const withoutText = threeSlideInput(2026);
+    const withText = {
+      ...withoutText,
+      texts: new Map([["John 3:16", "For God so loved the world"]]),
+    };
+    expect(countOf(withoutText)).toBe(countOf(withText));
+    expect(empty(withoutText)).toBe(false);
+    expect(modelOf(withoutText).page?.lines).toBeNull();
+  });
+
+  it("does not count excluded slides", () => {
     const input = buildSampleInput("full", 2026);
-    expect(input.hearts.length).toBeGreaterThan(0);
+    const heartsOnly = {
+      ...input,
+      notes: [],
+      links: [],
+      highlights: [],
+      memory: { verses: [], passages: [] },
+    };
+    expect(heartsOnly.hearts.length).toBeGreaterThan(0);
+    expect(countOf(heartsOnly)).toBe(0);
+    expect(empty(heartsOnly)).toBe(true);
+    // Two of the 12 plus hearts, shelf, open, letter: still hidden.
+    expect(countOf(twoSlideInput(2026))).toBe(2);
     expect(
       empty({
-        ...input,
-        notes: [],
-        links: [],
-        highlights: [],
-        memory: { verses: [], passages: [] },
+        ...twoSlideInput(2026),
+        hearts: heartsOnly.hearts,
       }),
-    ).toBe(false);
+    ).toBe(true);
+  });
+
+  it("counts notes, highlights, links and Memory as separate slides", () => {
+    const year = 2026;
+    const noteWords = Array.from({ length: 1000 }, () => "word").join(" ");
+    const notesYear: YearInReviewInput = {
+      ...twoSlideInput(year),
+      highlights: [],
+      links: [],
+      notes: [
+        ...homeNotes(year),
+        {
+          ...homeNotes(year)[0],
+          id: "feb",
+          text: noteWords,
+          createdAt: Date.UTC(year, 1, 15, 12),
+          updatedAt: Date.UTC(year, 1, 15, 12),
+          localDate: `${year}-02-15`,
+        },
+        {
+          ...homeNotes(year)[0],
+          id: "mar",
+          createdAt: Date.UTC(year, 2, 15, 12),
+          updatedAt: Date.UTC(year, 2, 15, 12),
+          localDate: `${year}-03-15`,
+        },
+        {
+          ...homeNotes(year)[0],
+          id: "apr",
+          createdAt: Date.UTC(year, 3, 15, 12),
+          updatedAt: Date.UTC(year, 3, 15, 12),
+          localDate: `${year}-04-15`,
+        },
+      ],
+    };
+    expect(countOf(notesYear)).toBe(3);
+    expect(empty(notesYear)).toBe(false);
+
+    const highlightMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((month) => {
+      const createdAt = Date.UTC(year, month - 1, 10, 12);
+      return {
+        id: `color-${month}`,
+        book: "John",
+        chapter: 3,
+        verse: month,
+        startOffset: 0,
+        endOffset: 4,
+        color: "yellow",
+        createdAt,
+        localDate: `${year}-${String(month).padStart(2, "0")}-10`,
+        timeZone: "UTC",
+      };
+    });
+    const highlightsYear = {
+      ...twoSlideInput(year),
+      highlights: highlightMonths,
+      links: [],
+    };
+    // home + page (10 in one chapter) + color (10 across 3+ months).
+    expect(countOf(highlightsYear)).toBe(3);
+    expect(empty(highlightsYear)).toBe(false);
+
+    expect(webLinks(year)).toHaveLength(5);
+    expect(countOf(threeSlideInput(year))).toBe(3);
+
+    const verses: YearInReviewVerseMemory[] = [1, 2, 3, 4, 5].map((n) => ({
+      id: `mem-${n}`,
+      ref: {
+        book: "John",
+        chapter: 1,
+        startVerse: n,
+        endVerse: n,
+      },
+      status: "learning" as const,
+      learnStage: 1,
+      intervalDays: 1,
+      tries: [0, 1, 2, 3].map((i) => {
+        const day = (n - 1) * 2 + i + 1;
+        const date = `${year}-01-${String(day).padStart(2, "0")}`;
+        return {
+          t: Date.UTC(year, 0, day, 12),
+          mode: "learn" as const,
+          stage: 1,
+          accuracy: 90,
+          localDate: date,
+          timeZone: "UTC",
+        };
+      }),
+    }));
+    const memoryYear: YearInReviewInput = {
+      year,
+      timeZone: "UTC",
+      now: Date.UTC(year, 11, 10),
+      notes: [],
+      links: [],
+      highlights: [],
+      hearts: [],
+      memory: { verses, passages: [] },
+      texts: new Map(),
+    };
+    const memoryModel = modelOf(memoryYear);
+    expect(memoryModel.memory.tries.length).toBe(20);
+    expect(memoryModel.memory.practiceDays).toBeGreaterThanOrEqual(10);
+    expect(memoryModel.ladder.started).toBe(5);
+    expect(countOf(memoryYear)).toBe(3);
+    expect(empty(memoryYear)).toBe(false);
+  });
+
+  it("counts Memory slides even when the five-card cap hides some", () => {
+    const full = modelOf(buildSampleInput("full", 2026));
+    expect(
+      full.cards.filter((c) => c.shown && c.act === MEMORY_ACT),
+    ).toHaveLength(5);
+    expect(full.cards.find((c) => c.id === "ladder")?.shown).toBe(false);
+    expect(full.ladder.started).toBeGreaterThanOrEqual(5);
+    expect(repeatedActivitySlideCount(full)).toBeGreaterThanOrEqual(3);
+    expect(empty(buildSampleInput("full", 2026))).toBe(false);
+  });
+
+  it("still hides a Memory-only year that does not unlock three slides", () => {
+    const input = buildSampleInput("memory", 2026);
+    const oneVerse = {
+      ...input,
+      memory: {
+        verses: input.memory.verses.slice(0, 1).map((v) => ({
+          ...v,
+          tries: v.tries.slice(0, 3),
+        })),
+        passages: [],
+      },
+    };
+    expect(countOf(oneVerse)).toBeLessThan(3);
+    expect(empty(oneVerse)).toBe(true);
   });
 });

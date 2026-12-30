@@ -15,6 +15,9 @@ import { hasPracticeLogs, startPracticeBackfill } from "./lib/practiceBackfill";
 import { readUserTimeState } from "./lib/dayStamp";
 import { buildMissingYears } from "./lib/yearStats";
 
+const REVIEW_MINIMUM_JOB = "recheckListedYearsForReviewMinimum";
+const REVIEW_MINIMUM_BATCH_SIZE = 50;
+
 const DEFAULT_BACKFILL_BATCH_SIZE = 200;
 // One user per transaction: a user's backfill reads every row they own, so
 // batching users can push a transaction past Convex's read limits.
@@ -341,6 +344,85 @@ export const backfillYearStats = internalMutation({
         cursor: continueCursor,
         totals,
       });
+    }
+    return { totals, isDone };
+  },
+});
+
+const reviewMinimumTotalsValidator = v.object({
+  rows: v.number(),
+  yearsStarted: v.number(),
+});
+
+/**
+ * Recheck listed years against the 3-of-12 minimum, once. Hide-only: saved
+ * counts stay. A `jobCompletions` row records that this deploy kickoff has
+ * finished, so later deploys skip it. Safe to rerun with `{ force: true }`.
+ *
+ * Kicked off by `scripts/vercel-build.sh` after each Convex deploy.
+ */
+export const recheckListedYearsForReviewMinimum = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    totals: v.optional(reviewMinimumTotalsValidator),
+    force: v.optional(v.boolean()),
+  },
+  returns: v.object({
+    totals: reviewMinimumTotalsValidator,
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const cursor = args.cursor ?? null;
+    if (cursor === null && args.force !== true) {
+      const done = await ctx.db
+        .query("jobCompletions")
+        .withIndex("by_name", (q) => q.eq("name", REVIEW_MINIMUM_JOB))
+        .unique();
+      if (done) {
+        return {
+          totals: args.totals ?? { rows: 0, yearsStarted: 0 },
+          isDone: true,
+        };
+      }
+    }
+
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("userYearStats")
+      .paginate({
+        cursor,
+        numItems: REVIEW_MINIMUM_BATCH_SIZE,
+      });
+
+    const totals = { ...(args.totals ?? { rows: 0, yearsStarted: 0 }) };
+    for (const row of page) {
+      totals.rows += 1;
+      if (!row.hasActivity) continue;
+      await ctx.scheduler.runAfter(0, internal.yearStats.buildYear, {
+        userId: row.userId,
+        year: row.year,
+        onlyHideIfEmpty: true,
+      });
+      totals.yearsStarted += 1;
+    }
+
+    if (isDone) {
+      const existing = await ctx.db
+        .query("jobCompletions")
+        .withIndex("by_name", (q) => q.eq("name", REVIEW_MINIMUM_JOB))
+        .unique();
+      if (!existing) {
+        await ctx.db.insert("jobCompletions", {
+          name: REVIEW_MINIMUM_JOB,
+          completedAt: Date.now(),
+        });
+      }
+      console.log("recheckListedYearsForReviewMinimum done", totals);
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.migrations.recheckListedYearsForReviewMinimum,
+        { cursor: continueCursor, totals, force: args.force },
+      );
     }
     return { totals, isDone };
   },

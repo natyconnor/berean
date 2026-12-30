@@ -3,6 +3,10 @@ import {
   PREVIEW_MEMORY_VERSE_IDS,
 } from "./preview-memory-seed";
 import { buildPreviewPassagePacks } from "./preview-passage-seed";
+import {
+  YEAR_IN_REVIEW_2_SEED_TOKEN,
+  YEAR_IN_REVIEW_3_SEED_TOKEN,
+} from "./preview-year-in-review-seed";
 
 /**
  * A preview small set (#353 F29): `/memory?previewSeed=john-3-16,sample-mix`
@@ -52,7 +56,9 @@ export function resolvePreviewSeedSet(
       passagePackIds.add(token);
     } else if (
       token === DORMANT_SLICE_1_SEED_TOKEN ||
-      token === NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN
+      token === NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN ||
+      token === YEAR_IN_REVIEW_2_SEED_TOKEN ||
+      token === YEAR_IN_REVIEW_3_SEED_TOKEN
     ) {
       // The seed mutation peels these; ignore them so mixed lists still resolve.
     } else {
@@ -82,17 +88,25 @@ export const NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN = "notes-highlights-only";
 const PREVIEW_ONLY_SEED_TOKENS = new Set([
   DORMANT_SLICE_1_SEED_TOKEN,
   NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN,
+  YEAR_IN_REVIEW_2_SEED_TOKEN,
+  YEAR_IN_REVIEW_3_SEED_TOKEN,
 ]);
 
 /** Split preview-only tokens from verse/pack tokens. */
 export function peelPreviewOnlySeedTokens(tokens: readonly string[]): {
   dormant: boolean;
   notesOnly: boolean;
+  yearInReviewSlides: 2 | 3 | null;
   rest: string[];
 } {
   return {
     dormant: tokens.includes(DORMANT_SLICE_1_SEED_TOKEN),
     notesOnly: tokens.includes(NOTES_HIGHLIGHTS_ONLY_SEED_TOKEN),
+    yearInReviewSlides: tokens.includes(YEAR_IN_REVIEW_3_SEED_TOKEN)
+      ? 3
+      : tokens.includes(YEAR_IN_REVIEW_2_SEED_TOKEN)
+        ? 2
+        : null,
     rest: tokens.filter((token) => !PREVIEW_ONLY_SEED_TOKENS.has(token)),
   };
 }

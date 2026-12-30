@@ -22,6 +22,7 @@ import { createPlainTextNoteBody } from "./lib/noteContent";
 import { assertSampleDataAllowed } from "./lib/seed/devSeedSupport";
 import {
   DAY_MS,
+  initialSchedule,
   isDueForLearning,
   isDueForReview,
 } from "../src/lib/memory-scheduler";
@@ -34,6 +35,11 @@ import {
   peelPreviewOnlySeedTokens,
   resolvePreviewSeedSet,
 } from "../src/lib/preview-seed-set";
+import {
+  buildYearInReviewPreviewSeed,
+  listableYearFromNow,
+  type YearInReviewPreviewSlideCount,
+} from "../src/lib/preview-year-in-review-seed";
 
 async function dropUserTimeState(
   ctx: MutationCtx,
@@ -137,6 +143,124 @@ async function leaveNotesHighlightsOnly(
   });
   await resetNoteMilestones(ctx, userId);
   await dropUserTimeState(ctx, userId);
+}
+
+async function leaveYearInReviewSlides(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  now: number,
+  kind: YearInReviewPreviewSlideCount,
+): Promise<{ book: "John"; chapter: number; verse: number }> {
+  for (const row of await ctx.db
+    .query("notes")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    for (const table of ["noteVerseLinks", "noteInlineVerseLinks"] as const) {
+      for (const link of await ctx.db
+        .query(table)
+        .withIndex("by_noteId", (q) => q.eq("noteId", row._id))
+        .collect()) {
+        await ctx.db.delete(link._id);
+      }
+    }
+    await ctx.db.delete(row._id);
+  }
+  for (const row of await ctx.db
+    .query("highlights")
+    .withIndex("by_userId_book_chapter", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of await ctx.db
+    .query("verseLinks")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect()) {
+    await ctx.db.delete(row._id);
+  }
+
+  const spec = buildYearInReviewPreviewSeed(kind, listableYearFromNow(now));
+  const verseRefIds = new Map<number, Id<"verseRefs">>();
+  for (const verse of new Set([
+    ...spec.notes.map((n) => n.verse),
+    ...spec.highlights.map((h) => h.verse),
+  ])) {
+    verseRefIds.set(
+      verse,
+      await findOrCreateVerseRefId(ctx, userId, {
+        book: spec.book,
+        chapter: spec.chapter,
+        startVerse: verse,
+        endVerse: verse,
+      }),
+    );
+  }
+
+  for (const note of spec.notes) {
+    const createdAt = Date.parse(`${note.localDate}T12:00:00.000Z`);
+    const noteId = await ctx.db.insert("notes", {
+      userId,
+      content: note.content,
+      body: createPlainTextNoteBody(note.content),
+      tags: [],
+      createdAt,
+      updatedAt: createdAt,
+      localDate: note.localDate,
+      timeZone: spec.timeZone,
+    });
+    const verseRefId = verseRefIds.get(note.verse);
+    if (verseRefId) {
+      await ctx.db.insert("noteVerseLinks", {
+        userId,
+        noteId,
+        verseRefId,
+      });
+    }
+  }
+  for (const highlight of spec.highlights) {
+    const createdAt = Date.parse(`${highlight.localDate}T12:00:00.000Z`);
+    await ctx.db.insert("highlights", {
+      userId,
+      book: spec.book,
+      chapter: spec.chapter,
+      verse: highlight.verse,
+      startOffset: 0,
+      endOffset: 4,
+      color: "yellow",
+      createdAt,
+      localDate: highlight.localDate,
+      timeZone: spec.timeZone,
+    });
+  }
+
+  // Today is first-run with no verses or passages, and preview auto-seed
+  // then loads the full sample once `previewSeed` leaves the URL. One
+  // never-tried verse keeps Memory occupied without adding a slide.
+  const keepVerse = spec.notes[0]?.verse ?? 16;
+  const keepRefId =
+    verseRefIds.get(keepVerse) ??
+    (await findOrCreateVerseRefId(ctx, userId, {
+      book: spec.book,
+      chapter: spec.chapter,
+      startVerse: keepVerse,
+      endVerse: keepVerse,
+    }));
+  await insertVerseMemory(
+    ctx,
+    {
+      userId,
+      verseRefId: keepRefId,
+      ...initialSchedule(now),
+      inMemory: true,
+      createdAt: now,
+    },
+    now,
+  );
+  await stampInMemoryBackfill(ctx, userId, now);
+
+  await resetNoteMilestones(ctx, userId);
+  // After this mutation commits, so the job reads the stamped rows.
+  await rebuildYearStats(ctx, userId, now);
+  return { book: spec.book, chapter: spec.chapter, verse: keepVerse };
 }
 
 async function clearUserMemory(ctx: MutationCtx, userId: Id<"users">) {
@@ -254,13 +378,48 @@ export const seedPreviewMemory = mutation({
     let only;
     let dormant = false;
     let notesOnly = false;
+    let yearInReviewSlides: YearInReviewPreviewSlideCount | null = null;
     if (args.tokens !== undefined) {
       const peeled = peelPreviewOnlySeedTokens(args.tokens);
       dormant = peeled.dormant;
       notesOnly = peeled.notesOnly;
-      if (!notesOnly && (peeled.rest.length > 0 || !dormant)) {
+      yearInReviewSlides = peeled.yearInReviewSlides;
+      if (
+        !notesOnly &&
+        yearInReviewSlides === null &&
+        (peeled.rest.length > 0 || !dormant)
+      ) {
         only = resolvePreviewSeedSet(peeled.rest);
       }
+    }
+
+    if (yearInReviewSlides !== null) {
+      await clearUserMemory(ctx, userId);
+      const keep = await leaveYearInReviewSlides(
+        ctx,
+        userId,
+        args.now,
+        yearInReviewSlides,
+      );
+      return {
+        verseCount: 1,
+        packCount: 0,
+        dueReviewCount: 0,
+        learningDueCount: 0,
+        verses: [
+          {
+            id: "year-in-review-keep-memory",
+            label: "Up next · not started",
+            howToTry:
+              "Leave this verse in Memory so a later visit does not load the full sample.",
+            book: keep.book,
+            chapter: keep.chapter,
+            startVerse: keep.verse,
+            endVerse: keep.verse,
+          },
+        ],
+        passagePacks: [],
+      };
     }
 
     if (notesOnly) {
