@@ -38,7 +38,35 @@ const OVERSIZED_FILE_CAPS = {
   "src/lib/memory-scheduler.ts": 819,
 };
 
-function maxLinesRule(max) {
+/**
+ * The same ratchet for functions, components and hooks: 300 code lines at most.
+ * Each file here is capped at its longest function's current size.
+ */
+const MAX_FUNCTION_LINES = 300;
+const OVERSIZED_FUNCTION_CAPS = {
+  "src/components/notes/editor/inline-verse-editor.tsx": 531,
+  "src/components/memory/practice/practice-board.tsx": 519,
+  "src/components/settings/import-export-section.tsx": 515,
+  "src/components/year-in-review/card-web.tsx": 450,
+  "src/components/memory/passage/passage-recall-card.tsx": 416,
+  "src/components/memory/memorize/memorize-sheet.tsx": 404,
+  "src/components/routes/memory-today-page.tsx": 397,
+  "src/components/passage/verse-row.tsx": 387,
+  "src/components/settings/settings-page.tsx": 386,
+  "src/components/notes/note-editor.tsx": 384,
+  "src/components/tutorial/tutorial-provider.tsx": 378,
+  "src/components/passage/view/passage-group-with-notes.tsx": 370,
+  "src/components/passage/hooks/use-chapter-hearts.ts": 352,
+  "src/components/memory/passage/learn-session.tsx": 341,
+  "src/components/passage/view/verse-row-with-notes.tsx": 324,
+  "src/components/memory/practice/practice-card.tsx": 314,
+  "src/components/passage/hooks/use-note-editing.ts": 312,
+  "src/components/bible/passage-navigator.tsx": 311,
+  "src/components/feedback/feedback-fab.tsx": 308,
+};
+
+/** Options for `max-lines` and `max-lines-per-function`. */
+function codeLines(max) {
   return ["error", { max, skipBlankLines: true, skipComments: true }];
 }
 
@@ -113,10 +141,17 @@ export default defineConfig([
   {
     files: ["**/*.{ts,tsx}"],
     ignores: TEST_FILES,
-    rules: { "max-lines": maxLinesRule(MAX_LINES) },
+    rules: {
+      "max-lines": codeLines(MAX_LINES),
+      "max-lines-per-function": codeLines(MAX_FUNCTION_LINES),
+    },
   },
   ...Object.entries(OVERSIZED_FILE_CAPS).map(([file, cap]) => ({
     files: [file],
-    rules: { "max-lines": maxLinesRule(cap) },
+    rules: { "max-lines": codeLines(cap) },
+  })),
+  ...Object.entries(OVERSIZED_FUNCTION_CAPS).map(([file, cap]) => ({
+    files: [file],
+    rules: { "max-lines-per-function": codeLines(cap) },
   })),
 ]);
