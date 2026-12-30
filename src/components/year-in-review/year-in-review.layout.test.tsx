@@ -3,8 +3,10 @@
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { buildYearInReviewPreviewSeed } from "@/lib/preview-year-in-review-seed";
 import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
+import { verseKey, type YearInReviewInput } from "@/lib/year-in-review/types";
 import { setUpLayoutBrowser } from "@/test/layout-browser";
 import { STILL_STAGE } from "@/test/still-stage";
 import { PageCard } from "./cards-ink";
@@ -271,32 +273,126 @@ describe.skipIf(!layout.chromeFound)("Year in Review fullscreen shell", () => {
   );
 
   it.each([
-    [1280, 800],
-    [390, 844],
+    ["psalm23", 1280, 800],
+    ["psalm23", 390, 844],
+    ["john3", 1280, 800],
+    ["john3", 390, 844],
   ] as const)(
-    "keeps the Most-marked page sheet the same size while loading, failed, or loaded at %i×%i",
-    async (width, height) => {
-      const loading = await measurePageSheet("loading", width, height);
-      const failed = await measurePageSheet("failed", width, height);
-      const loaded = await measurePageSheet("loaded", width, height);
-      expect(loading.height).toBeGreaterThan(300);
-      expect(failed.height).toBe(loading.height);
-      expect(loaded.height).toBe(loading.height);
-      expect(failed.y).toBe(loading.y);
-      expect(loaded.y).toBe(loading.y);
-      expect(failed.x).toBe(loading.x);
-      expect(loaded.x).toBe(loading.x);
+    "sizes the %s Most-marked page sheet to the chapter and keeps loading/failed within a line of loaded at %i×%i",
+    async (chapter, width, height) => {
+      const loading = await measurePageSheet(chapter, "loading", width, height);
+      const failed = await measurePageSheet(chapter, "failed", width, height);
+      const loaded = await measurePageSheet(chapter, "loaded", width, height);
+      expect(loaded.alignItems).toBe("center");
+      if (width >= 700) {
+        expect(loaded.height).toBeLessThan(loaded.visHeight - 40);
+      }
+      expect(Math.abs(loading.height - loaded.height)).toBeLessThanOrEqual(
+        PAGE_SHEET_LINE,
+      );
+      expect(Math.abs(failed.height - loaded.height)).toBeLessThanOrEqual(
+        PAGE_SHEET_LINE,
+      );
+      expect(Math.abs(loading.y - loaded.y)).toBeLessThanOrEqual(
+        PAGE_SHEET_LINE,
+      );
+      expect(Math.abs(failed.y - loaded.y)).toBeLessThanOrEqual(
+        PAGE_SHEET_LINE,
+      );
     },
   );
 });
 
+type PageSheetChapter = "psalm23" | "john3";
 type PageSheetState = "loading" | "failed" | "loaded";
 
-function pageCardMarkup(state: PageSheetState): string {
+type PageSheetBox = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  visHeight: number;
+  alignItems: string;
+};
+
+const PAGE_VERSE_SHAPE =
+  "In the beginning was the Word, and the Word was with God, and the Word was God. He was. ";
+/** One line of the page sheet at 19px / 1.65. */
+const PAGE_SHEET_LINE = 32;
+
+function john3Input(loaded: boolean): YearInReviewInput {
+  const spec = buildYearInReviewPreviewSeed(3, 2026);
+  const texts = new Map<string, string>();
+  if (loaded) {
+    const marked = spec.highlights.map((h) => h.verse).sort((a, b) => a - b);
+    const lo = Math.max(1, (marked[0] ?? 1) - 2);
+    const hi = (marked[marked.length - 1] ?? 1) + 2;
+    for (let v = 1; v <= 36; v++) {
+      texts.set(
+        verseKey("John", 3, v),
+        v >= lo && v <= hi ? PAGE_VERSE_SHAPE : PAGE_VERSE_SHAPE.repeat(4),
+      );
+    }
+  }
+  return {
+    year: 2026,
+    timeZone: spec.timeZone,
+    now: Date.UTC(2026, 11, 10),
+    notes: spec.notes.map((note, i) => {
+      const createdAt = Date.parse(`${note.localDate}T12:00:00.000Z`);
+      return {
+        id: `n${i}`,
+        createdAt,
+        updatedAt: createdAt,
+        text: note.content,
+        refs: [
+          {
+            book: spec.book,
+            chapter: spec.chapter,
+            startVerse: note.verse,
+            endVerse: note.verse,
+          },
+        ],
+        localDate: note.localDate,
+        timeZone: spec.timeZone,
+      };
+    }),
+    highlights: spec.highlights.map((highlight, i) => {
+      const createdAt = Date.parse(`${highlight.localDate}T12:00:00.000Z`);
+      return {
+        id: `h${i}`,
+        book: spec.book,
+        chapter: spec.chapter,
+        verse: highlight.verse,
+        startOffset: 0,
+        endOffset: 4,
+        color: "yellow",
+        createdAt,
+        localDate: highlight.localDate,
+        timeZone: spec.timeZone,
+      };
+    }),
+    links: [],
+    hearts: [],
+    memory: { verses: [], passages: [] },
+    texts,
+  };
+}
+
+function pageInput(
+  chapter: PageSheetChapter,
+  state: PageSheetState,
+): YearInReviewInput {
+  if (chapter === "john3") return john3Input(state === "loaded");
   const input = buildSampleInput("full", 2026);
-  const model = buildYearInReview(
-    state === "loaded" ? input : { ...input, texts: new Map() },
-  );
+  return state === "loaded" ? input : { ...input, texts: new Map() };
+}
+
+function pageCardMarkup(
+  chapter: PageSheetChapter,
+  state: PageSheetState,
+): string {
+  const model = buildYearInReview(pageInput(chapter, state));
   const chapterLoad = (): ChapterLoad =>
     state === "failed" ? "failed" : "loading";
   const inner = renderToStaticMarkup(
@@ -325,7 +421,7 @@ async function measurePagePlaceholder(width: number, height: number) {
   const page = await layout.openPage({
     viewport: { width, height },
     stylesheets: [SHELL_CSS, CARDS_CSS],
-    body: pageCardMarkup("loading"),
+    body: pageCardMarkup("psalm23", "loading"),
   });
   const report = await page.evaluate(() => {
     const ph = document.querySelector(".sheet .ph");
@@ -349,24 +445,68 @@ async function measurePagePlaceholder(width: number, height: number) {
 }
 
 async function measurePageSheet(
+  chapter: PageSheetChapter,
   state: PageSheetState,
   width: number,
   height: number,
-) {
+): Promise<PageSheetBox> {
   const page = await layout.openPage({
     viewport: { width, height },
     stylesheets: [SHELL_CSS, CARDS_CSS],
-    body: pageCardMarkup(state),
+    body: pageCardMarkup(chapter, state),
   });
   const report = await page.evaluate(() => {
     const sheet = document.querySelector(".sheet");
-    if (!(sheet instanceof HTMLElement)) throw new Error("missing sheet");
+    const vis = document.querySelector(".vis");
+    const pageEl = document.querySelector(".page");
+    if (
+      !(sheet instanceof HTMLElement) ||
+      !(vis instanceof HTMLElement) ||
+      !(pageEl instanceof HTMLElement)
+    ) {
+      throw new Error("missing sheet");
+    }
+    const verseNodes = [...sheet.querySelectorAll<HTMLElement>("[data-v]")];
+    const marked = verseNodes
+      .filter((s) => s.querySelector("mark"))
+      .map((s) => Number(s.dataset.v));
+    const lo = Math.max(1, (marked[0] ?? 1) - 2);
+    const hi = (marked[marked.length - 1] ?? 1) + 2;
+    const fits = () => sheet.scrollHeight <= sheet.clientHeight + 1;
+    const windowed = (on: boolean) => {
+      verseNodes.forEach((s) => {
+        const v = Number(s.dataset.v);
+        s.hidden = on && (v < lo || v > hi);
+      });
+      sheet.querySelectorAll<HTMLElement>("[data-ell]").forEach((s) => {
+        s.hidden =
+          !on || (s.dataset.ell === "lo" ? lo <= 1 : hi >= verseNodes.length);
+      });
+    };
+    windowed(false);
+    let sized = false;
+    for (let f = 19; f >= 12; f--) {
+      sheet.style.fontSize = `${f}px`;
+      if (fits()) {
+        sized = true;
+        break;
+      }
+    }
+    if (!sized) {
+      windowed(true);
+      for (let f = 19; f >= 11; f--) {
+        sheet.style.fontSize = `${f}px`;
+        if (fits()) break;
+      }
+    }
     const box = sheet.getBoundingClientRect();
     return {
       x: Math.round(box.x),
       y: Math.round(box.y),
       width: Math.round(box.width),
       height: Math.round(box.height),
+      visHeight: Math.round(vis.getBoundingClientRect().height),
+      alignItems: getComputedStyle(pageEl).alignItems,
     };
   });
   await page.close();

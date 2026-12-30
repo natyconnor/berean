@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatBookChapter } from "@/lib/bible-books";
+import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import { HIGHLIGHT_ORDER, highlightHex } from "@/lib/year-in-review/highlights";
 import { verseLabel } from "@/lib/year-in-review/links";
 import { waffleLayout } from "@/lib/year-in-review/notes";
@@ -187,6 +188,9 @@ export function PageCard({ model }: CardProps) {
   }, [lo, hi, lines.length]);
   if (!page) return null;
   const title = formatBookChapter(page.book, page.chapter);
+  const chapterVerses =
+    getChapterVerseCount(page.book, page.chapter) ?? page.verses;
+  const placeholderLines = Math.min(chapterVerses, page.verses + 4);
   let ink = 0;
   return (
     <Two
@@ -213,7 +217,7 @@ export function PageCard({ model }: CardProps) {
               chapter={page.chapter}
               ready={page.lines !== null}
               failedLabel="Couldn't load this chapter."
-              placeholderLines={6}
+              placeholderLines={placeholderLines}
             >
               <p>
                 <span data-ell="lo" hidden>
