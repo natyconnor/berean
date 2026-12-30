@@ -30,6 +30,22 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.32.0](https://github.com/natyconnor/berean/compare/v1.31.1...v1.32.0) (2026-12-30)
+
+
+### Features
+
+* require 3 of 12 slides for a Year in Review ([#664](https://github.com/natyconnor/berean/issues/664)) ([1294dc7](https://github.com/natyconnor/berean/commit/1294dc76983601f5ba985262e58df2d440a523ec))
+
+
+### Bug Fixes
+
+* delete large accounts in batches ([#668](https://github.com/natyconnor/berean/issues/668)) ([7971590](https://github.com/natyconnor/berean/commit/7971590d43f81aa84c38b2de2c8ced10dc784ad9))
+* keep fast typing in a note from hitting React's update limit ([#675](https://github.com/natyconnor/berean/issues/675)) ([f021b58](https://github.com/natyconnor/berean/commit/f021b58b06554164a78d757593c7c47f02310a08))
+* leave due verses out of Practice ([#674](https://github.com/natyconnor/berean/issues/674)) ([bd3565a](https://github.com/natyconnor/berean/commit/bd3565ad2e95d94f8b830dcfb25fcd77bc8ae03d))
+* past Year in Review recaps use that year's progress ([#669](https://github.com/natyconnor/berean/issues/669)) ([3005a37](https://github.com/natyconnor/berean/commit/3005a37f602cde5e38e2c9c29a9d63871e3102ec))
+* Settings save errors, a stuck refresher button and a needless prompt ([#670](https://github.com/natyconnor/berean/issues/670)) ([e4b5bd7](https://github.com/natyconnor/berean/commit/e4b5bd76007b7dd781f0af976f49134005b0f40e))
+
 ## [1.31.1](https://github.com/natyconnor/berean/compare/v1.31.0...v1.31.1) (2026-12-29)
 
 
