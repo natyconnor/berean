@@ -8,6 +8,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { ServerClockCheckIn } from "@/components/layout/server-clock-check-in";
 import { LoginPage } from "@/components/login-page";
 import { MemorizeProvider } from "@/components/memory/memorize/memorize-provider";
+import { AdminRouteGate } from "@/components/admin-stats/admin-route-gate";
 import { NotFoundPage } from "@/components/routes/not-found-page";
 import { useDismissSplashBackdrop } from "@/hooks/use-dismiss-splash";
 import { StagedOnboardingProvider } from "@/components/tutorial/staged-onboarding-provider";
@@ -47,6 +48,16 @@ export function RootRouteComponent() {
     () => window.bereanDesktop?.onFlushDrafts?.(flushOpenNoteDrafts),
     [],
   );
+
+  // Exact `/admin` stays out of the shared route table so HTTP is 404, but
+  // the SPA still gates it here before the signed-out login page.
+  if (pathname === "/admin") {
+    return (
+      <AdminRouteGate>
+        <RootRouteShell />
+      </AdminRouteGate>
+    );
+  }
 
   if (decision.type === "not-found") {
     return <NotFoundPage />;

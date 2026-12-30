@@ -103,6 +103,10 @@ const USER_ROWS = [
       .withIndex("by_userId_deviceId", (q) => q.eq("userId", userId)),
   (db, userId) =>
     db
+      .query("adminDailyVisits")
+      .withIndex("by_userId_day", (q) => q.eq("userId", userId)),
+  (db, userId) =>
+    db
       .query("userYearStats")
       .withIndex("by_userId_year", (q) => q.eq("userId", userId)),
   byUserId("userYearInReview"),
@@ -177,6 +181,28 @@ export async function deleteUserDataBatch(
     rowsLeft -= 1;
     bytesLeft -= getDocumentSize(row);
     return rowsLeft <= 0 || bytesLeft <= 0;
+  }
+
+  for await (const row of ctx.db.query("adminDailyStats")) {
+    const activeUserIds = row.activeUserIds.filter((id) => id !== userId);
+    const practiceUserIds = row.practiceUserIds.filter((id) => id !== userId);
+    const visitorUserIds = row.visitorUserIds?.filter((id) => id !== userId);
+    const visitorsChanged =
+      row.visitorUserIds !== undefined &&
+      visitorUserIds?.length !== row.visitorUserIds.length;
+    if (
+      activeUserIds.length === row.activeUserIds.length &&
+      practiceUserIds.length === row.practiceUserIds.length &&
+      !visitorsChanged
+    ) {
+      continue;
+    }
+    await ctx.db.patch(row._id, {
+      activeUserIds,
+      practiceUserIds,
+      ...(row.visitorUserIds !== undefined ? { visitorUserIds } : {}),
+    });
+    if (fillsBatch(row)) return false;
   }
 
   for (const rowsOf of USER_ROWS) {

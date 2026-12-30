@@ -232,9 +232,14 @@ describe("route table parity", () => {
       stripTrailingSlashes(match[1] ?? ""),
     );
 
-    expect([...new Set(treePaths)].sort()).toEqual(
-      [...APP_ROUTE_PATTERNS].sort(),
-    );
+    const uniqueTree = [...new Set(treePaths)].sort();
+    expect(uniqueTree).toEqual([...APP_ROUTE_PATTERNS, "/admin"].sort());
+  });
+
+  it("keeps /admin as HTTP 404 so a direct request matches any unknown path", () => {
+    expect(resolveAppPath("/admin")).toEqual({ type: "not-found" });
+    expect(resolveAppPath("/ADMIN")).toEqual({ type: "not-found" });
+    expect(resolveAppPath("/admin/")).toEqual({ type: "not-found" });
   });
 
   it("does not catch all paths in vercel.json", () => {

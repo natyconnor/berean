@@ -23,6 +23,7 @@ export function ServerClockCheckIn() {
   const { isWebSocketConnected, hasInflightRequests } =
     useConvexConnectionState();
   const checkIn = useMutation(api.serverClock.checkIn);
+  const recordVisit = useMutation(api.adminStats.recordVisit);
   const didOpen = useRef(false);
   const pendingReconnect = useRef(false);
   const prevConnected = useRef<boolean | null>(null);
@@ -59,6 +60,9 @@ export function ServerClockCheckIn() {
     sending.current = true;
     const sendTime = Date.now();
     const timeZone = getViewerTimeZone();
+    void recordVisit().catch((error: unknown) => {
+      devLog.warn("adminStats", "recordVisit failed", error);
+    });
     void checkIn({
       deviceId: getDeviceId(),
       ...(timeZone ? { timeZone } : {}),
@@ -73,7 +77,25 @@ export function ServerClockCheckIn() {
       .finally(() => {
         sending.current = false;
       });
-  }, [isAuthenticated, isWebSocketConnected, hasInflightRequests, checkIn]);
+  }, [
+    isAuthenticated,
+    isWebSocketConnected,
+    hasInflightRequests,
+    checkIn,
+    recordVisit,
+  ]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      void recordVisit().catch((error: unknown) => {
+        devLog.warn("adminStats", "recordVisit failed", error);
+      });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [isAuthenticated, recordVisit]);
 
   return null;
 }

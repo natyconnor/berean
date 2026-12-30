@@ -13,6 +13,7 @@ import { api } from "../../../convex/_generated/api";
 import { ServerClockCheckIn } from "./server-clock-check-in";
 
 const checkInMock = convexMock.mutation(api.serverClock.checkIn);
+const recordVisitMock = convexMock.mutation(api.adminStats.recordVisit);
 
 vi.mock("convex/react", () => import("@/test/convex-mock"));
 
@@ -39,6 +40,7 @@ function setConnection(
 describe("ServerClockCheckIn", () => {
   beforeEach(() => {
     checkInMock.mockResolvedValue({ serverNow: 1_000 });
+    recordVisitMock.mockResolvedValue(null);
     vi.mocked(clearServerClockGap).mockClear();
     setConnection(false);
   });
@@ -46,6 +48,7 @@ describe("ServerClockCheckIn", () => {
   it("does not send a check-in while disconnected", () => {
     render(<ServerClockCheckIn />);
     expect(checkInMock).not.toHaveBeenCalled();
+    expect(recordVisitMock).not.toHaveBeenCalled();
   });
 
   it("sends a check-in on open once connected with nothing in flight", () => {
@@ -55,6 +58,7 @@ describe("ServerClockCheckIn", () => {
       deviceId: "device-test",
       timeZone: "America/Los_Angeles",
     });
+    expect(recordVisitMock).toHaveBeenCalledWith();
   });
 
   it("waits for in-flight mutations after reconnect before checking in", async () => {
@@ -101,5 +105,16 @@ describe("ServerClockCheckIn", () => {
       </StrictMode>,
     );
     expect(checkInMock).toHaveBeenCalledTimes(2);
+    expect(recordVisitMock).toHaveBeenCalled();
+  });
+
+  it("records a visit on open and keeps going when that write fails (A8)", async () => {
+    setConnection(true);
+    recordVisitMock.mockRejectedValueOnce(new Error("offline"));
+    render(<ServerClockCheckIn />);
+    expect(recordVisitMock).toHaveBeenCalledWith();
+    expect(checkInMock).toHaveBeenCalled();
+    await act(() => Promise.resolve());
+    expect(checkInMock).toHaveBeenCalledTimes(1);
   });
 });

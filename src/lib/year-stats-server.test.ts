@@ -145,7 +145,9 @@ describe("nightly schedule", () => {
   };
 
   it("runs at 11:30pm Pacific, last on December 31", () => {
-    const jobs = Object.values(crons.crons);
+    const jobs = Object.values(crons.crons).filter((job) =>
+      job.name.startsWith("yearStats:"),
+    );
     expect(jobs.map((job) => job.name)).toEqual([
       "yearStats:refreshAll",
       "yearStats:refreshAll",

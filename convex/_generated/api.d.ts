@@ -8,12 +8,16 @@
  * @module
  */
 
+import type * as adminStats from "../adminStats.js";
 import type * as auth from "../auth.js";
 import type * as crons from "../crons.js";
 import type * as esv from "../esv.js";
 import type * as feedback from "../feedback.js";
 import type * as highlights from "../highlights.js";
 import type * as http from "../http.js";
+import type * as lib_adminStats from "../lib/adminStats.js";
+import type * as lib_adminStatsBackfill from "../lib/adminStatsBackfill.js";
+import type * as lib_adminStatsSeed from "../lib/adminStatsSeed.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_dayStamp from "../lib/dayStamp.js";
 import type * as lib_deleteAccount from "../lib/deleteAccount.js";
@@ -70,12 +74,16 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  adminStats: typeof adminStats;
   auth: typeof auth;
   crons: typeof crons;
   esv: typeof esv;
   feedback: typeof feedback;
   highlights: typeof highlights;
   http: typeof http;
+  "lib/adminStats": typeof lib_adminStats;
+  "lib/adminStatsBackfill": typeof lib_adminStatsBackfill;
+  "lib/adminStatsSeed": typeof lib_adminStatsSeed;
   "lib/auth": typeof lib_auth;
   "lib/dayStamp": typeof lib_dayStamp;
   "lib/deleteAccount": typeof lib_deleteAccount;
