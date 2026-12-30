@@ -291,8 +291,6 @@ export default defineSchema({
     lapses: v.number(),
     // True after one successful early (pre-due) reschedule this interval; optional for backfill
     earlyReviewApplied: v.optional(v.boolean()),
-    // No longer written or read; kept for the rows that still have it.
-    isHearted: v.optional(v.boolean()),
     // Source of truth for "the user chose to memorize this". Optional until
     // the inMemory backfill has run for the user.
     inMemory: v.optional(v.boolean()),
@@ -407,11 +405,6 @@ export default defineSchema({
     stageReps: v.number(),
     earlyReviewApplied: v.optional(v.boolean()),
     lastSessionAt: v.optional(v.number()),
-    // These four are no longer written or read; kept for the rows that have them.
-    migratedAt: v.optional(v.number()),
-    unheartedCount: v.optional(v.number()),
-    keptHeartCount: v.optional(v.number()),
-    migrationBannerDismissed: v.optional(v.boolean()),
     // When the "by heart" moment was shown, so it shows once per passage.
     celebratedAt: v.optional(v.number()),
     // When the passage first left building, so the moment survives leaving
@@ -461,11 +454,6 @@ export default defineSchema({
     hasUnreached: v.boolean(),
     hasIntroduced: v.boolean(),
     minIntroducedDueAt: v.optional(v.number()),
-    // These four are no longer written or read; kept for the rows that have them.
-    learningDueAt: v.optional(v.number()),
-    solidCount: v.optional(v.number()),
-    attachedCount: v.optional(v.number()),
-    pieceCount: v.optional(v.number()),
   })
     .index("by_userId", ["userId"])
     .index("by_passageMemoryId", ["passageMemoryId"]),
