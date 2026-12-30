@@ -21,17 +21,6 @@ export function mockYearQueries(input: YearInReviewInput) {
   convexMock.query(memory).mockReturnValue(input.memory);
 }
 
-/** The sample year with nothing but hearts. */
-export function heartsOnlyInput(year: number): YearInReviewInput {
-  return {
-    ...buildSampleInput("full", year),
-    notes: [],
-    links: [],
-    highlights: [],
-    memory: { verses: [], passages: [] },
-  };
-}
-
 /** A year with no activity: the sample happened the year after. */
 export function emptyYearInput(year: number): YearInReviewInput {
   return { ...buildSampleInput("full", year + 1), year };

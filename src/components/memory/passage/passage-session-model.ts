@@ -441,5 +441,3 @@ export function latestLockedPiece(
   }
   return undefined;
 }
-
-export { connectPairIndexes } from "@/lib/passage-frontier";
