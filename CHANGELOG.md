@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.32.1](https://github.com/natyconnor/berean/compare/v1.32.0...v1.32.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* say everything the app stores in the privacy policy ([#682](https://github.com/natyconnor/berean/issues/682)) ([5f15db9](https://github.com/natyconnor/berean/commit/5f15db9dd8dd7eec5769da003da0971ffd13912b))
+* say so in the popover when a heart can't be saved ([#681](https://github.com/natyconnor/berean/issues/681)) ([b6153ee](https://github.com/natyconnor/berean/commit/b6153ee7588c0412a3d89f8c6d8f48b3cc1c1359))
+
 ## [1.32.0](https://github.com/natyconnor/berean/compare/v1.31.1...v1.32.0) (2026-12-30)
 
 
