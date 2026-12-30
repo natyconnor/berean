@@ -19,6 +19,7 @@ import {
   isSpanMemorizing,
   useHeartMemorizeNudge,
 } from "./use-heart-memorize-nudge";
+import type { ToggleSavedVerses } from "./use-toggle-saved-verses";
 
 export type SavedSpan = {
   startVerse: number;
@@ -65,11 +66,7 @@ export function useChapterHearts({
   chapter: number;
   items: VerseItem[];
   savedVersesForChapter: SavedSpan[] | undefined;
-  /** Resolves to false when the change could not be saved. */
-  onToggleSaved: (
-    startVerse: number,
-    endVerse: number,
-  ) => Promise<boolean> | void;
+  onToggleSaved: ToggleSavedVerses;
   selectedVerses: ReadonlySet<number>;
   isPassageSelection: boolean;
   onClearSelection: () => void;
@@ -149,8 +146,9 @@ export function useChapterHearts({
 
   const toggleHeart = useCallback(
     (startVerse: number, endVerse: number, anchor: HTMLElement) => {
-      heartClicked({ book, chapter, startVerse, endVerse }, anchor, savedSpans);
-      return onToggleSaved(startVerse, endVerse);
+      const span = { book, chapter, startVerse, endVerse };
+      const showFailure = heartClicked(span, anchor, savedSpans);
+      return onToggleSaved(startVerse, endVerse, showFailure);
     },
     [book, chapter, heartClicked, onToggleSaved, savedSpans],
   );

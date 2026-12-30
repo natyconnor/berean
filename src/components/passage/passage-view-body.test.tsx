@@ -137,7 +137,7 @@ function renderBody(
   filteredVerses = Array.from({ length: 11 }, (_, i) => verse(i + 1)),
   interactionOverrides: Partial<PassageNotesInteraction> = {},
 ) {
-  const onToggleSaved = vi.fn();
+  const onToggleSaved = vi.fn<(startVerse: number, endVerse: number) => void>();
   const props: BodyProps = {
     book: "Psalms",
     chapter: 16,
@@ -161,7 +161,10 @@ function renderBody(
     onDeleteHighlight: vi.fn(),
     onRecolorHighlight: vi.fn(),
     savedVersesForChapter,
-    onToggleSaved,
+    onToggleSaved: (startVerse, endVerse) => {
+      onToggleSaved(startVerse, endVerse);
+      return Promise.resolve(true);
+    },
     tourActive: false,
   };
   const body = (saved: SavedSpan[]) => (

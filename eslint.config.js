@@ -56,7 +56,7 @@ const OVERSIZED_FUNCTION_CAPS = {
   "src/components/notes/note-editor.tsx": 384,
   "src/components/tutorial/tutorial-provider.tsx": 378,
   "src/components/passage/view/passage-group-with-notes.tsx": 370,
-  "src/components/passage/hooks/use-chapter-hearts.ts": 352,
+  "src/components/passage/hooks/use-chapter-hearts.ts": 350,
   "src/components/memory/passage/learn-session.tsx": 341,
   "src/components/passage/view/verse-row-with-notes.tsx": 324,
   "src/components/memory/practice/practice-card.tsx": 314,
