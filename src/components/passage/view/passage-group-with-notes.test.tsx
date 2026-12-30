@@ -373,6 +373,16 @@ describe("PassageGroupWithNotes retarget scope", () => {
               endVerse: 12,
             },
             snapshot: { body: "Children of God", tags: [] },
+            savedBaseline: {
+              content: "Children of God",
+              tags: [],
+              verseRef: {
+                book: "John",
+                chapter: 1,
+                startVerse: 12,
+                endVerse: 12,
+              },
+            },
           },
         ]}
       />,

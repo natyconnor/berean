@@ -212,35 +212,27 @@ export function NoteEditor({
     dirtyAsNewDraft ??
     (onRetargetVerse !== undefined || (!initialContent && !initialBody));
 
-  useEffect(() => {
-    if (!onDirtyChange) return;
-    if (isNewNote) {
-      onDirtyChange(noteBodyHasSubstantiveContent(body));
-      return;
-    }
+  function hasUnsavedChanges(): boolean {
+    if (isNewNote) return noteBodyHasSubstantiveContent(body);
+    if (rangeDirty) return true;
     if (savedNote) {
-      onDirtyChange(
-        editDraftHasChanges({ body, tags, verseRef }, savedNote) || rangeDirty,
-      );
-      return;
+      return editDraftHasChanges({ body, tags, verseRef }, savedNote);
     }
-    const bodyChanged =
-      noteBodyToPlainText(body) !== noteBodyToPlainText(initialEditorBody);
-    const tagsChanged =
+    return (
+      noteBodyToPlainText(body) !== noteBodyToPlainText(initialEditorBody) ||
       tags.length !== normalizedInitialTags.length ||
-      tags.some((t, i) => t !== normalizedInitialTags[i]);
-    onDirtyChange(bodyChanged || tagsChanged || rangeDirty);
-  }, [
-    body,
-    tags,
-    verseRef,
-    onDirtyChange,
-    isNewNote,
-    savedNote,
-    initialEditorBody,
-    normalizedInitialTags,
-    rangeDirty,
-  ]);
+      tags.some((tag, index) => tag !== normalizedInitialTags[index])
+    );
+  }
+  const isDirty = hasUnsavedChanges();
+
+  // Only when the answer changes. Reporting on every key makes the reader
+  // render again after each one, and fast typing adds those up to React's
+  // limit ("Maximum update depth exceeded").
+  const reportDirty = useEffectEvent(() => onDirtyChange?.(isDirty));
+  useEffect(() => {
+    reportDirty();
+  }, [isDirty]);
 
   const handleSave = useCallback(async () => {
     if (

@@ -39,6 +39,8 @@ export interface CheckedTry {
   practiceOnly: boolean;
   /** Counted as today's review from memory. */
   counted: boolean;
+  /** A cold miss to hold, not count, while a refresher is on offer. */
+  coldMiss: boolean;
   /**
    * "First letters · N of M today" for the step just finished, while the
    * journey bar already shows the banked rep.
@@ -312,13 +314,7 @@ export function practiceCardView(input: PracticeCardViewInput) {
     !input.advancesOnContinue &&
     (reviewPhase || practiceMore || !madeLearningProgress);
 
-  const showHeldOffer =
-    checked &&
-    !refresher.isOpen &&
-    reviewPhase &&
-    input.refresherCard &&
-    input.showScheduleOutcome &&
-    accuracy < LEARN_PROGRESS_ACCURACY;
+  const showHeldOffer = state.checked?.coldMiss === true && !refresher.isOpen;
   const afterMissCountedResult = afterMissStep2 && checked && !practiceRound;
   const showJourneyBar =
     !practiceMore && (!refresher.isOpen || afterMissCountedResult);

@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "convex/react";
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Download, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { api } from "../../../convex/_generated/api";
 import type { TutorialStatus } from "../../../convex/lib/tutorial";
@@ -138,11 +139,18 @@ export function SettingsPage() {
   const isLoading = catalog === undefined || setupStatus === undefined;
   const isDev = import.meta.env.DEV;
 
-  /** Shows `action` as busy until `work` settles. */
+  /** Shows `action` as busy until `work` settles, and says so if it failed. */
   const runBusy = async (action: string, work: () => Promise<void>) => {
     setBusyAction(action);
     try {
       await work();
+    } catch (caught) {
+      toast.error(
+        userFacingErrorMessage(
+          caught,
+          "Couldn't update your tags. Please try again.",
+        ),
+      );
     } finally {
       setBusyAction(null);
     }
@@ -196,15 +204,25 @@ export function SettingsPage() {
       if (!pending) return;
       clearTimeout(pending.timer);
       pendingColors.current.delete(categoryId);
-      void setCategoryColor({ categoryId, color: pending.color }).then(() => {
-        setUnsavedColors((prev) => {
-          // Picked again while this one was saving.
-          if (prev[categoryId] !== pending.color) return prev;
-          const next = { ...prev };
-          delete next[categoryId];
-          return next;
+      void setCategoryColor({ categoryId, color: pending.color })
+        .catch((caught: unknown) => {
+          toast.error(
+            userFacingErrorMessage(
+              caught,
+              "Couldn't save that color. Please try again.",
+            ),
+          );
+        })
+        // Saved or not, show what the server has.
+        .then(() => {
+          setUnsavedColors((prev) => {
+            // Picked again while this one was saving.
+            if (prev[categoryId] !== pending.color) return prev;
+            const next = { ...prev };
+            delete next[categoryId];
+            return next;
+          });
         });
-      });
     },
     [setCategoryColor],
   );

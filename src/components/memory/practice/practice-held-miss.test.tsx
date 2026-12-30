@@ -42,6 +42,7 @@ import {
   heldSchedule,
   holdVerse,
   mockVerseSaves,
+  notDueVerse,
   passRefresherStep1,
   psalm23,
   recite,
@@ -114,6 +115,23 @@ describe("PracticeBoard held first try", () => {
     expect(recordVerse).not.toHaveBeenCalled();
     expect(holdVerse).toHaveBeenCalledTimes(1);
     expect(applyHeldVerse).not.toHaveBeenCalled();
+  });
+
+  it("counts a miss on a verse that isn't due, with no refresher offer", async () => {
+    renderReview({ verses: [notDueVerse, secondReviewingVerse] });
+    await recite(CLOSE_MISS);
+
+    const next = await screen.findByRole("button", { name: /Continue/ });
+    expect(
+      screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
+    ).not.toBeInTheDocument();
+    expect(next).toHaveFocus();
+    expect(holdVerse).not.toHaveBeenCalled();
+    expect(recordVerse).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(next);
+    expect(await screen.findByText("Verse 2 of 2")).toBeInTheDocument();
+    expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
   it("gives a held miss under 60% its date, not a promise to come back sooner", async () => {

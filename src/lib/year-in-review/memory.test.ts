@@ -10,7 +10,11 @@ import {
   longestStreak,
   timeToLearnPhrase,
 } from "./memory-stats";
-import type { YearInReviewTry, YearInReviewVerseMemory } from "./types";
+import type {
+  YearInReviewPassage,
+  YearInReviewTry,
+  YearInReviewVerseMemory,
+} from "./types";
 
 const clock = makeClock(2026, "UTC", Date.UTC(2026, 11, 10));
 const day = (d: number, h = 7) => Date.UTC(2026, 0, 1 + d, h);
@@ -207,6 +211,54 @@ describe("buildVerseHistory", () => {
     );
     expect(h.masteredAt).toBe(day(350));
     expect(h.mastered).toBe(true);
+  });
+
+  it("counts the 30-day gap in calendar days, not hours", () => {
+    // An evening Review, then the next one the morning it came due.
+    const h = buildVerseHistory(
+      verse({
+        status: "mastered",
+        intervalDays: 30,
+        tries: [learn(300, 3), { ...review(340), t: day(340, 21) }],
+        firstReviewAfterYearAt: day(370, 7),
+      }),
+      clock,
+    );
+    expect(h.masteredAt).toBe(day(340, 21));
+  });
+});
+
+describe("a Mastered passage in the review", () => {
+  const passage = (
+    over: Partial<YearInReviewPassage> = {},
+  ): YearInReviewPassage => ({
+    id: "p1",
+    name: "Psalm 23",
+    status: "mastered",
+    pieces: [{ book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6 }],
+    memorizedAt: day(300),
+    tries: [330, 340].map((d) => ({
+      t: day(d),
+      kind: "review" as const,
+      accuracy: 95,
+    })),
+    ...over,
+  });
+  const shownMastered = (p: YearInReviewPassage) =>
+    buildMemoryModel({ verses: [], passages: [p] }, new Map(), clock)
+      .passages[0]?.mastered;
+
+  it("is Mastered in the current year as soon as it is now", () => {
+    expect(shownMastered(passage())).toBe(true);
+  });
+
+  it("is Mastered in a past year only once a Review gap reached 30 days", () => {
+    expect(shownMastered(passage({ firstReviewAfterYearAt: day(369) }))).toBe(
+      false,
+    );
+    expect(shownMastered(passage({ firstReviewAfterYearAt: day(370) }))).toBe(
+      true,
+    );
   });
 });
 
@@ -413,6 +465,29 @@ describe("memory aggregates", () => {
     );
     expect(buildTimeToLearn(learned).memorizedDays).toBe(2);
     expect(buildLadder(learned).avgDaysToMemorized).toBe(2);
+  });
+
+  it("leaves Learn steps reached after a past year out of its ladder", () => {
+    const rungs = (over: Partial<YearInReviewVerseMemory>) =>
+      buildLadder(
+        buildMemoryModel(
+          {
+            verses: [
+              verse({
+                status: "learning",
+                learnStage: 3,
+                tries: [learn(350, 0), learn(351, 1)],
+                ...over,
+              }),
+            ],
+            passages: [],
+          },
+          texts,
+          clock,
+        ),
+      ).rungs.map((r) => r.count);
+    expect(rungs({ learningAfterYear: true })).toEqual([1, 1, 0, 0, 0, 0]);
+    expect(rungs({})).toEqual([1, 1, 1, 1, 0, 0]);
   });
 
   it("finds the longest streak", () => {
