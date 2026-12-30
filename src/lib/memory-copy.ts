@@ -21,7 +21,13 @@ export const MEMORY_LABEL = "Memory";
 export const START_TODAY_LABEL = "Start today";
 export const EXTRA_PRACTICE_LABEL = "Extra practice";
 export const EXTRA_PRACTICE_TOOLTIP =
-  "Go over anything you've memorized, any time.";
+  "Go over what you've memorized, any time. Anything due waits in Review.";
+/** Why Practice left out some verses. */
+export function dueInReviewLine(count: number): string {
+  return count === 1
+    ? "1 verse is due, so it's in Review."
+    : `${count} verses are due, so they're in Review.`;
+}
 /** Practice-only run of the step a locked Learning verse cleared today. */
 export const PRACTICE_MORE_LABEL = "Practice more";
 /** Practice for one passage or pack; shares the Extra practice tooltip. */

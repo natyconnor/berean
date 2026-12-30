@@ -144,9 +144,12 @@ describe("ReviewEmptyState", () => {
 });
 
 describe("PracticeEmptyState", () => {
+  const NOTHING_DUE = { count: 0, reviewHref: "/memory/review" };
+
   it("explains when practice opens", () => {
     render(
       <PracticeEmptyState
+        dueInReview={NOTHING_DUE}
         onExit={vi.fn()}
         backLabel="Back to Memory"
         exitHref="/memory"
@@ -172,6 +175,7 @@ describe("PracticeEmptyState", () => {
   it("offers Today beside Back when Back leaves Memory", () => {
     render(
       <PracticeEmptyState
+        dueInReview={NOTHING_DUE}
         onExit={vi.fn()}
         backLabel="Back to John 3"
         exitHref="/passage/John-3"

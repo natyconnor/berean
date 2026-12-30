@@ -10,7 +10,10 @@ import {
 import { PassageSession } from "@/components/memory/passage/passage-session";
 import { MemorySessionRunner } from "@/components/memory/practice/memory-session-runner";
 import type { PracticeVerse } from "@/components/memory/practice/practice-board";
-import { SessionLoading } from "@/components/memory/session-empty-states";
+import {
+  PracticeEmptyState,
+  SessionLoading,
+} from "@/components/memory/session-empty-states";
 import { toPracticeVerse } from "@/components/memory/to-practice-verse";
 import { Button } from "@/components/ui/button";
 import { useLeftoverHeldAttemptsReady } from "@/hooks/use-apply-leftover-held-attempts";
@@ -24,11 +27,15 @@ import {
   learnDismissDayKey,
 } from "@/lib/learn-dismissed-packs";
 import { isReviewPhase } from "@/lib/memory-scheduler";
+import { withReturn } from "@/lib/memory-return";
 import {
   isMemorySessionCandidate,
+  isReviewSessionCandidate,
+  type DueInReview,
   type MemorySessionKind,
 } from "@/lib/memory-session";
 import { sortSessionVerses } from "@/lib/memory-session-order";
+import { memoryPackSessionHref } from "@/lib/memory-session-path";
 import { getViewerTimeZone } from "@/lib/viewer-timezone";
 import { Route } from "@/routes/memory_.$packId.practice";
 
@@ -166,8 +173,13 @@ export function MemoryPackSessionPage({
     );
   }
 
+  const reviewHref = memoryPackSessionHref("review", typedPackId);
+  const reviewWithReturn = returnTo
+    ? withReturn(reviewHref, returnTo)
+    : reviewHref;
+
   if (passage) {
-    return (
+    const session = (
       <PassageSession
         packId={typedPackId}
         view={passage}
@@ -190,16 +202,46 @@ export function MemoryPackSessionPage({
         restoredSummary={restoredSummary}
       />
     );
+    if (kind !== "practice") return session;
+    return (
+      <PassagePractice
+        due={
+          passage.status !== "building" &&
+          isReviewSessionCandidate(
+            { status: passage.status, dueAt: passage.dueAt },
+            now,
+          )
+        }
+        dueState={
+          <PracticeEmptyState
+            scopeLabel={pack.name}
+            dueInReview={{ count: 1, reviewHref: reviewWithReturn }}
+            onExit={refresh ? refreshExit.go : onExit}
+            backLabel={refresh ? refreshExit.label : backLabel}
+            exitHref={exit.href}
+          />
+        }
+      >
+        {session}
+      </PassagePractice>
+    );
   }
 
   if (members === undefined) {
     return <SessionLoading />;
   }
 
+  const dueInReview: DueInReview = {
+    count: members.filter((member) => isReviewSessionCandidate(member, now))
+      .length,
+    reviewHref: reviewWithReturn,
+  };
+
   return (
     <MemorySessionRunner
       kind={kind}
       verses={sessionVerses}
+      dueInReview={kind === "practice" ? dueInReview : undefined}
       scopeLabel={pack.name}
       backLabel={backLabel}
       exitHref={exit.href}
@@ -209,12 +251,36 @@ export function MemoryPackSessionPage({
       emptyState={
         kind === "review" ? (
           <ReviewCaughtUp backLabel={backLabel} onExit={onExit} />
+        ) : kind === "practice" && dueInReview.count > 0 ? (
+          <PracticeEmptyState
+            dueInReview={dueInReview}
+            onExit={onExit}
+            backLabel={backLabel}
+            exitHref={exit.href}
+          />
         ) : (
           <NothingToDo kind={kind} backLabel={backLabel} onExit={onExit} />
         )
       }
     />
   );
+}
+
+/**
+ * Practice on a passage, unless it is due: then it is left to Review. Decided
+ * once, when it opens, so a passage that comes due mid-session stays open.
+ */
+function PassagePractice({
+  due,
+  dueState,
+  children,
+}: {
+  due: boolean;
+  dueState: ReactNode;
+  children: ReactNode;
+}): ReactNode {
+  const [openedDue] = useState(due);
+  return openedDue ? dueState : children;
 }
 
 function NothingToDo({

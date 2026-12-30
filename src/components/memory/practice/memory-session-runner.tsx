@@ -85,12 +85,21 @@ function ReviewSessionRunner(props: MemorySessionRunnerProps): JSX.Element {
 
 function SessionRunner({
   verses,
+  dueInReview,
   emptyState,
   ...boardProps
 }: MemorySessionRunnerProps): JSX.Element {
   const [sessionVerses] = useState(verses);
+  // Frozen with the verses, so one that comes due mid-session isn't counted.
+  const [sessionDueInReview] = useState(dueInReview);
 
   if (sessionVerses.length === 0) return <>{emptyState}</>;
 
-  return <PracticeBoard verses={sessionVerses} {...boardProps} />;
+  return (
+    <PracticeBoard
+      verses={sessionVerses}
+      dueInReview={sessionDueInReview}
+      {...boardProps}
+    />
+  );
 }

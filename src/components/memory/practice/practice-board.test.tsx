@@ -884,23 +884,18 @@ describe("PracticeBoard spent reviews", () => {
     expect(recordVerse).toHaveBeenCalledTimes(1);
   });
 
-  it("lets Practice recall the same verse again, practice only once it is not due", async () => {
+  it("lets Practice recall the same verse again, recording nothing (R44)", async () => {
     renderReview({ kind: "practice" });
 
-    // Due: the first Practice try is the review.
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
-    await waitFor(() => {
-      expect(recordVerse).toHaveBeenCalledTimes(1);
-    });
     await userEvent.click(railButton("Psalm 23:2"));
     await userEvent.click(railButton("Psalm 23:1"));
 
-    // Now not due: another try is practice only and records nothing (R44).
     expect(screen.queryByText("Reviewed")).not.toBeInTheDocument();
     await recite(PASSAGE_ONE);
     expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(recordVerse).toHaveBeenCalledTimes(1);
+    expect(recordVerse).not.toHaveBeenCalled();
   });
 
   it("reports the card on screen when the learner moves in the run", async () => {

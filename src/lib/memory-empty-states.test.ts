@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   learnEmptyCopy,
   libraryEmptyCopy,
+  practiceAllDueCopy,
   practiceEmptyCopy,
   reviewEmptyCopy,
   soonestLearningUnlock,
@@ -112,6 +113,19 @@ describe("empty copy", () => {
     });
     expect(practiceEmptyCopy("John 3:16").body).toBe(
       "Practice opens once John 3:16 is memorized.",
+    );
+  });
+
+  it("says everything left out of practice is in Review", () => {
+    expect(practiceAllDueCopy(4)).toEqual({
+      title: "Due for review",
+      body: "4 verses are due, so they're in Review.",
+    });
+    expect(practiceAllDueCopy(1).body).toBe(
+      "1 verse is due, so it's in Review.",
+    );
+    expect(practiceAllDueCopy(1, "John 3:16").body).toBe(
+      "John 3:16 is due, so it's in Review.",
     );
   });
 

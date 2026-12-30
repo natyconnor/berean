@@ -4,6 +4,7 @@ import {
   Clock3,
   Dumbbell,
   Loader2,
+  RotateCcw,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import { InternalLink } from "@/components/memory/internal-link";
 import { Button } from "@/components/ui/button";
 import {
   learnEmptyCopy,
+  practiceAllDueCopy,
   practiceEmptyCopy,
   reviewEmptyCopy,
   soonestLearningUnlock,
@@ -22,6 +24,7 @@ import {
   type PassageSession,
 } from "@/lib/memory-empty-states";
 import type { NextStepSchedule } from "@/lib/memorize-plan";
+import type { DueInReview } from "@/lib/memory-session";
 import { useTodayModel, type TodayGoal } from "@/hooks/use-today-model";
 import { isMemoryHomeHref, MEMORY_HOME } from "@/lib/memory-exit";
 import { cn } from "@/lib/utils";
@@ -208,13 +211,35 @@ export function AllLearnEmptyState({
   );
 }
 
-/** Practice before anything is memorized; `scopeLabel` names one verse. */
+/**
+ * Practice with nothing to run: everything memorized is due, so it is in
+ * Review, or nothing is memorized yet. `scopeLabel` names one verse or passage.
+ */
 export function PracticeEmptyState({
   scopeLabel,
+  dueInReview,
   onExit,
   backLabel,
   exitHref,
-}: ExitProps & { scopeLabel?: string }) {
+}: ExitProps & { scopeLabel?: string; dueInReview: DueInReview }) {
+  if (dueInReview.count > 0) {
+    return (
+      <SessionEmptyState
+        icon={RotateCcw}
+        copy={practiceAllDueCopy(dueInReview.count, scopeLabel)}
+      >
+        <Button asChild className={ACTION_CLASS}>
+          <InternalLink href={dueInReview.reviewHref}>Review</InternalLink>
+        </Button>
+        <ExitActions
+          onExit={onExit}
+          backLabel={backLabel}
+          exitHref={exitHref}
+          memoryLink={false}
+        />
+      </SessionEmptyState>
+    );
+  }
   return (
     <SessionEmptyState
       icon={Dumbbell}

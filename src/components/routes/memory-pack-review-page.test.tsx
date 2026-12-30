@@ -87,17 +87,17 @@ function member(startVerse: number, endVerse: number) {
 
 function renderReview({
   passage = null,
+  members = [member(1, 3), member(4, 6)],
   page = <MemoryPackReviewPage />,
 }: {
   passage?: PassageView | null;
+  members?: ReturnType<typeof member>[];
   page?: ReactElement;
 } = {}) {
   convexMock
     .query(api.packs.get)
     .mockReturnValue(packRow("pack_1", { name: "Psalm 23", kind: "scope" }));
-  convexMock
-    .query(api.packs.resolveMembers)
-    .mockReturnValue([member(1, 3), member(4, 6)]);
+  convexMock.query(api.packs.resolveMembers).mockReturnValue(members);
   convexMock.query(api.passageMemory.getForPack).mockReturnValue(passage);
   convexMock.query(api.passageMemory.recentReviews).mockReturnValue(LOADING);
   convexMock.query(api.verseMemory.verseDetail).mockReturnValue(LOADING);
@@ -165,12 +165,74 @@ describe("MemoryPackReviewPage", () => {
     ).toBeInTheDocument();
   });
 
+  const notDue = () => ({
+    ...reviewingPassage(),
+    dueAt: getSessionNow() + 3 * 24 * 60 * 60 * 1000,
+  });
+
+  describe("Practice anytime", () => {
+    const page = <MemoryPackPracticePage />;
+    const PACK_REVIEW = "/memory/pack_1/review";
+
+    it("leaves out due verses and links to the pack's review", async () => {
+      const later = {
+        ...member(4, 6),
+        dueAt: getSessionNow() + 24 * 60 * 60 * 1000,
+        isDue: false,
+      };
+      renderReview({ members: [member(1, 3), later], page });
+
+      expect(await screen.findByText("Verse 1 of 1")).toBeInTheDocument();
+      expect(
+        screen.getByText(/1 verse is due, so it's in Review\./),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Go to Review" }),
+      ).toHaveAttribute("href", PACK_REVIEW);
+    });
+
+    it("offers Review when every verse is due", () => {
+      renderReview({ page });
+
+      expect(
+        screen.getByText("2 verses are due, so they're in Review."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+        "href",
+        PACK_REVIEW,
+      );
+    });
+
+    it("leaves a due passage to Review", () => {
+      router.search = { return: "/memory" };
+      renderReview({ passage: reviewingPassage(), page });
+
+      expect(
+        screen.getByText("Psalm 23 is due, so it's in Review."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+        "href",
+        `${PACK_REVIEW}?return=%2Fmemory`,
+      );
+      expect(screen.queryByLabelText("Your recited passage")).toBeNull();
+    });
+
+    it("keeps a passage open when it comes due mid-session", async () => {
+      const view = renderReview({ passage: notDue(), page });
+      await screen.findByLabelText("Your recited passage");
+
+      convexMock
+        .query(api.passageMemory.getForPack)
+        .mockReturnValue(reviewingPassage());
+      view.rerender(<MemoryPackPracticePage />);
+
+      expect(screen.getByLabelText("Your recited passage")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+    });
+  });
+
   describe("passage Refresh (S13)", () => {
     const BACK_TO_PASSAGE = "Back to Psalm 23";
-    const notDue = () => ({
-      ...reviewingPassage(),
-      dueAt: getSessionNow() + 3 * 24 * 60 * 60 * 1000,
-    });
 
     it("opens a due ••• Refresh in the refresher and goes back to the passage page", async () => {
       router.search = { refresh: true, return: "/memory/pack_1" };

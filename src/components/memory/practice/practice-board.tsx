@@ -72,6 +72,7 @@ import {
   hasSessionWorkLeft,
   practiceMoreReps,
   practiceMoreStage,
+  type DueInReview,
   type MemorySessionKind,
   type MemorySessionLabel,
 } from "@/lib/memory-session";
@@ -124,6 +125,7 @@ import {
   EmptyHintPrompt,
   RefresherOfferButton,
 } from "../memory-refresher-controls";
+import { DueInReviewNotice } from "./due-in-review-notice";
 import { revealStepHeader } from "./reveal-step-header";
 import {
   reviewedOutcomeLine,
@@ -217,6 +219,8 @@ export interface PracticeBoardProps {
   returnTo?: string;
   /** Something is memorized, so the summary can offer Extra practice. */
   hasMemorized?: boolean;
+  /** Practice only: the due verses this run left to Review. */
+  dueInReview?: DueInReview;
   /** Verses still due after this run (Review summary only). */
   remainingDue?: number;
   /** Restart the review queue when more verses are still due. */
@@ -270,9 +274,8 @@ const DEAL_FADE_OUT_S = 0.12;
  * navigation. "In order" is canonical Bible order. Shuffle permutes chapter
  * (and pack) blocks only — verses learned together stay in Scripture order.
  *
- * Attempts use the session's explicit `learn` or `practice` mode and count
- * fully, except a Practice try on a not-due Memorized verse, which records
- * nothing. The card is driven entirely by the server's
+ * Learning and Review attempts count fully; a Practice try records nothing.
+ * The card is driven entirely by the server's
  * `learnStage` + `stageReps`: a Read prime, then the fading support bands
  * (Guided → Challenge → From Memory) that re-randomize and thin their hints per
  * rep. Each recorded attempt adopts the returned `learnStage`/`stageReps`, so
@@ -289,6 +292,7 @@ export function PracticeBoard({
   exitLabel = "Done",
   returnTo,
   hasMemorized = false,
+  dueInReview,
   remainingDue,
   onContinueSession,
   progress,
@@ -486,22 +490,15 @@ export function PracticeBoard({
     to: JourneyBarFill;
   } | null>(null);
 
-  // A Practice try on a Memorized verse counts as its review only when the
-  // verse is due; otherwise it changes nothing (R44). A ••• Refresh counts
-  // only on a due verse in Review (R18, R19), so a reload after it counted
-  // is practice.
-  const notDue = !isDueForReview(currentProgress, now);
-  const practiceMemorized =
-    kind === "practice" &&
-    composite === null &&
-    isReviewPhase(currentProgress.status);
+  // Practice never changes progress (R44), even on a verse that comes due while
+  // it is open. A ••• Refresh counts only on a due verse in Review (R18, R19),
+  // so a reload after it counted is practice.
   const practiceOnly =
-    practiceMore ||
-    (composite === null &&
+    kind === "practice" ||
+    (refresh &&
+      composite === null &&
       isReviewPhase(currentProgress.status) &&
-      (refresh
-        ? kind === "practice" || notDue
-        : kind === "practice" && notDue));
+      !isDueForReview(currentProgress, now));
   const compositePassage = useEsvCompositePassage(
     composite?.members ?? NO_COMPOSITE_MEMBERS,
     { enabled: composite !== null },
@@ -753,6 +750,7 @@ export function PracticeBoard({
 
   return (
     <PracticeShell {...shellProps} viewportRef={scrollViewportRef}>
+      {dueInReview ? <DueInReviewNotice {...dueInReview} /> : null}
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="order-2 md:order-1">
           <div className="relative">
@@ -808,7 +806,6 @@ export function PracticeBoard({
               offerRefresher={isReview || kind === "practice"}
               practiceOnly={practiceOnly}
               onRefreshDone={refresh ? shellProps.onExit : undefined}
-              practiceReview={practiceMemorized && !practiceOnly}
               onDone={practiceMore ? shellProps.onExit : undefined}
               leaveHeldRef={leaveHeldRef}
               onSavingChange={setCardSaving}
@@ -932,8 +929,8 @@ interface PracticeCardProps {
   /** Quiet refresher link. Gate on Memorized + loaded lives in the card. */
   offerRefresher?: boolean;
   /**
-   * A not-due Practice card: tries record nothing, and the quiet link opens
-   * the practice-only refresher instead of the counted one.
+   * A Practice card: tries record nothing, and the quiet link opens the
+   * practice-only refresher instead of the counted one.
    */
   practiceOnly?: boolean;
   /**
@@ -941,11 +938,6 @@ interface PracticeCardProps {
    * memory result calls this instead of returning to the cold try.
    */
   onRefreshDone?: () => void;
-  /**
-   * A due Memorized Practice card: a try is saved as the review, so its result
-   * shows the review's Next review line and save error.
-   */
-  practiceReview?: boolean;
   /** Practice more: a result's Done leaves for where the run started. */
   onDone?: () => void;
   /** Back / Home flush a held miss even if the card has not unmounted yet. */
@@ -1049,7 +1041,6 @@ function PracticeCard({
   offerRefresher = false,
   practiceOnly = false,
   onRefreshDone,
-  practiceReview = false,
   onDone,
   leaveHeldRef,
   onSavingChange,
@@ -1342,7 +1333,6 @@ function PracticeCard({
         checked: {
           practiceOnly,
           counted: countedFromMemory,
-          practiceReview,
           coldMiss: holdingColdMiss,
           goalLabel: liveGoalLabel,
         },
@@ -1750,9 +1740,7 @@ function PracticeCard({
                     typedAnswer={state.answer}
                     versePlainText={versePlainText}
                     diffTokens={checkedDiffTokens}
-                    showScheduleOutcome={
-                      showScheduleOutcome || state.checked.practiceReview
-                    }
+                    showScheduleOutcome={showScheduleOutcome}
                     requireExactToAdvance={requiresExactToAdvance(
                       learnStage,
                       status,

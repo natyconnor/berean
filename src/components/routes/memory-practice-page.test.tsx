@@ -1,7 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SUMMARY_REFRESH_BACK_LABEL } from "@/lib/memory-copy";
+import { DAY_MS } from "@/lib/memory-scheduler";
+import type { DueInReview } from "@/lib/memory-session";
 import { convexMock } from "@/test/convex-mock";
 import { inMemoryVerse, memoryStats } from "@/test/fixtures";
 
@@ -51,10 +54,14 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
     onExit,
     backLabel,
     hasMemorized,
+    dueInReview,
+    emptyState,
   }: {
     onExit: () => void;
     backLabel: string;
     hasMemorized: boolean;
+    dueInReview?: DueInReview;
+    emptyState: ReactNode;
     verses: ReadonlyArray<{
       reference: {
         book: string;
@@ -70,6 +77,12 @@ vi.mock("@/components/memory/practice/memory-session-runner", () => ({
       <p>{verses.length} verses</p>
       <p>{backLabel}</p>
       <p>{hasMemorized ? "Something memorized" : "Nothing memorized"}</p>
+      <p>
+        {dueInReview
+          ? `${dueInReview.count} due at ${dueInReview.reviewHref}`
+          : "No due count"}
+      </p>
+      {verses.length === 0 ? emptyState : null}
       <button type="button" onClick={() => onExit()}>
         Leave
       </button>
@@ -81,11 +94,15 @@ const listInMemory = convexMock.query(api.verseMemory.listInMemory);
 const getInMemory = convexMock.query(api.verseMemory.getInMemory);
 const getMemoryStats = convexMock.query(api.verseMemory.memoryStats);
 
+/** `useLiveNow` in these tests. */
+const NOW = 1_700_000_000_000;
+
+/** Memorized, and not due yet. */
 const inReview = {
   status: "reviewing" as const,
   learnStage: 3,
   intervalDays: 1,
-  dueAt: 1,
+  dueAt: NOW + DAY_MS,
   consecutiveCorrect: 2,
 };
 const psalm46 = inMemoryVerse("Psalms", 46, 10, inReview);
@@ -248,6 +265,52 @@ describe("MemoryAllSessionPage", () => {
     expect(listInMemory).toHaveBeenLastCalledWith({});
     expect(screen.getByText("All learned verses")).toBeInTheDocument();
     expect(screen.getByText("2 verses")).toBeInTheDocument();
+  });
+
+  const dueJohn316 = inMemoryVerse("John", 3, 16, { ...inReview, dueAt: NOW });
+
+  it("leaves due verses out of practice, and says where they are", () => {
+    listInMemory.mockReturnValue([psalm46, dueJohn316, romans828]);
+    render(
+      <MemoryAllSessionPage kind="practice" search={{ return: "/memory" }} />,
+    );
+
+    expect(screen.getByText("1 verses")).toBeInTheDocument();
+    expect(
+      screen.getByText("1 due at /memory/review?return=%2Fmemory"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers Review when every memorized verse is due", () => {
+    listInMemory.mockReturnValue([dueJohn316, romans828]);
+    render(<MemoryAllSessionPage kind="practice" search={{}} />);
+
+    expect(screen.getByText("0 verses")).toBeInTheDocument();
+    expect(
+      screen.getByText("1 verse is due, so it's in Review."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      "/memory/review",
+    );
+  });
+
+  it("sends one due verse's practice URL to that verse's review", () => {
+    getInMemory.mockReturnValue(dueJohn316);
+    render(
+      <MemoryAllSessionPage
+        kind="practice"
+        search={{ book: "John", chapter: 3, startVerse: 16, endVerse: 16 }}
+      />,
+    );
+
+    expect(
+      screen.getByText("John 3:16 is due, so it's in Review."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      "/memory/review?book=John&chapter=3&startVerse=16&endVerse=16",
+    );
   });
 });
 

@@ -164,22 +164,26 @@ describe("PracticeBoard not-due Practice", () => {
     ).toBeVisible();
   });
 
-  it("keeps the miss result on a due Practice miss that counts", async () => {
-    // The counted miss reschedules the verse past now; the result keeps the
-    // line it was graded with.
-    renderPractice({ verses: [reviewingVerse] });
-    await findRefresherLink();
-    await recite(BAD_MISS);
-    expect(
-      await screen.findByText("You still need some work on this one."),
-    ).toBeVisible();
-    await waitFor(() => {
-      expect(recordVerse).toHaveBeenCalledTimes(1);
-    });
-    expect(
-      screen.getByText("You still need some work on this one."),
-    ).toBeVisible();
-  });
+  it.each([
+    ["pass", PASSAGE_ONE],
+    ["miss", BAD_MISS],
+  ] as const)(
+    "a %s on a verse that came due while practicing still changes nothing",
+    async (_label, answer) => {
+      renderPractice({ verses: [reviewingVerse] });
+      await findRefresherLink();
+      await recite(answer);
+
+      expect(
+        await screen.findByRole("button", { name: /Try again/ }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: NEED_A_REFRESHER_LABEL }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
+      expectNoProgressWrite();
+    },
+  );
 
   // The saved result's due date, far from anything a preview would compute.
   const savedReview = {
@@ -188,28 +192,25 @@ describe("PracticeBoard not-due Practice", () => {
     dueAt: getSessionNow() + 40 * 24 * 60 * 60 * 1000,
   };
 
-  it.each(["review", "practice"] as const)(
-    "a due %s pass shows Next review from the saved result",
-    async (kind) => {
-      recordVerse.mockResolvedValue(savedReview);
-      renderPractice({ kind, verses: [reviewingVerse], remainingDue: 0 });
-      await findRefresherLink();
-      await recite(PASSAGE_ONE);
+  it("a due review pass shows Next review from the saved result", async () => {
+    recordVerse.mockResolvedValue(savedReview);
+    renderBoard();
+    await findRefresherLink();
+    await recite(PASSAGE_ONE);
 
-      await waitFor(() => {
-        expect(recordVerse).toHaveBeenCalledTimes(1);
-      });
-      const line = reviewOutcomeMessage({
-        outcome: "exact",
-        nextSchedule: savedReview,
-        now: Date.now(),
-        lapsedToLearning: false,
-      });
-      expect(line).toMatch(/^Next review /);
-      expect(await screen.findByText(line!)).toBeVisible();
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    },
-  );
+    await waitFor(() => {
+      expect(recordVerse).toHaveBeenCalledTimes(1);
+    });
+    const line = reviewOutcomeMessage({
+      outcome: "exact",
+      nextSchedule: savedReview,
+      now: Date.now(),
+      lapsedToLearning: false,
+    });
+    expect(line).toMatch(/^Next review /);
+    expect(await screen.findByText(line!)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 
   it("uses the checked clock for Next review and device time for the save", async () => {
     resetServerClockForTests();
@@ -240,33 +241,30 @@ describe("PracticeBoard not-due Practice", () => {
     resetServerClockForTests();
   });
 
-  it.each(["review", "practice"] as const)(
-    "a due %s save failure shows the review save error, then retries at the same time",
-    async (kind) => {
-      recordVerse
-        .mockRejectedValueOnce(new Error("offline"))
-        .mockResolvedValueOnce(savedReview);
-      renderPractice({ kind, verses: [reviewingVerse], remainingDue: 0 });
-      await findRefresherLink();
-      await recite(PASSAGE_ONE);
+  it("a due review save failure shows the save error, then retries at the same time", async () => {
+    recordVerse
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(savedReview);
+    renderBoard();
+    await findRefresherLink();
+    await recite(PASSAGE_ONE);
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        REFRESH_SAVE_ERROR,
-      );
-      expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      REFRESH_SAVE_ERROR,
+    );
+    expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole("button", { name: /Try again/ }));
-      await waitFor(() => {
-        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-      });
-      expect(recordVerse).toHaveBeenCalledTimes(2);
-      expect(await screen.findByText(/^Next review /)).toBeVisible();
-      // The retry resends the same try, at the first try's time.
-      const calls = recordVerse.mock.calls;
-      expect(calls[1]?.[0]).toEqual(calls[0]?.[0]);
-      expect(calls[0]?.[0]?.now).toEqual(expect.any(Number));
-    },
-  );
+    await userEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(recordVerse).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText(/^Next review /)).toBeVisible();
+    // The retry resends the same try, at the first try's time.
+    const calls = recordVerse.mock.calls;
+    expect(calls[1]?.[0]).toEqual(calls[0]?.[0]);
+    expect(calls[0]?.[0]?.now).toEqual(expect.any(Number));
+  });
 
   it("keeps the result when Enter is held through Check, then advances after release", async () => {
     renderPractice();
@@ -353,39 +351,25 @@ describe("PracticeBoard not-due Practice", () => {
     expect(screen.queryByText("Perfect!")).not.toBeInTheDocument();
   });
 
-  it("offers the quiet link on a due Practice card, and its From memory try counts", async () => {
-    recordVerse
-      .mockResolvedValueOnce(stillDueSchedule)
-      .mockResolvedValueOnce(heldSchedule);
-    renderPractice({ verses: [reviewingVerse] });
-
-    await userEvent.click(await findRefresherLink());
-    await passRefresherStep1();
-    await recite(PASSAGE_ONE);
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(screen.queryByText(PRACTICE_ONLY_CLOSING)).not.toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(recordVerse).toHaveBeenCalledTimes(2);
+  it("says how many due verses were left out, with a link to Review", async () => {
+    renderPractice({
+      dueInReview: { count: 3, reviewHref: "/memory/review" },
     });
-    expect(recordVerse).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        verseRefId: VERSE_REF_ID,
-        mode: "practice",
-        hint: "first-letters",
-        holdSchedule: true,
-      }),
+    expect(
+      await screen.findByText(/3 verses are due, so they're in Review\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Review" })).toHaveAttribute(
+      "href",
+      "/memory/review",
     );
-    const counted = recordVerse.mock.calls[1]?.[0] as Record<string, unknown>;
-    expect(counted).toMatchObject({
-      verseRefId: VERSE_REF_ID,
-      mode: "practice",
-      quality: "exact",
-      refresherUsed: true,
+  });
+
+  it("says nothing about Review when nothing was left out", async () => {
+    renderPractice({
+      dueInReview: { count: 0, reviewHref: "/memory/review" },
     });
-    expect(counted).not.toHaveProperty("holdSchedule");
-    expect(counted).not.toHaveProperty("hint");
+    await findRefresherLink();
+    expect(screen.queryByRole("link", { name: "Go to Review" })).toBeNull();
   });
 });
 

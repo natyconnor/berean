@@ -31,7 +31,6 @@ const SCHEDULE: MemorySchedule = {
 const COUNTED_TRY: CheckedTry = {
   practiceOnly: false,
   counted: true,
-  practiceReview: false,
   coldMiss: false,
   goalLabel: null,
 };

@@ -19,12 +19,24 @@ export interface MemorySessionCandidate {
 
 /**
  * Practice is optional extra recall for verses that have graduated from the
- * learning ladder. It intentionally excludes new and in-progress verses.
+ * learning ladder. It never changes progress, so a due verse is left to Review
+ * and can't be warmed up here first.
  */
 export function isPracticeSessionCandidate(
   candidate: MemorySessionCandidate,
+  now: number,
 ): boolean {
-  return candidate.status !== undefined && isReviewPhase(candidate.status);
+  return (
+    candidate.status !== undefined &&
+    isReviewPhase(candidate.status) &&
+    !isReviewSessionCandidate(candidate, now)
+  );
+}
+
+/** The due verses a Practice session left out, and where to review them. */
+export interface DueInReview {
+  count: number;
+  reviewHref: string;
 }
 
 /**
@@ -132,7 +144,7 @@ export function isMemorySessionCandidate(
   if (kind === "review") {
     return isReviewSessionCandidate(candidate, now);
   }
-  return isPracticeSessionCandidate(candidate);
+  return isPracticeSessionCandidate(candidate, now);
 }
 
 /** Something is memorized (`memoryStats`), so Extra practice has verses. */

@@ -937,24 +937,14 @@ describe("PracticeBoard stale Refresh it first", () => {
     expect(cue()).not.toBeInTheDocument();
   });
 
-  it("due Practice card: shows the button and its From memory try counts", async () => {
+  it("came due while practicing: shows the button, and its From memory try is practice only", async () => {
     getVerseDetail.mockReturnValue(overdueDetail);
-    recordVerse
-      .mockResolvedValueOnce(stillDueSchedule)
-      .mockResolvedValueOnce(heldSchedule);
     renderBoard({ kind: "practice" });
     await userEvent.click(await findVisibleCue());
     await passRefresherStep1();
     await recite(PASSAGE_ONE);
-    expect(await screen.findByText("Perfect!")).toBeVisible();
-    expect(screen.queryByText(PRACTICE_ONLY_CLOSING)).not.toBeInTheDocument();
-    await waitFor(() => {
-      expect(recordVerse).toHaveBeenCalledTimes(2);
-    });
-    expect(recordVerse.mock.calls[1]?.[0]).toMatchObject({
-      mode: "practice",
-      refresherUsed: true,
-    });
+    expect(await screen.findByText(PRACTICE_ONLY_CLOSING)).toBeVisible();
+    expectNoProgressWrite();
   });
 
   it.each([
