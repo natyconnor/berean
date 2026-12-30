@@ -119,6 +119,49 @@ describe("useLiveYearInReview", () => {
     expect(result.current.model?.page?.lines).not.toBeNull();
   });
 
+  it("does not drop or duplicate a pending chapter when another settles", async () => {
+    const getPassage = convexMock.action(api.esv.getPassage);
+    const started: string[] = [];
+    const finish = new Map<
+      string,
+      (data: ReturnType<typeof chapterData>) => void
+    >();
+    getPassage.mockImplementation(({ query }: { query: string }) => {
+      started.push(query);
+      return new Promise((resolve) => {
+        finish.set(query, resolve);
+      });
+    });
+    const { result } = renderHook(() => useLiveYearInReview(YEAR));
+    await waitFor(() => expect(started.length).toBeGreaterThan(1));
+    const first = started[0] ?? "";
+    const pending = started.slice(1);
+    const callsWhenPending = getPassage.mock.calls.length;
+    const loadOf = (query: string) => {
+      const [book = "John", chapter = "1"] = query.split(" ");
+      return result.current.chapterLoad(book, Number(chapter));
+    };
+
+    act(() => {
+      const [book = "John", chapter = "1"] = first.split(" ");
+      finish.get(first)?.(chapterData(book, Number(chapter)));
+    });
+    await waitFor(() => expect(loadOf(first)).toBe("ready"));
+    expect(getPassage.mock.calls.length).toBe(callsWhenPending);
+    for (const query of pending) expect(loadOf(query)).toBe("loading");
+
+    for (const query of pending) {
+      act(() => {
+        const [book = "John", chapter = "1"] = query.split(" ");
+        finish.get(query)?.(chapterData(book, Number(chapter)));
+      });
+    }
+    await waitFor(() => {
+      for (const query of pending) expect(loadOf(query)).toBe("ready");
+    });
+    expect(getPassage.mock.calls.length).toBe(callsWhenPending);
+  });
+
   it("reads a persisted chapter with no ESV request", async () => {
     const getPassage = convexMock.action(api.esv.getPassage);
     const { result, unmount } = renderHook(() => useLiveYearInReview(YEAR));

@@ -7,6 +7,7 @@ import { buildSampleInput } from "@/lib/year-in-review/fixture";
 import { buildYearInReview } from "@/lib/year-in-review/model";
 import { setUpLayoutBrowser } from "@/test/layout-browser";
 import { STILL_STAGE } from "@/test/still-stage";
+import { PageCard } from "./cards-ink";
 import { CARD_COMPONENTS } from "./card-registry";
 import { StageContext } from "./stage-api";
 
@@ -247,4 +248,76 @@ describe.skipIf(!layout.chromeFound)("Year in Review fullscreen shell", () => {
       expect(report.lastBottom).toBeLessThanOrEqual(report.pillTop);
     },
   );
+
+  it.each([
+    [1280, 800],
+    [390, 844],
+  ] as const)(
+    "gives Most-marked page placeholder bars a real width at %i×%i",
+    async (width, height) => {
+      const report = await measurePagePlaceholder(width, height);
+      expect(report.count).toBe(6);
+      expect(report.still).toBe(true);
+      for (const bar of report.bars) {
+        expect(bar.height).toBeGreaterThan(0);
+        expect(bar.width).toBeGreaterThan(0);
+        expect(bar.animationName).toBe("none");
+      }
+      expect(report.bars[0]?.width).toBeGreaterThan(40);
+      expect(report.bars[0]?.width ?? 0).toBeGreaterThan(
+        report.bars[2]?.width ?? 0,
+      );
+    },
+  );
 });
+
+function pageLoadingMarkup(): string {
+  const model = buildYearInReview({
+    ...buildSampleInput("full", 2026),
+    texts: new Map(),
+  });
+  const inner = renderToStaticMarkup(
+    <StageContext.Provider
+      value={{ ...STILL_STAGE, chapterLoad: () => "loading" }}
+    >
+      <PageCard model={model} />
+    </StageContext.Provider>,
+  );
+  return `
+<div class="year-in-review">
+  <main>
+    <div class="frame">
+      <div class="host">
+        <div class="card t-parch" data-card="page">${inner}</div>
+      </div>
+    </div>
+  </main>
+</div>`;
+}
+
+async function measurePagePlaceholder(width: number, height: number) {
+  const page = await layout.openPage({
+    viewport: { width, height },
+    stylesheets: [SHELL_CSS, CARDS_CSS],
+    body: pageLoadingMarkup(),
+  });
+  const report = await page.evaluate(() => {
+    const ph = document.querySelector(".sheet .ph");
+    const bars = [...document.querySelectorAll(".sheet .ph i")].map((el) => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        width: box.width,
+        height: box.height,
+        animationName: style.animationName,
+      };
+    });
+    return {
+      count: bars.length,
+      still: ph?.classList.contains("still") === true,
+      bars,
+    };
+  });
+  await page.close();
+  return report;
+}

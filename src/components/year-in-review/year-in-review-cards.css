@@ -3,6 +3,7 @@
 /* Soft bars while a verse or chapter loads. */
 .year-in-review .ph {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.55em;
   width: min(100%, 28em);
 }
@@ -54,8 +55,7 @@
 .year-in-review .load-fail .sub {
   margin: 0;
 }
-.year-in-review .sheet .load-fail,
-.year-in-review .sheet .ph {
+.year-in-review .sheet .load-fail {
   align-items: center;
   text-align: center;
   margin: 1.5em auto 0;
@@ -63,8 +63,7 @@
   justify-content: center;
 }
 .year-in-review .sheet .ph {
-  display: grid;
-  min-height: 0;
+  margin: 1.5em auto 0;
 }
 .year-in-review .sheet .ph i {
   background: color-mix(in srgb, #2e2216 10%, transparent);

@@ -1,6 +1,6 @@
 import { useAction } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { EsvChapterData } from "../../../shared/esv-api";
 import { toEsvQuery } from "../../../shared/esv-query";
@@ -118,6 +118,7 @@ export function useLiveYearInReview(year: number): {
     () => overlayCachedChapters(texts, chapters),
     [texts, chapters],
   );
+  const inflight = useRef(new Set<string>());
 
   const applyChapter = useCallback(
     (book: string, chapter: number, data: EsvChapterData) => {
@@ -131,35 +132,26 @@ export function useLiveYearInReview(year: number): {
   );
 
   useEffect(() => {
-    if (chapters.length === 0) return;
-    let cancelled = false;
-    const missing = chapters.filter((ch) => {
+    for (const ch of chapters) {
       const k = chapterKey(ch.book, ch.chapter);
-      if (chapterHasText(overlay.texts, ch.book, ch.chapter)) return false;
-      return retrying.has(k) || !failed.has(k);
-    });
-    const load = async () => {
-      await Promise.all(
-        missing.map(async (ch) => {
-          const k = chapterKey(ch.book, ch.chapter);
-          try {
-            const query = toEsvQuery(ch.book, ch.chapter);
-            const data = await fetchPassage({ query });
-            writeYearInReviewPassage(query, data);
-            if (cancelled) return;
-            applyChapter(ch.book, ch.chapter, data);
-          } catch {
-            if (cancelled) return;
-            setFailed((prev) => withKey(prev, k));
-            setRetrying((prev) => withoutKey(prev, k));
-          }
-        }),
-      );
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
+      if (chapterHasText(overlay.texts, ch.book, ch.chapter)) continue;
+      if (!retrying.has(k) && failed.has(k)) continue;
+      if (inflight.current.has(k)) continue;
+      inflight.current.add(k);
+      void (async () => {
+        try {
+          const query = toEsvQuery(ch.book, ch.chapter);
+          const data = await fetchPassage({ query });
+          writeYearInReviewPassage(query, data);
+          applyChapter(ch.book, ch.chapter, data);
+        } catch {
+          setFailed((prev) => withKey(prev, k));
+          setRetrying((prev) => withoutKey(prev, k));
+        } finally {
+          inflight.current.delete(k);
+        }
+      })();
+    }
   }, [
     chapters,
     chaptersKey,
