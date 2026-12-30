@@ -20,9 +20,14 @@ const ADMIN_STATS_TITLE = "Admin stats · Berean";
 
 export function AdminStatsPage() {
   const [grouping, setGrouping] = useState<AdminStatsGrouping>("week");
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [retry, setRetry] = useState(0);
   const reduceMotion = useReducedMotion();
+
+  const retryStats = () => {
+    setNow((current) => Math.max(Date.now(), current + 1));
+    setRetry((value) => value + 1);
+  };
 
   useEffect(() => {
     document.title = ADMIN_STATS_TITLE;
@@ -73,11 +78,7 @@ export function AdminStatsPage() {
                 <p className="text-sm text-muted-foreground">
                   Couldn&apos;t load stats.
                 </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setRetry((value) => value + 1)}
-                >
+                <Button size="sm" variant="outline" onClick={retryStats}>
                   Try again
                 </Button>
               </div>
