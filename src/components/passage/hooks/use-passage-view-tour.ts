@@ -1,11 +1,9 @@
 import { useEffect, useRef } from "react";
 import { FOCUS_MODE_CENTER_VERSE } from "@/components/tutorial/focus-mode-tour";
 import { useTutorial } from "@/components/tutorial/tutorial-context";
-import type { NoteWithRef } from "@/components/notes/model/note-model";
 import type { EditorSlot } from "./use-passage-notes-ui-state";
 
 interface UsePassageViewTourParams {
-  singleVerseNotes: Map<number, NoteWithRef[]>;
   openVerseKeys: Set<number>;
   openEditors: ReadonlyMap<string, EditorSlot>;
   closeNotesAndEditors: () => void;
@@ -15,7 +13,6 @@ interface UsePassageViewTourParams {
 
 export interface PassageViewTourState {
   forceAddButtonVisible: boolean;
-  displaySingleVerseNotes: Map<number, NoteWithRef[]>;
 }
 
 /**
@@ -25,7 +22,6 @@ export interface PassageViewTourState {
  * contextually via staged onboarding hints.
  */
 export function usePassageViewTour({
-  singleVerseNotes,
   openVerseKeys,
   openEditors,
   closeNotesAndEditors,
@@ -73,8 +69,5 @@ export function usePassageViewTour({
     }
   }, [openEditors, isNoteEditorStep]);
 
-  return {
-    forceAddButtonVisible: isAddNoteStep,
-    displaySingleVerseNotes: singleVerseNotes,
-  };
+  return { forceAddButtonVisible: isAddNoteStep };
 }
