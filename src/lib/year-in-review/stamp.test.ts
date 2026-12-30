@@ -5,6 +5,7 @@ import {
   loadYearHighlights,
   loadYearLinks,
   loadYearMemory,
+  loadYearNotes,
 } from "../../../convex/lib/yearInReview";
 import { createFakeConvexCtx } from "@/test/fake-convex-ctx";
 import {
@@ -394,5 +395,96 @@ describe("year in review stamps", () => {
         timeZone: LA,
       }),
     ]);
+  });
+
+  it("finds a Mastered passage's first Review after the year", async () => {
+    const fake = createFakeConvexCtx();
+    const packId = await fake.ctx.db.insert("packs", {
+      userId: USER,
+      name: "Psalm 23",
+      kind: "custom",
+      createdAt: 0,
+      lastOpenedAt: 0,
+    });
+    const passageMemoryId = await fake.ctx.db.insert("passageMemory", {
+      userId: USER,
+      packId,
+      status: "mastered",
+      pieces: [],
+      addsOnDay: 0,
+      ease: 2.3,
+      intervalDays: 30,
+      dueAt: 0,
+      consecutiveCorrect: 5,
+      lapses: 0,
+      stageReps: 0,
+      lastSessionAt: Date.UTC(2027, 2, 1),
+      celebratedAt: Date.UTC(2026, 9, 1),
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    const firstAfter = Date.UTC(2027, 0, 20);
+    const attempts = [
+      { createdAt: Date.UTC(2027, 2, 1), kind: "review" as const },
+      { createdAt: firstAfter, kind: "review" as const },
+      { createdAt: Date.UTC(2027, 0, 10), kind: "rope" as const },
+      { createdAt: Date.UTC(2026, 11, 20), kind: "review" as const },
+    ];
+    for (const attempt of attempts)
+      await fake.ctx.db.insert("passageReviews", {
+        userId: USER,
+        packId,
+        passageMemoryId,
+        quality: "exact",
+        accuracy: 95,
+        ...attempt,
+      });
+    const load = (year: number) =>
+      loadYearMemory(fake.ctx, USER, {
+        year,
+        viewerZone: NY,
+        range: zonedYearRange(year, NY),
+      });
+
+    expect((await load(2026)).passages[0]?.firstReviewAfterYearAt).toBe(
+      firstAfter,
+    );
+    expect(
+      (await load(2027)).passages[0]?.firstReviewAfterYearAt,
+    ).toBeUndefined();
+  });
+
+  it("loads notes and highlights from the year only", async () => {
+    const fake = createFakeConvexCtx();
+    for (const createdAt of [Date.UTC(2025, 5, 1), NYE_PST]) {
+      await fake.ctx.db.insert("notes", {
+        userId: USER,
+        content: "All things",
+        tags: [],
+        createdAt,
+        updatedAt: createdAt,
+        timeZone: LA,
+      });
+      await fake.ctx.db.insert("highlights", {
+        userId: USER,
+        book: "Romans",
+        chapter: 8,
+        verse: 28,
+        color: "yellow",
+        startOffset: 0,
+        endOffset: 5,
+        createdAt,
+        timeZone: LA,
+      });
+    }
+    const bound = {
+      year: 2026,
+      viewerZone: NY,
+      range: zonedYearRange(2026, NY),
+    };
+    const notes = await loadYearNotes(fake.ctx, USER, bound);
+    const { highlights } = await loadYearHighlights(fake.ctx, USER, bound);
+    expect(notes.map((n) => n.createdAt)).toEqual([NYE_PST]);
+    expect(highlights.map((h) => h.createdAt)).toEqual([NYE_PST]);
   });
 });

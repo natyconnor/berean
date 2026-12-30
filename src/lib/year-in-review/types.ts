@@ -118,6 +118,8 @@ export type YearInReviewPassage = {
   memorizedAt?: number;
   memorizedLocalDate?: string;
   memorizedTimeZone?: string;
+  /** First Review after the year, for a Mastered passage in a past year. */
+  firstReviewAfterYearAt?: number;
   /** Tries in the year after Start over, oldest first. */
   tries: YearInReviewPassageTry[];
 };
