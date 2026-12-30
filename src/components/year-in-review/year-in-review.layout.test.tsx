@@ -299,6 +299,8 @@ describe.skipIf(!layout.chromeFound)("Year in Review fullscreen shell", () => {
       expect(Math.abs(failed.y - loaded.y)).toBeLessThanOrEqual(
         PAGE_SHEET_LINE,
       );
+      expect(failed.failGap).not.toBeNull();
+      expect(failed.failGap ?? -1).toBeGreaterThanOrEqual(0);
     },
   );
 });
@@ -313,24 +315,40 @@ type PageSheetBox = {
   height: number;
   visHeight: number;
   alignItems: string;
+  failGap: number | null;
 };
 
-const PAGE_VERSE_SHAPE =
-  "In the beginning was the Word, and the Word was with God, and the Word was God. He was. ";
 /** One line of the page sheet at 19px / 1.65. */
 const PAGE_SHEET_LINE = 32;
+
+const YIR_FONTS =
+  "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap";
+
+/**
+ * ESV John 3:14–20, the window the live slide shows. Same translation as the
+ * preview; no live ESV request. Scripture quotations are from the ESV® Bible.
+ */
+const JOHN_3_WINDOW: Record<number, string> = {
+  14: "And as Moses lifted up the serpent in the wilderness, so must the Son of Man be lifted up,",
+  15: "that whoever believes in him may have eternal life.",
+  16: "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.",
+  17: "For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him.",
+  18: "Whoever believes in him is not condemned, but whoever does not believe is condemned already, because he has not believed in the name of the only Son of God.",
+  19: "And this is the judgment: the light has come into the world, and people loved the darkness rather than the light because their works were evil.",
+  20: "For everyone who does wicked things hates the light and does not come to the light, lest his works should be exposed.",
+};
+
+const JOHN_3_PAD =
+  "And there was a man of the Pharisees, named Nicodemus, a ruler of the Jews: the same came to Jesus by night, and said unto him, Rabbi, we know that thou art a teacher come from God: for no man can do these miracles that thou doest, except God be with him. ";
 
 function john3Input(loaded: boolean): YearInReviewInput {
   const spec = buildYearInReviewPreviewSeed(3, 2026);
   const texts = new Map<string, string>();
   if (loaded) {
-    const marked = spec.highlights.map((h) => h.verse).sort((a, b) => a - b);
-    const lo = Math.max(1, (marked[0] ?? 1) - 2);
-    const hi = (marked[marked.length - 1] ?? 1) + 2;
     for (let v = 1; v <= 36; v++) {
       texts.set(
         verseKey("John", 3, v),
-        v >= lo && v <= hi ? PAGE_VERSE_SHAPE : PAGE_VERSE_SHAPE.repeat(4),
+        JOHN_3_WINDOW[v] ?? JOHN_3_PAD.repeat(2),
       );
     }
   }
@@ -405,24 +423,55 @@ function pageCardMarkup(
       <PageCard model={model} />
     </StageContext.Provider>,
   );
+  const sample = chapter === "psalm23";
   return `
-<div class="year-in-review">
+<div class="year-in-review${sample ? " sample" : ""}">
   <main>
-    <div class="frame">
+    <div class="frame light${sample ? " has-switcher" : ""}">
+      <div class="prog" aria-hidden><i class="on"></i></div>
+      <button type="button" class="close" aria-label="Close Year in Review" title="Close"></button>
       <div class="host">
         <div class="card t-parch" data-card="page">${inner}</div>
       </div>
+      ${
+        sample
+          ? `<nav class="seg" aria-label="Sample profile">
+        <a>Everything</a><a>Small counts</a><a>Notes only</a><a>Memory only</a>
+      </nav>`
+          : ""
+      }
     </div>
   </main>
 </div>`;
 }
 
-async function measurePagePlaceholder(width: number, height: number) {
+async function readySheetPage(width: number, height: number, body: string) {
   const page = await layout.openPage({
     viewport: { width, height },
     stylesheets: [SHELL_CSS, CARDS_CSS],
-    body: pageCardMarkup("psalm23", "loading"),
+    body,
   });
+  await page.evaluate(() => {
+    document.documentElement.lang = "en";
+  });
+  await page.addStyleTag({ url: YIR_FONTS });
+  await page.evaluate(async () => {
+    await Promise.all([
+      document.fonts.load("400 19px Newsreader"),
+      document.fonts.load("500 28px Newsreader"),
+      document.fonts.load("500 13px Inter"),
+    ]);
+    await document.fonts.ready;
+  });
+  return page;
+}
+
+async function measurePagePlaceholder(width: number, height: number) {
+  const page = await readySheetPage(
+    width,
+    height,
+    pageCardMarkup("psalm23", "loading"),
+  );
   const report = await page.evaluate(() => {
     const ph = document.querySelector(".sheet .ph");
     const bars = [...document.querySelectorAll(".sheet .ph i")].map((el) => {
@@ -450,11 +499,11 @@ async function measurePageSheet(
   width: number,
   height: number,
 ): Promise<PageSheetBox> {
-  const page = await layout.openPage({
-    viewport: { width, height },
-    stylesheets: [SHELL_CSS, CARDS_CSS],
-    body: pageCardMarkup(chapter, state),
-  });
+  const page = await readySheetPage(
+    width,
+    height,
+    pageCardMarkup(chapter, state),
+  );
   const report = await page.evaluate(() => {
     const sheet = document.querySelector(".sheet");
     const vis = document.querySelector(".vis");
@@ -467,39 +516,48 @@ async function measurePageSheet(
       throw new Error("missing sheet");
     }
     const verseNodes = [...sheet.querySelectorAll<HTMLElement>("[data-v]")];
-    const marked = verseNodes
-      .filter((s) => s.querySelector("mark"))
-      .map((s) => Number(s.dataset.v));
-    const lo = Math.max(1, (marked[0] ?? 1) - 2);
-    const hi = (marked[marked.length - 1] ?? 1) + 2;
-    const fits = () => sheet.scrollHeight <= sheet.clientHeight + 1;
-    const windowed = (on: boolean) => {
-      verseNodes.forEach((s) => {
-        const v = Number(s.dataset.v);
-        s.hidden = on && (v < lo || v > hi);
-      });
-      sheet.querySelectorAll<HTMLElement>("[data-ell]").forEach((s) => {
-        s.hidden =
-          !on || (s.dataset.ell === "lo" ? lo <= 1 : hi >= verseNodes.length);
-      });
-    };
-    windowed(false);
-    let sized = false;
-    for (let f = 19; f >= 12; f--) {
-      sheet.style.fontSize = `${f}px`;
-      if (fits()) {
-        sized = true;
-        break;
-      }
-    }
-    if (!sized) {
-      windowed(true);
-      for (let f = 19; f >= 11; f--) {
+    sheet.style.fontSize = "19px";
+    if (verseNodes.length > 0) {
+      const marked = verseNodes
+        .filter((s) => s.querySelector("mark"))
+        .map((s) => Number(s.dataset.v));
+      const lo = Math.max(1, (marked[0] ?? 1) - 2);
+      const hi = (marked[marked.length - 1] ?? 1) + 2;
+      const fits = () => sheet.scrollHeight <= sheet.clientHeight + 1;
+      const windowed = (on: boolean) => {
+        verseNodes.forEach((s) => {
+          const v = Number(s.dataset.v);
+          s.hidden = on && (v < lo || v > hi);
+        });
+        sheet.querySelectorAll<HTMLElement>("[data-ell]").forEach((s) => {
+          s.hidden =
+            !on || (s.dataset.ell === "lo" ? lo <= 1 : hi >= verseNodes.length);
+        });
+      };
+      windowed(false);
+      let sized = false;
+      for (let f = 19; f >= 12; f--) {
         sheet.style.fontSize = `${f}px`;
-        if (fits()) break;
+        if (fits()) {
+          sized = true;
+          break;
+        }
+      }
+      if (!sized) {
+        windowed(true);
+        for (let f = 19; f >= 11; f--) {
+          sheet.style.fontSize = `${f}px`;
+          if (fits()) break;
+        }
       }
     }
     const box = sheet.getBoundingClientRect();
+    const sub = sheet.querySelector(".load-fail-copy .sub");
+    const btn = sheet.querySelector(".load-fail-copy .btn");
+    const failGap =
+      sub instanceof HTMLElement && btn instanceof HTMLElement
+        ? btn.getBoundingClientRect().top - sub.getBoundingClientRect().bottom
+        : null;
     return {
       x: Math.round(box.x),
       y: Math.round(box.y),
@@ -507,6 +565,7 @@ async function measurePageSheet(
       height: Math.round(box.height),
       visHeight: Math.round(vis.getBoundingClientRect().height),
       alignItems: getComputedStyle(pageEl).alignItems,
+      failGap,
     };
   });
   await page.close();

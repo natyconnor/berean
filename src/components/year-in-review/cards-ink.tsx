@@ -148,8 +148,14 @@ export function PageCard({ model }: CardProps) {
   const marked = lines
     .filter((l) => l.segments.some((s) => s.highlightId))
     .map((l) => l.verse);
-  const lo = Math.max(1, (marked[0] ?? 1) - 2);
-  const hi = (marked[marked.length - 1] ?? 1) + 2;
+  const chapterVerses = page
+    ? (getChapterVerseCount(page.book, page.chapter) ?? page.lastVerse)
+    : 1;
+  const first = marked[0] ?? page?.firstVerse ?? 1;
+  const last = marked[marked.length - 1] ?? page?.lastVerse ?? 1;
+  const lo = Math.max(1, first - 2);
+  const hi = Math.min(chapterVerses, last + 2);
+  const placeholderLines = hi - lo + 1;
   // Shrink the type until the whole chapter fits. Below 12px, show only the
   // marked stretch (two verses either side). Done on the DOM, not in state,
   // so it settles in one pass on every resize.
@@ -188,9 +194,6 @@ export function PageCard({ model }: CardProps) {
   }, [lo, hi, lines.length]);
   if (!page) return null;
   const title = formatBookChapter(page.book, page.chapter);
-  const chapterVerses =
-    getChapterVerseCount(page.book, page.chapter) ?? page.verses;
-  const placeholderLines = Math.min(chapterVerses, page.verses + 4);
   let ink = 0;
   return (
     <Two
@@ -208,7 +211,10 @@ export function PageCard({ model }: CardProps) {
           <div
             ref={sheetRef}
             className={`sheet${entered && !reducedMotion && page.lines ? " anim" : ""}`}
-            style={{ lineHeight: 1.65 }}
+            style={{
+              lineHeight: 1.65,
+              ["--page-lines" as string]: String(placeholderLines),
+            }}
             onMouseLeave={hideTip}
           >
             <h3>{title}</h3>

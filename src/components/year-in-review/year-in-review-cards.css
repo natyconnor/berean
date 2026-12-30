@@ -61,6 +61,9 @@
 .year-in-review .load-fail .sub {
   margin: 0;
 }
+.year-in-review .load-fail-copy {
+  display: contents;
+}
 .year-in-review .sheet .load-fail {
   display: grid;
   align-items: center;
@@ -69,8 +72,11 @@
   margin: 0 auto;
   width: 100%;
 }
-.year-in-review .sheet .load-fail > .sub,
-.year-in-review .sheet .load-fail > .btn {
+.year-in-review .sheet .load-fail .load-fail-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   grid-area: 1 / 1;
 }
 .year-in-review .sheet .ph {
@@ -84,6 +90,16 @@
   visibility: hidden;
   margin: 0;
   font-family: var(--serif);
+}
+@media (min-width: 701px) {
+  .year-in-review .sheet .ph-size {
+    padding-bottom: calc(max(0, var(--page-lines, 6) - 6) * 2lh);
+  }
+}
+@media (max-width: 700px) {
+  .year-in-review .sheet .ph-size {
+    margin-bottom: -1.7lh;
+  }
 }
 .year-in-review .sheet .load-fail .ph-size {
   justify-self: stretch;

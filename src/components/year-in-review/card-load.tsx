@@ -59,18 +59,20 @@ export function VerseLoadBody({
     return (
       <div className="load-fail">
         <PageVerseSizeHint lines={placeholderLines} />
-        <p className="sub">{failedLabel}</p>
-        <button
-          type="button"
-          className="btn"
-          disabled={load === "retrying"}
-          onClick={(e) => {
-            stop(e);
-            retryChapter(book, chapter);
-          }}
-        >
-          Retry
-        </button>
+        <div className="load-fail-copy">
+          <p className="sub">{failedLabel}</p>
+          <button
+            type="button"
+            className="btn"
+            disabled={load === "retrying"}
+            onClick={(e) => {
+              stop(e);
+              retryChapter(book, chapter);
+            }}
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }

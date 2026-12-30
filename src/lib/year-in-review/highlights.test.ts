@@ -50,6 +50,8 @@ describe("pages and colors", () => {
       chapter: 23,
       count: 3,
       verses: 3,
+      firstVerse: 1,
+      lastVerse: 3,
     });
     expect(findMarkedPage(list.slice(0, 2))).toBeNull();
   });

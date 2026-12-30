@@ -25,6 +25,8 @@ export type MarkedPage = {
   chapter: number;
   count: number;
   verses: number;
+  firstVerse: number;
+  lastVerse: number;
 };
 
 /** The chapter with the most highlights, if it has at least `min`. */
@@ -42,11 +44,16 @@ export function findMarkedPage(
   let best: MarkedPage | null = null;
   for (const [key, list] of per) {
     const { book, chapter } = parseChapterKey(key);
+    const verseNums = [...new Set(list.map((h) => h.verse))].sort(
+      (a, b) => a - b,
+    );
     const cand = {
       book,
       chapter,
       count: list.length,
-      verses: new Set(list.map((h) => h.verse)).size,
+      verses: verseNums.length,
+      firstVerse: verseNums[0] ?? 1,
+      lastVerse: verseNums[verseNums.length - 1] ?? 1,
     };
     if (
       !best ||
