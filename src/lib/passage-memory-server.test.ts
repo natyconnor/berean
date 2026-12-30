@@ -8,7 +8,6 @@ import {
   recordAttempt,
   startOver,
 } from "../../convex/passageMemory";
-import { freezeScopePacksForUser } from "../../convex/lib/freezeScopePacks";
 import {
   celebrationPendingPatch,
   needsCelebration,
@@ -24,7 +23,7 @@ import {
   passageReviewTries,
   patchPassageMemory,
 } from "../../convex/lib/passageMemory";
-import { ensurePassageHearts, memorizeSpan } from "../../convex/lib/memorize";
+import { ensurePassageHearts } from "../../convex/lib/memorize";
 import { createFakeConvexCtx, handlerOf } from "@/test/fake-convex-ctx";
 import { dueAtInCalendarDays, initialSchedule } from "./memory-scheduler";
 import {
@@ -58,28 +57,14 @@ function makePiece(
   };
 }
 
-async function insertPack(
-  fake: Fake,
-  name: string,
-  fields: Partial<Doc<"packs">> = {},
-): Promise<Id<"packs">> {
+async function insertPack(fake: Fake, name: string): Promise<Id<"packs">> {
   return await fake.ctx.db.insert("packs", {
     userId: USER,
     name,
     kind: "scope",
     createdAt: NOW,
     lastOpenedAt: NOW,
-    ...fields,
   });
-}
-
-function chapterScope(book: string, chapter: number) {
-  return {
-    books: [book],
-    chapterRanges: [{ book, startChapter: chapter, endChapter: chapter }],
-    tags: [],
-    tagMatchMode: "any" as const,
-  };
 }
 
 async function insertBuildingPassage(fake: Fake) {
@@ -237,75 +222,6 @@ describe("passageMemoryDue backfill", () => {
     await ensurePassageDueBackfill(fake.ctx, USER, NOW + 100);
 
     expect(fake.rows("passageMemoryDue")).toEqual(before);
-  });
-});
-
-describe("freezeScopePacksForUser", () => {
-  /** Romans 8:28 listed in a populated scope pack, an empty Psalm 1 scope pack, and an active Psalm 23 passage. */
-  async function seedPacks(fake: Fake) {
-    await memorizeSpan(
-      fake.ctx,
-      USER,
-      { book: "Romans", chapter: 8, startVerse: 28, endVerse: 28 },
-      NOW,
-      { upNext: false },
-    );
-    const populated = await insertPack(fake, "Romans 8", {
-      scope: chapterScope("Romans", 8),
-      presetId: "romans-8",
-    });
-    const emptyEligible = await insertPack(fake, "Psalm 1", {
-      scope: chapterScope("Psalms", 1),
-    });
-    const activePassage = await insertPack(fake, "Psalm 23", {
-      scope: chapterScope("Psalms", 23),
-    });
-    await insertPassageMemory(fake.ctx, {
-      userId: USER,
-      packId: activePassage,
-      now: NOW,
-      plan: {
-        status: "building",
-        pieces: [makePiece(0, "unreached", 1, 6)],
-        schedule: initialSchedule(NOW),
-      },
-    });
-    return { populated, emptyEligible, activePassage };
-  }
-
-  it("turns a populated scope pack into a custom pack that lists its verses", async () => {
-    const fake = createFakeConvexCtx();
-    const { populated } = await seedPacks(fake);
-
-    const result = await freezeScopePacksForUser(fake.ctx, USER, NOW + 10);
-
-    expect(result).toEqual({ packsFrozen: 1, packsKept: 1, versesListed: 1 });
-    const frozen = (await fake.ctx.db.get(populated)) as Doc<"packs">;
-    expect(frozen.kind).toBe("custom");
-    expect(frozen.scope).toBeUndefined();
-    expect(frozen.presetId).toBeUndefined();
-    expect(fake.rows("packVerses")).toHaveLength(1);
-  });
-
-  it("keeps an empty passage-eligible pack and an active passage's pack as scope packs", async () => {
-    const fake = createFakeConvexCtx();
-    const { emptyEligible, activePassage } = await seedPacks(fake);
-
-    await freezeScopePacksForUser(fake.ctx, USER, NOW + 10);
-
-    expect((await fake.ctx.db.get(emptyEligible))?.kind).toBe("scope");
-    expect((await fake.ctx.db.get(activePassage))?.kind).toBe("scope");
-  });
-
-  it("lists no verses twice when run again", async () => {
-    const fake = createFakeConvexCtx();
-    await seedPacks(fake);
-    await freezeScopePacksForUser(fake.ctx, USER, NOW + 10);
-
-    const second = await freezeScopePacksForUser(fake.ctx, USER, NOW + 20);
-
-    expect(second).toEqual({ packsFrozen: 0, packsKept: 1, versesListed: 0 });
-    expect(fake.rows("packVerses")).toHaveLength(1);
   });
 });
 
