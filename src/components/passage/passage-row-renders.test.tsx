@@ -3,7 +3,11 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setCachedPassage } from "@/lib/esv-passage-cache";
-import { newDraftClientKey } from "@/lib/note-draft";
+import {
+  editDraftClientKey,
+  newDraftClientKey,
+  readLocalDraft,
+} from "@/lib/note-draft";
 import {
   createPlainTextNoteBody,
   noteBodyToPlainText,
@@ -203,6 +207,39 @@ function typeInto(editor: HTMLElement, value: string) {
   fireEvent.input(editor);
 }
 
+/**
+ * Types one key at a time as a browser delivers them: React's microtasks run
+ * between keys, but its scheduled work doesn't get a turn. `act` would run it.
+ * Returns the errors the keys caused.
+ */
+async function typeWithoutPausing(
+  editor: HTMLElement,
+  value: string,
+): Promise<string[]> {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const before = environment.IS_REACT_ACT_ENVIRONMENT;
+  const errors: string[] = [];
+  const onError = (event: ErrorEvent) => {
+    event.preventDefault();
+    errors.push(event.message);
+  };
+  window.addEventListener("error", onError);
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    for (let length = 1; length <= value.length; length += 1) {
+      const text = document.createTextNode(value.slice(0, length));
+      editor.replaceChildren(text);
+      window.getSelection()?.collapse(text, text.length);
+      editor.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    }
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = before;
+    window.removeEventListener("error", onError);
+  }
+  return errors;
+}
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -291,6 +328,41 @@ describe("typing in a note", () => {
     expect(listRenders.count).toBe(0);
     expect(editor).toHaveTextContent("a new thought");
   });
+
+  // React stops with "Maximum update depth exceeded" when 50 renders in a row
+  // each leave another one waiting, and a key can arrive before it runs.
+  it.each([
+    {
+      note: "a new note",
+      verse: 16,
+      open: "Add a note to John 1:16",
+      draftKey: newDraftClientKey("John", 1, "new:16:16"),
+    },
+    {
+      note: "a saved note",
+      verse: 2,
+      open: "Edit note",
+      draftKey: editDraftClientKey("note-2-2"),
+    },
+  ])(
+    "keeps every key in $note when they arrive faster than React can settle",
+    async ({ verse, open, draftKey }) => {
+      const { container } = setUp({ notes: [savedNote(2)] });
+      fireEvent.click(screen.getByRole("button", { name: open }));
+      await settle();
+      const editor = container.querySelector<HTMLElement>(
+        `[data-verse-row="${verse}"] [contenteditable]`,
+      )!;
+      const text = "x".repeat(120);
+
+      expect(await typeWithoutPausing(editor, text)).toEqual([]);
+      await waitFor(() =>
+        expect(readLocalDraft(signedInUser().id, draftKey)?.body).toEqual(
+          createPlainTextNoteBody(text),
+        ),
+      );
+    },
+  );
 
   it("renders only the row of a saved note being edited", async () => {
     const { container } = setUp({ notes: [savedNote(2), savedNote(5, 7)] });
