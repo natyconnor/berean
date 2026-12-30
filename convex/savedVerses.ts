@@ -234,28 +234,6 @@ export const listForChapter = query({
 });
 
 /**
- * Hearted verse ids and refs only — no `verseMemory` join.
- *
- * The app no longer reads this: session cards carry `verseRefId`. It stays for
- * browsers and desktop apps still running an older version.
- */
-export const listRecordingIds = query({
-  args: {},
-  returns: v.array(savedVerseRefItem),
-  handler: async (ctx) => {
-    const userId = await getCurrentUserIdOrNull(ctx);
-    if (!userId) {
-      return [];
-    }
-
-    const rows = await loadHeartedRowsNewestFirst(ctx, userId);
-    return compactItems(
-      await Promise.all(rows.map((row) => toRefItem(ctx, row, userId))),
-    );
-  },
-});
-
-/**
  * Every heart with its memory join (hearted verse pickers). A `verseMemory`
  * patch invalidates this query — do not subscribe during Learn / Practice /
  * Review recording. Memory sessions read `verseMemory.listInMemory`.

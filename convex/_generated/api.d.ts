@@ -61,7 +61,6 @@ import type * as tags from "../tags.js";
 import type * as userSettings from "../userSettings.js";
 import type * as users from "../users.js";
 import type * as verseMemory from "../verseMemory.js";
-import type * as verseRefs from "../verseRefs.js";
 import type * as yearInReview from "../yearInReview.js";
 import type * as yearStats from "../yearStats.js";
 
@@ -125,7 +124,6 @@ declare const fullApi: ApiFromModules<{
   userSettings: typeof userSettings;
   users: typeof users;
   verseMemory: typeof verseMemory;
-  verseRefs: typeof verseRefs;
   yearInReview: typeof yearInReview;
   yearStats: typeof yearStats;
 }>;
