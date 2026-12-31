@@ -51,3 +51,32 @@ export async function requireActionIdentity(
   }
   return identity;
 }
+
+/** Convex dashboard variable. Never put its value in code or tests. */
+export const ADMIN_EMAIL_ENV = "BEREAN_ADMIN_EMAIL";
+
+/**
+ * True only for the signed-in Google user whose email matches the server-only
+ * admin variable, compared case-insensitively. Unset, signed out, deleted, or
+ * a mismatch is no.
+ */
+export async function isStatsAdmin(
+  ctx: QueryCtx | MutationCtx,
+): Promise<boolean> {
+  const expected = process.env[ADMIN_EMAIL_ENV]?.trim();
+  if (!expected) return false;
+  const userId = await getCurrentUserIdOrNull(ctx);
+  if (!userId) return false;
+  const user = await ctx.db.get(userId);
+  if (!user) return false;
+  const email = "email" in user ? user.email : undefined;
+  if (typeof email !== "string") return false;
+  if (email.trim().toLowerCase() !== expected.toLowerCase()) return false;
+  const google = await ctx.db
+    .query("authAccounts")
+    .withIndex("userIdAndProvider", (q) =>
+      q.eq("userId", userId).eq("provider", "google"),
+    )
+    .first();
+  return google !== null;
+}

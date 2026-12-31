@@ -13,6 +13,13 @@ import {
 import { hasPracticeLogs, startPracticeBackfill } from "./lib/practiceBackfill";
 import { readUserTimeState } from "./lib/dayStamp";
 import { buildMissingYears } from "./lib/yearStats";
+import { ADMIN_STATS_BACKFILL_JOB, ensureLaunchDay } from "./lib/adminStats";
+import {
+  BACKFILL_TABLES,
+  backfillSourcePage,
+  nextBackfillTable,
+  type BackfillTable,
+} from "./lib/adminStatsBackfill";
 
 const REVIEW_MINIMUM_JOB = "recheckListedYearsForReviewMinimum";
 const REVIEW_MINIMUM_BATCH_SIZE = 50;
@@ -674,5 +681,130 @@ export const checkPracticeBackfill = internalQuery({
       isDone: result.isDone,
       continueCursor: result.isDone ? null : result.continueCursor,
     };
+  },
+});
+
+const ADMIN_STATS_BACKFILL_BATCH = 40;
+
+/**
+ * One-time history for `/admin`. Counts only Pacific days before launch.
+ * A `jobCompletions` progress field resumes an interrupted run and stops a
+ * second chain. Finished days are never overwritten; rows go live at the end.
+ */
+export const backfillAdminStats = internalMutation({
+  args: {
+    table: v.optional(v.string()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    force: v.optional(v.boolean()),
+  },
+  returns: v.object({
+    table: v.string(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const launchDay = await ensureLaunchDay(ctx, now);
+    const existing = await ctx.db
+      .query("jobCompletions")
+      .withIndex("by_name", (q) => q.eq("name", ADMIN_STATS_BACKFILL_JOB))
+      .unique();
+
+    if (
+      existing &&
+      existing.progress?.running !== true &&
+      args.force !== true &&
+      args.table === undefined
+    ) {
+      return { table: existing.progress?.table ?? "done", isDone: true };
+    }
+
+    if (
+      existing?.progress?.running === true &&
+      args.table === undefined &&
+      args.force !== true
+    ) {
+      await ctx.scheduler.runAfter(0, internal.migrations.backfillAdminStats, {
+        table: existing.progress.table,
+        cursor: existing.progress.cursor,
+      });
+      return { table: existing.progress.table, isDone: false };
+    }
+
+    const savedTable = existing?.progress?.table;
+    const savedCursor = existing?.progress?.cursor ?? null;
+    const table = (args.table ?? savedTable ?? "users") as BackfillTable;
+    if (!(BACKFILL_TABLES as readonly string[]).includes(table)) {
+      return { table, isDone: true };
+    }
+
+    if (
+      args.table !== undefined &&
+      existing?.progress?.running === true &&
+      (existing.progress.table !== table ||
+        existing.progress.cursor !== (args.cursor ?? null))
+    ) {
+      return { table, isDone: false };
+    }
+
+    const cursor = args.cursor ?? savedCursor;
+    if (!existing) {
+      await ctx.db.insert("jobCompletions", {
+        name: ADMIN_STATS_BACKFILL_JOB,
+        completedAt: 0,
+        progress: { table, cursor, running: true },
+      });
+    } else {
+      await ctx.db.patch(existing._id, {
+        progress: { table, cursor, running: true },
+      });
+    }
+
+    const page = await backfillSourcePage(
+      ctx,
+      table,
+      cursor,
+      launchDay,
+      now,
+      ADMIN_STATS_BACKFILL_BATCH,
+    );
+
+    const job = await ctx.db
+      .query("jobCompletions")
+      .withIndex("by_name", (q) => q.eq("name", ADMIN_STATS_BACKFILL_JOB))
+      .unique();
+    if (!job) return { table, isDone: true };
+
+    if (!page.isDone) {
+      await ctx.db.patch(job._id, {
+        progress: {
+          table,
+          cursor: page.continueCursor,
+          running: true,
+        },
+      });
+      await ctx.scheduler.runAfter(0, internal.migrations.backfillAdminStats, {
+        table,
+        cursor: page.continueCursor,
+      });
+      return { table, isDone: false };
+    }
+
+    const next = nextBackfillTable(table);
+    if (!next) {
+      await ctx.db.patch(job._id, {
+        completedAt: now,
+        progress: { table: "publish", cursor: null, running: false },
+      });
+      return { table, isDone: true };
+    }
+
+    await ctx.db.patch(job._id, {
+      progress: { table: next, cursor: null, running: true },
+    });
+    await ctx.scheduler.runAfter(0, internal.migrations.backfillAdminStats, {
+      table: next,
+      cursor: null,
+    });
+    return { table, isDone: false };
   },
 });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RootRouteComponent } from "@/components/routes/root-route-component";
 import {
   convexMock,
+  LOADING,
   useConvexAuth,
   useConvexConnectionState,
 } from "@/test/convex-mock";
@@ -368,5 +369,53 @@ describe("RootRouteComponent web update", () => {
       "data-web-update",
       "build-2",
     );
+  });
+});
+
+describe("RootRouteComponent /admin (A7)", () => {
+  const isAllowed = convexMock.query(api.adminStats.isAllowed);
+  const getStats = convexMock.query(api.adminStats.get);
+
+  beforeEach(() => {
+    locationState.pathname = "/admin";
+    isAllowed.mockReturnValue(false);
+  });
+
+  it("shows the not-found page signed out, with no stats request", () => {
+    render(<RootRouteComponent />);
+    expect(
+      screen.getByRole("heading", { name: "This page isn't here" }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe("Page not found · Berean");
+    expect(screen.queryByTestId("login-page")).toBeNull();
+    expect(getStats).not.toHaveBeenCalled();
+    expect(convexMock.lastQueryArgs(api.adminStats.isAllowed)).toBe("skip");
+  });
+
+  it("shows the same not-found page for another signed-in account", () => {
+    authState.isAuthenticated = true;
+    render(<RootRouteComponent />);
+    expect(
+      screen.getByRole("heading", { name: "This page isn't here" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("app-shell")).toBeNull();
+    expect(getStats).not.toHaveBeenCalled();
+  });
+
+  it("shows the Settings spinner while access is loading", () => {
+    authState.isAuthenticated = true;
+    isAllowed.mockReturnValue(LOADING);
+    const { container } = render(<RootRouteComponent />);
+    expect(container.querySelector(".animate-spin")).not.toBeNull();
+    expect(screen.queryByText("This page isn't here")).toBeNull();
+    expect(getStats).not.toHaveBeenCalled();
+  });
+
+  it("opens the app shell for an allowed account", () => {
+    authState.isAuthenticated = true;
+    isAllowed.mockReturnValue(true);
+    render(<RootRouteComponent />);
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+    expect(screen.getByTestId("route-outlet")).toHaveTextContent("/admin");
   });
 });

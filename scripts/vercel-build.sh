@@ -37,6 +37,14 @@ if [[ "${VERCEL_ENV:-}" == "preview" ]]; then
     echo "Couldn't set BEREAN_ALLOW_PREVIEW_SEED (attempt $attempt); sample data stays off without it" >&2
     sleep 5
   done
+  for attempt in 1 2 3; do
+    if pnpm exec convex env set BEREAN_ALLOW_PREVIEW_ADMIN_STATS 1 \
+      --preview-name "$preview_name"; then
+      break
+    fi
+    echo "Couldn't set BEREAN_ALLOW_PREVIEW_ADMIN_STATS (attempt $attempt); preview admin stats stay off without it" >&2
+    sleep 5
+  done
 fi
 
 # Start post-deploy backfills on the deployment just pushed. Each mutation
@@ -69,3 +77,7 @@ kickoff migrations:backfillPracticeDays
 kickoff migrations:backfillYearStats
 # Hide listed years that no longer meet the 3-of-12 minimum. Runs once.
 kickoff migrations:recheckListedYearsForReviewMinimum
+if [[ "${VERCEL_ENV:-}" == "preview" ]]; then
+  kickoff adminStats:seedPreviewHistory
+fi
+kickoff migrations:backfillAdminStats

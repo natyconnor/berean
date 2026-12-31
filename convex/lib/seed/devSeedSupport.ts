@@ -7,13 +7,20 @@ import { ConvexError } from "convex/values";
  */
 export const SAMPLE_DATA_FLAG = "BEREAN_ALLOW_PREVIEW_SEED";
 
+/** Preview-only admin stats. Set by `scripts/vercel-build.sh` on Vercel previews. */
+export const PREVIEW_ADMIN_STATS_FLAG = "BEREAN_ALLOW_PREVIEW_ADMIN_STATS";
+
 /**
  * Every seed mutation calls this first. It fails closed: Convex functions
  * can't tell which deployment they run on, so an unset flag means no.
  */
+export function envFlagOn(name: string): boolean {
+  const flag = process.env[name];
+  return flag === "1" || flag === "true";
+}
+
 export function assertSampleDataAllowed(): void {
-  const flag = process.env[SAMPLE_DATA_FLAG];
-  if (flag === "1" || flag === "true") return;
+  if (envFlagOn(SAMPLE_DATA_FLAG)) return;
   throw new ConvexError(
     `Sample data is off on this deployment. To turn it on for dev, run: pnpm exec convex env set ${SAMPLE_DATA_FLAG} 1`,
   );

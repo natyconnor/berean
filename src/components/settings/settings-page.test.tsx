@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_TAG_CATEGORIES } from "@/lib/starter-tags";
-import { convexMock } from "@/test/convex-mock";
+import { convexMock, LOADING } from "@/test/convex-mock";
 import { tutorialStatus } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render-with-providers";
 import { api } from "../../../convex/_generated/api";
@@ -88,6 +88,7 @@ describe("SettingsPage", () => {
     convexMock
       .query(api.userSettings.getTutorialStatus)
       .mockReturnValue(tutorialStatus());
+    convexMock.query(api.adminStats.isAllowed).mockReturnValue(false);
   });
 
   it("runs the dev seed mutation and renders the returned summary", async () => {
@@ -353,5 +354,29 @@ describe("SettingsPage", () => {
 
     expect(toastError).toHaveBeenCalledWith("You have too many tags.");
     expect(button).toBeEnabled();
+  });
+
+  it("shows Admin stats above the legal links when the account is allowed (A1)", () => {
+    convexMock.query(api.adminStats.isAllowed).mockReturnValue(true);
+    renderWithProviders(<SettingsPage />);
+    const link = screen.getByRole("link", { name: "Admin stats" });
+    expect(link).toHaveAttribute("href", "/admin");
+    expect(link.closest("section")?.nextElementSibling).toContainElement(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    );
+  });
+
+  it("hides Admin stats while access loads and for everyone else (A2)", () => {
+    convexMock.query(api.adminStats.isAllowed).mockReturnValue(LOADING);
+    const loading = renderWithProviders(<SettingsPage />);
+    expect(screen.queryByRole("link", { name: "Admin stats" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    ).toBeInTheDocument();
+    loading.unmount();
+
+    convexMock.query(api.adminStats.isAllowed).mockReturnValue(false);
+    renderWithProviders(<SettingsPage />);
+    expect(screen.queryByRole("link", { name: "Admin stats" })).toBeNull();
   });
 });

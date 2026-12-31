@@ -475,7 +475,7 @@ function tryStamp<
  * from before the "by heart" moment existed, the first Review. The same
  * answer whichever year is being viewed, so a passage counts in one year.
  */
-async function passageMemorized(
+export async function passageMemorized(
   ctx: QueryCtx,
   p: Doc<"passageMemory">,
 ): Promise<{

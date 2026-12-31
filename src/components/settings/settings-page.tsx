@@ -27,7 +27,9 @@ import {
 import { TutorialActionsSection } from "@/components/settings/tutorial-actions-section";
 import { DeleteCustomTagDialog } from "@/components/settings/delete-custom-tag-dialog";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
+import { AdminStatsSettingsLink } from "@/components/admin-stats/admin-stats-settings-link";
 import { DesktopUpdatesSection } from "@/components/settings/desktop-updates-section";
+import { SettingsLegalFooter } from "@/components/settings/settings-legal-footer";
 import { YearInReviewEntry } from "@/components/settings/year-in-review-entry";
 import { logInteraction } from "@/lib/dev-log";
 import { userFacingErrorMessage } from "@/lib/user-facing-error";
@@ -432,28 +434,9 @@ export function SettingsPage() {
 
         <DesktopUpdatesSection />
 
-        <section className="rounded-lg border border-border/60 bg-muted/30 px-4 py-3 text-center text-sm text-muted-foreground">
-          <Link
-            to="/privacy"
-            className="underline underline-offset-4 hover:text-foreground"
-          >
-            Privacy Policy
-          </Link>
-          <span className="mx-2">·</span>
-          <Link
-            to="/terms"
-            className="underline underline-offset-4 hover:text-foreground"
-          >
-            Terms of Service
-          </Link>
-          <span className="mx-2">·</span>
-          <Link
-            to="/license"
-            className="underline underline-offset-4 hover:text-foreground"
-          >
-            License
-          </Link>
-        </section>
+        <AdminStatsSettingsLink />
+
+        <SettingsLegalFooter />
       </motion.div>
 
       <DeleteCustomTagDialog

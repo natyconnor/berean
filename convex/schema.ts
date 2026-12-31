@@ -36,9 +36,12 @@ export default defineSchema({
     updatedAt: v.number(),
     localDate: v.optional(v.string()),
     timeZone: v.optional(v.string()),
+    /** Set on notes created by workbook import; they are not "notes written". */
+    imported: v.optional(v.boolean()),
   })
     .index("by_userId", ["userId"])
     .index("by_userId_createdAt", ["userId", "createdAt"])
+    .index("by_createdAt", ["createdAt"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["tags", "userId"],
@@ -195,7 +198,8 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
-    .index("by_userId_book_chapter", ["userId", "book", "chapter"]),
+    .index("by_userId_book_chapter", ["userId", "book", "chapter"])
+    .index("by_createdAt", ["createdAt"]),
 
   packs: defineTable({
     userId: v.id("users"),
@@ -337,7 +341,8 @@ export default defineSchema({
       "verseRefId",
       "createdAt",
     ])
-    .index("by_verseMemoryId_createdAt", ["verseMemoryId", "createdAt"]),
+    .index("by_verseMemoryId_createdAt", ["verseMemoryId", "createdAt"])
+    .index("by_createdAt", ["createdAt"]),
 
   /**
    * At most one held first-try miss per verse. Nothing is counted until this
@@ -437,7 +442,8 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
   })
     .index("by_userId_createdAt", ["userId", "createdAt"])
-    .index("by_packId", ["packId"]),
+    .index("by_packId", ["packId"])
+    .index("by_createdAt", ["createdAt"]),
 
   /**
    * 1:1 skinny cache of `passageMemory` due facts. Due/forecast/list queries
@@ -536,5 +542,41 @@ export default defineSchema({
   jobCompletions: defineTable({
     name: v.string(),
     completedAt: v.number(),
+    progress: v.optional(
+      v.object({
+        table: v.string(),
+        cursor: v.union(v.string(), v.null()),
+        running: v.boolean(),
+      }),
+    ),
   }).index("by_name", ["name"]),
+
+  /**
+   * One saved Pacific day of admin usage counts. Opening `/admin` reads only
+   * these rows. Id arrays stay on the server for weekly/monthly unique people.
+   */
+  adminDailyStats: defineTable({
+    day: v.string(),
+    ready: v.boolean(),
+    signups: v.number(),
+    notes: v.number(),
+    highlights: v.number(),
+    verseLinks: v.number(),
+    practiceTries: v.number(),
+    versesMemorized: v.number(),
+    versesMastered: v.number(),
+    passagesMemorized: v.number(),
+    passagesMastered: v.number(),
+    activeUserIds: v.array(v.id("users")),
+    practiceUserIds: v.array(v.id("users")),
+    visitorUserIds: v.optional(v.array(v.id("users"))),
+  }).index("by_day", ["day"]),
+
+  /** At most one visit marker per person per Pacific day. */
+  adminDailyVisits: defineTable({
+    userId: v.id("users"),
+    day: v.string(),
+  })
+    .index("by_day", ["day"])
+    .index("by_userId_day", ["userId", "day"]),
 });

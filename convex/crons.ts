@@ -21,5 +21,11 @@ crons.cron(
   internal.yearStats.refreshAll,
   {},
 );
+crons.cron(
+  "admin stats: nightly after Pacific midnight",
+  "15 8 * * *",
+  internal.adminStats.fillMissingDays,
+  {},
+);
 
 export default crons;

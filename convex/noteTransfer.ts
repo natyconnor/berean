@@ -104,6 +104,7 @@ export const importNotesBatch = mutation({
         tags,
         createdAt: now,
         updatedAt: now,
+        imported: true,
       });
       const created = await ctx.db.get(noteId);
       if (created) await recordNoteChange(ctx, userId, created, null, tags);

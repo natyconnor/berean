@@ -154,8 +154,9 @@ that minimum, is hidden.
   until done. They are idempotent and return counts. Run one with
   `pnpm exec convex run migrations:<name> '{}'` (add `--prod` or
   `--preview-name <name>`). `scripts/vercel-build.sh` starts
-  `backfillNoteMilestones`, `backfillPracticeDays`, `backfillYearStats` and
-  `recheckListedYearsForReviewMinimum` after each deploy.
+  `backfillNoteMilestones`, `backfillPracticeDays`, `backfillYearStats`,
+  `recheckListedYearsForReviewMinimum` and `backfillAdminStats` after each
+  deploy. Previews also start `adminStats:seedPreviewHistory`.
 - Prefer a per-user helper in `lib/` that both the migration and a lazy
   client-triggered `ensure*` mutation can call (`backfillInMemoryForUser`,
   `ensurePassageDueBackfill`).
@@ -193,6 +194,16 @@ exists, as `recountNoteMilestones` does.
   a listed-year recipe at exactly 2 or 3 qualifying slides (the 3 includes
   `page`), plus one never-tried Memory verse so a later `/memory` visit does
   not auto-seed the full sample.
+
+## Admin stats
+
+`adminDailyStats` is one saved Pacific day. `/admin` reads only those rows.
+`migrations:backfillAdminStats` fills days before launch; the nightly cron
+`adminStats.fillMissingDays` fills launch through yesterday and never rewrites
+a ready row. Access is `BEREAN_ADMIN_EMAIL` (Google account, compared
+case-insensitively). The preview flag `BEREAN_ALLOW_PREVIEW_ADMIN_STATS` is
+honored only together with `BEREAN_ALLOW_PREVIEW_SEED` and never on a `prod:`
+deployment.
 
 ## Tests
 
