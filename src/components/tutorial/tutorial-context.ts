@@ -17,8 +17,8 @@ export interface TutorialStep {
   /** If set, this target is scrolled into view (e.g. center) instead of the first spotlight target. */
   scrollIntoViewTargetId?: string;
   /**
-   * Show a centered card when no target is on screen (e.g. a control hidden in
-   * Focus mode) instead of waiting for one to appear.
+   * Show a centered card when no target is on screen (e.g. Memorize at a
+   * narrow width) instead of waiting for one to appear.
    */
   centerWhenTargetMissing?: boolean;
 }
@@ -34,7 +34,6 @@ export interface TutorialContextValue {
    * joined later, even if they skipped the tour.
    */
   finishedMainTourBeforeMemorizeStep: boolean;
-  isFocusModeTutorialComplete: boolean;
 }
 
 export const TutorialContext = createContext<TutorialContextValue | null>(null);

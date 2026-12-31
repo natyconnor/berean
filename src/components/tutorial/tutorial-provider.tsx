@@ -26,11 +26,6 @@ import {
   type TutorialStepContext,
 } from "./tutorial-context";
 import {
-  FOCUS_MODE_CENTER_VERSE,
-  FOCUS_MODE_SPOTLIGHT_VERSE_END,
-  FOCUS_MODE_SPOTLIGHT_VERSE_START,
-} from "./focus-mode-tour";
-import {
   readActiveTutorialTour,
   writeActiveTutorialTour,
   type TutorialTourName,
@@ -136,27 +131,9 @@ const SEARCH_TOUR_STEPS: TourStep[] = [
   },
 ];
 
-const FOCUS_MODE_TOUR_STEPS: TourStep[] = [
-  {
-    id: "focus-verse",
-    title: "Focus on one verse",
-    description:
-      "Open a verse and other verses blur out. Only one verse or passage group stays fully expanded at a time; click another verse to move your focus.",
-    targetIds: Array.from(
-      {
-        length:
-          FOCUS_MODE_SPOTLIGHT_VERSE_END - FOCUS_MODE_SPOTLIGHT_VERSE_START + 1,
-      },
-      (_, i) => `passage-verse-${i + FOCUS_MODE_SPOTLIGHT_VERSE_START}`,
-    ),
-    scrollIntoViewTargetId: `passage-verse-${FOCUS_MODE_CENTER_VERSE}`,
-  },
-];
-
 const TOUR_STEPS: Record<TutorialTourName, TourStep[]> = {
   main: MAIN_TOUR_STEPS,
   search: SEARCH_TOUR_STEPS,
-  focusMode: FOCUS_MODE_TOUR_STEPS,
 };
 
 const DEFAULT_CARD_WIDTH = 320;
@@ -286,9 +263,6 @@ export function TutorialProvider({
   const completeAdvancedSearchTutorial = useMutation(
     api.userSettings.completeAdvancedSearchTutorial,
   );
-  const completeFocusModeTutorial = useMutation(
-    api.userSettings.completeFocusModeTutorial,
-  );
   const [activeTour, setActiveTour] = useState<TutorialTourName | null>(null);
   const [pendingTour, setPendingTour] = useState<TutorialTourName | null>(() =>
     readActiveTutorialTour(),
@@ -312,9 +286,6 @@ export function TutorialProvider({
   const isSearchComplete =
     locallyCompletedTours.search === true ||
     tutorialStatus.advancedSearchTutorialCompletedAt !== undefined;
-  const isFocusModeTutorialComplete =
-    locallyCompletedTours.focusMode === true ||
-    tutorialStatus.focusModeTutorialCompletedAt !== undefined;
   const activeSteps = getStepList(activeTour);
   const activeStep = activeSteps[stepIndex] ?? null;
   const isPassageRoute = location.pathname.startsWith("/passage/");
@@ -484,9 +455,6 @@ export function TutorialProvider({
           case "search":
             await completeAdvancedSearchTutorial({});
             break;
-          case "focusMode":
-            await completeFocusModeTutorial({});
-            break;
         }
       } finally {
         finishingTourRef.current = null;
@@ -494,7 +462,6 @@ export function TutorialProvider({
     },
     [
       completeAdvancedSearchTutorial,
-      completeFocusModeTutorial,
       completeMainTutorial,
       location.pathname,
       navigate,
@@ -530,9 +497,6 @@ export function TutorialProvider({
             setPendingTour("search");
             void navigate({ to: "/search", search: {} });
           }
-          break;
-        case "focusMode":
-          setActiveTour("focusMode");
           break;
       }
     },
@@ -578,15 +542,8 @@ export function TutorialProvider({
       isStepActive: (tour, stepId) =>
         activeTour === tour && activeStep?.id === stepId,
       finishedMainTourBeforeMemorizeStep,
-      isFocusModeTutorialComplete,
     }),
-    [
-      activeStep,
-      activeTour,
-      finishedMainTourBeforeMemorizeStep,
-      isFocusModeTutorialComplete,
-      startTour,
-    ],
+    [activeStep, activeTour, finishedMainTourBeforeMemorizeStep, startTour],
   );
 
   const activeStepRequiresTarget =
@@ -640,11 +597,7 @@ export function TutorialProvider({
             <div className="space-y-3">
               <div className="space-y-1">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                  {activeTour === "main"
-                    ? "App Tour"
-                    : activeTour === "focusMode"
-                      ? "Focus mode"
-                      : "Advanced Search"}
+                  {activeTour === "main" ? "App Tour" : "Advanced Search"}
                 </p>
                 <h2 className="text-base font-semibold">{activeStep.title}</h2>
                 <p className="text-sm leading-relaxed text-muted-foreground">

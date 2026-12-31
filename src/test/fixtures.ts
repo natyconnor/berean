@@ -169,7 +169,6 @@ export function tutorialStatus(): TutorialStatus {
   return {
     mainTutorialCompletedAt: 1,
     advancedSearchTutorialCompletedAt: 1,
-    focusModeTutorialCompletedAt: 1,
     categoryColors: {},
   };
 }

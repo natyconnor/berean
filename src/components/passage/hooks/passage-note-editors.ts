@@ -171,27 +171,10 @@ function inChapter(slot: EditorSlot, book: string, chapter: number): boolean {
   return slot.verseRef.book === book && slot.verseRef.chapter === chapter;
 }
 
-export function targetMatchesEditorSlot(
-  target: FocusTarget,
-  slot: EditorSlot,
-): boolean {
-  if (target.kind === "verse") {
-    return (
-      slot.verseRef.startVerse === target.verseNumber &&
-      slot.verseRef.endVerse === target.verseNumber
-    );
-  }
-
-  return (
-    slot.verseRef.startVerse === target.anchorVerse &&
-    (slot.verseRef.endVerse > slot.verseRef.startVerse || slot.kind === "edit")
-  );
-}
-
 export interface PassageNoteEditors {
   /** Open editors by key: `new:<start>:<end>[:n]` or `edit:<noteId>`. */
   editors: ReadonlyMap<string, EditorSlot>;
-  /** Editors with unsaved changes. They survive click-away and Focus mode. */
+  /** Editors with unsaved changes. They survive click-away. */
   dirty: ReadonlySet<string>;
   /** The editor whose span the learner is dragging to a new range. */
   retargetingKey: string | null;
@@ -242,33 +225,10 @@ export type PassageNoteEditorsAction =
   | { type: "remove"; keys: readonly string[] }
   | { type: "closeAll" }
   /** Click-away: close every editor without unsaved changes. */
-  | { type: "keepDirty" }
-  /** Focus mode: keep the editors on `target`, and any with unsaved changes. */
-  | { type: "focusOn"; target: FocusTarget };
+  | { type: "keepDirty" };
 
 function withoutRetarget(state: PassageNoteEditors): PassageNoteEditors {
   return { ...state, retargetingKey: null, inPlaceRetarget: false };
-}
-
-/** The editors Focus mode keeps on `target`. */
-export function focusEditors(
-  state: PassageNoteEditors,
-  target: FocusTarget,
-): PassageNoteEditors {
-  const editors = new Map<string, EditorSlot>();
-  for (const [key, slot] of state.editors) {
-    if (targetMatchesEditorSlot(target, slot) || state.dirty.has(key)) {
-      editors.set(key, slot);
-    }
-  }
-  const dirty = new Set<string>();
-  for (const key of state.dirty) {
-    if (editors.has(key)) dirty.add(key);
-  }
-  const next = { ...state, editors, dirty };
-  return state.retargetingKey !== null && !editors.has(state.retargetingKey)
-    ? withoutRetarget(next)
-    : next;
 }
 
 export function passageNoteEditorsReducer(
@@ -405,8 +365,6 @@ export function passageNoteEditorsReducer(
         ? next
         : withoutRetarget(next);
     }
-    case "focusOn":
-      return focusEditors(state, action.target);
   }
 }
 

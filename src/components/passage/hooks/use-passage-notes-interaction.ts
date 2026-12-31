@@ -32,11 +32,9 @@ export function usePassageNotesInteraction(
   book: string,
   chapter: number,
   options?: {
-    isFocusMode?: boolean;
     openNotesInRange?: { startVerse: number; endVerse: number } | null;
   },
 ): PassageNotesInteraction {
-  const isFocusMode = options?.isFocusMode ?? false;
   const openNotesInRange = options?.openNotesInRange ?? null;
   const {
     chapterScopedNotes,
@@ -55,11 +53,9 @@ export function usePassageNotesInteraction(
   const uiState = usePassageNotesUiState({
     book,
     chapter,
-    isFocusMode,
     openNotesInRange,
     singleVerseNotes,
     passageNotesByAnchor,
-    verseToPassageAnchor,
     onSaveNewNote: saveNewNote,
     onSaveEditNote: saveEditedNote,
     onDeleteNote: deleteNote,

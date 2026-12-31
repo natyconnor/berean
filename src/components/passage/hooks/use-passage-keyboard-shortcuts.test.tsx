@@ -59,9 +59,8 @@ describe("usePassageKeyboardShortcuts", () => {
     input.remove();
   });
 
-  it("still handles h, f, and e when a contenteditable is on the page but not focused", () => {
+  it("still handles h and e when a contenteditable is on the page but not focused", () => {
     const onToggleSectionHeaders = vi.fn();
-    const onToggleFocusMode = vi.fn();
     const onToggleExpandAllNotes = vi.fn();
     const editor = document.createElement("div");
     editor.contentEditable = "true";
@@ -74,19 +73,16 @@ describe("usePassageKeyboardShortcuts", () => {
         next: null,
         navigateActiveTab: vi.fn(),
         onToggleExpandAllNotes,
-        onToggleFocusMode,
         onToggleSectionHeaders,
       }),
     );
 
     act(() => {
       dispatchKey({ code: "KeyH", key: "h" });
-      dispatchKey({ code: "KeyF", key: "f" });
       dispatchKey({ code: "KeyE", key: "e" });
     });
 
     expect(onToggleSectionHeaders).toHaveBeenCalledTimes(1);
-    expect(onToggleFocusMode).toHaveBeenCalledTimes(1);
     expect(onToggleExpandAllNotes).toHaveBeenCalledTimes(1);
     editor.remove();
   });

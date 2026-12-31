@@ -1,7 +1,6 @@
 "use client";
 
 import { memo } from "react";
-import { Crosshair } from "lucide-react";
 import {
   ChapterHeader,
   type ChapterMemorizeControl,
@@ -17,11 +16,6 @@ import {
   PASSAGE_HEADER_CONTAINER_CLASS,
 } from "./header-chrome";
 import { ExpandAllNotesButton } from "./expand-all-notes-button";
-import { HeaderShortcutToggle } from "./header-shortcut-toggle";
-
-const ACTIVE_TOGGLE_CLASS =
-  "border-primary/35 bg-primary/8 text-foreground shadow-[inset_0_1px_0_hsl(var(--background)/0.45),0_0_0_1px_hsl(var(--primary)/0.06),0_8px_24px_hsl(var(--primary)/0.10)]";
-const INACTIVE_TOGGLE_CLASS = "border-border bg-background";
 
 interface PassageViewHeaderProps {
   book: string;
@@ -31,7 +25,6 @@ interface PassageViewHeaderProps {
   headerInnerClass: string;
   /** Every note group in the chapter is open. */
   areAllNotesExpanded: boolean;
-  isFocusMode: boolean;
   showSectionHeaders: boolean;
   hasAnyNotes: boolean;
   /** Number of notes in this chapter, used for the expand-all reveal hint. */
@@ -39,7 +32,6 @@ interface PassageViewHeaderProps {
   /** Maximum single-verse note count on any one verse in this chapter. */
   maxNotesPerVerse: number;
   onToggleExpandAllNotes: () => void;
-  onToggleFocusMode: () => void;
   onToggleSectionHeaders: () => void;
   /** Whole-chapter notes for the sticky header chrome. */
   chapterScopedNoteCount?: number;
@@ -60,13 +52,11 @@ export const PassageViewHeader = memo(function PassageViewHeader({
   passageGridClass,
   headerInnerClass,
   areAllNotesExpanded,
-  isFocusMode,
   showSectionHeaders,
   hasAnyNotes,
   chapterNotesCount,
   maxNotesPerVerse,
   onToggleExpandAllNotes,
-  onToggleFocusMode,
   onToggleSectionHeaders,
   chapterScopedNoteCount = 0,
   chapterNotesOpen = false,
@@ -130,7 +120,6 @@ export const PassageViewHeader = memo(function PassageViewHeader({
               Notes
             </span>
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-              {/* Both controls always render so the row never shifts. */}
               <FeatureCallout
                 state={expandHint}
                 title="Expand all notes"
@@ -148,32 +137,6 @@ export const PassageViewHeader = memo(function PassageViewHeader({
                   />
                 </div>
               </FeatureCallout>
-              <HeaderShortcutToggle
-                id="passage-focus-mode"
-                label="Focus"
-                shortcut="F"
-                checked={isFocusMode}
-                onToggle={onToggleFocusMode}
-                compactLabelClassName={NOTES_CHROME_COMPACT_LABEL_CLASS}
-                tooltip={
-                  isFocusMode ? "Turn off focus mode" : "Turn on focus mode"
-                }
-                icon={
-                  <Crosshair
-                    className={cn(
-                      "h-3 w-3 shrink-0 transition-colors",
-                      isFocusMode && "text-primary",
-                    )}
-                    aria-hidden
-                  />
-                }
-                className={
-                  isFocusMode ? ACTIVE_TOGGLE_CLASS : INACTIVE_TOGGLE_CLASS
-                }
-                labelClassName={
-                  isFocusMode ? "text-foreground" : "text-muted-foreground"
-                }
-              />
             </div>
           </div>
         </div>

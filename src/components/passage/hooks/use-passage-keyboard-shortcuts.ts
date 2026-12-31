@@ -29,7 +29,6 @@ interface UsePassageKeyboardShortcutsOptions {
   next: ChapterDestination | null;
   navigateActiveTab: (passageId: string, label: string) => void;
   onToggleExpandAllNotes?: () => void;
-  onToggleFocusMode?: () => void;
   onToggleSectionHeaders?: () => void;
 }
 
@@ -38,14 +37,12 @@ export function usePassageKeyboardShortcuts({
   next,
   navigateActiveTab,
   onToggleExpandAllNotes,
-  onToggleFocusMode,
   onToggleSectionHeaders,
 }: UsePassageKeyboardShortcutsOptions) {
   const previousRef = useRef(previous);
   const nextRef = useRef(next);
   const navigateActiveTabRef = useRef(navigateActiveTab);
   const onToggleExpandAllNotesRef = useRef(onToggleExpandAllNotes);
-  const onToggleFocusModeRef = useRef(onToggleFocusMode);
   const onToggleSectionHeadersRef = useRef(onToggleSectionHeaders);
 
   useEffect(() => {
@@ -53,14 +50,12 @@ export function usePassageKeyboardShortcuts({
     nextRef.current = next;
     navigateActiveTabRef.current = navigateActiveTab;
     onToggleExpandAllNotesRef.current = onToggleExpandAllNotes;
-    onToggleFocusModeRef.current = onToggleFocusMode;
     onToggleSectionHeadersRef.current = onToggleSectionHeaders;
   }, [
     previous,
     next,
     navigateActiveTab,
     onToggleExpandAllNotes,
-    onToggleFocusMode,
     onToggleSectionHeaders,
   ]);
 
@@ -99,9 +94,6 @@ export function usePassageKeyboardShortcuts({
       if (key === "e" && onToggleExpandAllNotesRef.current) {
         event.preventDefault();
         onToggleExpandAllNotesRef.current();
-      } else if (key === "f" && onToggleFocusModeRef.current) {
-        event.preventDefault();
-        onToggleFocusModeRef.current();
       } else if (key === "h" && onToggleSectionHeadersRef.current) {
         event.preventDefault();
         onToggleSectionHeadersRef.current();

@@ -48,7 +48,6 @@ function interaction(): PassageNotesInteraction {
     expandAllNotes: vi.fn(),
     openNotesInSpan: vi.fn(),
     openEditors: new Map(),
-    currentFocusTarget: null,
     editingNoteIds: new Set(),
     newDraftsByAnchor: new Map(),
     editComposersByAnchor: new Map(),
@@ -92,7 +91,6 @@ function interaction(): PassageNotesInteraction {
     startEditingNote: vi.fn(),
     startCreatingPassageNote: vi.fn(),
     handleEditorFocus: vi.fn(),
-    normalizeForFocusMode: vi.fn(),
     collapseAllNotes: vi.fn(),
   };
 }
@@ -150,8 +148,6 @@ function renderBody(
     filteredVerses,
     showSectionHeaders: true,
     passageNotesInteraction: { ...interaction(), ...interactionOverrides },
-    isFocusMode: false,
-    focusGlowAmount: 0,
     hasFocusRange: false,
     focusRange: null,
     reenteringFromGroup: new Set(),

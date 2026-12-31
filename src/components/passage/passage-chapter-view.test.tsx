@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from "react";
+import { type ReactNode, type Ref } from "react";
 import {
   fireEvent,
   render,
@@ -62,7 +62,6 @@ vi.mock("@/components/tutorial/tutorial-context", () => ({
     activeTour: null,
     activeStep: null,
     startTour: vi.fn(),
-    isFocusModeTutorialComplete: true,
   }),
 }));
 vi.mock("./passage-view-header", () => ({ PassageViewHeader: () => null }));
@@ -171,7 +170,6 @@ function setChapter(notes: NoteWithRef[], chapterDrafts: PersistableDraft[]) {
 type FocusRange = { startVerse: number; endVerse: number };
 
 function Reader({ searchHit }: { searchHit: FocusRange | null }) {
-  const [isFocusMode, setIsFocusMode] = useState(false);
   return (
     <TooltipProvider delayDuration={0}>
       <PassageChapterView
@@ -179,8 +177,6 @@ function Reader({ searchHit }: { searchHit: FocusRange | null }) {
         chapter={8}
         focusRange={searchHit}
         openNotesInFocusRange={searchHit !== null}
-        isFocusMode={isFocusMode}
-        toggleFocusMode={() => setIsFocusMode((prev) => !prev)}
       />
     </TooltipProvider>
   );
@@ -521,21 +517,17 @@ describe("PassageChapterView with verse notes inside a passage", () => {
     await expectBlocks(container, []);
   });
 
-  it.each([false, true])(
-    "keeps an open verse note when its passage opens (Focus mode: %s)",
-    async (focusMode) => {
-      const user = userEvent.setup();
-      const { container } = renderChapter([note(1, 5), note(4)]);
-      if (focusMode) press("f");
-      await user.click(screen.getByText("Note on 4"));
-      await user.click(screen.getByText("Note on 1-5"));
+  it("keeps an open verse note when its passage opens", async () => {
+    const user = userEvent.setup();
+    const { container } = renderChapter([note(1, 5), note(4)]);
+    await user.click(screen.getByText("Note on 4"));
+    await user.click(screen.getByText("Note on 1-5"));
 
-      await expectBlocks(container, [range(1, 5)]);
-      await expectNoteText(["1-5", "4"]);
-      expect(within(verseCard(4)).getByText("Note on 4")).toBeInTheDocument();
-      expect(versePill(4)).toHaveAttribute("aria-pressed", "true");
-    },
-  );
+    await expectBlocks(container, [range(1, 5)]);
+    await expectNoteText(["1-5", "4"]);
+    expect(within(verseCard(4)).getByText("Note on 4")).toBeInTheDocument();
+    expect(versePill(4)).toHaveAttribute("aria-pressed", "true");
+  });
 
   it("keeps the verse note opened last when a passage opens over two", async () => {
     const user = userEvent.setup();
@@ -631,51 +623,6 @@ describe("PassageChapterView with verse notes inside a passage", () => {
       ...container.querySelectorAll<HTMLElement>("[data-verse-lit=pointed]"),
     ].flatMap(shownVerses);
     expect(lit).toEqual([3, 4, 5]);
-  });
-});
-
-describe("PassageChapterView overlapping passages in Focus mode", () => {
-  function openBlock(container: HTMLElement) {
-    return container.querySelector<HTMLElement>("[data-retarget-owner]");
-  }
-
-  it("switches passages and keeps the open one in focus", async () => {
-    const user = userEvent.setup();
-    const { container } = renderChapter([note(1, 5), note(3, 8)]);
-    press("f");
-    await user.click(screen.getByText("Note on 1-5"));
-    await expectBlocks(container, [range(1, 5)]);
-
-    await user.click(switchPill("3-8"));
-    await expectBlocks(container, [range(3, 8)]);
-    expect(openBlock(container)).toHaveStyle({ opacity: "1" });
-    expect(container.querySelector('[data-verse-row="1"]')).toHaveClass(
-      "pointer-events-none",
-    );
-  });
-
-  it("opens a verse note inside the passage without leaving it", async () => {
-    const user = userEvent.setup();
-    const { container } = renderChapter([note(1, 5), note(4), note(9)]);
-    press("f");
-    await user.click(screen.getByText("Note on 1-5"));
-    await user.click(versePill(4));
-    await expectBlocks(container, [range(1, 5)]);
-    await expectNoteText(["1-5", "4"]);
-    expect(openBlock(container)).toHaveStyle({ opacity: "1" });
-  });
-
-  it("keeps a passage and its open verse note when it turns on", async () => {
-    const user = userEvent.setup();
-    const { container } = renderChapter([note(1, 5), note(4), note(8, 10)]);
-    await user.click(screen.getByText("Note on 8-10"));
-    await user.click(screen.getByText("Note on 1-5"));
-    await user.click(versePill(4));
-    await expectBlocks(container, [range(1, 5), range(8, 10)]);
-
-    press("f");
-    await expectBlocks(container, [range(1, 5)]);
-    await expectNoteText(["1-5", "4"]);
   });
 });
 

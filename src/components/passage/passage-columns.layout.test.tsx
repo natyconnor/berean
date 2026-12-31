@@ -75,9 +75,9 @@ function revealedOnboarding(children: ReactNode) {
 
 const GUTTER_CLASS = "max-w-[1320px] mx-auto pl-16 pr-5";
 
-/** Header states: plain, Expand on, Focus on. */
-type HeaderMode = "default" | "expanded" | "focus";
-const HEADER_MODES = ["default", "expanded", "focus"] as const;
+/** Header states: plain, or Expand on. */
+type HeaderMode = "default" | "expanded";
+const HEADER_MODES = ["default", "expanded"] as const;
 
 /** Note card states: a collapsed preview or an expanded note. */
 type CardMode = "collapsed" | "expanded";
@@ -196,13 +196,11 @@ function headerFrame(mode: HeaderMode, width: number): ReactNode {
         passageGridClass={PASSAGE_COLUMNS_CLASS}
         headerInnerClass={GUTTER_CLASS}
         areAllNotesExpanded={mode === "expanded"}
-        isFocusMode={mode === "focus"}
         showSectionHeaders={false}
         hasAnyNotes
         chapterNotesCount={4}
         maxNotesPerVerse={2}
         onToggleExpandAllNotes={() => undefined}
-        onToggleFocusMode={() => undefined}
         onToggleSectionHeaders={() => undefined}
         onChapterNotesClick={() => undefined}
       />
@@ -482,7 +480,7 @@ describe.skipIf(!layout.chromeFound)("passage column layout", () => {
     expect(at(768).notes, JSON.stringify(at(768))).toBeLessThan(at(861).notes);
   });
 
-  it("keeps header controls inside the frame and apart with Expand, Focus, or neither", () => {
+  it("keeps header controls inside the frame and apart with Expand or neither", () => {
     for (const mode of HEADER_MODES) {
       for (const width of VIEWPORTS) {
         const header = headers.find(
@@ -532,7 +530,7 @@ describe.skipIf(!layout.chromeFound)("passage column layout", () => {
             ).toBe(false);
           }
         }
-        // Expand and Focus share the notes header.
+        // Expand shares the notes header with Chapter notes.
         for (const [index, a] of notesControls.entries()) {
           for (const b of notesControls.slice(index + 1)) {
             expect(overlaps(a, b), JSON.stringify({ mode, width, a, b })).toBe(
@@ -544,7 +542,7 @@ describe.skipIf(!layout.chromeFound)("passage column layout", () => {
     }
   });
 
-  it("keeps the notes header controls in place as Expand or Focus turns on", () => {
+  it("keeps the notes header controls in place as Expand turns on", () => {
     const notesControlsAt = (mode: HeaderMode, width: number) => {
       const header = headers.find(
         (row) => row.mode === mode && row.width === width,
@@ -563,7 +561,7 @@ describe.skipIf(!layout.chromeFound)("passage column layout", () => {
     for (const width of VIEWPORTS) {
       const base = notesControlsAt("default", width);
       expect(base.length, `notes controls at ${width}`).toBeGreaterThan(0);
-      for (const mode of ["expanded", "focus"] as const) {
+      for (const mode of ["expanded"] as const) {
         expect(
           notesControlsAt(mode, width),
           JSON.stringify({ mode, width }),

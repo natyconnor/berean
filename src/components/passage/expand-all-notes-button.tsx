@@ -19,8 +19,7 @@ const LABEL_LAYER_CLASS = "col-start-1 row-start-1";
 
 /**
  * An action, not a mode: opens or closes every note group in the chapter.
- * Same height as the Focus switch chip, and as wide for both labels, so the
- * header row never shifts.
+ * As wide for both labels, so the header row never shifts.
  */
 export function ExpandAllNotesButton({
   isExpanded,

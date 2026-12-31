@@ -51,10 +51,8 @@ function defaultOptions() {
   return {
     book: "Genesis",
     chapter: 1,
-    isFocusMode: false,
     singleVerseNotes: new Map(),
     passageNotesByAnchor: new Map(),
-    verseToPassageAnchor: new Map(),
     onSaveNewNote: vi.fn().mockResolvedValue(undefined),
     onSaveEditNote: vi.fn().mockResolvedValue(undefined),
     onDeleteNote: vi.fn().mockResolvedValue(undefined),
@@ -368,7 +366,7 @@ describe("usePassageNotesUiState expand all notes", () => {
   });
 
   // Passage 1–2 has no verse notes inside it; passage 3–6 holds verse 5's.
-  function renderChapterWithNotes(isFocusMode = false) {
+  function renderChapterWithNotes() {
     const widePassage = noteOn("p3", genesisRef(3, 6));
     const verse9 = noteOn("v9", genesisRef(9));
     const passageNotesByAnchor = new Map([
@@ -380,7 +378,6 @@ describe("usePassageNotesUiState expand all notes", () => {
       [9, [verse9]],
     ]);
     return renderUiState({
-      isFocusMode,
       passageNotesByAnchor,
       singleVerseNotes,
     });
@@ -432,17 +429,6 @@ describe("usePassageNotesUiState expand all notes", () => {
 
     expect([...result.current.openVerseKeys]).toEqual([5]);
     expect([...result.current.openPassageKeys]).toEqual([1]);
-  });
-
-  it("openNotesInSpan opens nothing in focus mode", () => {
-    const { result } = renderChapterWithNotes(true);
-
-    act(() => {
-      result.current.openNotesInSpan(1, 9);
-    });
-
-    expect(result.current.openVerseKeys.size).toBe(0);
-    expect(result.current.openPassageKeys.size).toBe(0);
   });
 
   it("opens the note groups in a requested range once notes are ready", () => {
@@ -512,22 +498,13 @@ describe("usePassageNotesUiState expand all notes", () => {
     expect(result.current.openPassageKeys.has(3)).toBe(false);
   });
 
-  it("uses up a requested range that arrives in focus mode", () => {
-    const { result, rerender } = renderHook(
-      ({ focus }: { focus: boolean }) =>
-        usePassageNotesUiState({
-          ...defaultOptions(),
-          isFocusMode: focus,
-          openNotesInRange: { startVerse: 5, endVerse: 5 },
-          singleVerseNotes: new Map([[5, [verseNote]]]),
-        }),
-      { initialProps: { focus: true } },
-    );
+  it("opens the groups in a requested range once notes are ready", () => {
+    const { result } = renderUiState({
+      openNotesInRange: { startVerse: 5, endVerse: 5 },
+      singleVerseNotes: new Map([[5, [verseNote]]]),
+    });
 
-    expect(result.current.openVerseKeys.has(5)).toBe(false);
-
-    rerender({ focus: false });
-    expect(result.current.openVerseKeys.has(5)).toBe(false);
+    expect(result.current.openVerseKeys.has(5)).toBe(true);
   });
 
   it("collapses all notes with a dirty editor open, keeping the editor and its draft", () => {
@@ -618,11 +595,6 @@ describe("usePassageNotesUiState single-verse click behavior", () => {
   it("does not auto-open passage notes when clicking a passage anchor verse", () => {
     const { result } = renderUiState({
       passageNotesByAnchor: new Map([[1, [passageNote]]]),
-      verseToPassageAnchor: new Map([
-        [1, 1],
-        [2, 1],
-        [3, 1],
-      ]),
     });
 
     act(() => {
@@ -779,251 +751,8 @@ describe("usePassageNotesUiState editor cancellation", () => {
   });
 });
 
-describe("usePassageNotesUiState focus mode save behavior", () => {
-  const singleVerseNote = noteOn("single-1", genesisRef(1));
-
-  const passageNote = noteOn("passage-3", genesisRef(3, 5));
-
-  it("keeps only the most recently opened verse when focus mode is enabled", () => {
-    const { result } = renderUiState({
-      singleVerseNotes: new Map([
-        [1, [singleVerseNote]],
-        [2, [noteOn("single-2", genesisRef(2))]],
-      ]),
-    });
-
-    act(() => {
-      result.current.openVerseNotes(1);
-      result.current.openVerseNotes(2);
-    });
-
-    act(() => {
-      result.current.normalizeForFocusMode();
-    });
-
-    expect(result.current.openVerseKeys).toEqual(new Set([2]));
-    expect(result.current.openPassageKeys.size).toBe(0);
-    expect(result.current.selectedVerses).toEqual(new Set([2]));
-  });
-
-  it("keeps only the most recently opened passage when focus mode is enabled", () => {
-    const { result } = renderUiState({
-      passageNotesByAnchor: new Map([
-        [3, [passageNote]],
-        [7, [noteOn("passage-7", genesisRef(7, 8))]],
-      ]),
-    });
-
-    act(() => {
-      result.current.openPassageNotes(3);
-      result.current.openPassageNotes(7);
-    });
-
-    act(() => {
-      result.current.normalizeForFocusMode();
-    });
-
-    expect(result.current.openPassageKeys).toEqual(new Set([7]));
-    expect(result.current.openVerseKeys.size).toBe(0);
-    expect(result.current.selectedVerses).toEqual(new Set([7, 8]));
-  });
-
-  it("prefers the focused editor over a newer non-editor target", () => {
-    const { result } = renderUiState({
-      singleVerseNotes: new Map([
-        [1, [singleVerseNote]],
-        [2, [noteOn("single-2", genesisRef(2))]],
-      ]),
-    });
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-
-    act(() => {
-      result.current.openVerseNotes(2);
-      result.current.handleEditorFocus("new:1:1");
-    });
-
-    act(() => {
-      result.current.normalizeForFocusMode();
-    });
-
-    expect(result.current.openEditors.has("new:1:1")).toBe(true);
-    expect(result.current.openEditors.size).toBe(1);
-    expect(result.current.openVerseKeys).toEqual(new Set([1]));
-    expect(result.current.selectedVerses).toEqual(new Set([1]));
-  });
-
-  it("prefers the current selection when no editor is focused", () => {
-    mockSelectionStart = 4;
-    mockSelectionEnd = 6;
-
-    const { result, rerender } = renderUiState();
-
-    act(() => {
-      result.current.openVerseNotes(2);
-    });
-
-    rerender();
-
-    act(() => {
-      result.current.normalizeForFocusMode();
-    });
-
-    expect(result.current.openPassageKeys).toEqual(new Set([4]));
-    expect(result.current.openVerseKeys.size).toBe(0);
-    expect(result.current.selectedVerses).toEqual(new Set([4, 5, 6]));
-  });
-
-  it("preserves dirty non-focused editors during normalization", () => {
-    const { result } = renderUiState();
-
-    act(() => {
-      result.current.handleAddNote(1);
-      result.current.handleAddNote(2);
-    });
-
-    act(() => {
-      result.current.notifyEditorDirty("new:1:1", true);
-      result.current.notifyEditorDirty("new:2:2", true);
-      result.current.handleEditorFocus("new:2:2");
-    });
-
-    act(() => {
-      result.current.normalizeForFocusMode();
-    });
-
-    expect(result.current.openEditors.size).toBe(2);
-    expect(result.current.openEditors.has("new:1:1")).toBe(true);
-    expect(result.current.openEditors.has("new:2:2")).toBe(true);
-    expect(result.current.hasDirtyEditors).toBe(true);
-    expect(result.current.openVerseKeys).toEqual(new Set([2]));
-    expect(result.current.selectedVerses).toEqual(new Set([1, 2]));
-  });
-
-  it("retains the focused dirty editor during normalization", () => {
-    const { result } = renderUiState();
-
-    act(() => {
-      result.current.handleAddNote(3);
-    });
-
-    act(() => {
-      result.current.notifyEditorDirty("new:3:3", true);
-      result.current.handleEditorFocus("new:3:3");
-    });
-
-    act(() => {
-      result.current.normalizeForFocusMode();
-    });
-
-    expect(result.current.openEditors.has("new:3:3")).toBe(true);
-    expect(result.current.hasDirtyEditors).toBe(true);
-    expect(result.current.selectedVerses).toEqual(new Set([3]));
-  });
-
-  it("advances to the next verse draft after saving a single-verse note", async () => {
-    const { result } = renderUiState({
-      isFocusMode: true,
-    });
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-
-    await act(async () => {
-      await result.current.handleSaveNew(genesisRef(1), EMPTY_NOTE_BODY, []);
-    });
-
-    expect(result.current.openEditors.size).toBe(1);
-    expect(result.current.openEditors.has("new:2:2")).toBe(true);
-    expect(result.current.selectedVerses).toEqual(new Set([2]));
-    expect(result.current.openPassageKeys.size).toBe(0);
-    expect(result.current.openVerseKeys.size).toBe(0);
-  });
-
-  it("opens the next verse with its draft after Done in Focus", async () => {
-    const { result } = renderUiState({
-      isFocusMode: true,
-      chapterDrafts: [
-        persistableDraft({ startVerse: 2, text: "already typing" }),
-      ],
-    });
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-
-    await act(async () => {
-      await result.current.handleSaveNew(genesisRef(1), EMPTY_NOTE_BODY, []);
-    });
-
-    const next = result.current.openEditors.get("new:2:2");
-    expect(next?.kind).toBe("new");
-    expect(next?.snapshot?.body).toBe("already typing");
-  });
-
-  it("opens the next verse notes when the auto-advanced verse already has notes", async () => {
-    const nextVerseNote = noteOn("n2", genesisRef(2));
-
-    const { result } = renderUiState({
-      isFocusMode: true,
-      singleVerseNotes: new Map([[2, [nextVerseNote]]]),
-    });
-
-    act(() => {
-      result.current.handleAddNote(1);
-    });
-
-    await act(async () => {
-      await result.current.handleSaveNew(genesisRef(1), EMPTY_NOTE_BODY, []);
-    });
-
-    expect(result.current.openEditors.size).toBe(1);
-    expect(result.current.openEditors.has("new:2:2")).toBe(true);
-    expect(result.current.selectedVerses).toEqual(new Set([2]));
-    expect(result.current.openVerseKeys).toEqual(new Set([2]));
-    expect(result.current.openPassageKeys.size).toBe(0);
-  });
-
-  it("stops at the end of the chapter when saving the final verse", async () => {
-    const { result } = renderUiState({
-      isFocusMode: true,
-    });
-
-    act(() => {
-      result.current.handleAddNote(31);
-    });
-
-    await act(async () => {
-      await result.current.handleSaveNew(genesisRef(31), EMPTY_NOTE_BODY, []);
-    });
-
-    expect(result.current.openEditors.size).toBe(0);
-    expect(result.current.openVerseKeys).toEqual(new Set([31]));
-    expect(result.current.openPassageKeys.size).toBe(0);
-  });
-
-  it("keeps passage-note saves unchanged in focus mode", async () => {
-    const { result } = renderUiState({
-      isFocusMode: true,
-    });
-
-    act(() => {
-      result.current.startCreatingPassageNote(genesisRef(3, 5));
-    });
-
-    await act(async () => {
-      await result.current.handleSaveNew(genesisRef(3, 5), EMPTY_NOTE_BODY, []);
-    });
-
-    expect(result.current.openEditors.size).toBe(0);
-    expect(result.current.openPassageKeys).toEqual(new Set([3]));
-    expect(result.current.openVerseKeys.size).toBe(0);
-  });
-
-  it("keeps non-focus single-verse saves unchanged", async () => {
+describe("usePassageNotesUiState save behavior", () => {
+  it("keeps the saved verse open after a single-verse save", async () => {
     const { result } = renderUiState();
 
     act(() => {

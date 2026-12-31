@@ -71,7 +71,6 @@ vi.mock("@/components/tutorial/tutorial-context", () => ({
     activeTour: null,
     activeStep: null,
     startTour: vi.fn(),
-    isFocusModeTutorialComplete: true,
   }),
   useOptionalTutorial: () => null,
 }));
@@ -169,8 +168,6 @@ function renderChapter() {
       chapter={1}
       focusRange={null}
       openNotesInFocusRange={false}
-      isFocusMode={false}
-      toggleFocusMode={vi.fn()}
     />,
   );
 }

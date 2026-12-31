@@ -84,7 +84,6 @@ vi.mock("@/components/tutorial/tutorial-provider", async () => {
     startTour: () => undefined,
     isTourActive: () => false,
     isStepActive: () => false,
-    isFocusModeTutorialComplete: true,
     finishedMainTourBeforeMemorizeStep: false,
   };
   return {

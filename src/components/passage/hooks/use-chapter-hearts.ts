@@ -70,7 +70,7 @@ export function useChapterHearts({
   selectedVerses: ReadonlySet<number>;
   isPassageSelection: boolean;
   onClearSelection: () => void;
-  /** Focus mode or a tour: no selection bar and no popover after hearting. */
+  /** A tour: no selection bar and no popover after hearting. */
   suppressed: boolean;
 }) {
   const savedSpans = useMemo(

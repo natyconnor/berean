@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 
 import type { NoteWithRef } from "@/components/notes/model/note-model";
-import { getChapterVerseCount } from "@/lib/bible-verse-counts";
 import { logInteraction } from "@/lib/dev-log";
 import {
   editDraftClientKey,
@@ -13,11 +12,6 @@ import {
 import type { NoteBody } from "@/lib/note-inline-content";
 import type { VerseRef } from "@/lib/verse-ref-utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import {
-  createPassageTarget,
-  createVerseTarget,
-  targetFromVerseRef,
-} from "./focus-target";
 import {
   editEditorKey,
   findNewDraftKey,
@@ -89,7 +83,6 @@ function matchingEditDraft(
 export function useNoteEditing({
   book,
   chapter,
-  isFocusMode,
   singleVerseNotes,
   passageNotesByAnchor,
   onSaveNewNote,
@@ -100,7 +93,6 @@ export function useNoteEditing({
 }: {
   book: string;
   chapter: number;
-  isFocusMode: boolean;
   singleVerseNotes: Map<number, NoteWithRef[]>;
   passageNotesByAnchor: Map<number, NoteWithRef[]>;
   onSaveNewNote: SaveNewNote;
@@ -109,7 +101,7 @@ export function useNoteEditing({
   noteEditors: NoteEditors;
   visibility: NoteVisibility;
 }) {
-  const { clearActiveEditorFocus, markTargetActive } = activeTarget;
+  const { clearActiveEditorFocus } = activeTarget;
   const {
     editorsRef,
     chapterDraftsRef,
@@ -133,10 +125,6 @@ export function useNoteEditing({
   const handleAddNote = useCallback(
     (verseNumber: number) => {
       clearActiveEditorFocus();
-      markTargetActive(createVerseTarget(verseNumber));
-      if (isFocusMode) {
-        setOpenPassageKeys(new Set());
-      }
       addNewDraft({
         book,
         chapter,
@@ -145,19 +133,9 @@ export function useNoteEditing({
       });
       const existingNotes = singleVerseNotes.get(verseNumber) ?? [];
       if (existingNotes.length > 0) {
-        if (isFocusMode) {
-          setOpenVerseKeys(new Set([verseNumber]));
-        } else {
-          setOpenVerseKeys((prev) => new Set(prev).add(verseNumber));
-        }
-      } else if (isFocusMode) {
-        setOpenVerseKeys(new Set());
+        setOpenVerseKeys((prev) => new Set(prev).add(verseNumber));
       }
-      setViewSelectedVerses(
-        isFocusMode
-          ? new Set([verseNumber])
-          : (prev) => new Set(prev).add(verseNumber),
-      );
+      setViewSelectedVerses((prev) => new Set(prev).add(verseNumber));
       setIsPassageSelection(false);
     },
     [
@@ -165,10 +143,7 @@ export function useNoteEditing({
       book,
       chapter,
       clearActiveEditorFocus,
-      isFocusMode,
-      markTargetActive,
       setIsPassageSelection,
-      setOpenPassageKeys,
       setOpenVerseKeys,
       setViewSelectedVerses,
       singleVerseNotes,
@@ -178,7 +153,6 @@ export function useNoteEditing({
   const startCreatingPassageNote = useCallback(
     (verseRef: VerseRef) => {
       clearActiveEditorFocus();
-      markTargetActive(targetFromVerseRef(verseRef));
       addNewDraft(verseRef);
       setIsPassageSelection(true);
       if (verseRef.startVerse !== verseRef.endVerse) {
@@ -189,7 +163,6 @@ export function useNoteEditing({
       addNewDraft,
       clearActiveEditorFocus,
       closePassagesIntersectingRange,
-      markTargetActive,
       setIsPassageSelection,
     ],
   );
@@ -210,17 +183,6 @@ export function useNoteEditing({
         persisted && !verseRefsMatch(persisted.verseRef, verseRef)
           ? persisted.verseRef
           : null;
-      markTargetActive(
-        movedRef
-          ? targetFromVerseRef(movedRef)
-          : isPassage
-            ? createPassageTarget(
-                verseNumber,
-                verseRef.startVerse,
-                verseRef.endVerse,
-              )
-            : createVerseTarget(verseNumber),
-      );
       logInteraction("notes", "editor-opened", {
         mode: "edit",
         noteId,
@@ -271,7 +233,6 @@ export function useNoteEditing({
       dispatchEditors,
       editorsRef,
       getSelectedVersesForPassageAnchor,
-      markTargetActive,
       openPassageKeys,
       passageNotesByAnchor,
       setIsPassageSelection,
@@ -289,7 +250,6 @@ export function useNoteEditing({
       if (!slot) return;
       if (verseRefsMatch(slot.verseRef, nextRef)) return;
 
-      markTargetActive(targetFromVerseRef(nextRef));
       dispatchEditors({ type: "retarget", key, nextRef, snapshot });
       showEditorAtRange(
         slot.kind === "edit" ? slot.noteId : undefined,
@@ -297,7 +257,7 @@ export function useNoteEditing({
         nextRef,
       );
     },
-    [dispatchEditors, editorsRef, markTargetActive, showEditorAtRange],
+    [dispatchEditors, editorsRef, showEditorAtRange],
   );
 
   const retargetNewDraft = useCallback(
@@ -322,50 +282,21 @@ export function useNoteEditing({
       const slotKey = findNewDraftKey(editorsRef.current.editors, verseRef);
       if (slotKey) removeEditor(slotKey);
       if (verseRef.startVerse !== verseRef.endVerse) {
-        if (isFocusMode) {
-          setOpenPassageKeys(new Set([verseRef.startVerse]));
-          setOpenVerseKeys(new Set());
-        } else {
-          closePassagesIntersectingRange(
-            verseRef.startVerse,
-            verseRef.endVerse,
-          );
-          setOpenPassageKeys((prev) => new Set(prev).add(verseRef.startVerse));
-        }
+        closePassagesIntersectingRange(verseRef.startVerse, verseRef.endVerse);
+        setOpenPassageKeys((prev) => new Set(prev).add(verseRef.startVerse));
       } else {
-        if (isFocusMode) {
-          const nextVerse = verseRef.startVerse + 1;
-          const chapterVerseCount = getChapterVerseCount(book, chapter);
-          if (chapterVerseCount !== null && nextVerse <= chapterVerseCount) {
-            handleAddNote(nextVerse);
-            return;
-          }
-          setOpenVerseKeys(new Set([verseRef.startVerse]));
-          setOpenPassageKeys(new Set());
-          setViewSelectedVerses(new Set([verseRef.startVerse]));
-          setIsPassageSelection(false);
-        } else {
-          const verse = verseRef.startVerse;
-          setOpenVerseKeys((prev) =>
-            withVerseOpen(prev, verse, blockAt(verse)),
-          );
-        }
+        const verse = verseRef.startVerse;
+        setOpenVerseKeys((prev) => withVerseOpen(prev, verse, blockAt(verse)));
       }
     },
     [
       blockAt,
-      book,
-      chapter,
       closePassagesIntersectingRange,
       editorsRef,
-      handleAddNote,
-      isFocusMode,
       onSaveNewNote,
       removeEditor,
-      setIsPassageSelection,
       setOpenPassageKeys,
       setOpenVerseKeys,
-      setViewSelectedVerses,
     ],
   );
 

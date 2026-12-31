@@ -27,7 +27,7 @@ interface DragOpenNotesProps {
   containerRef: RefObject<HTMLElement | null>;
   /** Scrolls when a drag nears its top or bottom edge. */
   viewportRef: RefObject<HTMLDivElement | null>;
-  /** Off in focus mode (one group at a time) and during tours. */
+  /** Off during tours. */
   enabled: boolean;
   /** Open every note group from one verse to another (either order). */
   onOpenSpan: (fromVerse: number, toVerse: number) => void;

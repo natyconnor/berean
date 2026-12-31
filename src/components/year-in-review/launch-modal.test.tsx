@@ -137,7 +137,6 @@ describe("YearInReviewLaunchModal", () => {
     ["on the recap", { pathname: "/year-in-review" }],
     ["once dismissed", { yearState: { modalDismissed: true, opened: false } }],
     ["during the main tour", { activeTour: "main" }],
-    ["during the focus mode tour", { activeTour: "focusMode" }],
   ])("stays hidden %s", (_when, state) => {
     Object.assign(mocks, state);
     renderModal();

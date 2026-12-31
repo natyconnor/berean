@@ -13,7 +13,6 @@ import {
   type PersistableDraft,
 } from "@/lib/note-draft";
 import type { VerseRef } from "@/lib/verse-ref-utils";
-import { targetFromVerseRef } from "./focus-target";
 import { withLatestDraftText } from "./latest-draft-text";
 import {
   editorViews,
@@ -49,7 +48,7 @@ export function useNoteEditors({
   chapterDraftsReady: boolean | undefined;
   activeTarget: ActiveTarget;
 }) {
-  const { activeEditorKeyRef, markTargetActive } = activeTarget;
+  const { activeEditorKeyRef } = activeTarget;
   const [editorState, dispatchEditors] = useReducer(
     passageNoteEditorsReducer,
     NO_NOTE_EDITORS,
@@ -85,7 +84,6 @@ export function useNoteEditors({
       if (!newEditorKeyFor(editors, ref, verseRef, persisted?.clientKey)) {
         return;
       }
-      markTargetActive(targetFromVerseRef(verseRef));
       logInteraction("notes", "editor-opened", {
         mode: "create",
         ...getVerseRefLogDetails(verseRef),
@@ -102,7 +100,7 @@ export function useNoteEditors({
             : undefined),
       });
     },
-    [chapterDraftsReady, markTargetActive],
+    [chapterDraftsReady],
   );
 
   const removeEditor = useCallback(
@@ -124,9 +122,8 @@ export function useNoteEditors({
       const slot = editorsRef.current.editors.get(key);
       if (!slot) return;
       activeEditorKeyRef.current = key;
-      markTargetActive(targetFromVerseRef(slot.verseRef));
     },
-    [activeEditorKeyRef, markTargetActive],
+    [activeEditorKeyRef],
   );
 
   return {
