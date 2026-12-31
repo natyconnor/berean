@@ -30,6 +30,15 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.33.0](https://github.com/natyconnor/berean/compare/v1.32.1...v1.33.0) (2026-12-31)
+
+
+### Features
+
+* add private admin stats page ([#691](https://github.com/natyconnor/berean/issues/691)) ([ffc8925](https://github.com/natyconnor/berean/commit/ffc89256f3ea1b580a63073bb64af528e5b2e1ab))
+* cap Year in Review ESV loading to 1–3 chapters ([#688](https://github.com/natyconnor/berean/issues/688)) ([11db0d1](https://github.com/natyconnor/berean/commit/11db0d1dbe07e5db2d1b73f90bf0b1aef05b0bf8))
+* **pwa:** make Berean installable and suggest Add to Home Screen on iPad ([#428](https://github.com/natyconnor/berean/issues/428)) ([792790a](https://github.com/natyconnor/berean/commit/792790a4b555489719d23a0a74f51c26e51195a6))
+
 ## [1.32.1](https://github.com/natyconnor/berean/compare/v1.32.0...v1.32.1) (2026-12-30)
 
 
