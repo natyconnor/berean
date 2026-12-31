@@ -1,6 +1,7 @@
 import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
 import { FeedbackFab } from "@/components/feedback/feedback-fab";
+import { AddToHomeScreenHint } from "@/components/pwa/add-to-home-screen-hint";
 import { GRAIN_CONFIG } from "@/lib/candlelight-grain";
 import { YearInReviewLaunchModal } from "@/components/year-in-review/launch-modal";
 import { ModeDock } from "./mode-dock";
@@ -73,6 +74,8 @@ function AppShellSurface({ children, webUpdate }: AppShellProps) {
           <TabBar webUpdate={webUpdate} />
           <YearInReviewLaunchModal />
           <FeedbackFab />
+          {/* Above the feedback button and the Mode Dock. */}
+          <AddToHomeScreenHint className="bottom-18" />
         </>
       )}
       {/* Mode Dock is position:fixed and floats over content; pages add their own scroll padding. */}

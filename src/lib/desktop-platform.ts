@@ -74,14 +74,25 @@ export function isBereanDesktop(): boolean {
 }
 
 /**
+ * iPad, either by name (older iPadOS, or "Request Mobile Website") or as the
+ * desktop-class Safari iPadOS uses by default: a "Macintosh" user agent on a
+ * touch screen. Real Macs report no touch points.
+ */
+export function isIpad(userAgent: string, maxTouchPoints: number): boolean {
+  if (/\biPad\b/.test(userAgent)) return true;
+  return /\bMacintosh\b/.test(userAgent) && maxTouchPoints > 1;
+}
+
+/**
  * True on a Mac, in a browser rather than the Berean desktop app: the place
  * to offer Berean for Mac. Read synchronously so the first paint is right.
- * Every Mac browser's user agent says "Macintosh"; when it can't be read,
- * this is not a Mac. An iPad that asks for desktop sites counts as a Mac.
+ * Every Mac browser's user agent says "Macintosh", and so does an iPad's;
+ * when it can't be read, this is not a Mac.
  */
 export function isMacBrowser(): boolean {
   if (isBereanDesktop() || typeof navigator === "undefined") return false;
-  return /Macintosh/.test(navigator.userAgent);
+  const { userAgent, maxTouchPoints } = navigator;
+  return /Macintosh/.test(userAgent) && !isIpad(userAgent, maxTouchPoints);
 }
 
 /** True when running as an installed PWA (home-screen app), not in a tab. */

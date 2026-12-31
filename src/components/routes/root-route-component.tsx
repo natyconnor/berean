@@ -18,7 +18,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAppVersionMonitor } from "@/hooks/use-app-version-monitor";
 import { usePreviewAutoSignIn } from "@/hooks/use-preview-auto-sign-in";
 import { devLog, logInteraction } from "@/lib/dev-log";
-import { isBereanDesktop } from "@/lib/desktop-platform";
+import { isBereanDesktop, isPwaStandalone } from "@/lib/desktop-platform";
 import { isYearInReviewSampleLocation } from "@/lib/year-in-review/search";
 import { flushOpenNoteDrafts } from "@/lib/note-draft-flush";
 import { TabProvider } from "@/lib/tab-context";
@@ -111,9 +111,14 @@ function RootRouteShell() {
     clearWebSignInReturn();
   }, []);
   // On the website, `/` stays a landing page when signed in (Enter Berean).
-  // The Mac app and a sign-in return go on to the home route instead.
+  // The Mac app, the home-screen app (which always starts at `/`) and a
+  // sign-in return go on to the home route instead.
   const showsSignedInLanding =
-    isHomeMatch && isAuthenticated && !isBereanDesktop() && !isSignInReturn;
+    isHomeMatch &&
+    isAuthenticated &&
+    !isBereanDesktop() &&
+    !isPwaStandalone() &&
+    !isSignInReturn;
   const onboardingStatus = useQuery(
     api.onboarding.getOnboardingStatus,
     isAuthenticated ? {} : "skip",

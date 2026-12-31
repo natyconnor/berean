@@ -102,6 +102,7 @@ const jsdomTsTests = [
   "src/lib/note-draft-saver.test.ts",
   "src/lib/note-draft.test.ts",
   "src/lib/passage-step-resume.test.ts",
+  "src/lib/pwa-manifest.test.ts",
   "src/lib/server-clock.test.ts",
   "src/lib/tab-context-internal.test.ts",
   "src/lib/update-dot.test.ts",

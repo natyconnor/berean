@@ -136,6 +136,7 @@ afterEach(() => {
   sessionStorage.clear();
   window.history.replaceState(null, "", "/");
   delete window.bereanDesktop;
+  Reflect.deleteProperty(window.navigator, "standalone");
   vi.useRealTimers();
 });
 
@@ -256,6 +257,19 @@ describe("RootRouteComponent home page", () => {
 
     expect(screen.getByTestId("app-shell")).toBeInTheDocument();
     expect(screen.getByTestId("route-outlet")).toHaveTextContent("/");
+    expect(loginPaints).not.toContain("Enter Berean");
+  });
+
+  it("sends the home-screen app straight into the app from /", () => {
+    Object.defineProperty(window.navigator, "standalone", {
+      configurable: true,
+      value: true,
+    });
+    authState.isAuthenticated = true;
+    locationState.pathname = "/";
+    render(<RootRouteComponent />);
+
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
     expect(loginPaints).not.toContain("Enter Berean");
   });
 

@@ -20,6 +20,10 @@ https://github.com/natyconnor/berean-desktop/releases/latest/download/Berean.dmg
 
 Open `Berean.dmg`, drag Berean into Applications, then open it and sign in with Google.
 
+**Berean on iPad**
+
+Open [berean.nathanconnor.dev](https://berean.nathanconnor.dev) in Safari, tap Share, then **Add to Home Screen**. Berean gets its own icon and opens full screen. It updates with the website and needs an internet connection.
+
 **Integrations And Keys**
 
 - Convex (database, serverless functions, auth): requires a Convex deployment and the frontend `VITE_CONVEX_URL`

@@ -7,6 +7,7 @@ import { isBereanDesktop, isMacBrowser } from "@/lib/desktop-platform";
 import { startDesktopSignInAttempt } from "@/lib/desktop-sign-in-attempt";
 import { devLog, logInteraction } from "@/lib/dev-log";
 import { HeroBackdrop } from "@/components/hero-backdrop";
+import { AddToHomeScreenHint } from "@/components/pwa/add-to-home-screen-hint";
 import { cn } from "@/lib/utils";
 import { loadTabs } from "@/lib/tab-context-internal";
 import { markWebSignInStarted } from "@/lib/web-sign-in-return";
@@ -388,6 +389,9 @@ export function LoginPage({
               </Link>
             </p>
           </div>
+
+          {/* Above the footer links, which it would cover on an upright iPad. */}
+          <AddToHomeScreenHint className="bottom-32" />
         </>
       )}
     </div>

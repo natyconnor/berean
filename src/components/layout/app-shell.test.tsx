@@ -21,6 +21,9 @@ vi.mock("@/components/feedback/feedback-fab", () => ({
 vi.mock("@/components/year-in-review/launch-modal", () => ({
   YearInReviewLaunchModal: () => <div data-testid="year-in-review-launch" />,
 }));
+vi.mock("@/components/pwa/add-to-home-screen-hint", () => ({
+  AddToHomeScreenHint: () => <div data-testid="add-to-home-screen-hint" />,
+}));
 vi.mock("./mode-dock", () => ({
   ModeDock: () => <div data-testid="mode-dock" />,
 }));
@@ -59,6 +62,9 @@ it("hides tab bar, launch modal, feedback button, and mode dock on Year in Revie
   expect(screen.queryByTestId("tab-bar")).not.toBeInTheDocument();
   expect(screen.queryByTestId("year-in-review-launch")).not.toBeInTheDocument();
   expect(screen.queryByTestId("feedback-fab")).not.toBeInTheDocument();
+  expect(
+    screen.queryByTestId("add-to-home-screen-hint"),
+  ).not.toBeInTheDocument();
   expect(screen.queryByTestId("mode-dock")).not.toBeInTheDocument();
 });
 
@@ -68,5 +74,6 @@ it("restores app chrome on other routes", () => {
   expect(screen.getByTestId("tab-bar")).toBeInTheDocument();
   expect(screen.getByTestId("year-in-review-launch")).toBeInTheDocument();
   expect(screen.getByTestId("feedback-fab")).toBeInTheDocument();
+  expect(screen.getByTestId("add-to-home-screen-hint")).toBeInTheDocument();
   expect(screen.getByTestId("mode-dock")).toBeInTheDocument();
 });
