@@ -9,17 +9,15 @@ import {
 } from "./cards";
 import { makeClock, type YearInReviewClock } from "./context";
 import {
-  buildPhrases,
   colorMonths,
   findMarkedPage,
   pageSegments,
   type ColorTile,
   type MarkedPage,
   type PageVerse,
-  type Phrase,
 } from "./highlights";
 import { formatVerseRefTitle } from "../verse-ref-utils";
-import { buildLinkGraph, verseLabel, type LinkGraph } from "./links";
+import { buildLinkGraph, type LinkGraph } from "./links";
 import {
   buildLadder,
   buildMemoryModel,
@@ -56,12 +54,7 @@ import type {
   YearInReviewRef,
 } from "./types";
 import { findVerseOfYear, type VerseOfYear } from "./verse-of-year";
-import {
-  excerptAround,
-  findWordOfYear,
-  type WordItem,
-  type WordOfYear,
-} from "./words";
+import { excerptAround, findWordOfYear, type WordOfYear } from "./words";
 import {
   stampInYear,
   stampZone,
@@ -98,7 +91,6 @@ export type YearInReviewModel = {
     next: WordsColumn | null;
   };
   graph: LinkGraph;
-  phrases: Phrase[];
   /** `lines` is the chapter's text, null while it loads. */
   page: (MarkedPage & { lines: PageVerse[] | null }) | null;
   colors: ColorTile[][];
@@ -107,14 +99,7 @@ export type YearInReviewModel = {
   climb: ClimbPoint[];
   hardest: HardestWon | null;
   ladder: Ladder;
-  word:
-    | (WordOfYear & {
-        examples: Record<
-          "notes" | "highlights" | "verses",
-          { text: string; meta: string }[]
-        >;
-      })
-    | null;
+  word: (WordOfYear & { examples: { text: string; meta: string }[] }) | null;
   /** Note of the year candidates, best first. */
   noteOfYear: (NoteOfYear & { meta: string })[];
   compass: CompassMonth[];
@@ -125,7 +110,9 @@ export type YearInReviewModel = {
   /** `fallback`: their best-known verse, standing in for the verse of the year. */
   recite: {
     label: string;
-    text: string;
+    book: string;
+    chapter: number;
+    text: string | null;
     byHeart: boolean;
     fallback: boolean;
   } | null;
@@ -172,7 +159,6 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
     : null;
 
   const graph = buildLinkGraph(links);
-  const phrases = buildPhrases(highlights, texts, clock);
   const pageBase = findMarkedPage(highlights);
   const page = pageBase
     ? { ...pageBase, lines: pageSegments(pageBase, highlights, texts, clock) }
@@ -203,27 +189,13 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
       }
     : null;
 
-  // Word of the year.
-  const items: WordItem[] = [
-    ...notes.map((n) => ({ id: n.id, source: "notes" as const, text: n.text })),
-    ...phrases.map((p) => ({
-      id: p.id,
-      source: "highlights" as const,
-      text: p.text,
-    })),
-    ...memory.memorized
-      .filter((m) => m.text)
-      .map((m) => ({
-        id: m.id,
-        source: "verses" as const,
-        text: m.text ?? "",
-      })),
-  ];
-  const wordBase = findWordOfYear(items);
+  const wordBase = findWordOfYear(
+    notes.map((n) => ({ id: n.id, text: n.text })),
+  );
   const word = wordBase
     ? {
         ...wordBase,
-        examples: wordExamples(wordBase, notes, phrases, memory, clock),
+        examples: wordExamples(wordBase, notes),
       }
     : null;
 
@@ -287,7 +259,6 @@ export function buildYearInReview(input: YearInReviewInput): YearInReviewModel {
     home,
     words: { total: noteWords, ...wordsColumns(noteWords) },
     graph,
-    phrases,
     page,
     colors,
     memory,
@@ -383,37 +354,15 @@ function homeLanes(
 function wordExamples(
   word: WordOfYear,
   notes: YearInReviewInput["notes"],
-  phrases: Phrase[],
-  memory: MemoryModel,
-  clock: YearInReviewClock,
-) {
-  const ids = (s: "notes" | "highlights" | "verses") => new Set(word.items[s]);
-  const noteIds = ids("notes");
-  const hlIds = ids("highlights");
-  const vIds = ids("verses");
-  return {
-    notes: notes
-      .filter((n) => noteIds.has(n.id))
-      .slice(0, 2)
-      .map((n) => ({
-        text: excerptAround(ownNoteText(n.text), word.word),
-        meta: n.refs[0] ? firstVerseLabel(n.refs[0]) : "A note",
-      })),
-    highlights: phrases
-      .filter((p) => hlIds.has(p.id))
-      .slice(0, 3)
-      .map((p) => ({
-        text: p.text,
-        meta: verseLabel(p),
-      })),
-    verses: memory.memorized
-      .filter((m) => vIds.has(m.id))
-      .slice(0, 3)
-      .map((m) => ({
-        text: m.label,
-        meta: `Memorized ${dayLabel(clock.year, m.memorizedDay)}`,
-      })),
-  };
+): { text: string; meta: string }[] {
+  const ids = new Set(word.noteIds);
+  return notes
+    .filter((n) => ids.has(n.id))
+    .slice(0, 2)
+    .map((n) => ({
+      text: excerptAround(ownNoteText(n.text), word.word),
+      meta: n.refs[0] ? firstVerseLabel(n.refs[0]) : "A note",
+    }));
 }
 
 function noteMeta(note: YearInReviewNote, clock: YearInReviewClock): string {
@@ -447,39 +396,60 @@ export function isEmptyYear(m: Omit<YearInReviewModel, "cards">) {
   return repeatedActivitySlideCount(m) < MIN_REPEATED_ACTIVITY_CARDS;
 }
 
+function verseKnownByHeart(
+  verse: NonNullable<YearInReviewModel["verse"]>,
+  memory: MemoryModel,
+): boolean {
+  return memory.histories.some(
+    (h) =>
+      h.verse.ref.book === verse.book &&
+      h.verse.ref.chapter === verse.chapter &&
+      h.verse.ref.startVerse <= verse.verse &&
+      h.verse.ref.endVerse >= verse.verse &&
+      h.memorizedAt !== null,
+  );
+}
+
 function buildRecite(
   verse: YearInReviewModel["verse"],
   memory: MemoryModel,
 ): YearInReviewModel["recite"] {
-  if (verse?.text) {
-    const byHeart = memory.histories.some(
-      (h) =>
-        h.verse.ref.book === verse.book &&
-        h.verse.ref.chapter === verse.chapter &&
-        h.verse.ref.startVerse <= verse.verse &&
-        h.verse.ref.endVerse >= verse.verse &&
-        h.memorizedAt !== null,
-    );
+  if (verse) {
+    const byHeart = verseKnownByHeart(verse, memory);
     if (byHeart || memory.memorized.length === 0)
-      return { label: verse.label, text: verse.text, byHeart, fallback: false };
+      return {
+        label: verse.label,
+        book: verse.book,
+        chapter: verse.chapter,
+        text: verse.text,
+        byHeart,
+        fallback: false,
+      };
   }
   // Memory users recite their best-known verse when the verse of the year isn't memorized.
-  const best = [...memory.memorized]
-    .filter((m) => m.text)
-    .sort(
-      (a, b) =>
-        Number(b.mastered) - Number(a.mastered) ||
-        b.history.reviewPoints.length - a.history.reviewPoints.length,
-    )[0];
-  if (best?.text)
+  const best = [...memory.memorized].sort(
+    (a, b) =>
+      Number(b.mastered) - Number(a.mastered) ||
+      b.history.reviewPoints.length - a.history.reviewPoints.length,
+  )[0];
+  if (best)
     return {
       label: best.label,
+      book: best.book,
+      chapter: best.chapter,
       text: best.text,
       byHeart: true,
       fallback: best.label !== verse?.label,
     };
-  return verse?.text
-    ? { label: verse.label, text: verse.text, byHeart: false, fallback: false }
+  return verse
+    ? {
+        label: verse.label,
+        book: verse.book,
+        chapter: verse.chapter,
+        text: verse.text,
+        byHeart: false,
+        fallback: false,
+      }
     : null;
 }
 
@@ -498,9 +468,7 @@ function cardEligibility(
     home: m.home !== null,
     words: t.noteWords >= 1000,
     web: t.links >= 5,
-    // Phrases and the page also wait for their Bible text.
-    poem: m.phrases.length >= 10,
-    page: m.page !== null && m.page.lines !== null,
+    page: m.page !== null,
     color: t.highlights >= 10 && highlightMonths >= 3,
     heart: t.memorized >= 1,
     strength: m.timeToLearn.memorizedDays !== null,
@@ -530,4 +498,22 @@ function cardStatuses(m: Omit<YearInReviewModel, "cards">): CardStatus[] {
     shown:
       def.act === MEMORY_ACT ? memoryCards.includes(def) : eligible[def.id],
   }));
+}
+
+/** Unique chapters whose ESV text the verse, page, and Recite slides quote. */
+export function yearInReviewTextChapters(
+  m: Omit<YearInReviewModel, "cards">,
+): { book: string; chapter: number }[] {
+  const out: { book: string; chapter: number }[] = [];
+  const seen = new Set<string>();
+  const add = (book: string, chapter: number) => {
+    const k = chapterKey(book, chapter);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ book, chapter });
+  };
+  if (m.verse) add(m.verse.book, m.verse.chapter);
+  if (m.page) add(m.page.book, m.page.chapter);
+  if (m.recite) add(m.recite.book, m.recite.chapter);
+  return out;
 }

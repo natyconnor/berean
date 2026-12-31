@@ -8,7 +8,6 @@ export type CardId =
   | "home"
   | "words"
   | "web"
-  | "poem"
   | "page"
   | "color"
   | "heart"
@@ -61,7 +60,6 @@ export const CARD_DEFS: readonly CardDef[] = [
   { id: "home", act: 1, theme: "parch" },
   { id: "words", act: 2, theme: "parch" },
   { id: "web", act: 2, theme: "indigo" },
-  { id: "poem", act: 2, theme: "parch" },
   { id: "page", act: 2, theme: "parch" },
   { id: "color", act: 2, theme: "parch" },
   { id: "heart", act: MEMORY_ACT, theme: "night" },

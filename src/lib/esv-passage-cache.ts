@@ -50,3 +50,41 @@ export function setCachedPassage(query: string, data: EsvChapterData): void {
   // A full sessionStorage just skips caching.
   writeStorageItem("session", passageCacheKey(query), JSON.stringify(data));
 }
+
+/** Survives tab close so Year in Review can skip the ESV API on a later visit. */
+const PERSIST_PREFIX = "berean:year-in-review-esv-";
+
+function persistKey(query: string): string {
+  return `${PERSIST_PREFIX}${query}`;
+}
+
+/** A chapter saved across tabs, or null. */
+export function getPersistedPassage(query: string): EsvChapterData | null {
+  const text = readStorageItem("local", persistKey(query));
+  return text ? parsePassage(text) : null;
+}
+
+export function setPersistedPassage(query: string, data: EsvChapterData): void {
+  writeStorageItem("local", persistKey(query), JSON.stringify(data));
+}
+
+/**
+ * Session cache, then the tab-surviving copy. A hit on the latter fills the
+ * session so the reader in this tab does not refetch.
+ */
+export function readYearInReviewPassage(query: string): EsvChapterData | null {
+  const session = getCachedPassage(query);
+  if (session) return session;
+  const persisted = getPersistedPassage(query);
+  if (!persisted) return null;
+  setCachedPassage(query, persisted);
+  return getCachedPassage(query) ?? persisted;
+}
+
+export function writeYearInReviewPassage(
+  query: string,
+  data: EsvChapterData,
+): void {
+  setCachedPassage(query, data);
+  setPersistedPassage(query, data);
+}

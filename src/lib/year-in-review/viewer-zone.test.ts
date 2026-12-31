@@ -148,9 +148,7 @@ describe("a verse memorized December 31 in Los Angeles, viewed from Tokyo", () =
       input({ timeZone: TOKYO, notes, memory, texts }),
     );
     expect(model.word?.word).toBe("love");
-    expect(model.word?.examples.verses).toEqual([
-      { text: "Romans 8:28", meta: "Memorized Dec 31" },
-    ]);
+    expect(model.word?.examples[0]?.meta).toBe("Romans 8:28");
   });
 });
 

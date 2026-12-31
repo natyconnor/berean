@@ -1,9 +1,9 @@
 import { ownNoteText } from "./notes";
 
 /**
- * Word of the year and "A line you wrote". Each note, highlight or memorized
- * verse counts a word once, however many times the word appears in it, so one
- * long note can't win alone. Common words are skipped and plurals merged.
+ * Word of the year. Each note counts a word once, however many times the word
+ * appears in it, so one long note can't win alone. Common words are skipped
+ * and plurals merged. Highlights and memorized verses are not scanned.
  */
 
 const STOP_WORDS = new Set(
@@ -81,66 +81,38 @@ export function wordSet(text: string, known: ReadonlySet<string>): Set<string> {
   return new Set(rawWords(text).map((w) => normalize(w, known)));
 }
 
-export type WordSource = "notes" | "highlights" | "verses";
-export type WordItem = { id: string; source: WordSource; text: string };
+export type WordItem = { id: string; text: string };
 
 export type WordOfYear = {
   word: string;
-  /** Items containing it, per source. */
-  counts: Record<WordSource, number>;
-  sources: number;
-  total: number;
-  /** Item ids that contain it, per source. */
-  items: Record<WordSource, string[]>;
+  /** Notes containing it. */
+  count: number;
+  noteIds: string[];
 };
 
 /**
- * The word found in the most items that appears in at least two of notes,
- * highlights and memorized verses. Ties go to more sources, then A–Z.
+ * The word found in the most notes, if it appears in at least two. Ties go
+ * to A–Z. Quoted verse lines inside notes are ignored.
  */
 export function findWordOfYear(items: readonly WordItem[]): WordOfYear | null {
   const known = new Set<string>();
   for (const item of items) for (const w of rawWords(item.text)) known.add(w);
   const table = new Map<string, WordOfYear>();
   for (const item of items) {
-    const text = item.source === "notes" ? ownNoteText(item.text) : item.text;
+    const text = ownNoteText(item.text);
     for (const w of wordSet(text, known)) {
       let row = table.get(w);
       if (!row) {
-        row = {
-          word: w,
-          counts: { notes: 0, highlights: 0, verses: 0 },
-          sources: 0,
-          total: 0,
-          items: { notes: [], highlights: [], verses: [] },
-        };
+        row = { word: w, count: 0, noteIds: [] };
         table.set(w, row);
       }
-      row.counts[item.source] += 1;
-      row.items[item.source].push(item.id);
-      row.total += 1;
+      row.count += 1;
+      row.noteIds.push(item.id);
     }
   }
-  // Each source weighs the same: a word's score is the share of notes it's in,
-  // plus the share of highlights, plus the share of memorized verses. Without
-  // this, a year of long notes would always pick a note word.
-  const sizes = { notes: 0, highlights: 0, verses: 0 };
-  for (const item of items) sizes[item.source] += 1;
-  const SOURCES = ["notes", "highlights", "verses"] as const;
-  const score = (r: WordOfYear) =>
-    SOURCES.reduce((s, k) => s + (sizes[k] ? r.counts[k] / sizes[k] : 0), 0);
   const ranked = [...table.values()]
-    .map((r) => ({
-      ...r,
-      sources: SOURCES.filter((s) => r.counts[s] > 0).length,
-    }))
-    .filter((r) => r.sources >= 2 && r.total >= 3)
-    .sort(
-      (a, b) =>
-        score(b) - score(a) ||
-        b.sources - a.sources ||
-        a.word.localeCompare(b.word),
-    );
+    .filter((r) => r.count >= 2)
+    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
   return ranked[0] ?? null;
 }
 

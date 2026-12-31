@@ -34,17 +34,8 @@ type Brick = {
   verse: number;
 };
 
-function firstWords(text: string | null, n = 9) {
-  if (!text) return "";
-  const w = text.replace(/\s+/g, " ").trim().split(" ");
-  return w
-    .slice(0, n)
-    .join(" ")
-    .replace(/[,;:.]$/, "");
-}
-
 /**
- * Act 3: the wall of memorized verses. Big bricks with the opening words
+ * Act 3: the wall of memorized verses. Big bricks with the reference
  * up to 12, the mock's wall up to 40, a compact wall past that.
  */
 export function HeartCard({ model }: CardProps) {
@@ -168,12 +159,7 @@ export function HeartCard({ model }: CardProps) {
                   )
                 }
               >
-                {mode === "big" ? (
-                  <>
-                    <b>{b.label}</b>
-                    {b.text ? <q>{firstWords(b.text)}</q> : null}
-                  </>
-                ) : null}
+                {mode === "big" ? <b>{b.label}</b> : null}
               </i>
             );
           })}

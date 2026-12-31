@@ -6,7 +6,6 @@ import {
   passageMasteredByYearEnd,
   type VerseHistory,
 } from "./memory-history";
-import { countWords } from "./notes";
 import {
   verseKey,
   type YearInReviewMemory,
@@ -99,10 +98,6 @@ const DEFAULT_VERSE_WORDS = 24;
  */
 const WORDS_PER_MINUTE = 30;
 
-function wordsOf(text: string | null): number {
-  return text ? countWords(text) : DEFAULT_VERSE_WORDS;
-}
-
 function passageText(
   p: YearInReviewPassage,
   texts: YearInReviewTexts,
@@ -181,7 +176,7 @@ export function buildMemoryModel(
           chapter: v.ref.chapter,
           verse: v.ref.startVerse,
           text,
-          words: wordsOf(text),
+          words: DEFAULT_VERSE_WORDS,
           memorizedAt: h.memorizedAt,
           memorizedDay: dayOfDate(h.memorizedDate, clock),
           mastered: h.mastered,
@@ -216,7 +211,7 @@ export function buildMemoryModel(
         name: p.name,
         memorizedAt: p.memorizedAt,
         memorizedDay,
-        words: text ? countWords(text) : verses * DEFAULT_VERSE_WORDS,
+        words: verses * DEFAULT_VERSE_WORDS,
         text,
         mastered: passageMasteredByYearEnd(p, clock),
         ...passageLabelRef(p),
@@ -226,7 +221,7 @@ export function buildMemoryModel(
 
   const tries: Try[] = [];
   for (const v of memory.verses) {
-    const words = wordsOf(textById.get(v.id) ?? null);
+    const words = DEFAULT_VERSE_WORDS;
     for (const t of v.tries) {
       if (!tryInYear(t, clock)) continue;
       // A Read step shows the verse; nothing is recited.
@@ -240,8 +235,9 @@ export function buildMemoryModel(
     }
   }
   for (const p of memory.passages) {
-    const text = passageText(p, texts);
-    const total = text ? countWords(text) : DEFAULT_VERSE_WORDS * 4;
+    const total =
+      p.pieces.reduce((s, x) => s + x.endVerse - x.startVerse + 1, 0) *
+      DEFAULT_VERSE_WORDS;
     const pieceWords = total / Math.max(1, p.pieces.length);
     for (const t of p.tries) {
       if (!tryInYear(t, clock)) continue;

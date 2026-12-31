@@ -2,9 +2,9 @@ import { useQuery } from "convex-helpers/react/cache";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import { readStorageItem, writeStorageItem } from "@/lib/browser-storage";
-import { joinList } from "@/lib/join-list";
 import { firstLetters, reciteHits } from "@/lib/year-in-review/recite";
 import { MONTHS_LONG } from "@/lib/year-in-review/year-range";
+import { VerseLoadBody } from "./card-load";
 import {
   fmt,
   plural,
@@ -24,50 +24,35 @@ function quoted(text: string) {
   return `“${text.replace(/^[“"]|[”"]$/g, "")}”`;
 }
 
-/** Act 4: the word that showed up across their notes, highlights and verses. */
+/** Act 4: the word that showed up across their notes. */
 export function WordCard({ model }: CardProps) {
   const word = model.word;
   if (!word) return null;
-  const lanes = (
-    [
-      ["notes", "note", "notes"],
-      ["highlights", "highlight", "highlights"],
-      ["verses", "memorized verse", "memorized verses"],
-    ] as const
-  ).filter(([k]) => word.counts[k] > 0);
-  const counted = lanes.map(([k, one, many]) =>
-    plural(word.counts[k], one, many),
-  );
   return (
     <Two
       txt={
         <>
           <h2>Your word of the year</h2>
           <div className="word">{word.word}</div>
-          <p className="sub">
-            It came up in {joinList(counted)}. No other word ran through as much
-            of your year.
-          </p>
+          <p className="sub">It came up in {plural(word.count, "note")}.</p>
         </>
       }
       vis={
-        <div className={`lanes${lanes.length === 2 ? " two" : ""}`}>
-          {lanes.map(([k, one, many]) => (
-            <div className="lane" key={k}>
-              <h3>
-                <b>{word.counts[k]}</b>
-                {word.counts[k] === 1 ? one : many}
-              </h3>
-              <ul>
-                {word.examples[k].map((x, i) => (
-                  <li key={i}>
-                    {k === "verses" ? x.text : quoted(x.text)}
-                    <small>{x.meta}</small>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div className="lanes one">
+          <div className="lane">
+            <h3>
+              <b>{word.count}</b>
+              {word.count === 1 ? "note" : "notes"}
+            </h3>
+            <ul>
+              {word.examples.map((x, i) => (
+                <li key={i}>
+                  {quoted(x.text)}
+                  <small>{x.meta}</small>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       }
     />
@@ -356,7 +341,15 @@ export function VerseCard({ model }: CardProps) {
   return (
     <Solo>
       <p className="eyebrow">Your verse of the year</p>
-      {v.text ? <p className="verse">{v.text}</p> : null}
+      <VerseLoadBody
+        book={v.book}
+        chapter={v.chapter}
+        ready={v.text !== null}
+        failedLabel="Couldn't load this verse."
+        placeholderLines={3}
+      >
+        <p className="verse">{v.text}</p>
+      </VerseLoadBody>
       <p className="vref">{v.label}</p>
       <div className="chips">
         {v.evidence.map((e) => (
@@ -377,24 +370,76 @@ export function ReciteCard({ model }: CardProps) {
   const [letters, setLetters] = useState(false);
   const [hits, setHits] = useState<Set<number> | null>(null);
   if (!rc) return null;
-  const words = rc.text.replace(/\s+/g, " ").trim().split(" ");
-  if (!rc.byHeart)
-    return (
-      <Solo>
-        <h2>One more time, slowly</h2>
-        <p className="verse reveal">
-          {words.map((w, i) => (
-            <span
-              key={i}
-              style={{ animationDelay: `${(i * 0.3).toFixed(2)}s` }}
-            >
-              {w}{" "}
-            </span>
-          ))}
-        </p>
-        <p className="vref">{rc.label}</p>
-      </Solo>
-    );
+  const heading = rc.byHeart ? (
+    <>
+      {rc.fallback ? <p className="eyebrow">One you know by heart</p> : null}
+      <h2>Can you still say {rc.label}?</h2>
+    </>
+  ) : (
+    <h2>One more time, slowly</h2>
+  );
+  const words = (rc.text ?? "").replace(/\s+/g, " ").trim().split(" ");
+  const body = !rc.byHeart ? (
+    <>
+      <p className="verse reveal">
+        {words.map((w, i) => (
+          <span key={i} style={{ animationDelay: `${(i * 0.3).toFixed(2)}s` }}>
+            {w}{" "}
+          </span>
+        ))}
+      </p>
+      <p className="vref">{rc.label}</p>
+    </>
+  ) : (
+    <ReciteFromMemory
+      label={rc.label}
+      text={rc.text ?? ""}
+      words={words}
+      typed={typed}
+      setTyped={setTyped}
+      letters={letters}
+      setLetters={setLetters}
+      hits={hits}
+      setHits={setHits}
+    />
+  );
+  return (
+    <Solo>
+      {heading}
+      <VerseLoadBody
+        book={rc.book}
+        chapter={rc.chapter}
+        ready={rc.text !== null}
+        failedLabel="Couldn't load this verse."
+        placeholderLines={4}
+      >
+        {body}
+      </VerseLoadBody>
+    </Solo>
+  );
+}
+
+function ReciteFromMemory({
+  label,
+  text,
+  words,
+  typed,
+  setTyped,
+  letters,
+  setLetters,
+  hits,
+  setHits,
+}: {
+  label: string;
+  text: string;
+  words: string[];
+  typed: string;
+  setTyped: (v: string) => void;
+  letters: boolean;
+  setLetters: (v: boolean | ((prev: boolean) => boolean)) => void;
+  hits: Set<number> | null;
+  setHits: (v: Set<number>) => void;
+}) {
   const pct = hits ? Math.round((hits.size / words.length) * 100) : 0;
   const msg =
     pct >= 90
@@ -407,18 +452,16 @@ export function ReciteCard({ model }: CardProps) {
     .join(" ")
     .replace(/[,;:.]$/, "");
   return (
-    <Solo>
-      {rc.fallback ? <p className="eyebrow">One you know by heart</p> : null}
-      <h2>Can you still say {rc.label}?</h2>
+    <>
       <p className="sub">Type it from memory.</p>
       <textarea
-        aria-label={`Type ${rc.label} from memory`}
+        aria-label={`Type ${label} from memory`}
         placeholder={`${opener}…`}
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
         onClick={stop}
       />
-      {letters ? <p className="fl">{firstLetters(rc.text)}</p> : null}
+      {letters ? <p className="fl">{firstLetters(text)}</p> : null}
       <div className="acts">
         <button
           type="button"
@@ -454,7 +497,7 @@ export function ReciteCard({ model }: CardProps) {
           </p>
         </div>
       ) : null}
-    </Solo>
+    </>
   );
 }
 

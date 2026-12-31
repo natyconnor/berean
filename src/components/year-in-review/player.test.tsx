@@ -8,7 +8,7 @@ import { buildYearInReview } from "@/lib/year-in-review/model";
 import { YearInReviewPlayer } from "./player";
 
 const input = buildSampleInput("full", 2026);
-/** Before Bible text loads: cards that quote it aren't in the deck yet. */
+/** Before Bible text loads: verse, page, and Recite stay in the deck. */
 const withoutText = buildYearInReview({ ...input, texts: new Map() });
 const withText = buildYearInReview(input);
 const NOTICE = "Scripture quotations are from the ESV® Bible.";
@@ -82,6 +82,18 @@ describe("YearInReviewPlayer chrome", () => {
   });
 });
 
+describe("YearInReviewPlayer progress", () => {
+  it("keeps the same number of segments before and after chapter text", () => {
+    const { rerender, container } = play(withoutText);
+    const n = container.querySelectorAll(".prog i").length;
+    expect(n).toBe(withText.cards.filter((c) => c.shown).length);
+    rerender(
+      <YearInReviewPlayer model={withText} onClose={onClose} notice={NOTICE} />,
+    );
+    expect(container.querySelectorAll(".prog i").length).toBe(n);
+  });
+});
+
 describe("YearInReviewPlayer deep links", () => {
   it("opens the time-to-learn card from ?card=strength", () => {
     expect(withText.cards.find((c) => c.id === "strength")?.shown).toBe(true);
@@ -92,19 +104,15 @@ describe("YearInReviewPlayer deep links", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens a linked card once it joins the deck", () => {
-    expect(withoutText.cards.find((c) => c.id === "page")?.shown).toBe(false);
-    const { rerender } = play(withoutText, { initialCard: "page" });
-    expect(shownCard()).toBe("open");
-    rerender(
-      <YearInReviewPlayer
-        model={withText}
-        initialCard="page"
-        onClose={onClose}
-        notice={NOTICE}
-      />,
-    );
+  it("opens a linked page slide before its chapter text arrives", () => {
+    expect(withoutText.cards.find((c) => c.id === "page")?.shown).toBe(true);
+    play(withoutText, { initialCard: "page" });
     expect(shownCard()).toBe("page");
+  });
+
+  it("opens Slide 1 for the retired Found poem link", () => {
+    play(withText, { initialCard: "poem" });
+    expect(shownCard()).toBe("open");
   });
 
   it("swaps off strength instantly when reduced motion is on", () => {
@@ -119,7 +127,7 @@ describe("YearInReviewPlayer deep links", () => {
     const { rerender } = play(withoutText, { initialCard: "page" });
     goNext();
     const moved = shownCard();
-    expect(moved).not.toBe("open");
+    expect(moved).not.toBe("page");
     rerender(
       <YearInReviewPlayer
         model={withText}

@@ -281,6 +281,10 @@
 .year-in-review .btn:hover {
   background: color-mix(in srgb, var(--i) 8%, transparent);
 }
+.year-in-review .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .year-in-review .btn.pri {
   background: var(--a);
   border-color: var(--a);
@@ -422,12 +426,6 @@
   }
   .year-in-review .has-switcher .fig {
     flex: none;
-  }
-  .year-in-review .has-switcher .poembox {
-    flex: none;
-    height: min(50dvh, 360px);
-    min-height: 200px;
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }
 

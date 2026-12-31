@@ -1,13 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatBookChapter } from "@/lib/bible-books";
-import {
-  HIGHLIGHT_ORDER,
-  highlightHex,
-  type Phrase,
-} from "@/lib/year-in-review/highlights";
+import { getChapterVerseCount } from "@/lib/bible-verse-counts";
+import { HIGHLIGHT_ORDER, highlightHex } from "@/lib/year-in-review/highlights";
 import { verseLabel } from "@/lib/year-in-review/links";
 import { waffleLayout } from "@/lib/year-in-review/notes";
 import { MONTHS_LONG, MONTHS_SHORT } from "@/lib/year-in-review/year-range";
+import { VerseLoadBody } from "./card-load";
 import {
   dateLabel,
   fmt,
@@ -140,154 +138,6 @@ export function WordsCard({ model }: CardProps) {
   );
 }
 
-/**
- * Act 2: every highlight read as one page, scrolling in an endless loop.
- * The list is rendered twice and scrollTop wraps at the seam, so it never
- * stops or jumps back. Hover pauses it; the wheel still scrolls by hand.
- * A list that fits in the box is rendered once and stays still.
- */
-export function PoemCard({ model }: CardProps) {
-  const { tip, hideTip, reducedMotion } = useStage();
-  const [grouped, setGrouped] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const copyRef = useRef<HTMLSpanElement>(null);
-  const hover = useRef(false);
-  const [loops, setLoops] = useState(false);
-  const list: Phrase[] = grouped
-    ? HIGHLIGHT_ORDER.flatMap((c) =>
-        model.phrases.filter((p) => p.color === c),
-      ).concat(model.phrases.filter((p) => !HIGHLIGHT_ORDER.includes(p.color)))
-    : model.phrases;
-
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const copy = copyRef.current;
-    if (!box || !copy) return;
-    const update = () => setLoops(copy.offsetHeight > box.clientHeight);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(box);
-    // The text's own height changes when its font loads or it regroups.
-    if (copy.parentElement) observer.observe(copy.parentElement);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const box = boxRef.current;
-    const copy = copyRef.current;
-    if (!box || !copy) return;
-    box.scrollTop = 0;
-    if (!loops) return;
-    // Height of one copy, including the separator after it.
-    const period = () => copy.offsetHeight;
-    const wrap = () => {
-      const p = period();
-      if (p <= 0) return;
-      if (box.scrollTop >= p) box.scrollTop -= p;
-      else if (box.scrollTop <= 0) box.scrollTop += p;
-    };
-    box.addEventListener("scroll", wrap, { passive: true });
-    if (reducedMotion) return () => box.removeEventListener("scroll", wrap);
-    let raf = 0;
-    let prev = performance.now();
-    let pause = 1.5;
-    let carry = 0;
-    const frame = (now: number) => {
-      const dt = Math.min(0.1, (now - prev) / 1000);
-      prev = now;
-      if (!hover.current) {
-        if (pause > 0) pause -= dt;
-        else {
-          // scrollTop rounds to whole pixels; carry the remainder.
-          carry += dt * 22;
-          const step = Math.floor(carry);
-          if (step > 0) {
-            carry -= step;
-            box.scrollTop += step;
-            wrap();
-          }
-        }
-      }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      box.removeEventListener("scroll", wrap);
-    };
-  }, [grouped, loops, reducedMotion]);
-
-  const copy = (key: string, ref?: React.Ref<HTMLSpanElement>) => (
-    <span ref={ref} key={key} aria-hidden={key === "b" ? true : undefined}>
-      {list.map((p) => (
-        <span key={p.id}>
-          <mark
-            style={{ background: highlightHex(p.color) }}
-            onMouseMove={(e) =>
-              tip(
-                e,
-                <>
-                  <b>{verseLabel(p)}</b>
-                  <br />
-                  Highlighted {dateLabel(model, p.day)}
-                </>,
-              )
-            }
-          >
-            {p.text}
-          </mark>{" "}
-        </span>
-      ))}
-      <span className="sep" />
-    </span>
-  );
-
-  return (
-    <Two
-      txt={
-        <>
-          <h2>Everything you highlighted this year</h2>
-          <p className="sub">
-            All {plural(model.totals.highlights, "highlight")},{" "}
-            {grouped ? "grouped by color" : "Genesis to Revelation"}.
-          </p>
-          <div className="acts">
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={grouped}
-              onClick={(e) => {
-                stop(e);
-                setGrouped((g) => !g);
-              }}
-            >
-              {grouped ? "Bible order" : "Group by color"}
-            </button>
-          </div>
-        </>
-      }
-      vis={
-        <div
-          className="poembox"
-          ref={boxRef}
-          onMouseEnter={() => {
-            hover.current = true;
-          }}
-          onMouseLeave={() => {
-            hover.current = false;
-            hideTip();
-          }}
-        >
-          <p className="poem">
-            {copy("a", copyRef)}
-            {loops ? copy("b") : null}
-          </p>
-        </div>
-      }
-    />
-  );
-}
-
 /** Act 2: the real chapter with the highlights in place. */
 export function PageCard({ model }: CardProps) {
   const page = model.page;
@@ -298,15 +148,36 @@ export function PageCard({ model }: CardProps) {
   const marked = lines
     .filter((l) => l.segments.some((s) => s.highlightId))
     .map((l) => l.verse);
-  const lo = Math.max(1, (marked[0] ?? 1) - 2);
-  const hi = (marked[marked.length - 1] ?? 1) + 2;
+  const chapterVerses = page
+    ? (getChapterVerseCount(page.book, page.chapter) ?? page.lastVerse)
+    : 1;
+  const first = marked[0] ?? page?.firstVerse ?? 1;
+  const last = marked[marked.length - 1] ?? page?.lastVerse ?? 1;
+  const lo = Math.max(1, first - 2);
+  const hi = Math.min(chapterVerses, last + 2);
+  const placeholderLines = hi - lo + 1;
   // Shrink the type until the whole chapter fits. Below 12px, show only the
   // marked stretch (two verses either side). Done on the DOM, not in state,
   // so it settles in one pass on every resize.
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
-    const fits = () => el.scrollHeight <= el.clientHeight + 1;
+    const fits = () => {
+      if (!el.querySelector("[data-v]")) {
+        const visEl = el.closest(".vis");
+        // Live (no sample switcher) vis is leftover column space. Leave
+        // one line so the sizer uses the same 19→ shrink as loaded text.
+        if (
+          !el.closest(".has-switcher") &&
+          visEl instanceof HTMLElement &&
+          visEl.clientHeight > 0
+        ) {
+          const lh = parseFloat(getComputedStyle(el).lineHeight) || 0;
+          return el.scrollHeight <= visEl.clientHeight - lh + 1;
+        }
+      }
+      return el.scrollHeight <= el.clientHeight + 1;
+    };
     const windowed = (on: boolean) => {
       el.querySelectorAll<HTMLElement>("[data-v]").forEach((s) => {
         const v = Number(s.dataset.v);
@@ -323,6 +194,12 @@ export function PageCard({ model }: CardProps) {
         el.style.fontSize = `${f}px`;
         if (fits()) return;
       }
+      // Placeholder sizer, not chapter text: keep 19px / 1.65. The
+      // windowed 11px pass is for verses.
+      if (!el.querySelector("[data-v]")) {
+        el.style.fontSize = "19px";
+        return;
+      }
       windowed(true);
       for (let f = 19; f >= 11; f--) {
         el.style.fontSize = `${f}px`;
@@ -336,7 +213,7 @@ export function PageCard({ model }: CardProps) {
     ro.observe(parent);
     return () => ro.disconnect();
   }, [lo, hi, lines.length]);
-  if (!page?.lines) return null;
+  if (!page) return null;
   const title = formatBookChapter(page.book, page.chapter);
   let ink = 0;
   return (
@@ -354,53 +231,64 @@ export function PageCard({ model }: CardProps) {
         <div className="page">
           <div
             ref={sheetRef}
-            className={`sheet${entered && !reducedMotion ? " anim" : ""}`}
-            style={{ lineHeight: 1.65 }}
+            className={`sheet${entered && !reducedMotion && page.lines ? " anim" : ""}`}
+            style={{
+              lineHeight: 1.65,
+              ["--page-lines" as string]: String(placeholderLines),
+            }}
             onMouseLeave={hideTip}
           >
             <h3>{title}</h3>
-            <p>
-              <span data-ell="lo" hidden>
-                …{" "}
-              </span>
-              {lines.map((l) => (
-                <span key={l.verse} data-v={l.verse}>
-                  <sup>{l.verse}</sup>
-                  {l.segments.map((s, i) =>
-                    s.highlightId ? (
-                      <mark
-                        key={i}
-                        style={{
-                          background: `linear-gradient(${highlightHex(s.color ?? "yellow")},${highlightHex(s.color ?? "yellow")}) no-repeat`,
-                          backgroundSize: "100% 100%",
-                          animationDelay: `${0.25 + ink++ * 0.12}s`,
-                        }}
-                        onMouseMove={(e) =>
-                          tip(
-                            e,
-                            <>
-                              <b>{verseLabel({ ...page, verse: l.verse })}</b>
-                              <br />
-                              {cap(s.color ?? "yellow")} ·{" "}
-                              {s.day !== undefined
-                                ? `Highlighted ${dateLabel(model, s.day)}`
-                                : "Highlighted"}
-                            </>,
-                          )
-                        }
-                      >
-                        {s.text}
-                      </mark>
-                    ) : (
-                      <span key={i}>{s.text}</span>
-                    ),
-                  )}{" "}
+            <VerseLoadBody
+              book={page.book}
+              chapter={page.chapter}
+              ready={page.lines !== null}
+              failedLabel="Couldn't load this chapter."
+              placeholderLines={placeholderLines}
+            >
+              <p>
+                <span data-ell="lo" hidden>
+                  …{" "}
                 </span>
-              ))}
-              <span data-ell="hi" hidden>
-                …
-              </span>
-            </p>
+                {lines.map((l) => (
+                  <span key={l.verse} data-v={l.verse}>
+                    <sup>{l.verse}</sup>
+                    {l.segments.map((s, i) =>
+                      s.highlightId ? (
+                        <mark
+                          key={i}
+                          style={{
+                            background: `linear-gradient(${highlightHex(s.color ?? "yellow")},${highlightHex(s.color ?? "yellow")}) no-repeat`,
+                            backgroundSize: "100% 100%",
+                            animationDelay: `${0.25 + ink++ * 0.12}s`,
+                          }}
+                          onMouseMove={(e) =>
+                            tip(
+                              e,
+                              <>
+                                <b>{verseLabel({ ...page, verse: l.verse })}</b>
+                                <br />
+                                {cap(s.color ?? "yellow")} ·{" "}
+                                {s.day !== undefined
+                                  ? `Highlighted ${dateLabel(model, s.day)}`
+                                  : "Highlighted"}
+                              </>,
+                            )
+                          }
+                        >
+                          {s.text}
+                        </mark>
+                      ) : (
+                        <span key={i}>{s.text}</span>
+                      ),
+                    )}{" "}
+                  </span>
+                ))}
+                <span data-ell="hi" hidden>
+                  …
+                </span>
+              </p>
+            </VerseLoadBody>
           </div>
         </div>
       }
@@ -415,7 +303,6 @@ export function ColorCard({ model }: CardProps) {
   const [only, setOnly] = useState<string | null>(null);
   const [ref, { w: W, h: H }] = useSize<HTMLDivElement>();
   const months = model.colors;
-  const byId = new Map(model.phrases.map((p) => [p.id, p]));
   const counts = new Map<string, number>();
   for (const m of months)
     for (const t of m) counts.set(t.color, (counts.get(t.color) ?? 0) + 1);
@@ -476,7 +363,6 @@ export function ColorCard({ model }: CardProps) {
                 style={{ width: perRow * (size + 3) - 2, alignSelf: "center" }}
               >
                 {tiles.map((t) => {
-                  const p = byId.get(t.id);
                   const delay = k++ * 18;
                   return (
                     <i
@@ -493,15 +379,6 @@ export function ColorCard({ model }: CardProps) {
                           e,
                           <>
                             <b>{verseLabel(t)}</b> · {dateLabel(model, t.day)}
-                            {p ? (
-                              <>
-                                <br />“
-                                {p.text.length > 120
-                                  ? `${p.text.slice(0, 118)}…`
-                                  : p.text}
-                                ”
-                              </>
-                            ) : null}
                           </>,
                         )
                       }

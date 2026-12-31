@@ -8,4 +8,6 @@ export const STILL_STAGE: StageApi = {
   restart: () => undefined,
   next: () => undefined,
   sample: true,
+  chapterLoad: () => "ready",
+  retryChapter: () => undefined,
 };
