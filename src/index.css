@@ -261,6 +261,54 @@
   }
 }
 
+/* The home page's lamplight, which follows the mouse (home/lamp-light.tsx).
+   It adds light and never darkens: the reveal scales up what is under it, so
+   the painting brightens and black stays black. */
+.lamp-light > * {
+  /* Faded here and not on the parent, where it would stop them blending with
+     the page. */
+  opacity: 0;
+  transition: opacity 700ms ease-out;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  border-radius: 9999px;
+  transform: translate3d(var(--lamp-x, 0), var(--lamp-y, 0), 0)
+    translate(-50%, -50%);
+}
+
+.lamp-light[data-lit] > * {
+  opacity: 1;
+}
+
+.lamp-light-reveal {
+  width: 620px;
+  height: 620px;
+  background: radial-gradient(
+    circle,
+    rgb(120, 92, 56) 0%,
+    rgb(74, 54, 30) 30%,
+    rgb(26, 18, 9) 58%,
+    rgb(0, 0, 0) 72%
+  );
+  mix-blend-mode: color-dodge;
+}
+
+.lamp-light-warmth {
+  width: 980px;
+  height: 980px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 184, 96, 0.13) 0%,
+    rgba(255, 158, 66, 0.07) 28%,
+    rgba(255, 132, 40, 0.025) 50%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+}
+
 /* Candlelight — theme tokens (see docs/note-candlelight-v2-spec.md).
    --background and --card must not be declared here. This class sits on the app
    shell, and a custom property set on a descendant shadows the inherited value

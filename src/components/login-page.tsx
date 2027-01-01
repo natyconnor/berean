@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronDown, Download } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { HomePageAbout } from "@/components/home/home-page-about";
+import { LampLight } from "@/components/home/lamp-light";
 import { LoginPageAtmosphere } from "@/components/login-page-atmosphere";
 import {
   isBereanDesktop,
@@ -156,6 +157,11 @@ export function LoginPage({
       className="relative z-10 flex min-h-svh flex-1 flex-col items-center overflow-hidden px-6 py-12 text-center"
     >
       <HeroBackdrop translate="calc(var(--mx, 0) * 8px) calc(var(--my, 0) * 8px)" />
+
+      {/* Blends the painting's last edge into the section below it. */}
+      {showsAbout ? (
+        <div className="absolute inset-x-0 bottom-0 h-32 bg-linear-to-b from-transparent to-[#0b0805]" />
+      ) : null}
 
       {!isLoading && <LoginPageAtmosphere />}
 
@@ -364,6 +370,7 @@ export function LoginPage({
       {openingScreen}
       {showsAbout ? (
         <div ref={aboutRef}>
+          <LampLight />
           <HomePageAbout
             action={
               isSignedIn ? (

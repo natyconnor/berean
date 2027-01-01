@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import {
   HOME_PAGE_CLOSING,
@@ -34,5 +35,18 @@ describe("HomePageAbout", () => {
       "https://github.com/natyconnor/berean/issues",
     );
     expect(screen.getByText(/ESV® Bible/)).toBeInTheDocument();
+  });
+
+  it("opens a screenshot larger when clicked, and closes it again", async () => {
+    const user = userEvent.setup();
+    render(<HomePageAbout action={null} />);
+
+    await user.click(
+      screen.getByRole("button", { name: /^Enlarge screenshot: Psalm 1/ }),
+    );
+    expect(screen.getByRole("dialog", { name: /^Psalm 1/ })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
