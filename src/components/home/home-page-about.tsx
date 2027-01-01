@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_ESV_COPYRIGHT } from "../../../shared/esv-copyright";
 import {
   HOME_PAGE_CLOSING,
+  HOME_PAGE_DEVICE_NOTE,
   HOME_PAGE_FEATURES,
   HOME_PAGE_INTRO,
   type HomePageFeatureId,
@@ -71,6 +72,12 @@ export function HomePageAbout({ action }: { action: ReactNode }) {
         </h2>
         <p className={BODY_CLASS} style={TEXT_STYLE}>
           {HOME_PAGE_INTRO.body}
+        </p>
+        <p
+          className="mt-6 text-base leading-relaxed text-balance text-white/55 italic sm:text-lg"
+          style={TEXT_STYLE}
+        >
+          {HOME_PAGE_DEVICE_NOTE}
         </p>
       </section>
 

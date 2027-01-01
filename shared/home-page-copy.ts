@@ -31,6 +31,10 @@ export const HOME_PAGE_INTRO: HomePageSection = {
   body: "Berean is a quiet place to study the Bible one verse at a time. Jot down what sticks out to you as you read, and over time you’ll build your own library of what God has shown you in His word.",
 };
 
+/** Under the intro, in smaller type. */
+export const HOME_PAGE_DEVICE_NOTE =
+  "Studying God’s word is best done intentionally and distraction-free, with plenty of room to read and write, so Berean is made for computers and tablets, not phones.";
+
 export const HOME_PAGE_FEATURES: readonly (HomePageSection & {
   id: HomePageFeatureId;
 })[] = [
@@ -107,6 +111,7 @@ export function homePageStaticHtml(): string {
     '<main style="max-width: 40rem; margin: 0 auto; padding: 3rem 1.5rem; color: #fff; font-family: serif">',
     "<h1>Berean</h1>",
     section(HOME_PAGE_INTRO),
+    `<p>${escapeHtml(HOME_PAGE_DEVICE_NOTE)}</p>`,
     ...HOME_PAGE_FEATURES.map(section),
     `<h2>${escapeHtml(closing.title)}</h2>`,
     `<p>${escapeHtml(closing.body)} <a href="${closing.linkHref}" style="color: inherit">${closing.linkText}</a>.</p>`,

@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   HOME_PAGE_CLOSING,
+  HOME_PAGE_DEVICE_NOTE,
   HOME_PAGE_FEATURES,
   HOME_PAGE_INTRO,
   HOME_PAGE_PREVIEW_IMAGE,
@@ -23,6 +24,7 @@ describe("home page HTML for crawlers", () => {
       expect(html).toContain(`<h2>${section.title}</h2>`);
       expect(html).toContain(section.body);
     }
+    expect(html).toContain(HOME_PAGE_DEVICE_NOTE);
   });
 
   it("has each placeholder the build fills in exactly once", () => {
