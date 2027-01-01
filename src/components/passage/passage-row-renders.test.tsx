@@ -174,7 +174,7 @@ function setUp({
       book="John"
       chapter={1}
       focusRange={null}
-      openNotesInFocusRange={false}
+      openNotesInRange={null}
     />,
   );
 }

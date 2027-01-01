@@ -176,7 +176,7 @@ function Reader({ searchHit }: { searchHit: FocusRange | null }) {
         book="Romans"
         chapter={8}
         focusRange={searchHit}
-        openNotesInFocusRange={searchHit !== null}
+        openNotesInRange={searchHit}
       />
     </TooltipProvider>
   );

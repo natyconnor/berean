@@ -40,15 +40,15 @@ interface PassageChapterViewProps {
   book: string;
   chapter: number;
   focusRange: { startVerse: number; endVerse: number } | null;
-  /** Open the note groups inside `focusRange` (arrived from a search result). */
-  openNotesInFocusRange: boolean;
+  /** Open the note groups inside these verses, once, on arrival. */
+  openNotesInRange: { startVerse: number; endVerse: number } | null;
 }
 
 export function PassageChapterView({
   book,
   chapter,
   focusRange,
-  openNotesInFocusRange,
+  openNotesInRange,
 }: PassageChapterViewProps) {
   const {
     data,
@@ -70,7 +70,7 @@ export function PassageChapterView({
   const { previous, next } = getAdjacentChapterDestinations(book, chapter);
   const { activeTour } = useTutorial();
   const passageNotesInteraction = usePassageNotesInteraction(book, chapter, {
-    openNotesInRange: openNotesInFocusRange ? focusRange : null,
+    openNotesInRange,
   });
   const {
     containerRef,

@@ -1,4 +1,4 @@
-import { CANONICAL_ORIGIN } from "./http-routes";
+import { CANONICAL_ORIGIN, SAMPLE_CHAPTER_PATH } from "./http-routes";
 
 /**
  * Words on the home page below the opening screen, and in search results and
@@ -57,6 +57,7 @@ export const HOME_PAGE_CLOSING = {
   body: "Berean is free, with no ads. Use it in your browser or as a Mac app, with a full iPad app on the way. It’s also open source, and feedback and ideas are welcome",
   linkText: "on GitHub",
   linkHref: "https://github.com/natyconnor/berean/issues",
+  sampleLinkText: "Explore a sample chapter",
 } as const;
 
 function escapeHtml(text: string): string {
@@ -109,6 +110,7 @@ export function homePageStaticHtml(): string {
     ...HOME_PAGE_FEATURES.map(section),
     `<h2>${escapeHtml(closing.title)}</h2>`,
     `<p>${escapeHtml(closing.body)} <a href="${closing.linkHref}" style="color: inherit">${closing.linkText}</a>.</p>`,
+    `<p><a href="${SAMPLE_CHAPTER_PATH}" style="color: inherit">${closing.sampleLinkText}</a></p>`,
     "</main>",
   ].join("\n");
 }

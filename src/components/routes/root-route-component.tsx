@@ -10,6 +10,7 @@ import { LoginPage } from "@/components/login-page";
 import { MemorizeProvider } from "@/components/memory/memorize/memorize-provider";
 import { AdminRouteGate } from "@/components/admin-stats/admin-route-gate";
 import { NotFoundPage } from "@/components/routes/not-found-page";
+import { BringOverSampleWork } from "@/components/sample/bring-over-sample-work";
 import { useDismissSplashBackdrop } from "@/hooks/use-dismiss-splash";
 import { StagedOnboardingProvider } from "@/components/tutorial/staged-onboarding-provider";
 import { TutorialProvider } from "@/components/tutorial/tutorial-provider";
@@ -31,13 +32,18 @@ import { HOME_PAGE_TITLE } from "../../../shared/home-page-copy";
 import {
   PUBLIC_LEGAL_PATHS,
   resolveAppPath,
+  SAMPLE_CHAPTER_PATH,
 } from "../../../shared/http-routes";
 import { api } from "../../../convex/_generated/api";
 
 const MIN_SPLASH_MS = 600;
 const AUTH_BOOTSTRAP_DIAGNOSTIC_MS = 10_000;
 const AUTH_BOOTSTRAP_TIMEOUT_MS = 15_000;
-const PUBLIC_LEGAL_PATH_SET = new Set<string>(PUBLIC_LEGAL_PATHS);
+/** Pages that open without sign-in: the legal pages and the sample chapter. */
+const PUBLIC_PATH_SET = new Set<string>([
+  ...PUBLIC_LEGAL_PATHS,
+  SAMPLE_CHAPTER_PATH,
+]);
 
 export function RootRouteComponent() {
   const { pathname, searchStr } = useLocation();
@@ -98,10 +104,10 @@ function RootRouteShell() {
     location.pathname,
     location.searchStr,
   );
-  const isPublicLegalPath =
-    PUBLIC_LEGAL_PATH_SET.has(location.pathname) || isYearInReviewSample;
-  const isPublicLegalMatch =
-    PUBLIC_LEGAL_PATH_SET.has(presentedPathname) || isYearInReviewSample;
+  const isPublicPath =
+    PUBLIC_PATH_SET.has(location.pathname) || isYearInReviewSample;
+  const isPublicMatch =
+    PUBLIC_PATH_SET.has(presentedPathname) || isYearInReviewSample;
   const isHomeMatch = presentedPathname === "/";
   useEffect(() => {
     if (isHomeMatch) {
@@ -157,20 +163,20 @@ function RootRouteShell() {
   const alreadyReady = !isLoading && isAuthenticated;
 
   const [minTimePassed, setMinTimePassed] = useState(
-    () => alreadyReady || isPublicLegalPath,
+    () => alreadyReady || isPublicPath,
   );
   const [splashGone, setSplashGone] = useState(
-    () => isPublicLegalPath || (alreadyReady && tutorialStatus !== undefined),
+    () => isPublicPath || (alreadyReady && tutorialStatus !== undefined),
   );
   const [authBootstrapTimedOut, setAuthBootstrapTimedOut] = useState(false);
 
-  // Legal pages never wait on the splash overlay. Mark it dismissed during
+  // Public pages never wait on the splash overlay. Mark it dismissed during
   // render so leaving them does not remount a stuck hero cover (jsdom and
   // some browsers never fire animationend on `.animate-splash-exit`).
-  if (isPublicLegalPath && !splashGone) {
+  if (isPublicPath && !splashGone) {
     setSplashGone(true);
   }
-  if (isPublicLegalPath && !minTimePassed) {
+  if (isPublicPath && !minTimePassed) {
     setMinTimePassed(true);
   }
 
@@ -181,15 +187,15 @@ function RootRouteShell() {
   }, [minTimePassed]);
 
   useEffect(() => {
-    if (splashGone || isPublicLegalPath) return;
+    if (splashGone || isPublicPath) return;
     // Same idea as `useDismissSplashBackdrop`: animationend is missing on some
     // browsers (and in jsdom), so the overlay must not depend on it alone.
     const fallback = window.setTimeout(() => setSplashGone(true), 800);
     return () => window.clearTimeout(fallback);
-  }, [isPublicLegalPath, splashGone]);
+  }, [isPublicPath, splashGone]);
 
   useEffect(() => {
-    if (isPublicLegalPath || !isLoading) return;
+    if (isPublicPath || !isLoading) return;
 
     const slowId = window.setTimeout(() => {
       if (isLoading) {
@@ -211,7 +217,7 @@ function RootRouteShell() {
       window.clearTimeout(timeoutId);
       setAuthBootstrapTimedOut(false);
     };
-  }, [isLoading, isPublicLegalPath]);
+  }, [isLoading, isPublicPath]);
 
   const isReady = !isLoading && minTimePassed;
   const authBootstrapShowingRecovery = authBootstrapTimedOut && isLoading;
@@ -235,9 +241,9 @@ function RootRouteShell() {
     logInteraction("route", "viewed", {
       path: location.pathname,
       hasSearch: window.location.search.length > 0,
-      isPublicLegalPath,
+      isPublicPath,
     });
-  }, [isPublicLegalPath, location.pathname]);
+  }, [isPublicPath, location.pathname]);
 
   useEffect(() => {
     if (
@@ -279,7 +285,7 @@ function RootRouteShell() {
 
   let content: ReactNode;
 
-  if (isPublicLegalMatch) {
+  if (isPublicMatch) {
     content = (
       <ThemeProvider>
         <Outlet />
@@ -309,6 +315,7 @@ function RootRouteShell() {
               milestones={onboardingStatus.milestones}
               hints={onboardingStatus.hints}
             >
+              <BringOverSampleWork />
               <MemorizeProvider>
                 <TutorialProvider tutorialStatus={tutorialStatus}>
                   <AppShell webUpdate={webUpdate}>
@@ -337,7 +344,7 @@ function RootRouteShell() {
 
       {refreshPrompt}
 
-      {!splashGone && !isPublicLegalPath && (
+      {!splashGone && !isPublicPath && (
         <div
           data-testid="app-splash-overlay"
           className="animate-splash-exit pointer-events-none fixed inset-0 z-50"

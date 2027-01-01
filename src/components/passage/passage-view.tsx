@@ -3,8 +3,12 @@ import { PassageChapterView } from "./passage-chapter-view";
 interface PassageViewProps {
   book: string;
   chapter: number;
+  /** Scroll to these verses and tint them. */
   focusRange?: { startVerse: number; endVerse: number } | null;
+  /** From a search result, the notes in `focusRange` open too. */
   focusSource?: "search";
+  /** Open the notes on these verses without scrolling or tinting. */
+  openNotesInRange?: { startVerse: number; endVerse: number } | null;
 }
 
 export function PassageView({
@@ -12,6 +16,7 @@ export function PassageView({
   chapter,
   focusRange = null,
   focusSource,
+  openNotesInRange = null,
 }: PassageViewProps) {
   return (
     <PassageChapterView
@@ -19,7 +24,9 @@ export function PassageView({
       book={book}
       chapter={chapter}
       focusRange={focusRange}
-      openNotesInFocusRange={focusSource === "search"}
+      openNotesInRange={
+        focusSource === "search" ? focusRange : openNotesInRange
+      }
     />
   );
 }

@@ -14,6 +14,7 @@ import {
   scopeValidator,
   verseAttemptModeValidator,
 } from "./lib/passageValues";
+import { esvChapterDataValue } from "./lib/publicValues";
 import { yearStatsFields } from "./lib/yearInReviewValues";
 
 export default defineSchema({
@@ -536,6 +537,16 @@ export default defineSchema({
     ),
     practiceBackfilledAt: v.optional(v.number()),
   }).index("by_userId", ["userId"]),
+
+  /**
+   * ESV text of the chapters the signed-out sample shows, so visitors don't
+   * each use up an ESV request. Refetched when a day old.
+   */
+  sampleChapterTexts: defineTable({
+    query: v.string(),
+    data: esvChapterDataValue,
+    fetchedAt: v.number(),
+  }).index("by_query", ["query"]),
 
   /**
    * One row per finished post-deploy job (`name` is the mutation). Later

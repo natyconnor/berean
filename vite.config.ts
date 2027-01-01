@@ -122,6 +122,7 @@ const jsdomTsTests = [
   "src/components/memory/practice/use-verse-refresher.test.ts",
   "src/components/passage/hooks/use-chapter-notes-data.test.ts",
   "src/components/passage/hooks/use-chapter-notes-panel.test.ts",
+  "src/components/sample/sample-backend.test.ts",
   "src/hooks/use-app-version-monitor.test.ts",
   "src/hooks/use-live-now.test.ts",
   "src/hooks/use-media-query.test.ts",

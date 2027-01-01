@@ -105,6 +105,10 @@ vi.mock("@/components/layout/app-shell", () => ({
   ),
 }));
 
+vi.mock("@/components/sample/bring-over-sample-work", () => ({
+  BringOverSampleWork: () => <div data-testid="bring-over" />,
+}));
+
 vi.mock("@/lib/tab-context", () => ({
   TabProvider: ({ children }: { children: ReactNode }) => children,
 }));
@@ -154,6 +158,29 @@ describe("RootRouteComponent page title", () => {
     locationState.pathname = "/privacy";
     rerender(<RootRouteComponent />);
     expect(document.title).toBe("Berean");
+  });
+});
+
+describe("RootRouteComponent sample chapter", () => {
+  it("opens signed out, without the splash overlay or the app around it", () => {
+    locationState.pathname = "/sample";
+    render(<RootRouteComponent />);
+
+    expect(screen.getByTestId("route-outlet")).toHaveTextContent("/sample");
+    expect(splashOverlay()).not.toBeInTheDocument();
+    expect(screen.queryByTestId("login-page")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("app-shell")).not.toBeInTheDocument();
+  });
+
+  it("brings over what was written there only once signed in to the app", () => {
+    locationState.pathname = "/passage/John-1";
+    const signedOut = render(<RootRouteComponent />);
+    expect(screen.queryByTestId("bring-over")).not.toBeInTheDocument();
+    signedOut.unmount();
+
+    authState.isAuthenticated = true;
+    render(<RootRouteComponent />);
+    expect(screen.getByTestId("bring-over")).toBeInTheDocument();
   });
 });
 

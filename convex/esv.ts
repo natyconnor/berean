@@ -74,7 +74,7 @@ async function fetchEsv(apiKey: string, url: string): Promise<string> {
   throw new Error("ESV API error: 429 Too Many Requests (retries exhausted)");
 }
 
-async function fetchPassage(
+export async function fetchPassage(
   apiKey: string,
   query: string,
 ): Promise<EsvChapterData> {

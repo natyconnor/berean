@@ -56,6 +56,7 @@ import type * as notes from "../notes.js";
 import type * as onboarding from "../onboarding.js";
 import type * as packs from "../packs.js";
 import type * as passageMemory from "../passageMemory.js";
+import type * as sampleChapter from "../sampleChapter.js";
 import type * as savedVerses from "../savedVerses.js";
 import type * as seed from "../seed.js";
 import type * as seedPreviewMemory from "../seedPreviewMemory.js";
@@ -122,6 +123,7 @@ declare const fullApi: ApiFromModules<{
   onboarding: typeof onboarding;
   packs: typeof packs;
   passageMemory: typeof passageMemory;
+  sampleChapter: typeof sampleChapter;
   savedVerses: typeof savedVerses;
   seed: typeof seed;
   seedPreviewMemory: typeof seedPreviewMemory;

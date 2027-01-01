@@ -17,6 +17,7 @@ import { AddToHomeScreenHint } from "@/components/pwa/add-to-home-screen-hint";
 import { cn } from "@/lib/utils";
 import { loadTabs } from "@/lib/tab-context-internal";
 import { markWebSignInStarted } from "@/lib/web-sign-in-return";
+import { HOME_PAGE_CLOSING } from "../../shared/home-page-copy";
 
 /** Share of the distance left that the parallax covers in 1/60 second. */
 const PARALLAX_DAMPING = 0.04;
@@ -376,10 +377,13 @@ export function LoginPage({
               isSignedIn ? (
                 <EnterBereanLink />
               ) : (
-                <GoogleSignInButton
-                  isSigningIn={isSigningIn}
-                  onClick={handleGoogleSignIn}
-                />
+                <div className="space-y-3">
+                  <GoogleSignInButton
+                    isSigningIn={isSigningIn}
+                    onClick={handleGoogleSignIn}
+                  />
+                  <SampleChapterLink />
+                </div>
               )
             }
           />
@@ -476,6 +480,19 @@ function OpeningScreenLinks() {
         </Link>
       </p>
     </div>
+  );
+}
+
+/** Not on phones: the reader needs a wider screen. */
+function SampleChapterLink() {
+  return (
+    <Link
+      to="/sample"
+      className={cn(HERO_QUIET_BUTTON_CLASS, "max-md:hidden")}
+      style={HERO_BUTTON_STYLE}
+    >
+      {HOME_PAGE_CLOSING.sampleLinkText}
+    </Link>
   );
 }
 
