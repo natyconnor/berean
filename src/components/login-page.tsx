@@ -400,7 +400,7 @@ export function LoginPage({
 function ScrollDownArrow({ onClick }: { onClick: () => void }) {
   return (
     <div
-      className="animate-content-slide-in absolute inset-x-0 bottom-0 flex justify-center"
+      className="animate-content-slide-in absolute inset-x-0 bottom-0 z-20 flex justify-center"
       style={slideDelay(900)}
     >
       <button
