@@ -17,7 +17,17 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Cormorant+SC:wght@300;400;600&display=swap"
       rel="stylesheet"
     />
+    <!-- Filled in by the home page plugin in vite.config.ts. -->
+    <!-- link-preview-tags -->
+    <!-- home-page-canonical -->
     <title>Berean</title>
+    <noscript>
+      <style>
+        #splash-bg {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body style="background: #000">
     <!-- Hero scale matches src/lib/hero-backdrop.ts (pre-bundle splash). -->
@@ -44,7 +54,7 @@
         "
       ></div>
     </div>
-    <div id="root"></div>
+    <div id="root"><!-- home-page-static --></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

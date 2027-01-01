@@ -239,6 +239,28 @@
   animation-delay: var(--slide-delay, 0ms);
 }
 
+@keyframes scroll-down-arrow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(-2px);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateY(3px);
+  }
+}
+
+.animate-scroll-down-arrow {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-scroll-down-arrow {
+    animation: scroll-down-arrow 2.8s ease-in-out infinite;
+  }
+}
+
 /* Candlelight — theme tokens (see docs/note-candlelight-v2-spec.md).
    --background and --card must not be declared here. This class sits on the app
    shell, and a custom property set on a descendant shadows the inherited value

@@ -1,9 +1,14 @@
 import { useAuthActions } from "@convex-dev/auth/react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Download } from "lucide-react";
+import { ArrowRight, ChevronDown, Download } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { HomePageAbout } from "@/components/home/home-page-about";
 import { LoginPageAtmosphere } from "@/components/login-page-atmosphere";
-import { isBereanDesktop, isMacBrowser } from "@/lib/desktop-platform";
+import {
+  isBereanDesktop,
+  isMacBrowser,
+  isPwaStandalone,
+} from "@/lib/desktop-platform";
 import { startDesktopSignInAttempt } from "@/lib/desktop-sign-in-attempt";
 import { devLog, logInteraction } from "@/lib/dev-log";
 import { HeroBackdrop } from "@/components/hero-backdrop";
@@ -107,6 +112,9 @@ export function LoginPage({
   /** Desktop only: sign-in has moved to the system browser. */
   const [isAwaitingBrowser, setIsAwaitingBrowser] = useState(false);
   const parallaxRef = useMouseParallax();
+  const aboutRef = useRef<HTMLDivElement>(null);
+  // People in the Mac app or the home-screen app already know what Berean is.
+  const showsAbout = !isLoading && !isBereanDesktop() && !isPwaStandalone();
   const showsDownload = isMacBrowser();
   // Two buttons sit side by side from 640px up; below that they stack.
   const buttonClass = showsDownload ? "sm:flex-1" : undefined;
@@ -142,10 +150,10 @@ export function LoginPage({
     }
   };
 
-  return (
+  const openingScreen = (
     <div
       ref={parallaxRef}
-      className="relative z-10 flex min-h-screen flex-1 flex-col items-center overflow-hidden px-6 py-12 text-center"
+      className="relative z-10 flex min-h-svh flex-1 flex-col items-center overflow-hidden px-6 py-12 text-center"
     >
       <HeroBackdrop translate="calc(var(--mx, 0) * 8px) calc(var(--my, 0) * 8px)" />
 
@@ -329,71 +337,137 @@ export function LoginPage({
                 </div>
               </div>
             </div>
+            {showsAbout ? (
+              <ScrollDownArrow
+                onClick={() => {
+                  const reducesMotion = window.matchMedia(
+                    "(prefers-reduced-motion: reduce)",
+                  ).matches;
+                  aboutRef.current?.scrollIntoView({
+                    behavior: reducesMotion ? "auto" : "smooth",
+                  });
+                }}
+              />
+            ) : null}
           </div>
 
-          <div
-            className="animate-content-slide-in relative z-10 flex shrink-0 flex-col items-center gap-1.5 pb-6 text-center"
-            style={slideDelay(480)}
-          >
-            <p
-              className="text-sm text-white/35"
-              style={{
-                fontFamily: "'Cormorant Garamond', serif",
-                fontWeight: 400,
-              }}
-            >
-              <a
-                href="https://nathanconnor.dev"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/50 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white/70 hover:decoration-white/50"
-              >
-                Check out my other work
-              </a>{" "}
-              ·{" "}
-              <a
-                href="https://github.com/natyconnor/berean"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/50 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white/70 hover:decoration-white/50"
-              >
-                GitHub
-              </a>
-            </p>
-            <p
-              className="text-[11px] leading-snug text-white/25"
-              style={{
-                fontFamily: "'Cormorant Garamond', serif",
-                fontWeight: 400,
-              }}
-            >
-              <Link
-                to="/privacy"
-                className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-white/45 hover:decoration-white/35"
-              >
-                Privacy Policy
-              </Link>
-              <span className="mx-1.5 text-white/20">·</span>
-              <Link
-                to="/terms"
-                className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-white/45 hover:decoration-white/35"
-              >
-                Terms of Service
-              </Link>
-              <span className="mx-1.5 text-white/20">·</span>
-              <Link
-                to="/license"
-                className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-white/45 hover:decoration-white/35"
-              >
-                License
-              </Link>
-            </p>
-          </div>
+          <OpeningScreenLinks />
 
           {/* Above the footer links, which it would cover on an upright iPad. */}
           <AddToHomeScreenHint className="bottom-32" />
         </>
       )}
+    </div>
+  );
+  return (
+    <>
+      {openingScreen}
+      {showsAbout ? (
+        <div ref={aboutRef}>
+          <HomePageAbout
+            action={
+              isSignedIn ? (
+                <EnterBereanLink />
+              ) : (
+                <GoogleSignInButton
+                  isSigningIn={isSigningIn}
+                  onClick={handleGoogleSignIn}
+                />
+              )
+            }
+          />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The quiet arrow under the buttons that says there is more below. It sits in
+ * the opening screen's own bottom padding, so nothing there moves for it.
+ */
+function ScrollDownArrow({ onClick }: { onClick: () => void }) {
+  return (
+    <div
+      className="animate-content-slide-in absolute inset-x-0 bottom-0 flex justify-center"
+      style={slideDelay(900)}
+    >
+      <button
+        type="button"
+        aria-label="Read about Berean"
+        onClick={onClick}
+        className="rounded-full p-2 text-white/80 focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
+      >
+        <ChevronDown
+          className="animate-scroll-down-arrow h-7 w-7"
+          strokeWidth={1}
+          aria-hidden
+        />
+      </button>
+    </div>
+  );
+}
+
+/** The small print at the foot of the opening screen. */
+function OpeningScreenLinks() {
+  return (
+    <div
+      className="animate-content-slide-in relative z-10 flex shrink-0 flex-col items-center gap-1.5 pb-6 text-center"
+      style={slideDelay(480)}
+    >
+      <p
+        className="text-sm text-white/35"
+        style={{
+          fontFamily: "'Cormorant Garamond', serif",
+          fontWeight: 400,
+        }}
+      >
+        <a
+          href="https://nathanconnor.dev"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-white/50 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white/70 hover:decoration-white/50"
+        >
+          Check out my other work
+        </a>{" "}
+        ·{" "}
+        <a
+          href="https://github.com/natyconnor/berean"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-white/50 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white/70 hover:decoration-white/50"
+        >
+          GitHub
+        </a>
+      </p>
+      <p
+        className="text-[11px] leading-snug text-white/25"
+        style={{
+          fontFamily: "'Cormorant Garamond', serif",
+          fontWeight: 400,
+        }}
+      >
+        <Link
+          to="/privacy"
+          className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-white/45 hover:decoration-white/35"
+        >
+          Privacy Policy
+        </Link>
+        <span className="mx-1.5 text-white/20">·</span>
+        <Link
+          to="/terms"
+          className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-white/45 hover:decoration-white/35"
+        >
+          Terms of Service
+        </Link>
+        <span className="mx-1.5 text-white/20">·</span>
+        <Link
+          to="/license"
+          className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-white/45 hover:decoration-white/35"
+        >
+          License
+        </Link>
+      </p>
     </div>
   );
 }

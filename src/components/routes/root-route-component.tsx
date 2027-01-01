@@ -27,6 +27,7 @@ import {
   clearWebSignInReturn,
   isWebSignInReturn,
 } from "@/lib/web-sign-in-return";
+import { HOME_PAGE_TITLE } from "../../../shared/home-page-copy";
 import {
   PUBLIC_LEGAL_PATHS,
   resolveAppPath,
@@ -102,6 +103,14 @@ function RootRouteShell() {
   const isPublicLegalMatch =
     PUBLIC_LEGAL_PATH_SET.has(presentedPathname) || isYearInReviewSample;
   const isHomeMatch = presentedPathname === "/";
+  useEffect(() => {
+    if (isHomeMatch) {
+      document.title = HOME_PAGE_TITLE;
+    } else if (document.title === HOME_PAGE_TITLE) {
+      // Leave other titles alone: some pages set their own.
+      document.title = "Berean";
+    }
+  }, [isHomeMatch]);
   // Read once per page load: a return from website sign-in goes into the app.
   const [isSignInReturn, setIsSignInReturn] = useState(isWebSignInReturn);
   if (isSignInReturn && !isHomeMatch) {

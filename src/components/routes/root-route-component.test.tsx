@@ -10,6 +10,7 @@ import {
 } from "@/test/convex-mock";
 import { onboardingStatus } from "@/test/fixtures";
 import { api } from "../../../convex/_generated/api";
+import { HOME_PAGE_TITLE } from "../../../shared/home-page-copy";
 
 const { locationState, versionState, loginPaints } = vi.hoisted(() => ({
   loginPaints: [] as string[],
@@ -143,6 +144,18 @@ afterEach(() => {
 function splashOverlay() {
   return screen.queryByTestId("app-splash-overlay");
 }
+
+describe("RootRouteComponent page title", () => {
+  it("names the app on the home page and goes back to Berean elsewhere", () => {
+    locationState.pathname = "/";
+    const { rerender } = render(<RootRouteComponent />);
+    expect(document.title).toBe(HOME_PAGE_TITLE);
+
+    locationState.pathname = "/privacy";
+    rerender(<RootRouteComponent />);
+    expect(document.title).toBe("Berean");
+  });
+});
 
 describe("RootRouteComponent legal navigation", () => {
   it("loads a passage after a signed-out visit to a legal page without the splash overlay", () => {

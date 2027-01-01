@@ -9,6 +9,7 @@ Allow: /assets/
 Allow: /berean-hero.webp$
 Allow: /berean-icon.png$
 Allow: /berean-logo.png$
+Allow: /berean-preview.jpg$
 Allow: /favicon.ico$
 Allow: /favicon.svg$
 Disallow: /

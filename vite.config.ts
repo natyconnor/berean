@@ -8,6 +8,12 @@ import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import type { PluginOption, ViteDevServer } from "vite";
 import { defineConfig } from "vitest/config";
 import { chooseBuildId } from "./shared/build-id";
+import {
+  HOME_PAGE_TITLE,
+  homePageCanonicalTagHtml,
+  homePageStaticHtml,
+  linkPreviewTagsHtml,
+} from "./shared/home-page-copy";
 import { resolveAppPath } from "./shared/http-routes";
 
 type AppVersionInfo = {
@@ -62,6 +68,38 @@ function appVersionMetadataPlugin(versionInfo: AppVersionInfo): PluginOption {
 const appVersionInfo = createAppVersionInfo();
 
 const testExclude = ["**/.pnpm-store/**", "**/dist/**", "**/coverage/**"];
+
+const HOME_PAGE_TITLE_TAG = `<title>${HOME_PAGE_TITLE}</title>`;
+
+/** What only `/` has: its title, its canonical address and its words. */
+function fillHomePageHtml(html: string): string {
+  return html
+    .replace("<title>Berean</title>", () => HOME_PAGE_TITLE_TAG)
+    .replace("<!-- home-page-canonical -->", homePageCanonicalTagHtml)
+    .replace("<!-- home-page-static -->", homePageStaticHtml);
+}
+
+/**
+ * Writes the description and link preview tags into every page, and the home
+ * page's title and static words into `/` alone. A build makes two shells:
+ * `index.html` for `/` and `app.html` for every other route (`middleware.ts`
+ * picks), so a private page never carries the home page's text.
+ */
+function homePageHtmlPlugin(): PluginOption {
+  return {
+    name: "berean-home-page-html",
+    transformIndexHtml(html) {
+      return html.replace("<!-- link-preview-tags -->", linkPreviewTagsHtml);
+    },
+    closeBundle() {
+      const distIndexPath = path.resolve(__dirname, "dist/index.html");
+      if (!fs.existsSync(distIndexPath)) return;
+      const html = fs.readFileSync(distIndexPath, "utf8");
+      fs.writeFileSync(path.resolve(__dirname, "dist/app.html"), html);
+      fs.writeFileSync(distIndexPath, fillHomePageHtml(html));
+    },
+  };
+}
 
 /**
  * Vitest starts a worker for nearly every core. With agents testing several
@@ -250,6 +288,7 @@ export default defineConfig({
   },
   plugins: [
     bereanHttpRoutingPlugin(),
+    homePageHtmlPlugin(),
     TanStackRouterVite({ target: "react", autoCodeSplitting: true }),
     appVersionMetadataPlugin(appVersionInfo),
     react(),

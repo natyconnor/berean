@@ -50,6 +50,11 @@ vi.mock("@/components/login-page-atmosphere", () => ({
   LoginPageAtmosphere: () => null,
 }));
 
+// It repeats the sign-in button; `home/home-page-about.test.tsx` covers it.
+vi.mock("@/components/home/home-page-about", () => ({
+  HomePageAbout: () => <div data-testid="home-page-about" />,
+}));
+
 vi.mock("@/lib/dev-log", () => ({
   devLog: { error: vi.fn() },
   logInteraction: mocks.logInteraction,
@@ -107,6 +112,30 @@ describe("LoginPage signed in on the web", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Enter Berean" })).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("LoginPage about section", () => {
+  const arrow = () =>
+    screen.queryByRole("button", { name: "Read about Berean" });
+
+  it("sits below the opening screen on the web, with an arrow to it", () => {
+    render(<LoginPage />);
+    expect(screen.getByTestId("home-page-about")).toBeInTheDocument();
+    expect(arrow()).toBeInTheDocument();
+  });
+
+  it("waits until auth is known", () => {
+    render(<LoginPage isLoading />);
+    expect(screen.queryByTestId("home-page-about")).toBeNull();
+    expect(arrow()).toBeNull();
+  });
+
+  it("is left out of the Mac app", () => {
+    window.bereanDesktop = { isDesktop: true, platform: "darwin" };
+    render(<LoginPage />);
+    expect(screen.queryByTestId("home-page-about")).toBeNull();
+    expect(arrow()).toBeNull();
   });
 });
 

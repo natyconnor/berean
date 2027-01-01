@@ -15,6 +15,7 @@
  * - Footnote / crossref chrome is requested off via API params
  */
 import { type HTMLElement, type Node, NodeType, parse } from "node-html-parser";
+import { DEFAULT_ESV_COPYRIGHT } from "./esv-copyright";
 
 import type { EsvChapterData, EsvVerse, EsvVerseHeading } from "./esv-api";
 
@@ -30,9 +31,6 @@ export const ESV_HTML_ADAPTER = {
   blockTags: new Set(["P", "DIV", "BLOCKQUOTE"]),
   skipTags: new Set(["SCRIPT", "STYLE", "LINK"]),
 } as const;
-
-const DEFAULT_COPYRIGHT =
-  "Scripture quotations are from the ESV\u00AE Bible (The Holy Bible, English Standard Version\u00AE), \u00A9 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
@@ -317,12 +315,12 @@ export function parsePassageHtmlIntoVerses(html: string): EsvVerse[] {
 function extractCopyright(html: string): string {
   const root = parse(html, { blockTextElements: {} });
   const node = root.querySelector(`.${ESV_HTML_ADAPTER.copyrightClass}`);
-  if (!node) return DEFAULT_COPYRIGHT;
+  if (!node) return DEFAULT_ESV_COPYRIGHT;
   const text = node.text
     .replace(/\u00a0/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return text.length > 0 ? text : DEFAULT_COPYRIGHT;
+  return text.length > 0 ? text : DEFAULT_ESV_COPYRIGHT;
 }
 
 /**
