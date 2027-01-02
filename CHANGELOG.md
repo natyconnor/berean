@@ -30,6 +30,23 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.34.0](https://github.com/natyconnor/berean/compare/v1.33.0...v1.34.0) (2027-01-02)
+
+
+### Features
+
+* add a sample chapter people can try without an account ([79dd36c](https://github.com/natyconnor/berean/commit/79dd36c8849f63890e61d90f1dd240c59512bac8))
+* add lamp light and larger screenshots to the home page ([18b7b8e](https://github.com/natyconnor/berean/commit/18b7b8e71e703b7d650d22bfc287db8c60df738b))
+* describe Berean on the home page and add a sample chapter ([#695](https://github.com/natyconnor/berean/issues/695)) ([18affc5](https://github.com/natyconnor/berean/commit/18affc5cc82634f9037d5867321b3da182bf079c))
+* describe Berean on the home page, for visitors and search engines ([7abe91a](https://github.com/natyconnor/berean/commit/7abe91a9969ba33dcd1661f79636950aacf8aa69))
+* say on the home page that Berean is made for larger screens ([2f6dda6](https://github.com/natyconnor/berean/commit/2f6dda6ad166747bdf5614dca366ce49f9ca3b81))
+
+
+### Bug Fixes
+
+* let the home page about arrow receive clicks ([3e06f6f](https://github.com/natyconnor/berean/commit/3e06f6f5d4e58eb27d3d437feb30aeac06b59ce4))
+* remove Focus mode from the reader ([#689](https://github.com/natyconnor/berean/issues/689)) ([d6625e3](https://github.com/natyconnor/berean/commit/d6625e307ddbbde25883ca3bcd354dfd7a2794ed))
+
 ## [1.33.0](https://github.com/natyconnor/berean/compare/v1.32.1...v1.33.0) (2026-12-31)
 
 
