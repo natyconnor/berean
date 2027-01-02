@@ -30,6 +30,14 @@
 * Pack wizard actions sit under the step content with clearer create icons
 * Passage sessions warm up with practiced verses before new learning, with optional practice after verses are done for the day
 
+## [1.34.1](https://github.com/natyconnor/berean/compare/v1.34.0...v1.34.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* let search engines fetch the sitemap ([875c620](https://github.com/natyconnor/berean/commit/875c620c753b7e655c77c765d78675c0997e42c0))
+* let search engines fetch the sitemap ([#696](https://github.com/natyconnor/berean/issues/696)) ([a6de1b5](https://github.com/natyconnor/berean/commit/a6de1b574286c5b2675d4639de5ed35e2bbc9a95))
+
 ## [1.34.0](https://github.com/natyconnor/berean/compare/v1.33.0...v1.34.0) (2027-01-02)
 
 
