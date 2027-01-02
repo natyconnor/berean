@@ -273,6 +273,7 @@ describe("route table parity", () => {
     expect(robots).toContain("Allow: /license$");
     expect(robots).toContain("Allow: /download$");
     expect(robots).toContain("Allow: /sample$");
+    expect(robots).toContain("Allow: /sitemap.xml$");
     // Without the scripts and styles, a crawler sees an empty page.
     expect(robots).toContain("Allow: /assets/\n");
     expect(PUBLIC_SITEMAP_PATHS).toContain("/download");

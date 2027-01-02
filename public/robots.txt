@@ -5,6 +5,8 @@ Allow: /privacy$
 Allow: /terms$
 Allow: /license$
 Allow: /download$
+# Disallow covers this too, and Google obeys it when fetching a sitemap.
+Allow: /sitemap.xml$
 # What those pages need to render.
 Allow: /assets/
 Allow: /berean-hero.webp$
