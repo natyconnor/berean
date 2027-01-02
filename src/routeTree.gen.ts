@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as LicenseRouteImport } from './routes/license'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as SampleRouteImport } from './routes/sample'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as YearInReviewRouteImport } from './routes/year-in-review'
@@ -61,6 +62,11 @@ const LicenseRoute = LicenseRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SampleRoute = SampleRouteImport.update({
+  id: '/sample',
+  path: '/sample',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SearchRoute = SearchRouteImport.update({
@@ -185,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/download': typeof DownloadRoute
   '/license': typeof LicenseRoute
   '/privacy': typeof PrivacyRoute
+  '/sample': typeof SampleRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
   '/year-in-review': typeof YearInReviewRoute
@@ -215,6 +222,7 @@ export interface FileRoutesByTo {
   '/download': typeof DownloadRoute
   '/license': typeof LicenseRoute
   '/privacy': typeof PrivacyRoute
+  '/sample': typeof SampleRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
   '/year-in-review': typeof YearInReviewRoute
@@ -246,6 +254,7 @@ export interface FileRoutesById {
   '/download': typeof DownloadRoute
   '/license': typeof LicenseRoute
   '/privacy': typeof PrivacyRoute
+  '/sample': typeof SampleRoute
   '/search': typeof SearchRoute
   '/terms': typeof TermsRoute
   '/year-in-review': typeof YearInReviewRoute
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/license'
     | '/privacy'
+    | '/sample'
     | '/search'
     | '/terms'
     | '/year-in-review'
@@ -308,6 +318,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/license'
     | '/privacy'
+    | '/sample'
     | '/search'
     | '/terms'
     | '/year-in-review'
@@ -338,6 +349,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/license'
     | '/privacy'
+    | '/sample'
     | '/search'
     | '/terms'
     | '/year-in-review'
@@ -369,6 +381,7 @@ export interface RootRouteChildren {
   DownloadRoute: typeof DownloadRoute
   LicenseRoute: typeof LicenseRoute
   PrivacyRoute: typeof PrivacyRoute
+  SampleRoute: typeof SampleRoute
   SearchRoute: typeof SearchRoute
   TermsRoute: typeof TermsRoute
   YearInReviewRoute: typeof YearInReviewRoute
@@ -429,6 +442,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sample': {
+      id: '/sample'
+      path: '/sample'
+      fullPath: '/sample'
+      preLoaderRoute: typeof SampleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/search': {
@@ -601,6 +621,7 @@ const rootRouteChildren: RootRouteChildren = {
   DownloadRoute: DownloadRoute,
   LicenseRoute: LicenseRoute,
   PrivacyRoute: PrivacyRoute,
+  SampleRoute: SampleRoute,
   SearchRoute: SearchRoute,
   TermsRoute: TermsRoute,
   YearInReviewRoute: YearInReviewRoute,

@@ -31,11 +31,19 @@ export const PUBLIC_LEGAL_PATHS = [
   "/download",
 ] as const;
 
+/** A chapter to try without signing in (`src/components/sample/`). */
+export const SAMPLE_CHAPTER_PATH = "/sample";
+
 /** Signed-out pages that belong in the public sitemap. */
-export const PUBLIC_SITEMAP_PATHS = ["/", ...PUBLIC_LEGAL_PATHS] as const;
+export const PUBLIC_SITEMAP_PATHS = [
+  "/",
+  SAMPLE_CHAPTER_PATH,
+  ...PUBLIC_LEGAL_PATHS,
+] as const;
 
 export const APP_ROUTE_PATTERNS = [
   "/",
+  SAMPLE_CHAPTER_PATH,
   "/privacy",
   "/terms",
   "/license",

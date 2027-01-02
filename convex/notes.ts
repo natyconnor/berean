@@ -15,7 +15,7 @@ import {
   noteBodyValue,
   type NoteBodyInput,
 } from "./lib/noteContent";
-import { verseRefSummaryValue } from "./lib/publicValues";
+import { verseRefSummaryValue, type VerseRefSummary } from "./lib/publicValues";
 import { recordNoteChange } from "./lib/onboarding";
 import { findOrCreateVerseRefId } from "./lib/verseRefs";
 import { getVerseRefBoundsErrorMessage } from "../shared/verse-ref-validation";
@@ -23,7 +23,7 @@ import { compareVerseRefs } from "../shared/compare-verse-refs";
 import { formatVerseRef } from "../src/lib/verse-ref-utils";
 import { deleteDraftsForNote } from "./noteDrafts";
 import { toVerseRefSummary } from "./noteVerseLinks";
-import { stampArgValidators, stampFor } from "./lib/dayStamp";
+import { stampArgValidators, stampFor, type StampArgs } from "./lib/dayStamp";
 
 const DEFAULT_SEARCH_LIMIT = 50;
 const MAX_SEARCH_LIMIT = 100;
@@ -259,45 +259,59 @@ export const create = mutation({
   returns: v.id("notes"),
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx);
-    const now = Date.now();
-    const tags = normalizeTags(args.tags);
-    const content = args.body
-      ? noteBodyToPlainText(args.body)
-      : (args.content ?? "");
-
-    if (content.trim().length === 0) {
-      throw new ConvexError("Note content is required");
-    }
-
-    if (args.body) {
-      assertValidInlineVerseRefs(args.body);
-    }
-
-    const stamp = await stampFor(ctx, userId, {
-      timeZone: args.timeZone,
-      doneAt: args.doneAt,
-      deviceId: args.deviceId,
-    });
-    const noteId = await ctx.db.insert("notes", {
-      userId,
-      content,
-      ...(args.body ? { body: args.body } : {}),
-      tags,
-      createdAt: now,
-      updatedAt: now,
-      localDate: stamp.localDate,
-      timeZone: stamp.timeZone,
-    });
-    const created = await ctx.db.get(noteId);
-    if (created) await recordNoteChange(ctx, userId, created, null, tags);
-    if (args.verseRef) {
-      await replaceNoteLocationLinks(ctx, userId, noteId, args.verseRef);
-    }
-    await syncInlineVerseLinksForNote(ctx, userId, noteId, args.body);
-    await syncUserTagsFromNote(ctx, userId, tags, now);
-    return noteId;
+    return await insertNote(ctx, userId, args);
   },
 });
+
+/** Saves a new note and everything kept in step with it. */
+export async function insertNote(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  args: {
+    content?: string;
+    body?: NoteBodyInput;
+    tags: string[];
+    verseRef?: VerseRefSummary;
+  } & StampArgs,
+): Promise<Id<"notes">> {
+  const now = Date.now();
+  const tags = normalizeTags(args.tags);
+  const content = args.body
+    ? noteBodyToPlainText(args.body)
+    : (args.content ?? "");
+
+  if (content.trim().length === 0) {
+    throw new ConvexError("Note content is required");
+  }
+
+  if (args.body) {
+    assertValidInlineVerseRefs(args.body);
+  }
+
+  const stamp = await stampFor(ctx, userId, {
+    timeZone: args.timeZone,
+    doneAt: args.doneAt,
+    deviceId: args.deviceId,
+  });
+  const noteId = await ctx.db.insert("notes", {
+    userId,
+    content,
+    ...(args.body ? { body: args.body } : {}),
+    tags,
+    createdAt: now,
+    updatedAt: now,
+    localDate: stamp.localDate,
+    timeZone: stamp.timeZone,
+  });
+  const created = await ctx.db.get(noteId);
+  if (created) await recordNoteChange(ctx, userId, created, null, tags);
+  if (args.verseRef) {
+    await replaceNoteLocationLinks(ctx, userId, noteId, args.verseRef);
+  }
+  await syncInlineVerseLinksForNote(ctx, userId, noteId, args.body);
+  await syncUserTagsFromNote(ctx, userId, tags, now);
+  return noteId;
+}
 
 async function replaceNoteLocationLinks(
   ctx: MutationCtx,

@@ -10,6 +10,7 @@ import { isWebSignInReturn } from "@/lib/web-sign-in-return";
 import { LoginPage } from "./login-page";
 
 const mocks = vi.hoisted(() => ({
+  aboutAction: null as ReactNode,
   signIn: vi.fn(),
   logInteraction:
     vi.fn<
@@ -48,6 +49,15 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@/components/login-page-atmosphere", () => ({
   LoginPageAtmosphere: () => null,
+}));
+
+// It repeats the sign-in button, so its action is only kept, not shown;
+// `home/home-page-about.test.tsx` covers the rest.
+vi.mock("@/components/home/home-page-about", () => ({
+  HomePageAbout: ({ action }: { action: ReactNode }) => {
+    mocks.aboutAction = action;
+    return <div data-testid="home-page-about" />;
+  },
 }));
 
 vi.mock("@/lib/dev-log", () => ({
@@ -107,6 +117,42 @@ describe("LoginPage signed in on the web", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Enter Berean" })).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("LoginPage about section", () => {
+  const arrow = () =>
+    screen.queryByRole("button", { name: "Read about Berean" });
+
+  it("sits below the opening screen on the web, with an arrow to it", () => {
+    render(<LoginPage />);
+    expect(screen.getByTestId("home-page-about")).toBeInTheDocument();
+    expect(arrow()).toBeInTheDocument();
+  });
+
+  it("waits until auth is known", () => {
+    render(<LoginPage isLoading />);
+    expect(screen.queryByTestId("home-page-about")).toBeNull();
+    expect(arrow()).toBeNull();
+  });
+
+  it("offers the sample chapter only to people who aren't signed in", () => {
+    const { rerender } = render(<LoginPage />);
+    const about = render(mocks.aboutAction);
+    const sampleLink = () =>
+      about.queryByRole("link", { name: "Explore a sample chapter" });
+    expect(sampleLink()).toHaveAttribute("href", "/sample");
+
+    rerender(<LoginPage isSignedIn />);
+    about.rerender(mocks.aboutAction);
+    expect(sampleLink()).toBeNull();
+  });
+
+  it("is left out of the Mac app", () => {
+    window.bereanDesktop = { isDesktop: true, platform: "darwin" };
+    render(<LoginPage />);
+    expect(screen.queryByTestId("home-page-about")).toBeNull();
+    expect(arrow()).toBeNull();
   });
 });
 

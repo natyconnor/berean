@@ -54,7 +54,8 @@ export const rename = mutation({
     result while signed out (`dueQueue` returns `[]`). It doesn't read `users`.
   - `requireActionIdentity(ctx)` in actions (`esv.ts`).
   - The only functions without a user check are `internal*` functions
-    (migrations, scheduled backstops, recounts).
+    (migrations, scheduled backstops, recounts) and `sampleChapter.getText`,
+    which gives signed-out visitors the sample's chapters and no others.
 - **Ownership.** Every per-user table has `userId`. After `ctx.db.get(id)`,
   compare `row.userId` with the caller before using the row, and query through
   the `by_userId…` indexes.

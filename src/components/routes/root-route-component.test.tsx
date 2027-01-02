@@ -10,6 +10,7 @@ import {
 } from "@/test/convex-mock";
 import { onboardingStatus } from "@/test/fixtures";
 import { api } from "../../../convex/_generated/api";
+import { HOME_PAGE_TITLE } from "../../../shared/home-page-copy";
 
 const { locationState, versionState, loginPaints } = vi.hoisted(() => ({
   loginPaints: [] as string[],
@@ -104,6 +105,10 @@ vi.mock("@/components/layout/app-shell", () => ({
   ),
 }));
 
+vi.mock("@/components/sample/bring-over-sample-work", () => ({
+  BringOverSampleWork: () => <div data-testid="bring-over" />,
+}));
+
 vi.mock("@/lib/tab-context", () => ({
   TabProvider: ({ children }: { children: ReactNode }) => children,
 }));
@@ -143,6 +148,41 @@ afterEach(() => {
 function splashOverlay() {
   return screen.queryByTestId("app-splash-overlay");
 }
+
+describe("RootRouteComponent page title", () => {
+  it("names the app on the home page and goes back to Berean elsewhere", () => {
+    locationState.pathname = "/";
+    const { rerender } = render(<RootRouteComponent />);
+    expect(document.title).toBe(HOME_PAGE_TITLE);
+
+    locationState.pathname = "/privacy";
+    rerender(<RootRouteComponent />);
+    expect(document.title).toBe("Berean");
+  });
+});
+
+describe("RootRouteComponent sample chapter", () => {
+  it("opens signed out, without the splash overlay or the app around it", () => {
+    locationState.pathname = "/sample";
+    render(<RootRouteComponent />);
+
+    expect(screen.getByTestId("route-outlet")).toHaveTextContent("/sample");
+    expect(splashOverlay()).not.toBeInTheDocument();
+    expect(screen.queryByTestId("login-page")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("app-shell")).not.toBeInTheDocument();
+  });
+
+  it("brings over what was written there only once signed in to the app", () => {
+    locationState.pathname = "/passage/John-1";
+    const signedOut = render(<RootRouteComponent />);
+    expect(screen.queryByTestId("bring-over")).not.toBeInTheDocument();
+    signedOut.unmount();
+
+    authState.isAuthenticated = true;
+    render(<RootRouteComponent />);
+    expect(screen.getByTestId("bring-over")).toBeInTheDocument();
+  });
+});
 
 describe("RootRouteComponent legal navigation", () => {
   it("loads a passage after a signed-out visit to a legal page without the splash overlay", () => {
